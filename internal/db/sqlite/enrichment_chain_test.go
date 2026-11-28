@@ -420,7 +420,9 @@ func TestMusicBrainzIdentityChain(t *testing.T) {
 		order = append(order, "navidrome")
 		return enrichment.Result{Status: enrichment.Absent}
 	}}))
-	require.NoError(t, registry.Register(enrichment.MusicBrainzDescriptor, enrichment.NewMusicBrainz(server.URL, "test", shared)))
+	descriptor := enrichment.MusicBrainzDescriptor
+	descriptor.Chains = []enrichment.Chain{enrichment.ChainIdentity}
+	require.NoError(t, registry.Register(descriptor, enrichment.NewMusicBrainz(server.URL, "test", shared)))
 	fallback := listenBrainz175Fixture(t, func(http.ResponseWriter, *http.Request) {
 		t.Error("ListenBrainz network requested after MusicBrainz resolved all fields")
 	})
@@ -459,7 +461,9 @@ func TestNavidromeISRCFeedsMusicBrainz(t *testing.T) {
 		}
 		return enrichment.Result{Status: enrichment.Found, Declarations: []enrichment.Declaration{{Entity: "recording", Field: "isrc", Value: "USABC0500001", Source: "navidrome-subsonic", ObservedAt: time.Now()}}}
 	}}))
-	require.NoError(t, registry.Register(enrichment.MusicBrainzDescriptor, enrichment.NewMusicBrainz(server.URL, "test", chainMusicBrainzBudget{server.Client()})))
+	descriptor := enrichment.MusicBrainzDescriptor
+	descriptor.Chains = []enrichment.Chain{enrichment.ChainIdentity}
+	require.NoError(t, registry.Register(descriptor, enrichment.NewMusicBrainz(server.URL, "test", chainMusicBrainzBudget{server.Client()})))
 	require.NoError(t, s.ConfigureEnrichmentProviders(t.Context(), registry))
 	chainReceipt(t, s, "ISRC", 1700003400)
 	found, err := s.ResolveNextEnrichmentChain(t.Context(), registry)

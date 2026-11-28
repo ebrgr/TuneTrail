@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/ebrgr/TuneTrail/internal/enrichment"
 	"github.com/ebrgr/TuneTrail/internal/testfixtures"
 	"github.com/stretchr/testify/require"
 )
@@ -48,6 +49,28 @@ func TestBootstrapEnrichmentFromV23(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, 23, version)
 	require.Equal(t, before, queryDigest(t, backup, `SELECT * FROM listens ORDER BY event_id`))
+}
+
+// TestV26MusicBrainzRegistryAcquiresMetadataChain retains owner choices after upgrade.
+func TestV26MusicBrainzRegistryAcquiresMetadataChain(t *testing.T) {
+	dir := t.TempDir()
+	path, err := bootstrapAtVersion(dir, true, 26)
+	require.NoError(t, err)
+	db, err := openExisting(path)
+	require.NoError(t, err)
+	s := &Sqlite{db: db}
+	execSQL(t, s, `INSERT INTO enrichment_providers(id,enabled,available,priority,identity,metadata,eligibility) VALUES('musicbrainz',0,1,37,1,0,'configured')`)
+	require.NoError(t, db.Close())
+	_, err = bootstrap(dir, false)
+	require.NoError(t, err)
+	db, err = openExisting(path)
+	require.NoError(t, err)
+	defer db.Close()
+	s = &Sqlite{db: db}
+	registry := enrichment.NewRegistry()
+	require.NoError(t, registry.Register(enrichment.MusicBrainzDescriptor, nil))
+	require.NoError(t, s.ConfigureEnrichmentProviders(t.Context(), registry))
+	require.Equal(t, 1, scalar(t, s, `SELECT count(*) FROM enrichment_providers WHERE id='musicbrainz' AND enabled=0 AND priority=37 AND identity=1 AND metadata=1`))
 }
 
 // TestBootstrapEnrichmentRegistryFromV24 upgrades a released v0.75/v0.76 database (ISSUE-214).
@@ -207,5 +230,13 @@ func TestEnrichmentAbsenceCascade(t *testing.T) {
 	execSQL(t, s, `DELETE FROM releases WHERE id=1`)
 	require.Equal(t, 1, scalar(t, s, `SELECT count(*) FROM enrichment_absences`))
 	execSQL(t, s, `DELETE FROM occurrences WHERE id=1`)
+	require.Zero(t, scalar(t, s, `SELECT count(*) FROM enrichment_absences`))
+	execSQL(t, s, `INSERT INTO artists(id) VALUES(2);
+ INSERT INTO enrichment_absences(profile_id,id,source_id,artist_id) VALUES(1,5,1,2);
+ DELETE FROM metadata_sources WHERE id=1`)
+	require.Zero(t, scalar(t, s, `SELECT count(*) FROM enrichment_absences`))
+	execSQL(t, s, `INSERT INTO metadata_sources VALUES(2,'fixture','instance');
+ INSERT INTO enrichment_absences(profile_id,id,source_id,artist_id) VALUES(1,6,2,2);
+ DELETE FROM listening_profiles WHERE id=1`)
 	require.Zero(t, scalar(t, s, `SELECT count(*) FROM enrichment_absences`))
 }

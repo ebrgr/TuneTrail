@@ -29,6 +29,21 @@ type Declaration struct {
 	ObservedAt time.Time
 }
 
+// MetadataTarget identifies one catalog entity and its known MusicBrainz identifier.
+type MetadataTarget struct {
+	Entity string
+	Name   string
+	MBID   string
+	// GroupMBID fences a release's group date when the group is independently known.
+	GroupMBID string
+}
+
+// MetadataOutcome records a definitive per-entity answer, including an empty answer.
+type MetadataOutcome struct {
+	Target MetadataTarget
+	Empty  bool
+}
+
 // Request is scoped to the owner and provider instance for caching and storage.
 // The fields after Snapshot are filled by the chain runner (ISSUE-214); they are excluded from
 // JSON so providers that hash the request for their cache keep the same keys.
@@ -39,6 +54,8 @@ type Request struct {
 	Chain Chain `json:"-"`
 	// MetadataPresent is scoped to this occurrence, profile, source and instance.
 	MetadataPresent bool `json:"-"`
+	// MetadataTargets are the entities still needing a lookup from this source.
+	MetadataTargets []MetadataTarget `json:"-"`
 	// Credential and Generation bind a token-bound provider to the approved credential of the
 	// profile that owns the receipt. The credential is never logged or stored.
 	Credential string `json:"-"`
@@ -60,6 +77,10 @@ type Result struct {
 	Declarations []Declaration
 	// Retryable marks a partial response that should be attempted on a later listen.
 	Retryable bool
+	// MetadataOutcomes covers only entities that received conclusive responses.
+	MetadataOutcomes []MetadataOutcome
+	// DefinitiveAbsent means a real lookup found no usable track data.
+	DefinitiveAbsent bool
 }
 
 // Provider isolates source-specific lookup from persistence and reconciliation.

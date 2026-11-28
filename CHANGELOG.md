@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- MusicBrainz can enrich identified recordings, releases and artists with genres, tags, dates and country, while avoiding repeated empty lookups (ISSUE-217).
+
 ## [0.83] - 2026-11-27
 
 - Page tabs no longer carry the Koito brand: the home tab shows the profile name and the other tabs show their translated page names (ISSUE-166).

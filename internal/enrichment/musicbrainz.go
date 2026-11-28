@@ -23,7 +23,7 @@ const musicBrainzSource = "musicbrainz-search"
 var errISRCNotFound = errors.New("ISRC not found")
 
 // MusicBrainzDescriptor places open identity lookup between Subsonic and ListenBrainz.
-var MusicBrainzDescriptor = Descriptor{ID: "musicbrainz", Source: musicBrainzSource, Chains: []Chain{ChainIdentity}, Priority: 150, Eligibility: EligibleConfigured}
+var MusicBrainzDescriptor = Descriptor{ID: "musicbrainz", Source: musicBrainzSource, Chains: []Chain{ChainIdentity, ChainMetadata}, Priority: 150, Eligibility: EligibleConfigured}
 
 type mbCredit struct {
 	Name   string `json:"name"`
@@ -236,6 +236,9 @@ func (r mbRecording) supportsKnownArtists(s ingest.Snapshot, prior []Declaration
 
 // Lookup returns only missing declarations and caches bounded successful answers.
 func (m *MusicBrainz) Lookup(ctx context.Context, req Request) Result {
+	if req.Chain == ChainMetadata {
+		return m.lookupMetadata(ctx, req.MetadataTargets)
+	}
 	s := req.Snapshot
 	missingRecording := !validUUID(s.Recording) && !validUUID(s.MappedRecording)
 	names := MissingArtistNames(s)

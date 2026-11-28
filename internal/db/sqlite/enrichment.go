@@ -28,7 +28,7 @@ const enrichmentLease = 60
 
 // enrichmentCatalogFingerprint captures the catalog fields used to bind a lookup.
 const enrichmentCatalogFingerprint = `SELECT json_object(
-	'title',o.presented_title,'release',o.release_id,'disc',o.disc_number,'track',o.track_number,
+	'title',o.presented_title,'release',o.release_id,'release_mbid',(SELECT musicbrainz_id FROM releases WHERE id=o.release_id),'disc',o.disc_number,'track',o.track_number,
 	'duration',t.duration,'recording',r.musicbrainz_id,
 	'titles',(SELECT json_group_array(json_array(alias,source,is_primary)) FROM (SELECT alias,source,is_primary FROM track_aliases WHERE track_id=o.id ORDER BY alias,source)),
 	'releases',(SELECT json_group_array(json_array(alias,source,is_primary)) FROM (SELECT alias,source,is_primary FROM release_aliases WHERE release_id=o.release_id ORDER BY alias,source)),
@@ -128,6 +128,8 @@ type enrichmentBinding interface {
 type enrichmentTarget struct {
 	request enrichment.Request
 	timeout time.Duration
+	// metadataEvidence fences identifiers read from per-profile declarations.
+	metadataEvidence string
 	// listenBrainz holds the evidence that fences a token-bound lookup.
 	listenBrainz listenBrainzTarget
 }
@@ -150,11 +152,24 @@ func (b snapshotBinding) prepare(ctx context.Context, c *enrichmentClaim, d enri
 	if err := json.Unmarshal([]byte(c.snapshot), &snapshot); err != nil {
 		return enrichmentTarget{}, err
 	}
+	var evidence string
+	var err error
+	if d.ID == enrichment.MusicBrainzDescriptor.ID && chain == enrichment.ChainMetadata {
+		evidence, err = metadataIdentityEvidence(ctx, b.s.db, *c)
+		if err != nil {
+			return enrichmentTarget{}, err
+		}
+	}
 	// Skip external work for identifiers already known in this profile's catalog.
 	if err := b.s.enrichmentKnownIDs(ctx, c, &snapshot, p.Instance()); err != nil {
 		return enrichmentTarget{}, err
 	}
-	prior, err := b.s.enrichmentPrior(ctx, *c, d.Source)
+	excludeSource := d.Source
+	if d.ID == enrichment.MusicBrainzDescriptor.ID && chain == enrichment.ChainMetadata {
+		// Metadata lookup needs identifiers from every source, including previous instances.
+		excludeSource = ""
+	}
+	prior, err := b.s.enrichmentPrior(ctx, *c, excludeSource)
 	if err != nil {
 		return enrichmentTarget{}, err
 	}
@@ -164,16 +179,45 @@ func (b snapshotBinding) prepare(ctx context.Context, c *enrichmentClaim, d enri
  AND NOT EXISTS (SELECT 1 FROM metadata_retries r WHERE r.profile_id=m.profile_id AND r.occurrence_id=m.occurrence_id AND r.source_id=m.source_id))`, c.profile, c.occurrence, d.Source, p.Instance()).Scan(&metadataPresent); err != nil {
 		return enrichmentTarget{}, err
 	}
-	return enrichmentTarget{request: enrichment.Request{ProfileID: c.profile, Snapshot: snapshot, Chain: chain, Prior: prior, MetadataPresent: metadataPresent}, timeout: 20 * time.Second}, nil
+	request := enrichment.Request{ProfileID: c.profile, Snapshot: snapshot, Chain: chain, Prior: prior, MetadataPresent: metadataPresent}
+	if d.ID == enrichment.MusicBrainzDescriptor.ID && chain == enrichment.ChainMetadata {
+		request.MetadataTargets, err = b.s.metadataTargets(ctx, *c, snapshot, prior, d.Source, p.Instance())
+		if err != nil {
+			return enrichmentTarget{}, err
+		}
+		current, err := metadataIdentityEvidence(ctx, b.s.db, *c)
+		if err != nil {
+			return enrichmentTarget{}, err
+		}
+		if current != evidence {
+			return enrichmentTarget{}, errors.New("metadata identity changed during lookup preparation")
+		}
+	}
+	return enrichmentTarget{request: request, timeout: 20 * time.Second, metadataEvidence: evidence}, nil
 }
 
-func (snapshotBinding) current(context.Context, enrichmentReader, enrichmentClaim, enrichmentTarget) (bool, error) {
-	return true, nil
+// current rejects metadata from a lookup whose declared identifiers changed in flight.
+func (snapshotBinding) current(ctx context.Context, q enrichmentReader, c enrichmentClaim, t enrichmentTarget) (bool, error) {
+	if t.metadataEvidence == "" {
+		return true, nil
+	}
+	current, err := metadataIdentityEvidence(ctx, q, c)
+	return current == t.metadataEvidence, err
 }
 
 // runEnrichmentStep asks one provider and stores its answer. It reports closed when the receipt
 // can no longer be worked, so the caller stops the chain.
 func (s *Sqlite) runEnrichmentStep(ctx context.Context, c *enrichmentClaim, d enrichment.Descriptor, p enrichment.Provider, chain enrichment.Chain) (enrichmentAnswer, bool, error) {
+	// An empty Navidrome answer is scoped to its instance, not to the entire chain.
+	if d.ID == enrichment.SubsonicDescriptor.ID {
+		var absent bool
+		if err := s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM enrichment_absences a JOIN metadata_sources s ON s.id=a.source_id WHERE a.profile_id=? AND a.occurrence_id=? AND s.source=? AND s.instance=?)`, c.profile, c.occurrence, d.Source, p.Instance()).Scan(&absent); err != nil {
+			return enrichmentAnswer{}, false, err
+		}
+		if absent {
+			return enrichmentAnswer{status: enrichment.Absent, instance: p.Instance()}, false, nil
+		}
+	}
 	var state, instance string
 	err := s.db.QueryRowContext(ctx, `SELECT state,coalesce(instance,'') FROM enrichment_provider_runs WHERE receipt_id=? AND provider=? AND chain=?`,
 		c.receipt, d.ID, string(chain)).Scan(&state, &instance)
@@ -386,13 +430,16 @@ func (s *Sqlite) finishEnrichmentStep(ctx context.Context, c enrichmentClaim, d 
 		}
 		status := result.Status
 		declarations := result.Declarations
-		if len(declarations) > 0 {
+		if len(declarations) > 0 || (target.metadataEvidence != "" && len(result.MetadataOutcomes) > 0) {
 			// A changed relay or catalog observation invalidates in-flight lookup evidence.
 			holds, err := binding.current(ctx, tx, c, target)
 			if err != nil {
 				return err
 			}
 			if !holds {
+				if target.metadataEvidence != "" {
+					return failJob(tx)
+				}
 				declarations, status = nil, enrichment.Ambiguous
 			}
 		}
@@ -408,6 +455,34 @@ func (s *Sqlite) finishEnrichmentStep(ctx context.Context, c enrichmentClaim, d 
 			}
 			if err := writeMBIDDeclaration(ctx, tx, c, event, original, missingArtists, p.Instance(), declaration); err != nil {
 				return err
+			}
+		}
+		// Persist only conclusive empty answers after checking the lease and catalog binding.
+		if result.DefinitiveAbsent && !result.Retryable && d.ID == enrichment.SubsonicDescriptor.ID {
+			if err := storeEnrichmentAbsence(ctx, tx, c, d.Source, p.Instance(), enrichment.MetadataTarget{Entity: "recording"}, false); err != nil {
+				return err
+			}
+		}
+		if chain == enrichment.ChainMetadata && d.ID == enrichment.MusicBrainzDescriptor.ID {
+			for _, outcome := range result.MetadataOutcomes {
+				if !slices.Contains(target.request.MetadataTargets, outcome.Target) {
+					continue
+				}
+				empty := outcome.Empty
+				if !empty {
+					var err error
+					empty, err = metadataAnswerHasNoStoredValues(ctx, tx, c, d.Source, p.Instance(), outcome.Target)
+					if err != nil {
+						return err
+					}
+				}
+				if empty {
+					if err := storeEnrichmentAbsence(ctx, tx, c, d.Source, p.Instance(), outcome.Target, true); err != nil {
+						return err
+					}
+				} else if err := clearEnrichmentAbsence(ctx, tx, c, d.Source, p.Instance(), outcome.Target); err != nil {
+					return err
+				}
 			}
 		}
 		// A partial lookup must be retried even if its useful track claims were saved.
@@ -496,9 +571,41 @@ func writeDescriptiveDeclaration(ctx context.Context, tx *sql.Conn, c enrichment
 	case "artist":
 		artist = c.artists[d.Name]
 	}
-	_, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO descriptive_metadata(profile_id,artist_id,occurrence_id,release_id,source_id,kind,value,observed_at)
- SELECT ?,?,?,?,id,?,?,? FROM metadata_sources WHERE source=? AND instance=?`, c.profile, artist, occurrence, release,
-		d.Field, strings.TrimSpace(d.Value), d.ObservedAt.UTC().Format(time.RFC3339Nano), d.Source, instance)
+	query := `INSERT OR IGNORE INTO descriptive_metadata(profile_id,artist_id,occurrence_id,release_id,source_id,kind,value,observed_at)
+ SELECT ?,?,?,?,id,?,?,? FROM metadata_sources WHERE source=? AND instance=?`
+	args := []any{c.profile, artist, occurrence, release, d.Field, strings.TrimSpace(d.Value), d.ObservedAt.UTC().Format(time.RFC3339Nano), d.Source, instance}
+	if d.Source == enrichment.MusicBrainzDescriptor.Source && (d.Field == "genre" || d.Field == "tag") {
+		limit := 2
+		column, entityID := "", any(nil)
+		switch d.Entity {
+		case "recording":
+			if d.Field == "tag" {
+				return nil
+			}
+			limit, column, entityID = 1, "occurrence_id", occurrence
+		case "release":
+			column, entityID = "release_id", release
+		case "artist":
+			column, entityID = "artist_id", artist
+		}
+		query += ` AND (SELECT count(*) FROM descriptive_metadata m JOIN metadata_sources existing ON existing.id=m.source_id WHERE m.profile_id=? AND existing.source=metadata_sources.source AND m.kind=? AND m.` + column + `=?) < ?`
+		args = append(args, c.profile, d.Field, entityID, limit)
+		query += ` AND NOT EXISTS (SELECT 1 FROM descriptive_metadata m JOIN metadata_sources existing ON existing.id=m.source_id WHERE m.profile_id=? AND existing.source=metadata_sources.source AND m.kind=? AND m.` + column + `=? AND m.value=?)`
+		args = append(args, c.profile, d.Field, entityID, strings.TrimSpace(d.Value))
+	} else if d.Source == enrichment.MusicBrainzDescriptor.Source {
+		column, entityID := "", any(nil)
+		switch d.Entity {
+		case "recording":
+			column, entityID = "occurrence_id", occurrence
+		case "release":
+			column, entityID = "release_id", release
+		case "artist":
+			column, entityID = "artist_id", artist
+		}
+		query += ` AND NOT EXISTS (SELECT 1 FROM descriptive_metadata m JOIN metadata_sources existing ON existing.id=m.source_id WHERE m.profile_id=? AND existing.source=metadata_sources.source AND m.kind=? AND m.` + column + `=? AND m.value=?)`
+		args = append(args, c.profile, d.Field, entityID, strings.TrimSpace(d.Value))
+	}
+	_, err := tx.ExecContext(ctx, query, args...)
 	return err
 }
 

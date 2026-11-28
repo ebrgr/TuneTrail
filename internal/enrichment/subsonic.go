@@ -329,6 +329,26 @@ func (c *Subsonic) Lookup(ctx context.Context, req Request) Result {
 		return cached.result
 	}
 	result := c.lookup(ctx, s, missingRecording, missingArtists)
+	// Only a completed network lookup can establish a durable absence.
+	trackData := false
+	resolvedRecording := !missingRecording
+	resolvedArtists := make(map[string]bool)
+	for _, declaration := range result.Declarations {
+		if declaration.Entity == "recording" && declaration.Field != "musicbrainz_id" {
+			trackData = true
+		}
+		if declaration.Entity == "recording" && declaration.Field == "musicbrainz_id" {
+			resolvedRecording = true
+		}
+		if declaration.Entity == "artist" && declaration.Field == "musicbrainz_id" {
+			resolvedArtists[declaration.Name] = true
+		}
+	}
+	allArtists := true
+	for _, name := range missingArtists {
+		allArtists = allArtists && resolvedArtists[name]
+	}
+	result.DefinitiveAbsent = !result.Retryable && result.Status != Failed && (!trackData || !resolvedRecording || !allArtists)
 	if result.Status != Failed && !result.Retryable && ctx.Err() == nil {
 		c.mu.Lock()
 		if len(c.cache) >= 1024 {
@@ -369,6 +389,7 @@ func (c *Subsonic) lookup(ctx context.Context, s ingest.Snapshot, recording bool
 		result.Declarations = append(result.Declarations, Declaration{Entity: "recording", Field: "musicbrainz_id", Value: uuid.MustParse(song.MBID).String(), Source: sourceSubsonic, ObservedAt: at})
 	}
 	artists := song.Artists
+	artistLookupFailed := false
 	if len(artists) == 0 && song.ArtistID != "" {
 		artists = []subsonicArtist{{ID: song.ArtistID, Name: song.Artist}}
 	}
@@ -386,6 +407,7 @@ func (c *Subsonic) lookup(ctx context.Context, s ingest.Snapshot, recording bool
 		if !validUUID(artist.MBID) && artist.ID != "" {
 			response, err := c.call(ctx, "getArtist", url.Values{"id": {artist.ID}})
 			if err != nil {
+				artistLookupFailed = true
 				continue
 			}
 			if !equalMetadata(name, response.Response.Artist.Name) || (response.Response.Artist.ID != "" && response.Response.Artist.ID != artist.ID) {
@@ -404,7 +426,7 @@ func (c *Subsonic) lookup(ctx context.Context, s ingest.Snapshot, recording bool
 		} else {
 			result.Status = status
 		}
-		result.Retryable = retry
+		result.Retryable = retry || artistLookupFailed
 		return result
 	}
 	// The ID came from the unique, untruncated search result on this server.
@@ -452,6 +474,12 @@ func (c *Subsonic) lookup(ctx context.Context, s ingest.Snapshot, recording bool
 	}
 	if len(result.Declarations) > 0 {
 		result.Status = Found
+	}
+	if artistLookupFailed {
+		result.Retryable = true
+		if len(result.Declarations) == 0 {
+			result.Status = Failed
+		}
 	}
 	return result
 }
