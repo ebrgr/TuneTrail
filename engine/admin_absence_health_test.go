@@ -59,15 +59,15 @@ func TestAbsenceHealthPageListsAndReconsults(t *testing.T) {
 	seedAbsenceEngineTrack(1, 102, "Engine valued", true)
 	seedAbsenceEngineTrack(2, 201, "Engine two", false)
 	// One accepted receipt links the profile-1 track so the reconsult can queue it.
-	require.NoError(t, a.store.Exec(`UPDATE relay_delivery_gate SET policy='durable'`))
+	// Schema 28 receipts carry no writer mode, resolver variant or delivery policy.
 	require.NoError(t, a.store.Exec(`INSERT INTO integrations(id,profile_id,source_type,created_at) VALUES('engine:source',1,'listenbrainz',0)`))
 	require.NoError(t, a.store.Exec(`INSERT INTO ingest_events(receipt_id,profile_id,source_instance_id,schema_version,
 		source_type,adapter_version,batch_id,item_ordinal,operation,received_at,time_precision,time_semantics,original_snapshot,
-		snapshot_digest,digest_version,mode,state,event_id,duplicate_decision,reason_codes,rule_version,evidence,resolved_at,
-		delivery_policy,identity_status,occurrence_id,recording_id,resolver_variant)
+		snapshot_digest,digest_version,state,event_id,duplicate_decision,reason_codes,rule_version,evidence,resolved_at,
+		identity_status,occurrence_id,recording_id)
 		SELECT 'engine:101',1,'engine:source',1,'listenbrainz','1','fixture',0,'single',1700000000,
-		'second','start',json_object('title','Engine one'),'fixture','1','active','accepted',event_id,'different',
-		json_array('fixture'),'fixture-rule','{}',1700000001,'durable','resolved',track_id,recording_id,'occurrence'
+		'second','start',json_object('title','Engine one'),'fixture','1','accepted',event_id,'different',
+		json_array('fixture'),'fixture-rule','{}',1700000001,'resolved',track_id,recording_id
 		FROM listens l JOIN occurrences o ON o.id=l.track_id WHERE l.profile_id=1 AND l.track_id=101`))
 
 	ownerSession, err := a.store.SaveSession(t.Context(), 2, time.Now().Add(time.Hour), false)
