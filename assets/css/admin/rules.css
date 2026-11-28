@@ -23,11 +23,14 @@
 .admin-main .rules-state[data-tone="active"] { --badge-tone:var(--color-success); }
 .admin-main .rules-state[data-tone="skipped"] { --badge-tone:var(--color-warning); }
 .admin-main .rules-actions { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-2); }
-.admin-main .rules-actions form { display:flex; flex-wrap:wrap; gap:var(--space-2); margin:0; }
+.admin-main .rules-actions form { display:flex; flex-flow:row wrap; flex:0 0 auto; gap:var(--space-2); max-width:100%; margin:0; }
 .admin-main .rules-actions .account-secondary { margin-top:0; }
-.admin-main .metadata-rules button.account-secondary { color:var(--color-fg); margin-top:0; cursor:pointer; }
+/* The shared help text sits right under a field; after a whole form it keeps its own space. */
+.admin-main .metadata-rules p.form-help { margin:var(--space-3) 0 0; }
+.admin-main .metadata-rules button.account-secondary { color:var(--color-fg); font-weight:400; margin-top:0; cursor:pointer; }
 .admin-main .metadata-rules button.account-secondary:disabled { cursor:not-allowed; }
-.admin-main .metadata-rules details { margin:var(--space-3) 0 0; }
+.admin-main .metadata-rules details { margin:var(--space-2) 0 0; padding:0 var(--space-3); }
+.admin-main .metadata-rules details[open] { padding-bottom:var(--space-3); }
 .admin-main .metadata-rules summary { min-height:44px; padding-block:10px; }
 .admin-main .rules-sample h3 { margin:var(--space-3) 0 var(--space-2); font-size:1rem; }
 .admin-main .rules-sample dl { display:grid; grid-template-columns:minmax(0,1fr); gap:2px; margin:0; }
