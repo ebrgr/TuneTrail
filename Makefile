@@ -58,8 +58,14 @@ api.vet:
 api.test:
 	CGO_ENABLED=0 go test -count=1 -timeout 30m ./...
 
+# The SQLite engine (modernc.org) is Go translated from C: instrumenting it made the sqlite
+# tests dozens of times slower. Races in this repository are still detected; races inside
+# modernc.org are not. Run `make api.race RACE_FLAGS=` to instrument everything, for example
+# after a driver upgrade.
+RACE_FLAGS ?= -gcflags=modernc.org/...=-race=false
+
 api.race:
-	CGO_ENABLED=1 go test -race -count=1 -timeout 30m ./...
+	CGO_ENABLED=1 go test -race $(RACE_FLAGS) -count=1 -timeout 30m ./...
 
 api.build:
 	CGO_ENABLED=0 go build -ldflags='-s -w' -o tunetrail ./cmd/api/main.go
