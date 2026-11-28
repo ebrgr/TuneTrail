@@ -211,7 +211,7 @@ func (s *Sqlite) runEnrichmentStep(ctx context.Context, c *enrichmentClaim, d en
 	// An empty Navidrome answer is scoped to its instance, not to the entire chain.
 	if d.ID == enrichment.SubsonicDescriptor.ID {
 		var absent bool
-		if err := s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM enrichment_absences a JOIN metadata_sources s ON s.id=a.source_id WHERE a.profile_id=? AND a.occurrence_id=? AND s.source=? AND s.instance=?)`, c.profile, c.occurrence, d.Source, p.Instance()).Scan(&absent); err != nil {
+		if err := s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM enrichment_absences a JOIN metadata_sources s ON s.id=a.source_id WHERE a.profile_id=? AND a.occurrence_id=? AND s.source=? AND s.instance=? AND (a.partial=0 OR EXISTS(SELECT 1 FROM descriptive_metadata m WHERE m.profile_id=a.profile_id AND m.source_id=a.source_id AND m.occurrence_id=a.occurrence_id)))`, c.profile, c.occurrence, d.Source, p.Instance()).Scan(&absent); err != nil {
 			return enrichmentAnswer{}, false, err
 		}
 		if absent {

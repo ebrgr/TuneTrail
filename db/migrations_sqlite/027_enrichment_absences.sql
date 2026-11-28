@@ -9,6 +9,7 @@ CREATE TABLE enrichment_absences (
     artist_id INTEGER REFERENCES artists(id) ON DELETE CASCADE,
     mbid BLOB CHECK(mbid IS NULL OR length(mbid)=16),
     group_mbid BLOB CHECK(group_mbid IS NULL OR length(group_mbid)=16),
+    partial INTEGER NOT NULL DEFAULT 0 CHECK(partial IN (0,1)),
     CHECK((occurrence_id IS NOT NULL)+(release_id IS NOT NULL)+(artist_id IS NOT NULL)=1)
 );
 CREATE UNIQUE INDEX absence_occurrence ON enrichment_absences(profile_id,source_id,occurrence_id) WHERE occurrence_id IS NOT NULL;
