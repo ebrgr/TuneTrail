@@ -789,7 +789,7 @@ func TestPreviewIsBounded(t *testing.T) {
 	require.Equal(t, 1, scalar(t, s, `SELECT count(DISTINCT received_at) FROM ingest_events WHERE profile_id=1 AND file_format IS NULL`))
 }
 
-// TestMetadataRuleMigration upgrades a populated schema 31 database and a Koito v2 database through
+// TestMetadataRuleMigration upgrades a populated schema 32 database and a Koito v2 database through
 // bootstrap, with foreign keys on: every listen and catalog row stays as it was.
 func TestMetadataRuleMigration(t *testing.T) {
 	source, _, filename := seedSimplificationHistory(t)
@@ -797,11 +797,11 @@ func TestMetadataRuleMigration(t *testing.T) {
 	path := filepath.Join(dir, "tunetrail.db")
 	require.NoError(t, copyDatabase(filename, path))
 	require.NoError(t, source.db.Close())
-	_, err := bootstrapAtVersion(dir, false, 31)
+	_, err := bootstrapAtVersion(dir, false, 32)
 	require.NoError(t, err)
-	at31 := reopen(t, nil, path)
-	require.Equal(t, 31, scalar(t, at31, `SELECT max(version_id) FROM goose_db_version`))
-	profiles := column(t, at31, `SELECT id FROM listening_profiles ORDER BY id`)
+	at32 := reopen(t, nil, path)
+	require.Equal(t, 32, scalar(t, at32, `SELECT max(version_id) FROM goose_db_version`))
+	profiles := column(t, at32, `SELECT id FROM listening_profiles ORDER BY id`)
 	require.Greater(t, len(profiles), 1)
 	perProfile := func(s *Sqlite) []string {
 		var digests []string
@@ -811,14 +811,14 @@ func TestMetadataRuleMigration(t *testing.T) {
 		}
 		return digests
 	}
-	tables := column(t, at31, `SELECT name FROM sqlite_schema WHERE type='table' AND name NOT IN ('goose_db_version') ORDER BY name`)
-	before := databaseState(t, at31)
-	listens := perProfile(at31)
-	objects := creationOrder(t, at31)
-	require.NoError(t, at31.db.Close())
+	tables := column(t, at32, `SELECT name FROM sqlite_schema WHERE type='table' AND name NOT IN ('goose_db_version') ORDER BY name`)
+	before := databaseState(t, at32)
+	listens := perProfile(at32)
+	objects := creationOrder(t, at32)
+	require.NoError(t, at32.db.Close())
 
 	upgraded := upgradeThroughBootstrap(t, dir)
-	require.Equal(t, 32, currentSchemaVersion)
+	require.Equal(t, 33, currentSchemaVersion)
 	require.Equal(t, listens, perProfile(upgraded))
 	after := databaseState(t, upgraded)
 	for _, table := range append(tables, "sqlite_sequence") {
@@ -828,7 +828,7 @@ func TestMetadataRuleMigration(t *testing.T) {
 	for _, line := range objects {
 		require.Contains(t, added, line)
 	}
-	require.Len(t, added, len(objects)+len(addedObjects32))
+	require.Len(t, added, len(objects)+2)
 	require.Zero(t, scalar(t, upgraded, `SELECT (SELECT count(*) FROM metadata_rules)+(SELECT count(*) FROM ingest_normalizations)`))
 	backups, err := filepath.Glob(path + ".pre-ingest-*.bak")
 	require.NoError(t, err)
@@ -838,7 +838,7 @@ func TestMetadataRuleMigration(t *testing.T) {
 	final := upgradeThroughBootstrap(t, v2.dir)
 	v2.requireListens(t, final)
 	v2.requireCatalog(t, final)
-	require.Equal(t, 32, scalar(t, final, `SELECT max(version_id) FROM goose_db_version`))
+	require.Equal(t, 33, scalar(t, final, `SELECT max(version_id) FROM goose_db_version`))
 }
 
 // TestRecordedResultIsSmall stores only the changed text and the rule versions.

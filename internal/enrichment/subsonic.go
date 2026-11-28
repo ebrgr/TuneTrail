@@ -334,6 +334,8 @@ func (c *Subsonic) Lookup(ctx context.Context, req Request) Result {
 		return cached.result
 	}
 	result := c.lookup(ctx, s, missingRecording, missingArtists)
+	// An empty set of open identity fields cannot establish an identity miss.
+	result.IdentityAbsent = result.IdentityAbsent && (missingRecording || len(missingArtists) > 0) && ctx.Err() == nil
 	// Only a completed network lookup can establish a durable absence.
 	trackData := false
 	resolvedRecording := !missingRecording
@@ -382,7 +384,7 @@ func (c *Subsonic) lookup(ctx context.Context, s ingest.Snapshot, recording bool
 		}
 	}
 	if len(matches) == 0 {
-		return Result{Status: Absent}
+		return Result{Status: Absent, IdentityAbsent: true}
 	}
 	if len(matches) != 1 {
 		return Result{Status: Ambiguous}
@@ -480,6 +482,14 @@ func (c *Subsonic) lookup(ctx context.Context, s ingest.Snapshot, recording bool
 	if len(result.Declarations) > 0 {
 		result.Status = Found
 	}
+	// A complete unique match can lack all requested identifiers despite having metadata.
+	identityFound := false
+	for _, declaration := range result.Declarations {
+		if declaration.Field == "musicbrainz_id" {
+			identityFound = true
+		}
+	}
+	result.IdentityAbsent = !identityFound && !artistLookupFailed
 	if artistLookupFailed {
 		result.Retryable = true
 		if len(result.Declarations) == 0 {

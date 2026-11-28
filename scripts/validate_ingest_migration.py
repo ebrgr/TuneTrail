@@ -81,6 +81,10 @@ def check(path, version):
             highest, used = conn.execute("""SELECT coalesce((SELECT max(export_sequence) FROM listens),0),
                 coalesce((SELECT seq FROM sqlite_sequence WHERE name='listens'),0)""").fetchone()
             assert used >= highest
+        if version >= 33:
+            # Identity misses are stored separately from descriptive metadata (ISSUE-239).
+            assert {row[1] for row in conn.execute('PRAGMA table_info(identity_absences)')} == {
+                'profile_id', 'source_id', 'occurrence_id', 'fingerprint', 'fingerprint_version'}
         assert conn.execute('PRAGMA foreign_key_check').fetchall() == []
 
 

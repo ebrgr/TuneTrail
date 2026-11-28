@@ -82,6 +82,8 @@ type Result struct {
 	Retryable bool
 	// MetadataOutcomes covers only entities that received conclusive responses.
 	MetadataOutcomes []MetadataOutcome
+	// IdentityAbsent means a completed, unambiguous lookup resolved no open identity field.
+	IdentityAbsent bool
 	// DefinitiveAbsent means a real lookup found no usable track data.
 	DefinitiveAbsent bool
 }

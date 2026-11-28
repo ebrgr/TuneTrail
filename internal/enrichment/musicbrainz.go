@@ -469,6 +469,8 @@ func (m *MusicBrainz) Lookup(ctx context.Context, req Request) Result {
 	if isrcFailed && result.Status == Absent {
 		return Result{Status: Failed}
 	}
+	// Only a completed and unambiguous lookup can establish an identity miss.
+	result.IdentityAbsent = result.Status == Absent && ctx.Err() == nil
 	if ctx.Err() == nil {
 		m.cacheResult(key, result)
 	}

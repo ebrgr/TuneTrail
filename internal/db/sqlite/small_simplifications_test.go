@@ -160,7 +160,7 @@ func TestSimplificationMigrationFromV30(t *testing.T) {
 		`SELECT name||':'||seq FROM sqlite_sequence WHERE name IN ('listens','listens_new','listen_export_order')`))
 	// Migration 032 only adds objects (ISSUE-193); the ones that existed keep their relative order.
 	require.Equal(t, objects, slices.DeleteFunc(creationOrder(t, upgraded), func(line string) bool {
-		return slices.ContainsFunc(addedObjects32, func(name string) bool { return strings.HasSuffix(line, " "+name) })
+		return strings.HasPrefix(line, "identity_absences ") || slices.ContainsFunc(addedObjects32, func(name string) bool { return strings.HasSuffix(line, " "+name) })
 	}))
 	for _, name := range append(slices.Clone(removedTables), removedTriggers...) {
 		require.Zero(t, scalar(t, upgraded, `SELECT count(*) FROM sqlite_schema WHERE name=?`, name), name)

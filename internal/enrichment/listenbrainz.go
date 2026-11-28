@@ -118,7 +118,10 @@ func (c *ListenBrainz) Lookup(ctx context.Context, token string, request ListenB
 	if !ok {
 		return Result{Status: Failed}
 	}
-	return cached.match.declarations(request, cached.at)
+	// A successful mapper response is the only path that can establish a miss.
+	result := cached.match.declarations(request, cached.at)
+	result.IdentityAbsent = result.Status == Absent && ctx.Err() == nil
+	return result
 }
 
 // fetch serializes requests across profiles and caches only successful HTTP responses. A bypassed
