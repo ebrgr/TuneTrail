@@ -233,6 +233,12 @@ func (s *Sqlite) runEnrichmentStep(ctx context.Context, c *enrichmentClaim, d en
 	if err != nil {
 		return enrichmentAnswer{}, false, err
 	}
+	// A user-requested reconsult reaches the external source: skip the provider's in-memory
+	// answer for the entities the user selected. The fresh answer still replaces the cached one.
+	target.request.BypassCache, err = s.reconsultBypassFor(ctx, *c)
+	if err != nil {
+		return enrichmentAnswer{}, false, err
+	}
 	attempt, cancel := context.WithTimeout(ctx, target.timeout)
 	result := p.Lookup(attempt, target.request)
 	cancel()
@@ -661,6 +667,11 @@ func writeMBIDDeclaration(ctx context.Context, tx *sql.Conn, c enrichmentClaim, 
 // closeEnrichment folds the answers of this pass into the receipt job. The first recorded instance
 // wins, as it did when a single provider owned the job.
 func (s *Sqlite) closeEnrichment(ctx context.Context, c enrichmentClaim, answers []enrichmentAnswer) error {
+	// The pass consulted with the marks gone: the reconsult memory can go, and the other listens
+	// go back to the refreshed in-memory cache.
+	if err := s.releaseReconsultBypass(ctx, c); err != nil {
+		return err
+	}
 	status, instance := enrichment.Disabled, ""
 	for _, answer := range answers {
 		status = combinedEnrichmentStatus(status, answer.status)

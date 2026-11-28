@@ -37,6 +37,10 @@ type Sqlite struct {
 	// absenceKinds lists, per source label, the entity kinds whose definitive empty answers this
 	// process records. Tests replace it with simulated sources.
 	absenceKinds map[string][]db.EnrichmentAbsenceKind
+	// reconsultEntities remembers, in memory, the entities whose user-requested reconsult must
+	// reach the external source instead of the providers' in-memory caches.
+	reconsultMu       sync.Mutex
+	reconsultEntities map[reconsultKey]bool
 }
 
 func New() (*Sqlite, error) {

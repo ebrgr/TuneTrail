@@ -325,7 +325,7 @@ func (c *Subsonic) Lookup(ctx context.Context, req Request) Result {
 	c.mu.Lock()
 	cached, ok := c.cache[key]
 	c.mu.Unlock()
-	if ok && time.Now().Before(cached.until) {
+	if !req.BypassCache && ok && time.Now().Before(cached.until) {
 		return cached.result
 	}
 	result := c.lookup(ctx, s, missingRecording, missingArtists)

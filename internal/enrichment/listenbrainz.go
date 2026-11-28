@@ -30,6 +30,8 @@ type ListenBrainzRequest struct {
 	Snapshot   ingest.Snapshot
 	Recording  bool
 	Artists    []string
+	// BypassCache skips the in-memory mapper answer for a user-requested reconsult.
+	BypassCache bool
 }
 
 type listenBrainzKey struct {
@@ -106,23 +108,26 @@ func (c *ListenBrainz) Lookup(ctx context.Context, token string, request ListenB
 		query.Set("metadata", "true")
 		query.Set("inc", "artist")
 	}
-	cached, ok := c.fetch(ctx, token, listenBrainzKey{request.ProfileID, request.Generation, query.Encode()})
+	cached, ok := c.fetch(ctx, token, listenBrainzKey{request.ProfileID, request.Generation, query.Encode()}, request.BypassCache)
 	if !ok {
 		return Result{Status: Failed}
 	}
 	return cached.match.declarations(request, cached.at)
 }
 
-// fetch serializes requests across profiles and caches only successful HTTP responses.
-func (c *ListenBrainz) fetch(ctx context.Context, token string, key listenBrainzKey) (cachedListenBrainzMatch, bool) {
+// fetch serializes requests across profiles and caches only successful HTTP responses. A bypassed
+// fetch still writes the fresh answer, so the other listens keep using the refreshed cache.
+func (c *ListenBrainz) fetch(ctx context.Context, token string, key listenBrainzKey, bypass bool) (cachedListenBrainzMatch, bool) {
 	select {
 	case c.gate <- struct{}{}:
 		defer func() { <-c.gate }()
 	case <-ctx.Done():
 		return cachedListenBrainzMatch{}, false
 	}
-	if cached, ok := c.cache[key]; ok && time.Since(cached.at) < 10*time.Minute {
-		return cached, true
+	if !bypass {
+		if cached, ok := c.cache[key]; ok && time.Since(cached.at) < 10*time.Minute {
+			return cached, true
+		}
 	}
 	if time.Now().Before(c.cooldown) {
 		return cachedListenBrainzMatch{}, false

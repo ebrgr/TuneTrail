@@ -19,6 +19,6 @@ func (*ListenBrainzProvider) Instance() string { return ListenBrainzBase }
 func (p *ListenBrainzProvider) Lookup(ctx context.Context, req Request) Result {
 	return p.client.Lookup(ctx, req.Credential, ListenBrainzRequest{
 		ProfileID: req.ProfileID, Generation: req.Generation, Snapshot: req.Snapshot,
-		Recording: req.Recording, Artists: req.Artists,
+		Recording: req.Recording, Artists: req.Artists, BypassCache: req.BypassCache,
 	})
 }

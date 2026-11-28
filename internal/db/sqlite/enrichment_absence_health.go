@@ -351,7 +351,8 @@ func mustJSON(value any) []byte {
 // each entity in the same profile. Work is never duplicated and never disturbed: when any listen of
 // the entity already has a pending or working job, that job is left to ask the sources again with
 // the marks gone; otherwise one receipt reopens with a fresh attempt budget and without the stored
-// provider answers that would otherwise be replayed.
+// provider answers that would otherwise be replayed. The request is also remembered in memory so
+// the pass that runs after it reaches the external source instead of the providers' cached answer.
 func (s *Sqlite) ReconsultEnrichmentAbsences(ctx context.Context, profile int32, items []db.EnrichmentAbsenceRef) error {
 	return s.withIngestWriter(ctx, func(tx *sql.Conn) error {
 		for _, item := range items {
@@ -363,6 +364,10 @@ func (s *Sqlite) ReconsultEnrichmentAbsences(ctx context.Context, profile int32,
 			if _, err := tx.ExecContext(ctx, `DELETE FROM enrichment_absences WHERE profile_id=? AND `+column+`=?`, profile, item.ID); err != nil {
 				return err
 			}
+			// Every consultation of the entity that starts after this request must bypass the
+			// providers' in-memory caches, including work that was already queued.
+			key := reconsultKey{profile: profile, kind: item.Kind, id: item.ID}
+			s.markReconsulted(key)
 			var inFlight bool
 			err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM enrichment_jobs j
 				JOIN ingest_events e ON e.receipt_id=j.receipt_id
@@ -377,8 +382,9 @@ func (s *Sqlite) ReconsultEnrichmentAbsences(ctx context.Context, profile int32,
 			}
 			receipt, err := absenceRequeueReceipt(ctx, tx, profile, item)
 			if errors.Is(err, sql.ErrNoRows) {
-				// No listen with a receipt to queue: the marks are gone, and the next listen of
-				// this profile asks every source again.
+				// No listen with a receipt to queue and no in-flight work: nothing will consult
+				// the entity, so the bypass memory can go.
+				s.unmarkReconsulted(key)
 				continue
 			}
 			if err != nil {

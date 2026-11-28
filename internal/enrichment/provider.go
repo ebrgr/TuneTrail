@@ -64,6 +64,9 @@ type Request struct {
 	// from local evidence before the call.
 	Recording bool     `json:"-"`
 	Artists   []string `json:"-"`
+	// BypassCache skips a provider's in-memory answer so a user-requested reconsult reaches the
+	// external source; the fresh answer still replaces the cached one for the other listens.
+	BypassCache bool `json:"-"`
 	// Prior holds the MusicBrainz IDs that other sources already stored for this listen's
 	// recording and artists (Entity, Name, Field, Value and Source only). A provider reads it to
 	// leave alone the fields that are already resolved: the chain stops per field, not per receipt.

@@ -277,7 +277,7 @@ func (m *MusicBrainz) Lookup(ctx context.Context, req Request) Result {
 	m.mu.Lock()
 	cached, ok := m.cache[key]
 	m.mu.Unlock()
-	if ok && time.Now().Before(cached.until) {
+	if !req.BypassCache && ok && time.Now().Before(cached.until) {
 		return cached.result
 	}
 	// Bound ISRC lookups to four codes so the shared one-request-per-second budget leaves
