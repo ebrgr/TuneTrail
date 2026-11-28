@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.88] - 2026-11-28
+
 - The Health center lists the tracks, releases and artists whose enrichment sources answered without data, and can reconsult them to delete those answers and queue a new lookup (ISSUE-238).
 
 ## [0.87] - 2026-11-28
