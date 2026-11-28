@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Upgrading moves each profile relay into a single database table after the usual backup, keeping its address, token, approval and queued deliveries; earlier versions cannot open the upgraded database (ISSUE-205).
+
 ## [0.95] - 2026-11-28
 
 ### Fixed

@@ -209,8 +209,9 @@ const relayRestarts = `(url IS NULL OR tt_relay_canonical(url) IS NOT tt_relay_c
 // saveProfileRelay writes the endpoint and moves the queue state in one statement (ISSUE-205).
 // A configuration that restarts becomes an unapproved draft, without pause or backoff, and fences
 // earlier snapshots. Replacing a configured relay also starts a new generation with an empty queue
-// count; a first relay keeps both. A running lease is never touched.
-const saveProfileRelay = `INSERT INTO relay_destinations(profile_id,url,token,awaiting_approval) VALUES(?,?,?,1)
+// count; a first relay keeps both. A running lease is never touched. A new row starts at
+// configuration version 2, as if the state had been created and then configured.
+const saveProfileRelay = `INSERT INTO relay_destinations(profile_id,url,token,awaiting_approval,config_version) VALUES(?,?,?,1,2)
 	ON CONFLICT(profile_id) DO UPDATE SET url=excluded.url,token=excluded.token,
 		generation=generation+(url IS NOT NULL AND ` + relayRestarts + `),
 		open_count=iif(url IS NOT NULL AND ` + relayRestarts + `,0,open_count),

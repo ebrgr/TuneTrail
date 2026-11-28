@@ -32,6 +32,11 @@ def digests(path):
             clause = " WHERE status='active'" if table=='users' and 'status' in [r[1] for r in conn.execute('PRAGMA table_info(users)')] else ''
             rows = sorted(repr(row) for row in conn.execute(f'SELECT {columns} FROM "{table}"{clause}'))
             result[table] = hashlib.sha256('\n'.join(rows).encode()).hexdigest()
+        # Schema 30 keeps each relay endpoint and token with its queue state (ISSUE-205).
+        if 'profile_relays' not in result and 'url' in [r[1] for r in conn.execute('PRAGMA table_info(relay_destinations)')]:
+            rows = sorted(repr(row) for row in conn.execute(
+                'SELECT profile_id,url,token FROM relay_destinations WHERE url IS NOT NULL'))
+            result['profile_relays'] = hashlib.sha256('\n'.join(rows).encode()).hexdigest()
         return result
 
 
@@ -60,6 +65,11 @@ def check(path, version):
             types = {row[1]: row[2] for row in conn.execute("PRAGMA table_xinfo(ingest_events)")}
             assert "closed_at" not in types and types["listened_at"] == "INTEGER"
             assert {"stored_reason_codes", "stored_evidence", "stored_rule_version"} <= set(types)
+        if version >= 30:
+            # One table keeps each relay, without the synchronization triggers (ISSUE-205).
+            assert conn.execute("""SELECT count(*) FROM sqlite_master WHERE name='profile_relays'
+                OR (type='trigger' AND tbl_name='relay_destinations')""").fetchone() == (0,)
+            assert {"url", "token"} <= {row[1] for row in conn.execute("PRAGMA table_info(relay_destinations)")}
         assert conn.execute('PRAGMA foreign_key_check').fetchall() == []
 
 
@@ -155,6 +165,8 @@ def main():
                 conn.execute('INSERT INTO goose_db_version(version_id,is_applied) VALUES(3,1)')
                 conn.execute("INSERT INTO listening_profiles(id,slug,display_name,created_at) VALUES(2,'second','Second',0)")
                 conn.execute("INSERT INTO listens(profile_id,track_id,listened_at,client) VALUES(2,1,1700000002,'fictional')")
+                # A configured relay on an unresolvable host, so its address and token are compared too.
+                conn.execute("INSERT INTO profile_relays VALUES(2,'https://relay.invalid/prefix','fictional-relay-token')")
                 conn.commit()
             sources = [fixture]
         reports = []

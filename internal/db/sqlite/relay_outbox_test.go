@@ -554,7 +554,8 @@ func TestRelayBootstrapBinding(t *testing.T) {
 	execSQL(t, s, "UPDATE users SET role='admin',status='active',password=X'01' WHERE id=1")
 	require.NoError(t, s.SetProfileRelay(t.Context(), 1, "https://relay.test", "fixture"))
 	require.NoError(t, s.InitializeLegacyRelay(t.Context(), "http://ignored.test", "different"))
-	require.Equal(t, 1, scalar(t, s, "SELECT config_version FROM relay_destinations"))
+	// The bootstrap leaves the version of the first save (2 since the draft triggers of schema 21).
+	require.Equal(t, 2, scalar(t, s, "SELECT config_version FROM relay_destinations"))
 	require.Equal(t, 1, scalar(t, s, "SELECT count(*) FROM relay_destinations WHERE url='https://relay.test'"))
 }
 
