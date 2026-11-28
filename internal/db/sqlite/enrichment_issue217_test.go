@@ -160,12 +160,8 @@ func TestMusicBrainzMetadataIsReusedAfterRestart(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls++
 		paths = append(paths, r.URL.Path)
-		if strings.HasSuffix(r.URL.Path, "/ws/2/recording") {
-			fmt.Fprintf(w, `{"count":1,"recordings":[{"id":%q,"first-release-date":"2001"}]}`, strings.TrimPrefix(r.URL.Query().Get("query"), "rid:"))
-			return
-		}
 		id := r.URL.Path[strings.LastIndex(r.URL.Path, "/")+1:]
-		require.NoError(t, json.NewEncoder(w).Encode(map[string]any{"id": id, "genres": []any{map[string]any{"name": "Rock", "count": 5}}, "tags": []any{map[string]any{"name": "Live", "count": 3}}, "date": "2002-01", "release-group": map[string]any{"first-release-date": "2001"}, "country": "GB"}))
+		require.NoError(t, json.NewEncoder(w).Encode(map[string]any{"id": id, "first-release-date": "2001", "genres": []any{map[string]any{"name": "Rock", "count": 5}}, "tags": []any{map[string]any{"name": "Live", "count": 3}}, "date": "2002-01", "release-group": map[string]any{"first-release-date": "2001"}, "country": "GB"}))
 	}))
 	defer server.Close()
 	newRegistry := func() *enrichment.Registry {
@@ -183,7 +179,7 @@ func TestMusicBrainzMetadataIsReusedAfterRestart(t *testing.T) {
 	execSQL(t, s, `UPDATE artists SET musicbrainz_id=? WHERE id=(SELECT artist_id FROM artist_aliases WHERE alias='Values artist')`, "33333333-3333-4333-8333-333333333333")
 	_, err := s.ResolveNextEnrichmentChain(t.Context(), r)
 	require.NoError(t, err)
-	require.Equal(t, 4, calls)
+	require.Equal(t, 3, calls)
 	count := scalar(t, s, `SELECT count(*) FROM descriptive_metadata`)
 	require.Equal(t, 9, count)
 	r = newRegistry()
@@ -191,16 +187,15 @@ func TestMusicBrainzMetadataIsReusedAfterRestart(t *testing.T) {
 	resolveOccurrenceFixture(t, s, &mbz.MbzErrorCaller{})
 	_, err = s.ResolveNextEnrichmentChain(t.Context(), r)
 	require.NoError(t, err)
-	require.Equal(t, 4, calls)
+	require.Equal(t, 3, calls)
 	require.Equal(t, count, scalar(t, s, `SELECT count(*) FROM descriptive_metadata`))
 	third := admitOccurrenceFixture(t, s, ingest.Snapshot{Title: "Another song", Artist: "Values artist", Release: "Values album"}, 1700007650, "values-3")
 	resolveOccurrenceFixture(t, s, &mbz.MbzErrorCaller{})
 	execSQL(t, s, `UPDATE recordings SET musicbrainz_id=? WHERE id=(SELECT recording_id FROM ingest_events WHERE receipt_id=?)`, "55555555-5555-4555-8555-555555555555", third)
 	_, err = s.ResolveNextEnrichmentChain(t.Context(), r)
 	require.NoError(t, err)
-	require.Equal(t, 6, calls)
-	require.Equal(t, "/ws/2/recording/55555555-5555-4555-8555-555555555555", paths[4])
-	require.Equal(t, "/ws/2/recording", paths[5])
+	require.Equal(t, 4, calls)
+	require.Equal(t, "/ws/2/recording/55555555-5555-4555-8555-555555555555", paths[3])
 	otherRegistry := func() *enrichment.Registry {
 		other := enrichment.NewRegistry()
 		require.NoError(t, other.Register(enrichment.MusicBrainzDescriptor, enrichment.NewMusicBrainz(server.URL+"/other", "test", chainMusicBrainzBudget{client: server.Client()})))
@@ -215,7 +210,7 @@ func TestMusicBrainzMetadataIsReusedAfterRestart(t *testing.T) {
 		_, err = s.ResolveNextEnrichmentChain(t.Context(), other)
 		require.NoError(t, err)
 	}
-	require.Equal(t, 10, calls)
+	require.Equal(t, 7, calls)
 	require.Equal(t, beforeOther, scalar(t, s, `SELECT count(*) FROM descriptive_metadata`))
 	require.Equal(t, 3, scalar(t, s, `SELECT count(*) FROM enrichment_absences a JOIN metadata_sources src ON src.id=a.source_id WHERE src.instance=?`, server.URL+"/other"))
 }
@@ -226,12 +221,8 @@ func TestMusicBrainzMetadataUsesPriorSourceID(t *testing.T) {
 	calls := 0
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls++
-		if r.URL.Path == "/ws/2/recording" {
-			fmt.Fprintf(w, `{"count":1,"recordings":[{"id":%q,"first-release-date":"2000"}]}`, fixtureRecording)
-			return
-		}
 		id := r.URL.Path[strings.LastIndex(r.URL.Path, "/")+1:]
-		fmt.Fprintf(w, `{"id":%q,"genres":[{"name":"Rock","count":2}]}`, id)
+		fmt.Fprintf(w, `{"id":%q,"first-release-date":"2000","genres":[{"name":"Rock","count":2}]}`, id)
 	}))
 	defer server.Close()
 	r := enrichment.NewRegistry()
@@ -262,12 +253,8 @@ func TestMusicBrainzMetadataFencesChangedDeclarations(t *testing.T) {
 			execSQL(t, s, `INSERT INTO metadata_values(profile_id,recording_id,occurrence_id,event_id,kind,instance,value,source,observed_at)
  SELECT profile_id,recording_id,occurrence_id,event_id,'mbid','other',?,'other','2026-01-01' FROM ingest_events WHERE receipt_id=?`, "99999999-9999-4999-8999-999999999999", receipt)
 		}
-		if r.URL.Path == "/ws/2/recording" {
-			fmt.Fprintf(w, `{"count":1,"recordings":[{"id":%q,"first-release-date":"2000"}]}`, fixtureRecording)
-			return
-		}
 		id := r.URL.Path[strings.LastIndex(r.URL.Path, "/")+1:]
-		fmt.Fprintf(w, `{"id":%q,"genres":[{"name":"Rock","count":2}]}`, id)
+		fmt.Fprintf(w, `{"id":%q,"first-release-date":"2000","genres":[{"name":"Rock","count":2}]}`, id)
 	}))
 	defer server.Close()
 	r := enrichment.NewRegistry()

@@ -13,13 +13,8 @@ import (
 // TestMusicBrainzMetadataLimitsAndDates keeps voted genres separate from tags and dates.
 func TestMusicBrainzMetadataLimitsAndDates(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/ws/2/recording" {
-			require.Equal(t, "rid:"+recordingA, r.URL.Query().Get("query"))
-			fmt.Fprintf(w, `{"count":1,"recordings":[{"id":%q,"first-release-date":"2001-02"}]}`, recordingA)
-			return
-		}
 		id := r.URL.Path[strings.LastIndex(r.URL.Path, "/")+1:]
-		fmt.Fprintf(w, `{"id":%q,"genres":[{"name":"Rock","count":4},{"name":"Jazz","count":4},{"name":"Folk","count":1}],"tags":[{"name":"Rock","count":5},{"name":"Favorite","count":4},{"name":"Live","count":3},{"name":"Rare","count":2}],"date":"2004-03-01","release-group":{"first-release-date":"2003"},"country":"GB"}`, id)
+		fmt.Fprintf(w, `{"id":%q,"first-release-date":"2001-02","genres":[{"name":"Rock","count":4},{"name":"Jazz","count":4},{"name":"Folk","count":1}],"tags":[{"name":"Rock","count":5},{"name":"Favorite","count":4},{"name":"Live","count":3},{"name":"Rare","count":2}],"date":"2004-03-01","release-group":{"first-release-date":"2003"},"country":"GB"}`, id)
 	}))
 	defer server.Close()
 	b := &mbCountingBudget{client: server.Client()}
@@ -28,7 +23,7 @@ func TestMusicBrainzMetadataLimitsAndDates(t *testing.T) {
 	require.Equal(t, Found, result.Status)
 	require.False(t, result.Retryable)
 	require.Len(t, result.MetadataOutcomes, 3)
-	require.Equal(t, 4, b.calls)
+	require.Equal(t, 3, b.calls)
 	fields := map[string][]string{}
 	for _, d := range result.Declarations {
 		fields[d.Entity+"/"+d.Field] = append(fields[d.Entity+"/"+d.Field], d.Value)
@@ -72,25 +67,20 @@ func TestMusicBrainzIncompleteResponseDoesNotMarkAbsence(t *testing.T) {
 	require.Empty(t, got.MetadataOutcomes)
 }
 
-// TestMusicBrainzMetadataPartialResponse never takes an earliest date from a truncated list.
+// TestMusicBrainzMetadataPartialResponse uses the direct date even with a truncated release list.
 func TestMusicBrainzMetadataPartialResponse(t *testing.T) {
 	for _, tc := range []struct {
 		name         string
 		searchStatus int
-		searchBody   string
 		retry        bool
 	}{
-		{"unavailable search", 503, "", true},
-		{"ambiguous search", 200, `{"count":2,"recordings":[{"id":"` + recordingA + `","first-release-date":"2020"}]}`, false},
+		{"unavailable lookup", 503, true},
+		{"truncated releases", 200, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if r.URL.Path == "/ws/2/recording" {
-					w.WriteHeader(tc.searchStatus)
-					fmt.Fprint(w, tc.searchBody)
-					return
-				}
-				fmt.Fprintf(w, `{"id":%q,"genres":[{"name":"Rock","count":1}],"releases":[{"date":"2020"}]}`, recordingA)
+				w.WriteHeader(tc.searchStatus)
+				fmt.Fprintf(w, `{"id":%q,"first-release-date":"1999","genres":[{"name":"Rock","count":1}],"releases":[{"date":"2020"}],"release-count":100}`, recordingA)
 			}))
 			defer server.Close()
 			p := NewMusicBrainz(server.URL, "test", &mbCountingBudget{client: server.Client()})
@@ -99,8 +89,9 @@ func TestMusicBrainzMetadataPartialResponse(t *testing.T) {
 			if tc.retry {
 				require.Empty(t, got.Declarations)
 			} else {
-				require.Len(t, got.Declarations, 1)
+				require.Len(t, got.Declarations, 2)
 				require.Equal(t, "genre", got.Declarations[0].Field)
+				require.Equal(t, "1999", got.Declarations[1].Value)
 				require.Len(t, got.MetadataOutcomes, 1)
 				require.False(t, got.MetadataOutcomes[0].Empty)
 			}
@@ -169,6 +160,7 @@ func TestMusicBrainzMetadataBudgetBoundsPerWork(t *testing.T) {
 	for i := range targets {
 		targets[i] = MetadataTarget{Entity: "artist", MBID: mbArtistID, Name: fmt.Sprint(i)}
 	}
+	targets[0] = MetadataTarget{Entity: "recording", MBID: recordingA}
 	got := p.Lookup(t.Context(), Request{Chain: ChainMetadata, MetadataTargets: targets})
 	require.Equal(t, 4, b.calls)
 	require.Len(t, got.MetadataOutcomes, 4)

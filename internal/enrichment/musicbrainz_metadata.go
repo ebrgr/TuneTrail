@@ -115,11 +115,7 @@ func (m *MusicBrainz) lookupMetadata(ctx context.Context, targets []MetadataTarg
 	result := Result{Status: Absent}
 	calls := 0
 	for _, target := range targets {
-		needed := 1
-		if target.Entity == "recording" {
-			needed = 2
-		}
-		if calls+needed > metadataCallLimit {
+		if calls >= metadataCallLimit {
 			result.Retryable = true
 			break
 		}
@@ -151,34 +147,7 @@ func (m *MusicBrainz) lookupMetadata(ctx context.Context, targets []MetadataTarg
 			result.MetadataOutcomes = append(result.MetadataOutcomes, MetadataOutcome{Target: target, Empty: true})
 			continue
 		}
-		if target.Entity == "recording" {
-			// The recording search index exposes the earliest date without assuming that an
-			// included release list is complete (lookups cap linked entities at 25).
-			var search struct {
-				Count      *int `json:"count"`
-				Recordings []struct {
-					ID               string `json:"id"`
-					FirstReleaseDate string `json:"first-release-date"`
-				} `json:"recordings"`
-			}
-			calls++
-			err = m.metadataCall(ctx, "/ws/2/recording", url.Values{"fmt": {"json"}, "query": {"rid:" + id.String()}, "limit": {"2"}}, &search)
-			if err != nil {
-				result.Retryable = true
-				continue
-			}
-			if search.Count == nil {
-				result.Retryable = true
-				continue
-			}
-			if *search.Count != 1 || len(search.Recordings) != 1 || !strings.EqualFold(search.Recordings[0].ID, id.String()) {
-				// An inconclusive index result cannot supply a date, but the direct MBID
-				// lookup still provides independently usable genres.
-				response.FirstReleaseDate = ""
-			} else {
-				response.FirstReleaseDate = search.Recordings[0].FirstReleaseDate
-			}
-		}
+		// The direct recording response contains the earliest publication date.
 		before := len(result.Declarations)
 		add := func(field, value string) {
 			if value != "" {

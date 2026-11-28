@@ -1,9 +1,10 @@
 package sqlite
 
 import (
+	"bytes"
 	"context"
-	"crypto/sha256"
 	"database/sql"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -27,21 +28,13 @@ func metadataIdentityEvidence(ctx context.Context, q enrichmentReader, c enrichm
 	return evidence, err
 }
 
-// metadataLookupKey binds a negative answer to every known identifier in the request.
+// metadataLookupKey stores the MBID for a single queried entity.
 func metadataLookupKey(target enrichment.MetadataTarget) ([]byte, error) {
 	id, err := uuid.Parse(target.MBID)
 	if err != nil || id == uuid.Nil {
 		return nil, fmt.Errorf("invalid metadata MBID")
 	}
-	if target.Entity != "release" || target.GroupMBID == "" {
-		return id[:], nil
-	}
-	group, err := uuid.Parse(target.GroupMBID)
-	if err != nil || group == uuid.Nil {
-		return nil, fmt.Errorf("invalid release group MBID")
-	}
-	hash := sha256.Sum256(append(id[:], group[:]...))
-	return hash[:16], nil
+	return id[:], nil
 }
 
 // metadataTargets selects only bound entities that this source has not answered conclusively.
@@ -83,6 +76,35 @@ func (s *Sqlite) metadataTargets(ctx context.Context, c enrichmentClaim, snap in
 		key, err := metadataLookupKey(target)
 		if err != nil {
 			return err
+		}
+		if entity == "release" || entity == "release-group" {
+			// Missing identifiers do not contradict a previous answer for this release.
+			var oldRelease, oldGroup []byte
+			err := s.db.QueryRowContext(ctx, `SELECT a.mbid,a.group_mbid FROM enrichment_absences a JOIN metadata_sources s ON s.id=a.source_id WHERE a.profile_id=? AND a.release_id=? AND s.source=? AND s.instance=?`, c.profile, entityID, source, instance).Scan(&oldRelease, &oldGroup)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return err
+			}
+			if err == nil {
+				var release, group []byte
+				if entity == "release-group" {
+					group = key
+				} else {
+					release = key
+					if target.GroupMBID != "" {
+						parsed, err := uuid.Parse(target.GroupMBID)
+						if err != nil {
+							return err
+						}
+						group = parsed[:]
+					}
+				}
+				changed := (release != nil && !bytes.Equal(release, oldRelease)) || (group != nil && !bytes.Equal(group, oldGroup))
+				if !changed {
+					return nil
+				}
+				targets = append(targets, target)
+				return nil
+			}
 		}
 		var complete bool
 		kindFilter := ""
@@ -167,13 +189,24 @@ func storeEnrichmentAbsence(ctx context.Context, tx *sql.Conn, c enrichmentClaim
 	if source == "" || instance == "" {
 		return nil
 	}
-	var mbid any
+	var mbid, group any
 	if withMBID {
 		key, err := metadataLookupKey(target)
 		if err != nil {
 			return err
 		}
-		mbid = key
+		if target.Entity == "release-group" {
+			group = key
+		} else {
+			mbid = key
+			if target.Entity == "release" && target.GroupMBID != "" {
+				id, err := uuid.Parse(target.GroupMBID)
+				if err != nil || id == uuid.Nil {
+					return fmt.Errorf("invalid release group MBID")
+				}
+				group = id[:]
+			}
+		}
 	}
 	var column string
 	var entityID int64
@@ -198,9 +231,38 @@ func storeEnrichmentAbsence(ctx context.Context, tx *sql.Conn, c enrichmentClaim
 	if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO metadata_sources(source,instance) VALUES(?,?)`, source, instance); err != nil {
 		return err
 	}
+	if target.Entity == "release" || target.Entity == "release-group" {
+		// Retain identifiers omitted by this listen while updating identifiers it supplied.
+		res, err := tx.ExecContext(ctx, `UPDATE enrichment_absences SET mbid=coalesce(?,mbid),group_mbid=coalesce(?,group_mbid) WHERE profile_id=? AND release_id=? AND source_id IN (SELECT id FROM metadata_sources WHERE source=? AND instance=?)`, mbid, group, c.profile, entityID, source, instance)
+		if err != nil {
+			return err
+		}
+		n, err := res.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if n > 0 {
+			return nil
+		}
+		_, err = tx.ExecContext(ctx, `INSERT INTO enrichment_absences(profile_id,source_id,release_id,mbid,group_mbid) SELECT ?,id,?,?,? FROM metadata_sources WHERE source=? AND instance=?`, c.profile, entityID, mbid, group, source, instance)
+		return err
+	}
 	// Replace the old MBID-specific answer atomically when the identifier changes.
 	_, err := tx.ExecContext(ctx, `INSERT OR REPLACE INTO enrichment_absences(profile_id,source_id,`+column+`,mbid) SELECT ?,id,?,? FROM metadata_sources WHERE source=? AND instance=?`, c.profile, entityID, mbid, source, instance)
 	return err
+}
+
+// retainReleaseAbsence preserves an existing marker when a different release identifier succeeds.
+func retainReleaseAbsence(ctx context.Context, tx *sql.Conn, c enrichmentClaim, source, instance string, target enrichment.MetadataTarget) (bool, error) {
+	if target.Entity != "release" && target.Entity != "release-group" {
+		return false, nil
+	}
+	var exists bool
+	err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM enrichment_absences a JOIN metadata_sources s ON s.id=a.source_id JOIN occurrences o ON o.release_id=a.release_id WHERE a.profile_id=? AND o.id=? AND s.source=? AND s.instance=?)`, c.profile, c.occurrence, source, instance).Scan(&exists)
+	if err != nil || !exists {
+		return false, err
+	}
+	return true, storeEnrichmentAbsence(ctx, tx, c, source, instance, target, true)
 }
 
 // clearEnrichmentAbsence removes an obsolete negative answer after a successful replacement.

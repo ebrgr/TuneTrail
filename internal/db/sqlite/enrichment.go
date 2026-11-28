@@ -480,8 +480,17 @@ func (s *Sqlite) finishEnrichmentStep(ctx context.Context, c enrichmentClaim, d 
 					if err := storeEnrichmentAbsence(ctx, tx, c, d.Source, p.Instance(), outcome.Target, true); err != nil {
 						return err
 					}
-				} else if err := clearEnrichmentAbsence(ctx, tx, c, d.Source, p.Instance(), outcome.Target); err != nil {
-					return err
+				} else {
+					// Keep the other release identifier when a later lookup supplies new evidence.
+					kept, err := retainReleaseAbsence(ctx, tx, c, d.Source, p.Instance(), outcome.Target)
+					if err != nil {
+						return err
+					}
+					if !kept {
+						if err := clearEnrichmentAbsence(ctx, tx, c, d.Source, p.Instance(), outcome.Target); err != nil {
+							return err
+						}
+					}
 				}
 			}
 		}
