@@ -1,4 +1,7 @@
 {
+  "admin.manage.link_credit_to": "Artist ID for {{.Name}}",
+  "admin.manage.link_credit": "Link {{.Name}}",
+  "admin.manage.artist_candidate": "{{.Name}} (ID {{.ID}})",
   "admin.health.open_items": "Open items",
   "admin.health.metadata_issues": "Missing or incomplete metadata",
   "admin.health.relay_pending": "Pending Outbox deliveries",

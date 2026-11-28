@@ -51,6 +51,7 @@ func (c *occurrenceReleaseCache) occurrenceReleaseLookup(ctx context.Context, id
 }
 
 type occurrenceProof struct {
+	profile                           int32
 	aliasSource                       string
 	fileDeclared                      bool
 	artists                           map[string]int64
@@ -216,6 +217,7 @@ func (s *Sqlite) finishOccurrence(ctx context.Context, r claimedReceipt, proof o
 		if len(artistConflicts) != 0 {
 			return writeOccurrenceDecision(ctx, tx, r, occurrenceMatch{}, "pending_identity", "ambiguous_artist_mbid", precision, artistConflicts, "", proof.evidence)
 		}
+		proof.profile = r.profile
 		proof.aliasSource = "Canonical"
 		if r.snapshot.OwnerImport && proof.fileDeclared {
 			proof.aliasSource = fmt.Sprintf("%s%d", db.ImportedAliasPrefix, r.profile)
@@ -283,6 +285,17 @@ func (s *Sqlite) finishOccurrence(ctx context.Context, r claimedReceipt, proof o
 			}
 			match, err = createOccurrence(ctx, tx, r.snapshot, proof, match)
 			if err != nil {
+				return err
+			}
+			if proof.fileDeclared {
+				r.ignoredMBIDConflicts, err = bindFileMBIDs(ctx, tx, r.snapshot, match, proof)
+				if err != nil {
+					return err
+				}
+			}
+		} else if r.snapshot.Release == "" {
+			// Reusing an old unresolved occurrence must also create truly unknown artists.
+			if err := createUnknownStandaloneCredits(ctx, tx, match.id, proof, r.snapshot.NativeArtistImages); err != nil {
 				return err
 			}
 			if proof.fileDeclared {

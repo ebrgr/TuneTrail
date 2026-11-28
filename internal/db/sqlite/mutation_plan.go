@@ -216,6 +216,11 @@ func planCatalogIn(ctx context.Context, tx *sql.Tx, p db.CatalogPlan) (db.Catalo
 		// Album-level artist relationships also affect listeners of those tracks.
 		tracks = `SELECT track_id FROM artist_tracks WHERE artist_id=? UNION SELECT occurrence_id FROM occurrence_credits WHERE artist_id=? UNION SELECT id FROM tracks WHERE release_id IN (SELECT release_id FROM artist_releases WHERE artist_id=?)`
 		args = []any{p.From, p.From, p.From}
+		// The merge also changes exact unresolved credits made unique by removing the source.
+		if p.Action == "merge" {
+			tracks += ` UNION SELECT occurrence_id FROM (` + mergedStandaloneCredits() + `)`
+			args = append(args, p.From, p.To, p.From, p.To)
+		}
 
 	}
 	count := func(q string, a ...any) (int64, error) {

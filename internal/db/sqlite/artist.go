@@ -671,6 +671,7 @@ func (s *Sqlite) MergeArtists(ctx context.Context, fromId, toId int32, replaceIm
 	return tx.Commit()
 }
 
+// mergeArtistsIn transfers catalog relations and resolves credits made unique by this merge.
 func mergeArtistsIn(ctx context.Context, tx *sql.Tx, fromId, toId int32, replaceImage bool) error {
 	if err := requireMergeRows(ctx, tx, "artists", fromId, toId); err != nil {
 		return err
@@ -714,6 +715,9 @@ func mergeArtistsIn(ctx context.Context, tx *sql.Tx, fromId, toId int32, replace
 	// Preserve scoped values and the supporting occurrence credits across a merge.
 	if err := mergeMetadataArtist(ctx, tx, fromId, toId); err != nil {
 		return fmt.Errorf("MergeArtists: preserve metadata: %w", err)
+	}
+	if err := relinkMergedStandaloneCredits(ctx, tx, fromId, toId); err != nil {
+		return fmt.Errorf("MergeArtists: link exact credits: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM artists WHERE id = ?`, fromId); err != nil {
 		return fmt.Errorf("MergeArtists: delete from: %w", err)

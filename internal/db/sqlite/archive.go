@@ -168,15 +168,17 @@ func (c archiveCatalog) createOccurrence(ctx context.Context, item *db.ExportIte
 			return 0, err
 		}
 		for i, artist := range item.Artists {
-			var artistID any
+			var artistID int64
 			if artist.ID > 0 {
-				id, err := c.restoreArtist(ctx, artist)
-				if err != nil {
-					return 0, err
-				}
-				artistID = id
+				artistID, err = c.restoreArtist(ctx, artist)
+			} else {
+				// ID zero is a received name, not a portable archive identity.
+				artistID, err = standaloneArtist(ctx, c.tx, c.profile, artist.Name, db.ImportedAliasSource(ctx, "Canonical"), "", true)
 			}
-			if _, err := c.tx.ExecContext(ctx, `INSERT INTO occurrence_credits(occurrence_id,position,name,artist_id) VALUES(?,?,?,?)`, occurrence, i, artist.Name, artistID); err != nil {
+			if err != nil {
+				return 0, err
+			}
+			if _, err := c.tx.ExecContext(ctx, `INSERT INTO occurrence_credits(occurrence_id,position,name,artist_id) VALUES(?,?,?,nullif(?,0))`, occurrence, i, artist.Name, artistID); err != nil {
 				return 0, err
 			}
 		}

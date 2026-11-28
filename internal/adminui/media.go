@@ -52,6 +52,8 @@ type mediaView struct {
 	Various                         bool
 	AmbiguousTime                   bool
 	Artists                         []*models.Artist
+	UnlinkedCredits                 []db.OccurrenceCredit
+	Standalone                      bool
 	AlbumID                         int32
 	Listens                         []*models.Listen
 	Values                          url.Values
@@ -70,7 +72,7 @@ func actionSection(action string) string {
 		return "aliases"
 	case "metadata":
 		return "metadata"
-	case "artist-add", "artist-remove", "primary-artist":
+	case "artist-add", "artist-remove", "credit-link", "primary-artist":
 		return "artists"
 	case "listen-add", "listen-delete":
 		return "listens"
@@ -319,19 +321,26 @@ func (h *Handler) mediaPage(w http.ResponseWriter, r *http.Request, identity adm
 		if err == nil {
 			v.Name = x.Title
 			v.AlbumID = x.AlbumID
-			album, e := h.store.GetAlbum(ctx, db.GetAlbumOpts{ID: x.AlbumID})
-			if e != nil {
-				err = e
-				break
-			}
-			v.AlbumName = album.Title
-			if album.MbzID != nil {
-				v.SuggestedURL = "https://coverartarchive.org/release/" + album.MbzID.String() + "/front"
+			v.Standalone = x.AlbumID == 0
+			if v.Standalone {
+				v.UnlinkedCredits, err = h.store.GetUnlinkedOccurrenceCredits(ctx, id)
+			} else {
+				album, e := h.store.GetAlbum(ctx, db.GetAlbumOpts{ID: x.AlbumID})
+				if e != nil {
+					err = e
+					break
+				}
+				v.AlbumName = album.Title
+				if album.MbzID != nil {
+					v.SuggestedURL = "https://coverartarchive.org/release/" + album.MbzID.String() + "/front"
+				}
 			}
 			if x.MbzID != nil {
 				v.MBID = x.MbzID.String()
 			}
-			v.Aliases, err = h.store.GetAllTrackAliases(ctx, id)
+			if err == nil {
+				v.Aliases, err = h.store.GetAllTrackAliases(ctx, id)
+			}
 			if err == nil {
 				v.Artists, err = h.store.GetArtistsForTrack(ctx, id)
 			}
@@ -627,6 +636,20 @@ func (h *Handler) mediaAction(w http.ResponseWriter, r *http.Request, identity a
 			various = &b
 		}
 		err = admin.UpdateMediaMetadata(r.Context(), h.store, identity.User, kind, id, f.SingleValue("mbid"), various)
+	case "credit-link":
+		if kind != "track" || !fields(f, "profile_id", "profile_slug", "position", "credit_name", "artist_id") {
+			err = db.ErrInvalidInput
+			break
+		}
+		var artist int32
+		artist, err = parseID(f.SingleValue("artist_id"))
+		position, positionErr := strconv.Atoi(f.SingleValue("position"))
+		if positionErr != nil || position < 0 {
+			err = db.ErrInvalidInput
+		}
+		if err == nil {
+			err = admin.LinkOccurrenceCredit(r.Context(), h.store, identity.User, id, position, f.SingleValue("credit_name"), artist)
+		}
 	case "artist-add", "artist-remove":
 		if kind != "track" || !fields(f, "profile_id", "profile_slug", "artist_id") {
 			err = db.ErrInvalidInput

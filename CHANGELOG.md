@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Listens without an album now create unknown artists, resolve exact credits after artist merges, and let catalog managers link unresolved credits (ISSUE-242).
+
 ## [0.93] - 2026-11-28
 
 - MusicBrainz mirror URLs with embedded credentials are now rejected, enrichment records only a credential-free instance hash, and startup replaces instances recorded with the raw URL; backups made before this version keep the old text (ISSUE-226).

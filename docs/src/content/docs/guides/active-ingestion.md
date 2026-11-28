@@ -123,6 +123,15 @@ activity, discovery dates, and artist history, once per artist for each listen.
 Track pages and history show all received credits; an unlinked name is displayed
 without an artist link and does not count as a catalog artist. Reading these
 credits does not create artists or link unresolved names.
+When accepting a listen without an album, an unknown artist name creates
+an artist and subsequent listens reuse it. Exact names shared by multiple artists
+remain unlinked. Merging those artists links exact unresolved credits in the same
+transaction when the remaining artist is unique for every listening profile;
+owner-import aliases remain scoped to their profile. Other unresolved credits can
+be linked by a catalog manager from the track's **Edit** page: search for the
+artist, then enter its ID beside the received credit and select **Link**. The form
+also works without JavaScript. TuneTrail archive restoration follows the same
+name rules for credits exported without an artist ID.
 A matching title or exact alias and the same ordered artist credits reuse an
 existing release-less occurrence. An explicit recording MusicBrainz ID
 identifies the recording, and multiple matching occurrences stay pending.

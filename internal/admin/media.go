@@ -160,3 +160,14 @@ func ChangeTrackArtist(ctx context.Context, s MediaStore, user *models.User, tra
 	}
 	return s.UpdateTrack(ctx, opts)
 }
+
+// LinkOccurrenceCredit requires catalog management even when the occurrence is in the caller's profile.
+func LinkOccurrenceCredit(ctx context.Context, s interface {
+	SessionReader
+	db.OccurrenceCreditStore
+}, user *models.User, occurrence int32, position int, name string, artist int32) error {
+	if err := AuthorizeService(ctx, s, user, ManageCatalog, nil); err != nil {
+		return err
+	}
+	return s.LinkOccurrenceCredit(db.WithoutProfile(ctx), occurrence, position, name, artist)
+}

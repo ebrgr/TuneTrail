@@ -148,6 +148,9 @@
           {{if .Artists}}
             <h2>{{tr "admin.text.artists" "Artists"}}</h2>
             {{range .Artists}}
+              {{if $.Standalone}}
+                {{if gt .ID 0}}<p>{{.Name}}</p>{{end}}
+              {{else}}
               <div class="manage-artist-row">
               <form class="manage-row" method="post" data-enhance action="/{{$.Profile.Slug}}/manage/{{$.Kind}}/{{$.ID}}/primary-artist">
                 <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
@@ -174,7 +177,23 @@
                 </form>
               {{end}}
               </div>
+              {{end}}
             {{end}}
+          {{end}}
+          {{range .UnlinkedCredits}}
+            <form method="post" data-enhance action="/{{$.Profile.Slug}}/manage/track/{{$.ID}}/credit-link">
+              <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+              <input type="hidden" name="submission_token" value="{{$.Submission}}">
+              <input type="hidden" name="profile_id" value="{{$.Profile.ID}}">
+              <input type="hidden" name="profile_slug" value="{{$.Profile.Slug}}">
+              <input type="hidden" name="return_to" value="{{$.ReturnTo}}">
+              <input type="hidden" name="position" value="{{.Position}}">
+              <input type="hidden" name="credit_name" value="{{.Name}}">
+              <label>{{trn "admin.manage.link_credit_to" "Artist ID for {{.Name}}" "Name" .Name}}
+                <input name="artist_id" type="number" min="1" required>
+              </label>
+              <button>{{trn "admin.manage.link_credit" "Link {{.Name}}" "Name" .Name}}</button>
+            </form>
           {{end}}
           {{if eq .Kind "track"}}
             <h2 class="manage-search-heading">{{tr "admin.text.track_artists" "Track artists"}}</h2>
@@ -187,6 +206,7 @@
               <button>{{tr "admin.text.search" "Search"}}</button>
             </form>
             {{template "manage/artist-results" .}}
+            {{if not .Standalone}}
             <details class="manage-advanced"><summary>{{tr "admin.text.existing_artist_id" "Existing artist ID"}}</summary>
             <form method="post" data-enhance action="/{{.Profile.Slug}}/manage/track/{{.ID}}/artist-add">
               <input type="hidden" name="csrf_token" value="{{.CSRF}}">
@@ -202,6 +222,7 @@
               <button>{{tr "admin.text.add_artist" "Add artist"}}</button>
             </form>
             </details>
+            {{end}}
           {{end}}
   </div>
 {{end}}
@@ -470,9 +491,9 @@
           {{- if eq .Task ""}}
             {{template "manage/index" .}}
           {{- else if eq .Task "edit"}}
-            {{template "manage/aliases" .}}
+            {{if not .Standalone}}{{template "manage/aliases" .}}{{end}}
             {{template "manage/artists" .}}
-            {{template "manage/metadata" .}}
+            {{if not .Standalone}}{{template "manage/metadata" .}}{{end}}
           {{- else if or (eq .Task "listens") (eq .Task "add-listen")}}
             {{template "manage/listens" .}}
           {{- else if eq .Task "listen"}}
@@ -488,6 +509,9 @@
   <div id="artist-results" class="manage-search-results" {{if eq .Section "artist-results"}}data-section{{end}}>
     <p class="sr-only" role="status" data-search-status></p>
             {{range .ArtistResults}}
+              {{if $.Standalone}}
+                <p>{{trn "admin.manage.artist_candidate" "{{.Name}} (ID {{.ID}})" "Name" .Name "ID" .ID}}</p>
+              {{else}}
               <form method="post" data-enhance action="/{{$.Profile.Slug}}/manage/track/{{$.ID}}/artist-add">
                 <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
                 <input type="hidden" name="submission_token" value="{{$.Submission}}">
@@ -497,6 +521,7 @@
                 <input type="hidden" name="artist_id" value="{{.ID}}">
                 <button>{{trn "admin.manage.add_artist" "Add {{.Name}}" "Name" .Name}}</button>
               </form>
+              {{end}}
             {{end}}
   </div>
 {{end}}

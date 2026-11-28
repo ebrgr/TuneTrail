@@ -82,6 +82,19 @@ func identifyOccurrenceArtists(ctx context.Context, tx *sql.Conn, profile int32,
 			identified[name] = first
 		}
 	}
+	// Standalone identity uses only aliases visible to the destination profile.
+	if snapshot.Release == "" {
+		for _, name := range names {
+			if identified[name] != 0 {
+				continue
+			}
+			artist, err := standaloneArtist(ctx, tx, profile, name, "", "", false)
+			if err != nil {
+				return nil, nil, err
+			}
+			identified[name] = artist
+		}
+	}
 	return identified, nil, nil
 }
 
@@ -99,7 +112,7 @@ func occurrenceCreditJSON(snapshot ingest.Snapshot, identified map[string]int64)
 func resolveOccurrence(ctx context.Context, tx *sql.Conn, snapshot ingest.Snapshot, proof occurrenceProof) (occurrenceMatch, []string, error) {
 	// Release-less presentations are matched without track position or release proof.
 	if snapshot.Release == "" {
-		return resolveStandaloneOccurrence(ctx, tx, snapshot, proof.artists)
+		return resolveStandaloneOccurrence(ctx, tx, snapshot, proof.artists, proof.profile)
 	}
 	var match occurrenceMatch
 	if proof.evidence != nil && proof.evidence.ReleaseTitleDiffers {
@@ -250,8 +263,9 @@ func resolveOccurrence(ctx context.Context, tx *sql.Conn, snapshot ingest.Snapsh
 }
 
 // resolveStandaloneOccurrence matches only release-less presentations with exact,
-// ordered credits. A recording MBID narrows identity without supplying an album.
-func resolveStandaloneOccurrence(ctx context.Context, tx *sql.Conn, snapshot ingest.Snapshot, identified map[string]int64) (occurrenceMatch, []string, error) {
+// ordered credits, using linked identities or exact unresolved slots rather than foreign homonyms.
+// Unresolved slots stay within their listening profile. A recording MBID supplies no album.
+func resolveStandaloneOccurrence(ctx context.Context, tx *sql.Conn, snapshot ingest.Snapshot, identified map[string]int64, profile int32) (occurrenceMatch, []string, error) {
 	var match occurrenceMatch
 	credits, err := occurrenceCreditJSON(snapshot, identified)
 	if err != nil {
@@ -275,9 +289,9 @@ func resolveStandaloneOccurrence(ctx context.Context, tx *sql.Conn, snapshot ing
 		  AND NOT EXISTS (
 		    SELECT 1 FROM credits c WHERE NOT EXISTS (
 		      SELECT 1 FROM occurrence_credits oc WHERE oc.occurrence_id=o.id AND oc.position=c.position
-		      AND (oc.artist_id=c.artist_id OR (c.artist_id=0 AND (oc.name=c.name OR EXISTS (
-		        SELECT 1 FROM artist_aliases a WHERE a.artist_id=oc.artist_id AND a.alias=c.name AND (a.is_primary=1 OR a.source NOT LIKE 'ProfileImport:%')))))))
-		ORDER BY o.id LIMIT 33`, string(credits), mbid, match.recording, snapshot.Title, snapshot.Title)
+		      AND ((c.artist_id<>0 AND oc.artist_id=c.artist_id) OR (oc.artist_id IS NULL AND oc.name=c.name COLLATE BINARY
+		        AND NOT EXISTS (SELECT 1 FROM listens l WHERE l.track_id=o.id AND l.profile_id<>?)))))
+		ORDER BY o.id LIMIT 33`, string(credits), mbid, match.recording, snapshot.Title, snapshot.Title, profile)
 	if err != nil {
 		return match, nil, err
 	}
@@ -383,25 +397,17 @@ func createOccurrence(ctx context.Context, tx *sql.Conn, snapshot ingest.Snapsho
 		if err != nil {
 			return match, err
 		}
-		// Offline file credits with declarations need a durable artist even without a release.
-		for name := range fileArtistDeclarations(snapshot) {
-			if !proof.fileDeclared || proof.artists[name] != 0 {
-				continue
-			}
-			conflicts, err := occurrenceCreditConflicts(ctx, tx, []string{name})
-			if err != nil {
-				return match, err
-			}
-			if len(conflicts) == 0 {
-				if _, err := ensureOccurrenceArtists(ctx, tx, []string{name}, proof.artists, proof.aliasSource, snapshot.NativeArtistImages); err != nil {
+		// Unknown exact names create artists; homonyms keep the received name without a link.
+		for position, name := range observedCredits(snapshot) {
+			artist := proof.artists[name]
+			if artist == 0 {
+				artist, err = standaloneArtist(ctx, tx, proof.profile, name, proof.aliasSource, snapshot.NativeArtistImages[name], true)
+				if err != nil {
 					return match, err
 				}
 			}
-		}
-		// Keep the observed name even when its exact alias cannot identify one artist.
-		for position, name := range observedCredits(snapshot) {
 			if _, err := tx.ExecContext(ctx, `INSERT INTO occurrence_credits(occurrence_id,position,name,artist_id)
-				VALUES(?,?,?,coalesce(nullif(?,0),(SELECT min(artist_id) FROM artist_aliases WHERE alias=? COLLATE BINARY AND (is_primary=1 OR source NOT LIKE 'ProfileImport:%') HAVING count(DISTINCT artist_id)=1)))`, match.id, position, name, proof.artists[name], name); err != nil {
+				VALUES(?,?,?,nullif(?,0))`, match.id, position, name, artist); err != nil {
 				return match, err
 			}
 		}

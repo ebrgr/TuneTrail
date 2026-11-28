@@ -38,6 +38,7 @@ var templates = webassets.FS{Prefix: "admin"}
 
 // Store contains the existing persistence contracts; no implementation-specific database is needed.
 type Store interface {
+	db.OccurrenceCreditStore
 	db.UserStore
 	admin.ProfileAccountStore
 	db.ProfileStore
