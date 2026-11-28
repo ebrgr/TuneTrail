@@ -202,9 +202,10 @@ func (s *Sqlite) initializeLegacyRelay(ctx context.Context, url, token string, r
 	return nil
 }
 
-// relayRestarts is true when a save starts a configuration: the profile had no relay, or the endpoint
-// identity or the token changed. Unqualified columns hold the values from before the save.
-const relayRestarts = `(url IS NULL OR tt_relay_canonical(url) IS NOT tt_relay_canonical(excluded.url) OR token IS NOT excluded.token)`
+// relayRestarts is true when a save starts a configuration: the endpoint identity or the token changed.
+// A profile without a relay has a NULL token, which differs from every saved one. Unqualified columns
+// hold the values from before the save.
+const relayRestarts = `(tt_relay_canonical(url) IS NOT tt_relay_canonical(excluded.url) OR token IS NOT excluded.token)`
 
 // saveProfileRelay writes the endpoint and moves the queue state in one statement (ISSUE-205).
 // A configuration that restarts becomes an unapproved draft, without pause or backoff, and fences

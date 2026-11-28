@@ -11,6 +11,9 @@ import (
 	"time"
 
 	"github.com/ebrgr/TuneTrail/internal/db"
+	"github.com/ebrgr/TuneTrail/internal/enrichment"
+	"github.com/ebrgr/TuneTrail/internal/ingest"
+	"github.com/ebrgr/TuneTrail/internal/mbz"
 	"github.com/ebrgr/TuneTrail/internal/relay"
 	"github.com/ebrgr/TuneTrail/internal/testfixtures"
 	"github.com/stretchr/testify/require"
@@ -281,6 +284,86 @@ func TestRelaySingleTableReaders(t *testing.T) {
 	require.ErrorContains(t, s.initializeLegacyRelay(ctx, "https://offline.test", "fixture", lookupFixture{}), "not associated")
 	require.Zero(t, scalar(t, s, `SELECT count(*) FROM relay_destinations WHERE url IS NOT NULL`),
 		"two profiles never receive the environment relay")
+	// A saved relay shows as configured, and only its approval makes the exact credential testable.
+	require.NoError(t, s.SetProfileRelay(ctx, 2, "https://relay.test", "fictional"))
+	panel, err = s.RelayPolicyProfiles(ctx, root.ID, 2)
+	require.NoError(t, err)
+	require.Len(t, panel, 1)
+	require.True(t, panel[0].Configured)
+	require.True(t, panel[0].Draft)
+	for _, approval := range []int{0, 1} {
+		execSQL(t, s, `UPDATE relay_destinations SET awaiting_approval=? WHERE profile_id=2`, 1-approval)
+		for token, matches := range map[string]bool{"fictional": approval == 1, "another": false} {
+			approved, err := s.RelayTestApproved(ctx, 2, "https://relay.test", token)
+			require.NoError(t, err)
+			require.Equal(t, matches, approved, "%d %s", approval, token)
+		}
+	}
+}
+
+// TestRelaySingleTableEmptyToken keeps the empty token condition of every delivery query on its own:
+// the token is cleared in place, so the generation and the approval still match.
+func TestRelaySingleTableEmptyToken(t *testing.T) {
+	s, _ := relayStoreFixture(t)
+	ctx := t.Context()
+	now := time.Now().Add(time.Minute).UTC()
+	setToken := func(token string) {
+		execSQL(t, s, `UPDATE relay_destinations SET token=? WHERE profile_id=1`, token)
+	}
+	// Admission captures no generation without a token.
+	setToken("")
+	relayReceipt(t, s, 1, "no-token", now)
+	require.Equal(t, 1, scalar(t, s, `SELECT count(*) FROM ingest_events WHERE receipt_id='no-token' AND relay_admission_generation IS NULL`))
+	resolveOccurrenceFixture(t, s, nil)
+	// A receipt admitted with a token queues nothing if the token is gone when it resolves.
+	setToken("relay-fixture")
+	relayReceipt(t, s, 1, "cleared", now.Add(time.Hour))
+	setToken("")
+	resolveOccurrenceFixture(t, s, nil)
+	requireReceiptState(t, s, "cleared", "accepted")
+	require.Zero(t, scalar(t, s, `SELECT count(*) FROM outbox`))
+	require.Zero(t, scalar(t, s, `SELECT count(*) FROM integrations WHERE id='relay:1'`))
+	// Queued work is neither claimed nor retried without a token.
+	setToken("relay-fixture")
+	relayReceipt(t, s, 1, "queued", now.Add(2*time.Hour))
+	resolveOccurrenceFixture(t, s, nil)
+	require.Equal(t, 1, scalar(t, s, `SELECT count(*) FROM outbox WHERE state='pending'`))
+	setToken("")
+	batch, err := s.ClaimRelayBatch(ctx, now)
+	require.NoError(t, err)
+	require.Empty(t, batch.Items)
+	var item string
+	require.NoError(t, s.db.QueryRow(`SELECT id FROM outbox`).Scan(&item))
+	execSQL(t, s, `UPDATE outbox SET state='failed',next_attempt_at=NULL`)
+	retried, err := s.RetryRelayItem(ctx, 1, item, now)
+	require.NoError(t, err)
+	require.False(t, retried)
+	setToken("relay-fixture")
+	retried, err = s.RetryRelayItem(ctx, 1, item, now)
+	require.NoError(t, err)
+	require.True(t, retried)
+	batch, err = s.ClaimRelayBatch(ctx, now)
+	require.NoError(t, err)
+	require.Len(t, batch.Items, 1)
+}
+
+// TestRelaySingleTableEnrichmentConditions queues the profile relay source only for an approved
+// credential, even when the captured generation still matches.
+func TestRelaySingleTableEnrichmentConditions(t *testing.T) {
+	for change, jobs := range map[string]int{
+		`token=token`: 1, `awaiting_approval=1`: 0, `token=''`: 0,
+	} {
+		t.Run(change, func(t *testing.T) {
+			s := configuredEnrichmentFixture(t)
+			require.NoError(t, s.ConfigureEnrichment(t.Context(), false))
+			approveListenBrainz175(t, s, 1, enrichment.ListenBrainzBase, "profile-one")
+			id := admitOccurrenceFixture(t, s, ingest.Snapshot{Title: "Title", Artist: "Artist", Release: "Album"}, 1700000751, "conditions")
+			execSQL(t, s, `UPDATE relay_destinations SET `+change+` WHERE profile_id=1`)
+			resolveOccurrenceFixture(t, s, &mbz.MbzErrorCaller{})
+			requireReceiptState(t, s, id, "accepted")
+			require.Equal(t, jobs, scalar(t, s, `SELECT count(*) FROM enrichment_jobs WHERE receipt_id=?`, id))
+		})
+	}
 }
 
 // TestRelaySingleTableSchema keeps one relay table and none of the synchronization triggers.
