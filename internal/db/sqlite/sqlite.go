@@ -8,14 +8,11 @@ import (
 	"sync/atomic"
 	"time"
 
-	migrations_sqlite "github.com/ebrgr/TuneTrail/db/migrations_sqlite"
 	"github.com/ebrgr/TuneTrail/internal/cfg"
 	"github.com/ebrgr/TuneTrail/internal/db"
 	"github.com/ebrgr/TuneTrail/internal/models"
 	"github.com/google/uuid"
 	_ "modernc.org/sqlite"
-
-	"github.com/pressly/goose/v3"
 )
 
 const defaultItemsPerPage = 20
@@ -79,30 +76,21 @@ func NewInMemory() (*Sqlite, error) {
 	return NewInMemoryAtVersion(currentSchemaVersion)
 }
 
-// NewInMemoryAtVersion opens an isolated schema for historical migration fixtures.
+// NewInMemoryAtVersion opens an isolated schema for historical migration fixtures. The current
+// version is copied from a per-process template; older versions run their migrations.
 func NewInMemoryAtVersion(version int64) (*Sqlite, error) {
-	// Named in-memory URIs with cache=shared let multiple sql.DB connections
-	// share the same logical database within a process. A unique name per call
-	// prevents parallel test instances from seeing each other's data.
-	// SetMaxOpenConns(1) ensures goose and all subsequent queries use the same
-	// underlying connection (required for in-memory databases to persist).
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared&_pragma=foreign_keys(ON)", uuid.New().String())
-	sqldb, err := sql.Open("sqlite", dsn)
+	sqldb, err := openMemory(memoryDSN())
 	if err != nil {
-		return nil, fmt.Errorf("sqlite.NewInMemory: open: %w", err)
+		return nil, fmt.Errorf("sqlite.NewInMemory: %w", err)
 	}
-	sqldb.SetMaxOpenConns(1)
-
-	if err := sqldb.Ping(); err != nil {
-		sqldb.Close()
-		return nil, fmt.Errorf("sqlite.NewInMemory: ping: %w", err)
+	if version == currentSchemaVersion {
+		err = copyMemoryTemplate(context.Background(), sqldb)
+	} else {
+		err = migrateMemory(sqldb, version)
 	}
-
-	goose.SetBaseFS(migrations_sqlite.Files)
-	goose.SetDialect("sqlite3")
-	if err := goose.UpTo(sqldb, ".", version); err != nil {
+	if err != nil {
 		sqldb.Close()
-		return nil, fmt.Errorf("sqlite.NewInMemory: goose: %w", err)
+		return nil, fmt.Errorf("sqlite.NewInMemory: %w", err)
 	}
 
 	return &Sqlite{db: sqldb, absenceKinds: defaultAbsenceKinds}, nil
