@@ -28,7 +28,7 @@ func TestStandaloneArtistsCreateAndReuse(t *testing.T) {
 	require.Zero(t, scalar(t, s, `SELECT count(*) FROM tracks t JOIN occurrences o ON o.id=t.id WHERE o.release_id IS NULL`))
 }
 
-// TestStandaloneArtistsHomonyms never reuses a linked homonym on a later ambiguous listen.
+// TestStandaloneArtistsHomonyms reuses a linked occurrence and leaves new songs unresolved.
 func TestStandaloneArtistsHomonyms(t *testing.T) {
 	s := convertedOccurrenceFixture(t)
 	receipt := admitOccurrenceFixture(t, s, ingest.Snapshot{Title: "Solo", Artist: "Twin"}, 3100, "")
@@ -37,6 +37,11 @@ func TestStandaloneArtistsHomonyms(t *testing.T) {
 	artist, err := s.SaveArtist(t.Context(), db.SaveArtistOpts{Name: "Twin"})
 	require.NoError(t, err)
 	receipt = admitOccurrenceFixture(t, s, ingest.Snapshot{Title: "Solo", Artist: "Twin"}, 3110, "")
+	resolveOccurrenceFixture(t, s, nil)
+	requireReceiptState(t, s, receipt, "accepted")
+	require.Zero(t, scalar(t, s, `SELECT count(*) FROM occurrence_credits WHERE name='Twin' AND artist_id IS NULL`))
+	require.Equal(t, 1, scalar(t, s, `SELECT count(DISTINCT track_id) FROM listens WHERE listened_at>=3100`))
+	receipt = admitOccurrenceFixture(t, s, ingest.Snapshot{Title: "New song", Artist: "Twin"}, 3120, "")
 	resolveOccurrenceFixture(t, s, nil)
 	requireReceiptState(t, s, receipt, "accepted")
 	require.Equal(t, 1, scalar(t, s, `SELECT count(*) FROM occurrence_credits WHERE name='Twin' AND artist_id IS NULL`))
@@ -262,4 +267,26 @@ func TestStandaloneArtistUnknownOnReuse242(t *testing.T) {
 	resolveOccurrenceFixture(t, s, nil)
 	requireReceiptState(t, s, receipt, "accepted")
 	require.Equal(t, 1, scalar(t, s, `SELECT count(*) FROM occurrence_credits WHERE occurrence_id=91 AND artist_id IS NULL`))
+}
+
+// TestStandaloneRelinkedHomonymKeepsSong verifies later listens retain the explicit link.
+func TestStandaloneRelinkedHomonymKeepsSong(t *testing.T) {
+	s := convertedOccurrenceFixture(t)
+	first, err := s.SaveArtist(t.Context(), db.SaveArtistOpts{Name: "Twin"})
+	require.NoError(t, err)
+	_, err = s.SaveArtist(t.Context(), db.SaveArtistOpts{Name: "Twin"})
+	require.NoError(t, err)
+	for i := 0; i < 4; i++ {
+		receipt := admitOccurrenceFixture(t, s, ingest.Snapshot{Title: "Solo", Artist: "Twin"}, 9000+int64(i)*100, "")
+		resolveOccurrenceFixture(t, s, nil)
+		requireReceiptState(t, s, receipt, "accepted")
+		if i == 1 {
+			var occurrence int32
+			require.NoError(t, s.db.QueryRow(`SELECT occurrence_id FROM ingest_events WHERE receipt_id=?`, receipt).Scan(&occurrence))
+			require.NoError(t, s.LinkOccurrenceCredit(t.Context(), occurrence, 0, "Twin", first.ID))
+		}
+	}
+	require.Equal(t, 1, scalar(t, s, `SELECT count(DISTINCT track_id) FROM listens WHERE listened_at>=9000`))
+	require.Equal(t, 1, scalar(t, s, `SELECT count(DISTINCT o.recording_id) FROM listens l JOIN occurrences o ON o.id=l.track_id WHERE l.listened_at>=9000`))
+	require.Equal(t, 4, scalar(t, s, `SELECT count(*) FROM listens l JOIN occurrence_credits c ON c.occurrence_id=l.track_id WHERE l.listened_at>=9000 AND c.artist_id=?`, first.ID))
 }
