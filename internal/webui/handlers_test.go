@@ -225,10 +225,11 @@ func TestRoutingSearchAndLegacy(t *testing.T) {
 	}
 }
 
+// TestNowPlayingIsScopedAndMissingTrackClearsOnlyItsProfile checks typed playback entries and profile-local cleanup.
 func TestNowPlayingIsScopedAndMissingTrackClearsOnlyItsProfile(t *testing.T) {
 	s := pageStore(t)
-	memkv.Store.Set("now-playing:1", int32(1))
-	memkv.Store.Set("now-playing:2", int32(3))
+	memkv.Store.Set("now-playing:1", listening.NowPlayingEntry{TrackID: 1})
+	memkv.Store.Set("now-playing:2", listening.NowPlayingEntry{TrackID: 3})
 	t.Cleanup(func() { memkv.Store.Delete("now-playing:1"); memkv.Store.Delete("now-playing:2") })
 	a, e := listening.ReadNowPlaying(db.WithProfile(context.Background(), 1), s)
 	if e != nil || !a.CurrentlyPlaying || a.Track.ID != 1 {
@@ -238,7 +239,7 @@ func TestNowPlayingIsScopedAndMissingTrackClearsOnlyItsProfile(t *testing.T) {
 	if e != nil || !b.CurrentlyPlaying || b.Track.ID != 3 {
 		t.Fatalf("beta playing: %+v %v", b, e)
 	}
-	memkv.Store.Set("now-playing:1", int32(99999))
+	memkv.Store.Set("now-playing:1", listening.NowPlayingEntry{TrackID: 99999})
 	a, e = listening.ReadNowPlaying(db.WithProfile(context.Background(), 1), s)
 	if e != nil || a.CurrentlyPlaying {
 		t.Fatalf("missing track: %+v %v", a, e)

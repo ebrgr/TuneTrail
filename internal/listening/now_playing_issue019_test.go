@@ -27,18 +27,18 @@ func TestStaleNowPlayingLookupDoesNotEraseNewUpdate(t *testing.T) {
 	for _, replacement := range []int32{7, 8} {
 		t.Run(string(rune('0'+replacement)), func(t *testing.T) {
 			key := "now-playing:17919"
-			memkv.Store.Set(key, int32(7))
+			memkv.Store.Set(key, NowPlayingEntry{TrackID: 7})
 			t.Cleanup(func() { memkv.Store.Delete(key) })
 			store := delayedMissingTrack{started: make(chan struct{}), resume: make(chan struct{})}
 			done := make(chan error, 1)
 			go func() { _, err := ReadNowPlaying(db.WithProfile(context.Background(), 17919), store); done <- err }()
 			<-store.started
-			memkv.Store.Set(key, replacement)
+			memkv.Store.Set(key, NowPlayingEntry{TrackID: replacement})
 			close(store.resume)
 			require.NoError(t, <-done)
 			got, ok := memkv.Store.Get(key)
 			require.True(t, ok)
-			require.Equal(t, replacement, got)
+			require.Equal(t, NowPlayingEntry{TrackID: replacement}, got)
 		})
 	}
 }

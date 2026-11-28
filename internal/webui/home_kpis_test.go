@@ -2,13 +2,14 @@ package webui
 
 import (
 	"context"
-	"github.com/ebrgr/TuneTrail/internal/memkv"
-	"github.com/ebrgr/TuneTrail/internal/testfixtures"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/ebrgr/TuneTrail/internal/db"
+	"github.com/ebrgr/TuneTrail/internal/listening"
+	"github.com/ebrgr/TuneTrail/internal/memkv"
+	"github.com/ebrgr/TuneTrail/internal/testfixtures"
 )
 
 func TestHomeKPIsPeriodsAndEmptyBaseline(t *testing.T) {
@@ -96,10 +97,11 @@ func TestHomeKPIsPeriodsAndEmptyBaseline(t *testing.T) {
 	}
 }
 
+// TestHomeNowPlayingAppearsBeforePeriodSummary checks the active playback card before historical KPIs.
 func TestHomeNowPlayingAppearsBeforePeriodSummary(t *testing.T) {
 	// The Home promotes playing metadata once; other profiles never inherit it.
 	s := pageStore(t)
-	memkv.Store.Set("now-playing:1", int32(1))
+	memkv.Store.Set("now-playing:1", listening.NowPlayingEntry{TrackID: 1})
 	t.Cleanup(func() { memkv.Store.Delete("now-playing:1") })
 	h, err := NewHandler(s, Options{})
 	if err != nil {

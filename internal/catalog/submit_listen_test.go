@@ -8,6 +8,7 @@ import (
 	"github.com/ebrgr/TuneTrail/internal/catalog"
 	"github.com/ebrgr/TuneTrail/internal/db"
 	"github.com/ebrgr/TuneTrail/internal/db/sqlite"
+	"github.com/ebrgr/TuneTrail/internal/listening"
 	"github.com/ebrgr/TuneTrail/internal/mbz"
 	"github.com/ebrgr/TuneTrail/internal/memkv"
 	"github.com/google/uuid"
@@ -28,9 +29,9 @@ func publishCatalogFixture(t *testing.T, ctx context.Context, store *sqlite.Sqli
 	}
 	value, ok := memkv.Store.Get(cacheKey)
 	require.True(t, ok)
-	id, ok := value.(int32)
+	entry, ok := value.(listening.NowPlayingEntry)
 	require.True(t, ok)
-	_, err := store.SaveManualListen(ctx, db.SaveListenOpts{TrackID: id, ProfileID: 1, Time: opts.Time, Client: opts.Client})
+	_, err := store.SaveManualListen(ctx, db.SaveListenOpts{TrackID: entry.TrackID, ProfileID: 1, Time: opts.Time, Client: opts.Client})
 	return err
 }
 

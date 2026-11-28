@@ -54,6 +54,7 @@ export default defineConfig({
           label: "Reference",
           items: [
             { label: "Configuration Options", slug: "reference/configuration" },
+            { label: "Now-playing API", slug: "reference/now-playing" },
           ],
         },
       ],

@@ -8,6 +8,7 @@ import (
 	"github.com/ebrgr/TuneTrail/internal/admin"
 	"github.com/ebrgr/TuneTrail/internal/adminweb"
 	"github.com/ebrgr/TuneTrail/internal/db"
+	"github.com/ebrgr/TuneTrail/internal/listening"
 	"github.com/ebrgr/TuneTrail/internal/memkv"
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -47,7 +48,9 @@ func ImageAccess(store db.DB) func(http.Handler) http.Handler {
 				var playingTrackID int32
 				if profileID > 0 {
 					value, _ := memkv.Store.Get(fmt.Sprintf("now-playing:%d", profileID))
-					playingTrackID, _ = value.(int32)
+					if entry, ok := value.(listening.NowPlayingEntry); ok {
+						playingTrackID = entry.TrackID
+					}
 				}
 				visible, err := images.ListeningImageExists(ctx, image, profileID, playingTrackID)
 				if err == nil && !visible && profileID == 0 {

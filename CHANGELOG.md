@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- The now-playing API now reports the estimated playback start, preserves it for repeated track notifications, and expires playback from that start (ISSUE-189).
+
 ## [0.89] - 2026-11-28
 
 ### Changed

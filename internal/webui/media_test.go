@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/ebrgr/TuneTrail/internal/testfixtures"
 	"html"
 	"net/http"
 	"net/http/httptest"
@@ -15,8 +14,10 @@ import (
 
 	"github.com/ebrgr/TuneTrail/engine/handlers"
 	"github.com/ebrgr/TuneTrail/internal/db"
+	"github.com/ebrgr/TuneTrail/internal/listening"
 	"github.com/ebrgr/TuneTrail/internal/memkv"
 	"github.com/ebrgr/TuneTrail/internal/models"
+	"github.com/ebrgr/TuneTrail/internal/testfixtures"
 	"github.com/go-chi/chi/v5"
 )
 
@@ -245,14 +246,15 @@ func TestMediaEssentialAndOptionalFailures(t *testing.T) {
 	}
 }
 
+// TestMediaNowPlayingMatchesEntityAndProfile checks typed playback entries against profile and track identity.
 func TestMediaNowPlayingMatchesEntityAndProfile(t *testing.T) {
 	s := pageStore(t)
 	h, err := NewHandler(s, Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	memkv.Store.Set("now-playing:1", int32(1))
-	memkv.Store.Set("now-playing:2", int32(3))
+	memkv.Store.Set("now-playing:1", listening.NowPlayingEntry{TrackID: 1})
+	memkv.Store.Set("now-playing:2", listening.NowPlayingEntry{TrackID: 3})
 	t.Cleanup(func() { memkv.Store.Delete("now-playing:1"); memkv.Store.Delete("now-playing:2") })
 	for _, tc := range []struct {
 		path    string

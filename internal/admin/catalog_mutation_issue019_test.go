@@ -2,12 +2,14 @@ package admin
 
 import (
 	"context"
+	"testing"
+
 	"github.com/ebrgr/TuneTrail/internal/db"
+	"github.com/ebrgr/TuneTrail/internal/listening"
 	"github.com/ebrgr/TuneTrail/internal/memkv"
 	"github.com/ebrgr/TuneTrail/internal/models"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
-	"testing"
 )
 
 type cacheMutationStore struct{ replacement int32 }
@@ -24,7 +26,7 @@ func (s cacheMutationStore) PreviewCatalogMutation(_ context.Context, p db.Catal
 
 // ApplyCatalogMutation simulates a new playback update during the transaction.
 func (s cacheMutationStore) ApplyCatalogMutation(context.Context, db.CatalogPlan) error {
-	memkv.Store.Set("now-playing:19001", s.replacement)
+	memkv.Store.Set("now-playing:19001", listening.NowPlayingEntry{TrackID: s.replacement})
 	return nil
 }
 
@@ -36,16 +38,16 @@ func (s cacheMutationStore) ListListeningProfiles(context.Context) ([]models.Lis
 // TestCatalogMutationKeepsNewPlayback protects even a replacement with the same track ID.
 func TestCatalogMutationKeepsNewPlayback(t *testing.T) {
 	for _, replacement := range []int32{7, 8} {
-		memkv.Store.Set("now-playing:19001", int32(7))
-		memkv.Store.Set("now-playing:19002", int32(9))
+		memkv.Store.Set("now-playing:19001", listening.NowPlayingEntry{TrackID: 7})
+		memkv.Store.Set("now-playing:19002", listening.NowPlayingEntry{TrackID: 9})
 		plan := db.CatalogPlan{Kind: "track", Action: "delete", AffectedTrackIDs: []int32{7}}
 		require.NoError(t, ApplyCatalogMutation(context.Background(), cacheMutationStore{replacement}, &models.User{ID: 1, Status: "active", Role: models.UserRoleAdmin, SessionID: uuid.New()}, plan))
 		first, ok := memkv.Store.Get("now-playing:19001")
 		require.True(t, ok)
-		require.Equal(t, replacement, first)
+		require.Equal(t, listening.NowPlayingEntry{TrackID: replacement}, first)
 		second, ok := memkv.Store.Get("now-playing:19002")
 		require.True(t, ok)
-		require.Equal(t, int32(9), second)
+		require.Equal(t, listening.NowPlayingEntry{TrackID: 9}, second)
 	}
 	memkv.Store.Delete("now-playing:19001")
 	memkv.Store.Delete("now-playing:19002")

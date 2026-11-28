@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/ebrgr/TuneTrail/internal/db"
+	"github.com/ebrgr/TuneTrail/internal/listening"
 	"github.com/ebrgr/TuneTrail/internal/memkv"
 	"github.com/ebrgr/TuneTrail/internal/models"
 )
@@ -45,7 +46,7 @@ func ApplyCatalogMutation(ctx context.Context, s CatalogMutationStore, user *mod
 	for _, p := range profiles {
 		key := fmt.Sprintf("now-playing:%d", p.ID)
 		if v, version, ok := memkv.Store.GetVersioned(key); ok {
-			if id, ok := v.(int32); ok && affected[id] {
+			if entry, ok := v.(listening.NowPlayingEntry); ok && affected[entry.TrackID] {
 				versions[key] = version
 			}
 		}

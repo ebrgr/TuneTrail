@@ -3,10 +3,8 @@ package handlers
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -23,7 +21,6 @@ import (
 	"github.com/ebrgr/TuneTrail/internal/utils"
 	"github.com/google/uuid"
 	"github.com/rs/zerolog"
-	"golang.org/x/sync/singleflight"
 )
 
 type LbzListenType string
@@ -52,7 +49,6 @@ const (
 	maxListenBodyBytes   = 16 << 20
 )
 
-var sfGroup singleflight.Group
 var errTooManyListens = errors.New("payload exceeds maximum listen count")
 
 // decodeListenRequest caps the array before allocating another typed payload.
@@ -280,8 +276,9 @@ func LbzSubmitListenHandler(store submitListenHandlerStore, mbzc mbz.MusicBrainz
 				duration = payload.TrackMeta.AdditionalInfo.DurationMs / 1000
 			}
 
-			var listenedAt = time.Now()
-			if payload.ListenedAt != 0 {
+			// A zero value distinguishes a timestamp-free repeat from an explicit start.
+			var listenedAt time.Time
+			if payload.OriginalListenedAt != "" || payload.ListenedAt != 0 {
 				listenedAt = time.Unix(int64(payload.ListenedAt), 0)
 			}
 
@@ -310,16 +307,13 @@ func LbzSubmitListenHandler(store submitListenHandlerStore, mbzc mbz.MusicBrainz
 				ArtistMbidMappings: artistMbidMap,
 				Duration:           duration,
 				Time:               listenedAt,
+				ReceivedAt:         receivedAt,
 				ProfileID:          profile.ID,
 				Client:             client,
 			}
 
-			_, err, shared := sfGroup.Do(fmt.Sprintf("%d:%s:%d:%s", profile.ID, req.ListenType, listenedAt.Unix(), buildCaolescingKey(payload)), func() (interface{}, error) {
-				return 0, catalog.PublishNowPlaying(r.Context(), store, opts)
-			})
-			if shared {
-				l.Info().Msg("LbzSubmitListenHandler: Duplicate requests detected; results were coalesced")
-			}
+			// Each notification updates playback, even when other requests resolve the same track.
+			err = catalog.PublishNowPlaying(r.Context(), store, opts)
 			if err != nil {
 				l.Err(err).Msg("LbzSubmitListenHandler: Failed to submit listen")
 				// Set the content type before committing the response status.
@@ -358,13 +352,6 @@ func doLbzRelay(requestBytes []byte, l *zerolog.Logger, relayURL, relayToken str
 	if err := (relay.Sender{}).Send(context.Background(), relayURL, relayToken, requestBytes); err != nil {
 		l.Warn().Msg("ListenBrainz relay submission failed")
 	}
-}
-
-// buildCaolescingKey separates metadata fields and includes all typed payload data.
-func buildCaolescingKey(p LbzSubmitListenPayload) string {
-	// The payload contains only JSON-supported strings, integers and slices.
-	data, _ := json.Marshal(p)
-	return fmt.Sprintf("%x", sha256.Sum256(data))
 }
 
 // listenIngestBatch supplies the legacy prefix and the validation result for active admission.

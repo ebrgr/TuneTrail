@@ -4,12 +4,21 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
+
 	"github.com/ebrgr/TuneTrail/internal/db"
 	"github.com/ebrgr/TuneTrail/internal/memkv"
 	"github.com/ebrgr/TuneTrail/internal/models"
 )
 
+// NowPlayingEntry stores one live playback independently of recorded history.
+type NowPlayingEntry struct {
+	TrackID   int32
+	StartedAt time.Time
+}
+
 type NowPlaying struct {
+	StartedAt        int64        `json:"started_at,omitempty"`
 	CurrentlyPlaying bool         `json:"currently_playing"`
 	Track            models.Track `json:"track"`
 }
@@ -21,11 +30,11 @@ func ReadNowPlaying(ctx context.Context, s db.TrackStore) (NowPlaying, error) {
 	if !ok {
 		return NowPlaying{}, nil
 	}
-	id, ok := value.(int32)
+	entry, ok := value.(NowPlayingEntry)
 	if !ok {
 		return NowPlaying{}, fmt.Errorf("invalid now-playing cache value")
 	}
-	track, err := s.GetTrack(ctx, db.GetTrackOpts{ID: id, AllowUnplayed: true})
+	track, err := s.GetTrack(ctx, db.GetTrackOpts{ID: entry.TrackID, AllowUnplayed: true})
 	if errors.Is(err, db.ErrNotFound) {
 		memkv.Store.DeleteVersion(key, version)
 		return NowPlaying{}, nil
@@ -33,5 +42,5 @@ func ReadNowPlaying(ctx context.Context, s db.TrackStore) (NowPlaying, error) {
 	if err != nil {
 		return NowPlaying{}, err
 	}
-	return NowPlaying{true, *track}, nil
+	return NowPlaying{CurrentlyPlaying: true, Track: *track, StartedAt: entry.StartedAt.Unix()}, nil
 }

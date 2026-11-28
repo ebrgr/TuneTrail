@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/ebrgr/TuneTrail/internal/db"
+	"github.com/ebrgr/TuneTrail/internal/listening"
 	"github.com/ebrgr/TuneTrail/internal/logger"
 	"github.com/ebrgr/TuneTrail/internal/mbz"
 	"github.com/ebrgr/TuneTrail/internal/memkv"
@@ -39,6 +40,7 @@ type SubmitListenOpts struct {
 	ReleaseMbzID       uuid.UUID
 	ReleaseGroupMbzID  uuid.UUID
 	Time               time.Time
+	ReceivedAt         time.Time // Captured before resolving playing-now metadata; zero uses the call time.
 
 	UserID    int32
 	ProfileID int32
@@ -79,6 +81,10 @@ func LockAssociations(ctx context.Context) (func(), error) {
 
 // PublishNowPlaying resolves the displayed track separately from historical admission.
 func PublishNowPlaying(ctx context.Context, store listenCatalogStore, opts SubmitListenOpts) error {
+	receivedAt := opts.ReceivedAt
+	if receivedAt.IsZero() {
+		receivedAt = time.Now()
+	}
 	unlock, err := LockAssociations(ctx)
 	if err != nil {
 		return err
@@ -88,18 +94,30 @@ func PublishNowPlaying(ctx context.Context, store listenCatalogStore, opts Submi
 	if err != nil {
 		return err
 	}
-	setNowPlaying(opts.ProfileID, association.track)
+	setNowPlaying(opts.ProfileID, association.track, opts.Time, receivedAt)
 	return nil
 }
 
-// setNowPlaying keeps the existing cache lifetime for the chosen occurrence.
-func setNowPlaying(profile int32, track *models.Track) {
-	key := fmt.Sprintf("now-playing:%d", profile)
-	if track.Duration == 0 {
-		memkv.Store.Set(key, track.ID)
-	} else {
-		memkv.Store.Set(key, track.ID, time.Duration(track.Duration)*time.Second)
+// setNowPlaying preserves timestamp-free repeats only while the same resolved
+// track is live. Explicit implausible timestamps fall back to receipt time.
+func setNowPlaying(profile int32, track *models.Track, requestedAt, receivedAt time.Time) {
+	const futureTolerance = 5 * time.Second
+	duration := 10 * time.Minute
+	if track.Duration > 0 {
+		duration = time.Duration(track.Duration) * time.Second
 	}
+	key := fmt.Sprintf("now-playing:%d", profile)
+	memkv.Store.Update(key, func(value interface{}, found bool) (interface{}, time.Time) {
+		startedAt := receivedAt
+		if !requestedAt.IsZero() && !requestedAt.After(receivedAt.Add(futureTolerance)) && !requestedAt.Before(receivedAt.Add(-duration)) {
+			startedAt = requestedAt
+		} else if requestedAt.IsZero() && found {
+			if previous, ok := value.(listening.NowPlayingEntry); ok && previous.TrackID == track.ID {
+				startedAt = previous.StartedAt
+			}
+		}
+		return listening.NowPlayingEntry{TrackID: track.ID, StartedAt: startedAt}, startedAt.Add(duration)
+	})
 }
 
 // resolveListenAssociation resolves shared catalog identity under the caller's

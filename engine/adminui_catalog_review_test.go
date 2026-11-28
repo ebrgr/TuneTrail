@@ -13,10 +13,12 @@ import (
 
 	"github.com/ebrgr/TuneTrail/internal/adminui"
 	"github.com/ebrgr/TuneTrail/internal/db"
+	"github.com/ebrgr/TuneTrail/internal/listening"
 	"github.com/ebrgr/TuneTrail/internal/memkv"
 	"github.com/stretchr/testify/require"
 )
 
+// TestCatalogReviewStaleAndOneUse checks versioned playback invalidation after a catalog merge.
 func TestCatalogReviewStaleAndOneUse(t *testing.T) {
 	a := newProfileTestApp(t)
 	ctx := context.Background()
@@ -76,8 +78,8 @@ func TestCatalogReviewStaleAndOneUse(t *testing.T) {
 	require.NoError(t, a.store.Exec(`UPDATE track_aliases SET source='changed' WHERE track_id=12`))
 	w = call("POST", base+"/confirm", v, true)
 	require.Equal(t, 409, w.Code)
-	memkv.Store.Set("now-playing:2", int32(12))
-	memkv.Store.Set("now-playing:3", int32(13))
+	memkv.Store.Set("now-playing:2", listening.NowPlayingEntry{TrackID: 12})
+	memkv.Store.Set("now-playing:3", listening.NowPlayingEntry{TrackID: 13})
 	w = review()
 	require.Equal(t, 200, w.Code)
 	v.Set("plan", extract(w, "plan"))

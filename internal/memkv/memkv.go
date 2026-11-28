@@ -52,15 +52,33 @@ func (s *InMemoryStore) Set(key string, value interface{}, expiration ...time.Du
 		expiresAt = time.Now().Add(exp)
 	}
 
+	s.setLocked(key, value, expiresAt)
+}
+
+// Update atomically replaces a live value and its absolute expiry, assigning a new
+// version. The callback must not block or call back into this store.
+func (s *InMemoryStore) Update(key string, update func(interface{}, bool) (interface{}, time.Time)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	previous, found := s.data[key]
+	if found && !previous.expiresAt.IsZero() && !time.Now().Before(previous.expiresAt) {
+		found = false
+	}
+	var value interface{}
+	if found {
+		value = previous.value
+	}
+	next, expiresAt := update(value, found)
+	s.setLocked(key, next, expiresAt)
+}
+
+// setLocked gives every write a distinct version while the caller holds mu.
+func (s *InMemoryStore) setLocked(key string, value interface{}, expiresAt time.Time) {
 	s.nextVersion++
 	if s.nextVersion == 0 {
 		panic("memkv version exhausted")
 	}
-	s.data[key] = item{
-		value:     value,
-		expiresAt: expiresAt,
-		version:   s.nextVersion,
-	}
+	s.data[key] = item{value: value, expiresAt: expiresAt, version: s.nextVersion}
 }
 
 // Get reads a live value and expires old entries atomically.
@@ -79,7 +97,7 @@ func (s *InMemoryStore) GetVersioned(key string) (interface{}, uint64, bool) {
 		return nil, 0, false
 	}
 
-	if !it.expiresAt.IsZero() && time.Now().After(it.expiresAt) {
+	if !it.expiresAt.IsZero() && !time.Now().Before(it.expiresAt) {
 		delete(s.data, key)
 		return nil, 0, false
 	}
@@ -118,6 +136,7 @@ func (s *InMemoryStore) janitor(interval time.Duration) {
 	}
 }
 
+// cleanup removes entries at or after their absolute expiration.
 func (s *InMemoryStore) cleanup() {
 	now := time.Now()
 
@@ -125,7 +144,7 @@ func (s *InMemoryStore) cleanup() {
 	defer s.mu.Unlock()
 
 	for k, it := range s.data {
-		if !it.expiresAt.IsZero() && now.After(it.expiresAt) {
+		if !it.expiresAt.IsZero() && !now.Before(it.expiresAt) {
 			delete(s.data, k)
 		}
 	}
