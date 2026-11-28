@@ -10,8 +10,8 @@ import (
 	"github.com/ebrgr/TuneTrail/internal/models"
 )
 
-// exportPageQuery seeks one profile's events in event_id order. The unary plus keeps the insertion
-// boundary a filter: without it SQLite may walk the whole table by export_sequence and sort (ISSUE-206).
+// exportPageQuery seeks one profile's events in event_id order. The insertion boundary is the row key of
+// listens (export_sequence), so it filters without a join; TestExportPagePlan guards the seek (ISSUE-206).
 const exportPageQuery = `
 	SELECT l.event_id, COALESCE(a.source_event_id,l.event_id),
 	       COALESCE(a.namespace,n.namespace), n.namespace, COALESCE(a.origin,l.origin),
@@ -35,7 +35,7 @@ const exportPageQuery = `
 	LEFT JOIN tracks t ON t.id=o.legacy_track_id
 	LEFT JOIN releases r ON r.id=o.release_id
 	LEFT JOIN archive_events a ON (a.profile_id,a.event_id)=(l.profile_id,l.event_id)
-	WHERE l.profile_id=? AND l.event_id>? AND +l.export_sequence<=?
+	WHERE l.profile_id=? AND l.event_id>? AND l.export_sequence<=?
 	ORDER BY l.event_id
 	LIMIT ?`
 

@@ -70,6 +70,17 @@ def check(path, version):
             assert conn.execute("""SELECT count(*) FROM sqlite_master WHERE name='profile_relays'
                 OR (type='trigger' AND tbl_name='relay_destinations')""").fetchone() == (0,)
             assert {"url", "token"} <= {row[1] for row in conn.execute("PRAGMA table_info(relay_destinations)")}
+        if version >= 31:
+            # The review setting, the origin set and the export sequence live on their owners (ISSUE-206).
+            assert conn.execute("""SELECT count(*) FROM sqlite_master WHERE name IN ('profile_ingest_review',
+                'event_origins','listen_export_order','trg_identity_listen_origin_insert',
+                'trg_listen_export_order')""").fetchone() == (0,)
+            assert "ingest_review" in {row[1] for row in conn.execute("PRAGMA table_info(listening_profiles)")}
+            keys = [row[1] for row in conn.execute("PRAGMA table_info(listens)") if row[5]]
+            assert keys == ["export_sequence"]
+            highest, used = conn.execute("""SELECT coalesce((SELECT max(export_sequence) FROM listens),0),
+                coalesce((SELECT seq FROM sqlite_sequence WHERE name='listens'),0)""").fetchone()
+            assert used >= highest
         assert conn.execute('PRAGMA foreign_key_check').fetchall() == []
 
 
