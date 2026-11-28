@@ -10,6 +10,10 @@ url = "https://musicbrainz.org"
 rate_limit = 1
 disabled = false
 
+[enrichment]
+# 0 uses the shared musicbrainz.rate_limit; 1–100 adds an enrichment-only ceiling.
+musicbrainz_rate = 0
+
 [images]
 disable_deezer = false
 disable_cover_art_archive = false

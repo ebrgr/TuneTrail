@@ -1,6 +1,5 @@
 {
   "admin.enrichment.effective": "Effective",
-  "admin.enrichment.hidden_credential": "Credentials are hidden in test results. Reload the configuration to edit this field.",
   "admin.settings.card.enrichment": "Metadata sources",
   "admin.enrichment.test_help": "Connection tests use the saved server addresses.",
   "admin.enrichment.test_navidrome": "Test Navidrome",
@@ -24,7 +23,7 @@
   "admin.setting.TUNETRAIL_ENRICHMENT_MUSICBRAINZ_PRIORITY.label": "MusicBrainz order",
   "admin.setting.TUNETRAIL_ENRICHMENT_MUSICBRAINZ_PRIORITY.description": "Lower values run first.",
   "admin.setting.TUNETRAIL_ENRICHMENT_MUSICBRAINZ_RATE.label": "MusicBrainz request limit",
-  "admin.setting.TUNETRAIL_ENRICHMENT_MUSICBRAINZ_RATE.description": "Maximum requests per second. Restart to apply.",
+  "admin.setting.TUNETRAIL_ENRICHMENT_MUSICBRAINZ_RATE.description": "0 uses musicbrainz.rate_limit; a positive value adds a ceiling within that shared limit. Restart to apply.",
   "admin.setting.TUNETRAIL_ENRICHMENT_MUSICBRAINZ_TIMEOUT.label": "MusicBrainz timeout",
   "admin.setting.TUNETRAIL_ENRICHMENT_MUSICBRAINZ_TIMEOUT.description": "Timeout in seconds. Restart to apply.",
   "admin.setting.TUNETRAIL_ENRICHMENT_LISTENBRAINZ_ENABLED.label": "ListenBrainz enabled",

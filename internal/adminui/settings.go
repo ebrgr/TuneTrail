@@ -32,21 +32,28 @@ type settingField struct {
 	Name, Label, Description, Kind, Value, Saved, Effective, Active, Source, SavedSource string
 	OverrideVariable                                                                     string
 	// Pending marks a value whose effective setting differs from the running one: it needs a restart.
-	Pending    bool
-	Options    []settingOption
-	Overridden bool
-	Concealed  bool
-	Live       bool
+	Pending        bool
+	Options        []settingOption
+	Overridden     bool
+	Live           bool
+	StateAvailable bool
 	// Deprecated marks a KOITO_* override that has a TUNETRAIL_* name (ISSUE-111);
 	// CurrentVariable is that new name, shown as the rename suggestion.
 	Deprecated      bool
 	CurrentVariable string
 }
 
-// settingCard is one area of the server configuration; Pending is true when any of its fields needs a restart.
+// settingSource groups the controls and test action for one enrichment provider.
+type settingSource struct {
+	ID, Title string
+	Fields    []settingField
+}
+
+// settingCard is one area of the server configuration and tracks pending changes.
 type settingCard struct {
 	ID, Title string
 	Fields    []settingField
+	Sources   []settingSource
 	Pending   bool
 }
 type settingsView struct {
@@ -69,7 +76,7 @@ var settingsFields = []settingSpec{
 	{"TUNETRAIL_ENRICHMENT_NAVIDROME_TIMEOUT", "Navidrome timeout", "Timeout in seconds.", "number", "enrichment"},
 	{"TUNETRAIL_ENRICHMENT_MUSICBRAINZ_ENABLED", "MusicBrainz enabled", "Enable this enrichment source.", "bool", "enrichment"},
 	{"TUNETRAIL_ENRICHMENT_MUSICBRAINZ_PRIORITY", "MusicBrainz order", "Lower values run first.", "number", "enrichment"},
-	{"TUNETRAIL_ENRICHMENT_MUSICBRAINZ_RATE", "MusicBrainz request limit", "Maximum requests per second.", "number", "enrichment"},
+	{"TUNETRAIL_ENRICHMENT_MUSICBRAINZ_RATE", "MusicBrainz request limit", "0 uses musicbrainz.rate_limit; a positive value adds a ceiling within that shared limit. Restart to apply.", "number", "enrichment"},
 	{"TUNETRAIL_ENRICHMENT_MUSICBRAINZ_TIMEOUT", "MusicBrainz timeout", "Timeout in seconds.", "number", "enrichment"},
 	{"TUNETRAIL_ENRICHMENT_LISTENBRAINZ_ENABLED", "ListenBrainz enabled", "Enable this enrichment source.", "bool", "enrichment"},
 	{"TUNETRAIL_ENRICHMENT_LISTENBRAINZ_PRIORITY", "ListenBrainz order", "Lower values run first.", "number", "enrichment"},
@@ -187,21 +194,6 @@ func (h *Handler) renderSettings(r *http.Request, w http.ResponseWriter, id admi
 				}
 			}
 		}
-		// Connection-test responses never echo configured credentials or credential-bearing URLs.
-		if strings.HasPrefix(r.URL.Path, "/admin/settings/enrichment/test/") {
-			credentialURL := false
-			if spec.Name == cfg.MUSICBRAINZ_URL_ENV {
-				if u, err := url.Parse(value); err == nil && u.User != nil {
-					credentialURL = true
-				}
-			}
-			if spec.Name == cfg.SUBSONIC_PARAMS_ENV || credentialURL {
-				field.Concealed = true
-				field.Value = ""
-				field.Saved, field.Effective, field.Active = "—", "—", "—"
-				field.Description = adminText(v.Locale, "admin.enrichment.hidden_credential", "Credentials are hidden in test results. Reload the configuration to edit this field.")
-			}
-		}
 		if spec.Kind == "bool" {
 			field.Options = []settingOption{{"false", adminText(v.Locale, "admin.text.no", "No"), value == "false"}, {"true", adminText(v.Locale, "admin.text.yes", "Yes"), value == "true"}}
 		}
@@ -224,6 +216,7 @@ func (h *Handler) renderSettings(r *http.Request, w http.ResponseWriter, id admi
 			}
 		}
 		// Switches and ordering are applied without a restart after synchronization.
+		field.StateAvailable = v.StateAvailable
 		field.Live = spec.Group == "enrichment" && (strings.HasSuffix(spec.Name, "_ENABLED") || strings.HasSuffix(spec.Name, "_PRIORITY"))
 		// A restart is needed when the value that will apply differs from the running one.
 		field.Pending = v.StateAvailable && snap.Effective[spec.Name] != snap.Active[spec.Name]
@@ -232,7 +225,20 @@ func (h *Handler) renderSettings(r *http.Request, w http.ResponseWriter, id admi
 	// Cards keep the order of settingGroups and carry the restart notice of their own fields (ISSUE-127).
 	for _, group := range settingGroups {
 		card := settingCard{ID: group.ID, Title: adminText(v.Locale, "admin.settings.card."+group.ID, group.Title), Fields: fieldsByGroup[group.ID]}
-		for _, field := range card.Fields {
+		// Keep the global switch separate and group each provider's controls together.
+		if group.ID == "enrichment" {
+			card.Fields = fieldsByGroup[group.ID][:1]
+			for _, source := range []struct{ id, title string }{{"navidrome", "Navidrome"}, {"musicbrainz", "MusicBrainz"}, {"listenbrainz", "ListenBrainz"}} {
+				block := settingSource{ID: source.id, Title: source.title}
+				for _, field := range fieldsByGroup[group.ID][1:] {
+					if strings.HasPrefix(field.Name, "TUNETRAIL_ENRICHMENT_"+strings.ToUpper(source.id)+"_") {
+						block.Fields = append(block.Fields, field)
+					}
+				}
+				card.Sources = append(card.Sources, block)
+			}
+		}
+		for _, field := range fieldsByGroup[group.ID] {
 			card.Pending = card.Pending || field.Pending
 		}
 		v.Cards = append(v.Cards, card)
@@ -391,7 +397,7 @@ func (h *Handler) settingsAction(w http.ResponseWriter, r *http.Request, id admi
 		if testErr != nil {
 			notice, message, status = "", "Connection could not be validated.", http.StatusBadGateway
 		}
-		h.renderSettings(r, w, id, current, nil, current.Revision, notice, message, status, nil)
+		h.renderSettings(r, w, id, current, draft, revision, notice, message, status, nil)
 		return
 	}
 	if path == "settings/subsonic/test" {

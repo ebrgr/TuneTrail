@@ -35,10 +35,11 @@ All settings below have corresponding environment variables named `TUNETRAIL_ENR
 | `enabled` | `true` | Global enrichment switch |
 | `navidrome_enabled`, `musicbrainz_enabled`, `listenbrainz_enabled` | `true` | Per-source switch |
 | `navidrome_priority`, `musicbrainz_priority`, `listenbrainz_priority` | `100`, `150`, `200` | Order in both chains; lower comes first |
-| `navidrome_rate`, `musicbrainz_rate`, `listenbrainz_rate` | `1` | Maximum enrichment requests per second, 1–100 |
+| `navidrome_rate`, `listenbrainz_rate` | `1` | Maximum enrichment requests per second, 1–100 |
+| `musicbrainz_rate` | `0` | Extra enrichment limit per second, 1–100; `0` uses only the shared `musicbrainz.rate_limit` |
 | `navidrome_timeout`, `musicbrainz_timeout`, `listenbrainz_timeout` | `5`, `20`, `5` | Request timeout in seconds, 1–60 |
 
-Switches and order apply when saved. Rate limits and timeouts apply after restart. MusicBrainz enrichment also shares the existing service-wide budget with the resolver, so its actual rate can be lower. Connection tests use server-configured endpoints, and never accept an endpoint from the submitted request.
+Switches and order apply when saved. Rate limits and timeouts apply after restart. MusicBrainz enrichment always shares `musicbrainz.rate_limit` with the resolver. A positive `enrichment.musicbrainz_rate` adds a separate ceiling; it can never raise the shared limit. Connection tests use server-configured endpoints, and never accept an endpoint from the submitted request.
 
 ## Optional `conf.toml`
 

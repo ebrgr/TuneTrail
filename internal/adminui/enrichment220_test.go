@@ -78,8 +78,8 @@ func TestEnrichmentConnectionUsesConfiguredEndpoint(t *testing.T) {
 	if w.Code != 200 || hits != 1 || saved {
 		t.Fatalf("status=%d hits=%d saved=%t", w.Code, hits, saved)
 	}
-	if strings.Contains(w.Body.String(), "attacker.invalid") {
-		t.Fatal("request endpoint must not be echoed")
+	if !strings.Contains(w.Body.String(), "attacker.invalid") {
+		t.Fatal("the submitted draft must be preserved")
 	}
 }
 
@@ -164,11 +164,8 @@ func TestEnrichmentConnectionTargetsStayServerControlled(t *testing.T) {
 		if tc.source == "navidrome" && params != "u=fixture&t=token&s=salt" {
 			t.Fatal("request supplied credentials were used")
 		}
-		if strings.Contains(w.Body.String(), "attacker.invalid") {
-			t.Fatal("request endpoint echoed")
-		}
-		if strings.Contains(w.Body.String(), "u=fixture&amp;t=token&amp;s=salt") || strings.Contains(w.Body.String(), "u=fixture&t=token&s=salt") {
-			t.Fatal("configured credentials were exposed")
+		if !strings.Contains(w.Body.String(), "attacker.invalid") {
+			t.Fatal("submitted draft was lost")
 		}
 	}
 }

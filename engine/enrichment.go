@@ -38,7 +38,7 @@ func enrichmentRegistry(ctx context.Context, mbzc mbz.MusicBrainzCaller) *enrich
 	_ = registry.Register(enrichment.ListenBrainzDescriptor, enrichment.NewListenBrainzProvider(lb))
 	// The resolver and every MusicBrainz provider draw from the one queue of the real client.
 	if budget, ok := mbzc.(enrichment.Budget); ok {
-		registry.SetBudget(enrichment.BudgetMusicBrainz, &enrichmentLimit{budget: budget, interval: time.Second / time.Duration(enrichmentNumber(values, "MUSICBRAINZ_RATE", 1))})
+		registry.SetBudget(enrichment.BudgetMusicBrainz, musicBrainzEnrichmentBudget(values, budget))
 	}
 	// A missing budget leaves the provider visible but unavailable.
 	mb := musicBrainzProvider(ctx, cfg.MusicBrainzUrl(), registry)

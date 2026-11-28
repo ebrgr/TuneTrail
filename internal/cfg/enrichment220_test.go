@@ -117,3 +117,20 @@ func TestEnrichmentRunningSnapshotTracksSuccessfulSynchronization(t *testing.T) 
 		t.Fatal("rate change did not require restart")
 	}
 }
+
+// TestMusicBrainzEnrichmentRateDefaultAndOverride checks inherited and explicit settings.
+func TestMusicBrainzEnrichmentRateDefaultAndOverride(t *testing.T) {
+	const key = "TUNETRAIL_ENRICHMENT_MUSICBRAINZ_RATE"
+	store, _ := testSettingsStore(t, "schema_version=1\n[musicbrainz]\nurl='http://fixture.example'\nrate_limit=8\n", nil)
+	snap, err := store.Read(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if snap.Effective[key] != "0" || snap.Effective[MUSICBRAINZ_RATE_LIMIT_ENV] != "8" {
+		t.Fatalf("default: %+v", snap.Effective)
+	}
+	updated, err := store.Save(context.Background(), snap.Revision, map[string]string{key: "3"})
+	if err != nil || updated.Effective[key] != "3" {
+		t.Fatalf("explicit limit: %v", err)
+	}
+}

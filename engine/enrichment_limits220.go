@@ -58,3 +58,12 @@ func enrichmentNumber(values map[string]string, key string, fallback int) int {
 	}
 	return n
 }
+
+// musicBrainzEnrichmentBudget adds a separate limit only when explicitly configured.
+func musicBrainzEnrichmentBudget(values map[string]string, budget enrichment.Budget) enrichment.Budget {
+	n, err := strconv.Atoi(values["TUNETRAIL_ENRICHMENT_MUSICBRAINZ_RATE"])
+	if err != nil || n <= 0 {
+		return budget
+	}
+	return &enrichmentLimit{budget: budget, interval: time.Second / time.Duration(n)}
+}

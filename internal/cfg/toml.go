@@ -80,7 +80,7 @@ var managedDefaults = map[string]string{
 	"TUNETRAIL_ENRICHMENT_NAVIDROME_TIMEOUT":     "5",
 	"TUNETRAIL_ENRICHMENT_MUSICBRAINZ_ENABLED":   "true",
 	"TUNETRAIL_ENRICHMENT_MUSICBRAINZ_PRIORITY":  "150",
-	"TUNETRAIL_ENRICHMENT_MUSICBRAINZ_RATE":      "1",
+	"TUNETRAIL_ENRICHMENT_MUSICBRAINZ_RATE":      "0",
 	"TUNETRAIL_ENRICHMENT_MUSICBRAINZ_TIMEOUT":   "20",
 	"TUNETRAIL_ENRICHMENT_LISTENBRAINZ_ENABLED":  "true",
 	"TUNETRAIL_ENRICHMENT_LISTENBRAINZ_PRIORITY": "200",
@@ -262,7 +262,7 @@ func validateEnrichment(v map[string]string) error {
 	if n, e := strconv.Atoi(v["TUNETRAIL_ENRICHMENT_MUSICBRAINZ_PRIORITY"]); e != nil || n < 0 || n > 1000000 {
 		return fmt.Errorf("invalid enrichment.musicbrainz_priority")
 	}
-	if n, e := strconv.Atoi(v["TUNETRAIL_ENRICHMENT_MUSICBRAINZ_RATE"]); e != nil || n < 1 || n > 100 {
+	if n, e := strconv.Atoi(v["TUNETRAIL_ENRICHMENT_MUSICBRAINZ_RATE"]); e != nil || n < 0 || n > 100 {
 		return fmt.Errorf("invalid enrichment.musicbrainz_rate")
 	}
 	if n, e := strconv.Atoi(v["TUNETRAIL_ENRICHMENT_MUSICBRAINZ_TIMEOUT"]); e != nil || n < 1 || n > 60 {

@@ -43,3 +43,16 @@ func TestEnrichmentLimitAndTimeout(t *testing.T) {
 	require.Equal(t, enrichment.Failed, result.Status)
 	require.Less(t, time.Since(started), time.Second)
 }
+
+// TestMusicBrainzEnrichmentUsesSharedBudgetUnlessExplicitlyLimited preserves mirror throughput.
+func TestMusicBrainzEnrichmentUsesSharedBudgetUnlessExplicitlyLimited(t *testing.T) {
+	shared := &budget220{}
+	for _, values := range []map[string]string{nil, {"TUNETRAIL_ENRICHMENT_MUSICBRAINZ_RATE": "0"}} {
+		require.Same(t, shared, musicBrainzEnrichmentBudget(values, shared))
+	}
+	limited := musicBrainzEnrichmentBudget(map[string]string{"TUNETRAIL_ENRICHMENT_MUSICBRAINZ_RATE": "4"}, shared)
+	wrapper, ok := limited.(*enrichmentLimit)
+	require.True(t, ok)
+	require.Same(t, shared, wrapper.budget)
+	require.Equal(t, time.Second/4, wrapper.interval)
+}
