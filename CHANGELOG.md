@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.85] - 2026-11-28
+
 - The removed TUNETRAIL_LOGIN_GATE setting is now ignored with a one-time startup warning; listening-history protection remains per profile (ISSUE-197).
 
 ## [0.84] - 2026-11-28
