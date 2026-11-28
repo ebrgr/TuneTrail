@@ -23,9 +23,10 @@ func (s *Sqlite) markReconsulted(key reconsultKey) {
 	s.reconsultMu.Lock()
 	defer s.reconsultMu.Unlock()
 	if s.reconsultEntities == nil {
-		s.reconsultEntities = map[reconsultKey]bool{}
+		s.reconsultEntities = map[reconsultKey]uint64{}
 	}
-	s.reconsultEntities[key] = true
+	s.reconsultSequence++
+	s.reconsultEntities[key] = s.reconsultSequence
 }
 
 // unmarkReconsulted drops the memory when no pass will run for the entity.
@@ -82,30 +83,61 @@ func (s *Sqlite) reconsultBypassFor(ctx context.Context, c enrichmentClaim) (boo
 	s.reconsultMu.Lock()
 	defer s.reconsultMu.Unlock()
 	for _, entity := range entities {
-		if s.reconsultEntities[entity] {
+		if s.reconsultEntities[entity] != 0 {
 			return true, nil
 		}
 	}
 	return false, nil
 }
 
-// releaseReconsultBypass drops the entity keys once the pass of the claim completed, so the other
-// listens go back to the refreshed in-memory cache.
-func (s *Sqlite) releaseReconsultBypass(ctx context.Context, c enrichmentClaim) error {
-	s.reconsultMu.Lock()
-	empty := len(s.reconsultEntities) == 0
-	s.reconsultMu.Unlock()
-	if empty {
-		return nil
-	}
-	entities, err := s.claimEntities(ctx, c)
+// snapshotReconsult records the pending requests when a pass starts.
+func (s *Sqlite) snapshotReconsult(ctx context.Context, c *enrichmentClaim) error {
+	keys, err := s.claimEntities(ctx, *c)
 	if err != nil {
 		return err
 	}
 	s.reconsultMu.Lock()
 	defer s.reconsultMu.Unlock()
-	for _, entity := range entities {
-		delete(s.reconsultEntities, entity)
+	c.reconsult = make(map[reconsultKey]uint64, len(keys))
+	for _, key := range keys {
+		c.reconsult[key] = s.reconsultEntities[key]
 	}
 	return nil
+}
+
+// reconsultChanged detects a request made after the pass started; the writer lock serializes its caller with requests.
+func (s *Sqlite) reconsultChanged(c enrichmentClaim) bool {
+	s.reconsultMu.Lock()
+	defer s.reconsultMu.Unlock()
+	for key, version := range c.reconsult {
+		if s.reconsultEntities[key] != version {
+			return true
+		}
+	}
+	return false
+}
+
+// releaseReconsultBypass clears only the requests that the completed pass actually observed.
+func (s *Sqlite) releaseReconsultBypass(c enrichmentClaim) {
+	s.reconsultMu.Lock()
+	defer s.reconsultMu.Unlock()
+	for key, version := range c.reconsult {
+		if version != 0 && s.reconsultEntities[key] == version {
+			delete(s.reconsultEntities, key)
+		}
+	}
+}
+
+// restartReconsult keeps a concurrent request pending and discards recovered provider answers.
+func restartReconsult(ctx context.Context, tx *sql.Conn, c enrichmentClaim) error {
+	result, err := tx.ExecContext(ctx, `UPDATE enrichment_jobs SET state='pending',lease=NULL,lease_until=NULL,attempts=0 WHERE receipt_id=? AND state='working' AND lease=?`, c.receipt, c.lease)
+	if err != nil {
+		return err
+	}
+	n, err := result.RowsAffected()
+	if err != nil || n == 0 {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `DELETE FROM enrichment_provider_runs WHERE receipt_id=?`, c.receipt)
+	return err
 }

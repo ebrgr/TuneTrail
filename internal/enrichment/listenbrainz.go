@@ -120,7 +120,7 @@ func (c *ListenBrainz) Lookup(ctx context.Context, token string, request ListenB
 	}
 	// A successful mapper response is the only path that can establish a miss.
 	result := cached.match.declarations(request, cached.at)
-	result.IdentityAbsent = result.Status == Absent && ctx.Err() == nil
+	result.IdentityAbsent = result.Status == Absent && ctx.Err() == nil && !cached.match.ambiguousIdentity(request)
 	return result
 }
 
@@ -261,6 +261,28 @@ func (m listenBrainzMatch) declarations(request ListenBrainzRequest, at time.Tim
 		}
 	}
 	return result
+}
+
+// ambiguousIdentity rejects a negative marker when a matching credit is duplicated or malformed.
+func (m listenBrainzMatch) ambiguousIdentity(request ListenBrainzRequest) bool {
+	if m.Recording == "" {
+		return false
+	}
+	for _, name := range request.Artists {
+		matched := 0
+		for _, credit := range m.Metadata.Artist.Credits {
+			if equalMetadata(credit.Name, name) {
+				matched++
+				if !validUUID(credit.ID) || !slices.ContainsFunc(m.ArtistIDs, func(id string) bool { return sameLookupID(id, credit.ID) }) {
+					return true
+				}
+			}
+		}
+		if matched > 1 {
+			return true
+		}
+	}
+	return false
 }
 
 // artistID requires one matching credit and verifies its ID against the mapper's artist list.

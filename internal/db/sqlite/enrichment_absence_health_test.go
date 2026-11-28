@@ -320,11 +320,14 @@ func TestReconsultIsolationByProfile(t *testing.T) {
 	// Occurrence 1 already has a listen in profile 2 from the fixture.
 	absenceInsertMark(t, s, 1, "src", "inst", db.EnrichmentAbsenceTrack, mine, false)
 	absenceInsertMark(t, s, 2, "src", "inst", db.EnrichmentAbsenceTrack, 1, false)
+	// Identity marks obey the same profile boundary as descriptive marks.
+	execSQL(t, s, `INSERT INTO identity_absences(profile_id,source_id,occurrence_id,fingerprint,fingerprint_version) SELECT 2,id,1,zeroblob(32),1 FROM metadata_sources WHERE source='src' AND instance='inst'`)
 	require.NoError(t, s.ReconsultEnrichmentAbsences(t.Context(), 1, []db.EnrichmentAbsenceRef{{Kind: db.EnrichmentAbsenceTrack, ID: mine}}))
 	require.Zero(t, scalar(t, s, `SELECT count(*) FROM enrichment_absences WHERE profile_id=1`))
 	require.Equal(t, 1, scalar(t, s, `SELECT count(*) FROM enrichment_absences WHERE profile_id=2 AND occurrence_id=1`))
 	require.NoError(t, s.ReconsultEnrichmentAbsences(t.Context(), 1, []db.EnrichmentAbsenceRef{{Kind: db.EnrichmentAbsenceTrack, ID: 1}}))
 	require.Equal(t, 1, scalar(t, s, `SELECT count(*) FROM enrichment_absences WHERE profile_id=2 AND occurrence_id=1`), "profile 1 cannot erase profile 2 marks")
+	require.Equal(t, 1, scalar(t, s, `SELECT count(*) FROM identity_absences WHERE profile_id=2 AND occurrence_id=1`))
 }
 
 // TestReconsultRejectsInvalidRefs bounds the accepted input at the store level.

@@ -45,3 +45,16 @@ func TestIdentityAbsenceProviders(t *testing.T) {
 		require.False(t, client.Lookup(t.Context(), "", req).IdentityAbsent)
 	})
 }
+
+// TestListenBrainzAmbiguousCreditNeverMarks preserves an unresolved duplicate credit for retry.
+func TestListenBrainzAmbiguousCreditNeverMarks(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprintf(w, `{"recording_mbid":%q,"recording_name":"Title","artist_credit_name":"Artist","release_name":"Album","artist_mbids":[%q],"metadata":{"artist":{"artists":[{"name":"Artist","artist_mbid":%q},{"name":"Artist","artist_mbid":%q}]}}}`, recordingID, artistID, artistID, artistID)
+	}))
+	defer server.Close()
+	client := NewListenBrainz("test", server.Client().Transport)
+	client.endpoint = server.URL
+	result := client.Lookup(t.Context(), "fixture-token", ListenBrainzRequest{Snapshot: ingest.Snapshot{Title: "Title", Artist: "Artist", Release: "Album", Recording: recordingID}, Artists: []string{"Artist"}})
+	require.Equal(t, Absent, result.Status)
+	require.False(t, result.IdentityAbsent)
+}

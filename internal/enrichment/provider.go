@@ -78,6 +78,8 @@ type Request struct {
 type Result struct {
 	Status       Status
 	Declarations []Declaration
+	// AmbiguousAnswer records ambiguity even when a partial response also has useful declarations.
+	AmbiguousAnswer bool
 	// Retryable marks a partial response that should be attempted on a later listen.
 	Retryable bool
 	// MetadataOutcomes covers only entities that received conclusive responses.

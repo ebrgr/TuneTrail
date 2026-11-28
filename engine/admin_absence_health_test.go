@@ -80,7 +80,7 @@ func TestAbsenceHealthPageListsAndReconsults(t *testing.T) {
 	rootPage := a.request(http.MethodGet, health+"?profile=1", "", "", true)
 	require.Equal(t, http.StatusOK, rootPage.Code, rootPage.Body.String())
 	body := rootPage.Body.String()
-	require.Contains(t, body, "No metadata answers: 1")
+	require.Contains(t, body, "No identity or metadata answers: 1")
 	require.Contains(t, body, "Engine one")
 	require.Contains(t, body, "No data from Navidrome")
 	require.Contains(t, body, "No data from MusicBrainz")
@@ -104,7 +104,7 @@ func TestAbsenceHealthPageListsAndReconsults(t *testing.T) {
 	}
 	ptPage := ptRequest(health + "?profile=1")
 	require.Equal(t, http.StatusOK, ptPage.Code)
-	require.Contains(t, ptPage.Body.String(), "Respostas sem metadado: 1")
+	require.Contains(t, ptPage.Body.String(), "Respostas sem identificação ou metadados: 1")
 	require.Contains(t, ptPage.Body.String(), "Sem dado do Navidrome")
 	require.Contains(t, ptPage.Body.String(), "Sem dado do MusicBrainz")
 	require.Contains(t, ptPage.Body.String(), "Reconsultar selecionados")

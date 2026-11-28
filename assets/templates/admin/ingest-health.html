@@ -30,7 +30,7 @@
       {{icon "TriangleAlert"}} <span>{{tr "admin.health.metadata_issues" "Missing or incomplete metadata"}}: {{.InboxMetadataIssues}}</span>
     </a>
     <a href="#health-absences"{{if .Absences.Count}} data-tone="warning"{{end}}>
-      {{icon "Music2"}} <span>{{tr "admin.health.absence_nav" "No metadata answers"}}: {{.Absences.Count}}</span>
+      {{icon "Music2"}} <span>{{tr "admin.health.absence_nav" "No identity or metadata answers"}}: {{.Absences.Count}}</span>
     </a>
     <a href="#health-relay"{{if .Health.Open}} data-tone="warning"{{end}}>
       {{icon "RefreshCw"}} <span>{{tr "admin.health.relay_pending" "Pending Outbox deliveries"}}: {{.Health.Open}}</span>
@@ -181,7 +181,7 @@
     {{- end}}
   </section>
   <section class="card ingestion-diagnostics" aria-labelledby="health-absences">
-    <h3 id="health-absences">{{tr "admin.health.absence_title" "No metadata answers"}} <span>({{.Absences.Count}})</span></h3>
+    <h3 id="health-absences">{{tr "admin.health.absence_title" "No identity or metadata answers"}} <span>({{.Absences.Count}})</span></h3>
     {{- if .Absences.Items}}
       <form class="ingestion-reprocess" method="post" action="/admin/health/reconsult?profile={{.Profile.ID}}">
         <input type="hidden" name="csrf_token" value="{{.CSRF}}">
@@ -227,7 +227,7 @@
         </nav>
       {{- end}}
     {{- else}}
-      <p>{{tr "admin.health.absence_empty" "No items without metadata."}}</p>
+      <p>{{tr "admin.health.absence_empty" "No items with empty identity or metadata answers."}}</p>
     {{- end}}
   </section>
   {{- template "admin/health-discard" .}}

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/ebrgr/TuneTrail/internal/db"
 	"github.com/ebrgr/TuneTrail/internal/enrichment"
@@ -19,8 +20,9 @@ const absencePageSize = 25
 // map together with its marker writes; the health center treats an entry as a source that must have
 // a current empty mark for the entity to count as "sem dado".
 var defaultAbsenceKinds = map[string][]db.EnrichmentAbsenceKind{
-	enrichment.SubsonicDescriptor.Source:    {db.EnrichmentAbsenceTrack},
-	enrichment.MusicBrainzDescriptor.Source: {db.EnrichmentAbsenceTrack, db.EnrichmentAbsenceRelease, db.EnrichmentAbsenceArtist},
+	enrichment.SubsonicDescriptor.Source:     {db.EnrichmentAbsenceTrack},
+	enrichment.ListenBrainzDescriptor.Source: {db.EnrichmentAbsenceTrack},
+	enrichment.MusicBrainzDescriptor.Source:  {db.EnrichmentAbsenceTrack, db.EnrichmentAbsenceRelease, db.EnrichmentAbsenceArtist},
 }
 
 // absenceSourceNames maps source labels to the names shown in the health center. Unknown labels
@@ -64,7 +66,7 @@ func (s *Sqlite) attendingSources(ctx context.Context) ([]attendingSource, error
 		kinds = defaultAbsenceKinds
 	}
 	s.enrichmentMu.RUnlock()
-	rows, err := s.db.QueryContext(ctx, `SELECT id FROM enrichment_providers WHERE enabled=1 AND available=1`)
+	rows, err := s.db.QueryContext(ctx, `SELECT id,identity FROM enrichment_providers WHERE enabled=1 AND available=1`)
 	if err != nil {
 		return nil, err
 	}
@@ -72,7 +74,8 @@ func (s *Sqlite) attendingSources(ctx context.Context) ([]attendingSource, error
 	var attending []attendingSource
 	for rows.Next() {
 		var id string
-		if err := rows.Scan(&id); err != nil {
+		var identity bool
+		if err := rows.Scan(&id, &identity); err != nil {
 			return nil, err
 		}
 		label := labels[id]
@@ -85,6 +88,12 @@ func (s *Sqlite) attendingSources(ctx context.Context) ([]attendingSource, error
 			for _, kind := range kinds[label] {
 				source.kinds[kind] = true
 			}
+		}
+		if identity {
+			if source.kinds == nil {
+				source.kinds = map[db.EnrichmentAbsenceKind]bool{}
+			}
+			source.kinds[db.EnrichmentAbsenceTrack] = true
 		}
 		attending = append(attending, source)
 	}
@@ -168,10 +177,10 @@ func absenceKindRowsSQL(kind db.EnrichmentAbsenceKind) string {
 		SELECT ` + column + ` AS entity_id FROM enrichment_absences
 		WHERE profile_id=?1 AND ` + column + ` IS NOT NULL AND partial=0
 		  AND source_id IN (SELECT id FROM metadata_sources WHERE source IN (SELECT value FROM json_each(?2)))
-		GROUP BY ` + column + `)
+		GROUP BY ` + column + `IDENTITY_UNION)
 	SELECT m.entity_id, ` + title + ` AS title, ` + artist + ` AS artist
 	FROM profile_marks m ` + from + `
-	WHERE NOT EXISTS (SELECT 1 FROM descriptive_metadata d WHERE d.profile_id=?1 AND d.` + column + `=m.entity_id)
+	WHERE (NOT EXISTS (SELECT 1 FROM descriptive_metadata d WHERE d.profile_id=?1 AND d.` + column + `=m.entity_id) IDENTITY_CONDITION)
 	  AND EXISTS (SELECT 1 FROM listens l WHERE l.profile_id=?1 AND `
 	switch kind {
 	case db.EnrichmentAbsenceTrack:
@@ -182,6 +191,13 @@ func absenceKindRowsSQL(kind db.EnrichmentAbsenceKind) string {
 		query += `l.track_id IN (SELECT occurrence_id FROM occurrence_credits WHERE artist_id=m.entity_id
 			UNION SELECT track_id FROM artist_tracks WHERE artist_id=m.entity_id))`
 	}
+	if kind == db.EnrichmentAbsenceTrack {
+		query = strings.Replace(query, "IDENTITY_UNION", ` UNION SELECT occurrence_id FROM identity_absences WHERE profile_id=?1 AND source_id IN (SELECT id FROM metadata_sources WHERE source IN (SELECT value FROM json_each(?2)))`, 1)
+		query = strings.Replace(query, "IDENTITY_CONDITION", ` OR EXISTS (SELECT 1 FROM identity_absences i WHERE i.profile_id=?1 AND i.occurrence_id=m.entity_id AND i.source_id IN (SELECT id FROM metadata_sources WHERE source IN (SELECT value FROM json_each(?2))))`, 1)
+	} else {
+		query = strings.ReplaceAll(query, "IDENTITY_UNION", "")
+		query = strings.ReplaceAll(query, "IDENTITY_CONDITION", "")
+	}
 	return query + `
 	ORDER BY m.entity_id
 	LIMIT ?3 OFFSET ?4`
@@ -189,6 +205,12 @@ func absenceKindRowsSQL(kind db.EnrichmentAbsenceKind) string {
 
 // absenceKindCountSQL counts the listed entities of one kind with the same read-time conditions.
 func absenceKindCountSQL(kind db.EnrichmentAbsenceKind) string {
+	if kind == db.EnrichmentAbsenceTrack {
+		// The track count uses the same union and visibility predicates as its page.
+		rows := absenceKindRowsSQL(kind)
+		rows = strings.Replace(rows, "LIMIT ?3 OFFSET ?4", "", 1)
+		return "SELECT count(*) FROM (" + rows + ")"
+	}
 	column := absenceKindColumn[kind]
 	query := `SELECT count(DISTINCT a.` + column + `) FROM enrichment_absences a
 		WHERE a.profile_id=?1 AND a.` + column + ` IS NOT NULL AND a.partial=0
@@ -300,9 +322,13 @@ func (s *Sqlite) absenceMarksFor(ctx context.Context, profile int32, byKind map[
 			continue
 		}
 		column := absenceKindColumn[kind]
-		rows, err := s.db.QueryContext(ctx, `SELECT a.`+column+`,s.source,s.instance FROM enrichment_absences a
+		query := `SELECT a.` + column + `,s.source,s.instance FROM enrichment_absences a
 			JOIN metadata_sources s ON s.id=a.source_id
-			WHERE a.profile_id=? AND a.`+column+` IN (SELECT value FROM json_each(?)) AND a.partial=0`, profile, string(mustJSON(ids)))
+			WHERE a.profile_id=?1 AND a.` + column + ` IN (SELECT value FROM json_each(?2)) AND a.partial=0`
+		if kind == db.EnrichmentAbsenceTrack {
+			query += ` UNION SELECT i.occurrence_id,s.source,s.instance FROM identity_absences i JOIN metadata_sources s ON s.id=i.source_id WHERE i.profile_id=?1 AND i.occurrence_id IN (SELECT value FROM json_each(?2))`
+		}
+		rows, err := s.db.QueryContext(ctx, query, profile, string(mustJSON(ids)))
 		if err != nil {
 			return nil, err
 		}
@@ -367,6 +393,10 @@ func (s *Sqlite) ReconsultEnrichmentAbsences(ctx context.Context, profile int32,
 			}
 			column := absenceKindColumn[item.Kind]
 			if _, err := tx.ExecContext(ctx, `DELETE FROM enrichment_absences WHERE profile_id=? AND `+column+`=?`, profile, item.ID); err != nil {
+				return err
+			}
+			// Identity marks are tied to occurrences, including occurrences of a release or artist.
+			if _, err := tx.ExecContext(ctx, `DELETE FROM identity_absences WHERE profile_id=? AND occurrence_id IN (SELECT l.track_id FROM listens l WHERE l.profile_id=? AND `+entity+`)`, profile, profile, item.ID); err != nil {
 				return err
 			}
 			// Every consultation of the entity that starts after this request must bypass the

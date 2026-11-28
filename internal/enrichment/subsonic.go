@@ -355,7 +355,7 @@ func (c *Subsonic) Lookup(ctx context.Context, req Request) Result {
 	for _, name := range missingArtists {
 		allArtists = allArtists && resolvedArtists[name]
 	}
-	result.DefinitiveAbsent = !result.Retryable && result.Status != Failed && (!trackData || !resolvedRecording || !allArtists)
+	result.DefinitiveAbsent = !result.Retryable && !result.AmbiguousAnswer && result.Status != Failed && result.Status != Ambiguous && (!trackData || !resolvedRecording || !allArtists)
 	if result.Status != Failed && !result.Retryable && ctx.Err() == nil {
 		c.mu.Lock()
 		if len(c.cache) >= 1024 {
@@ -428,6 +428,8 @@ func (c *Subsonic) lookup(ctx context.Context, s ingest.Snapshot, recording bool
 	}
 	// Preserve independently matched claims; only transport failures require another attempt.
 	partial := func(status Status, retry bool) Result {
+		// A useful partial declaration must not turn an ambiguous response into a durable miss.
+		result.AmbiguousAnswer = status == Ambiguous
 		if len(result.Declarations) > 0 {
 			result.Status = Found
 		} else {

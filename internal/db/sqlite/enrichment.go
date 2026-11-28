@@ -22,6 +22,7 @@ type enrichmentClaim struct {
 	profile                        int32
 	occurrence, recording, version int64
 	artists                        map[string]int64
+	reconsult                      map[reconsultKey]uint64
 }
 
 // enrichmentLease is how long one step may hold the receipt. Every finished step renews it, so a
@@ -76,6 +77,9 @@ func (s *Sqlite) ResolveNextEnrichmentChain(ctx context.Context, registry *enric
 	}
 	if claim.lease == "" {
 		return true, nil
+	}
+	if err := s.snapshotReconsult(ctx, &claim); err != nil {
+		return true, err
 	}
 	var original ingest.Snapshot
 	if err := json.Unmarshal([]byte(claim.snapshot), &original); err != nil {
@@ -133,6 +137,10 @@ type enrichmentTarget struct {
 	timeout time.Duration
 	// metadataEvidence fences identifiers read from per-profile declarations.
 	metadataEvidence string
+	// identityEvidence fences identifiers and ISRCs read during identity preparation.
+	identityEvidence string
+	// identityFingerprint binds identity misses to the exact query.
+	identityFingerprint []byte
 	// listenBrainz holds the evidence that fences a token-bound lookup.
 	listenBrainz listenBrainzTarget
 }
@@ -223,7 +231,7 @@ func (s *Sqlite) runEnrichmentStep(ctx context.Context, c *enrichmentClaim, d en
 		return enrichmentAnswer{status: enrichment.Disabled}, false, nil
 	}
 	// An empty Navidrome answer is scoped to its instance, not to the entire chain.
-	if d.ID == enrichment.SubsonicDescriptor.ID {
+	if d.ID == enrichment.SubsonicDescriptor.ID && chain == enrichment.ChainMetadata {
 		var absent bool
 		if err := s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM enrichment_absences a JOIN metadata_sources s ON s.id=a.source_id WHERE a.profile_id=? AND a.occurrence_id=? AND s.source=? AND s.instance=? AND (a.partial=0 OR EXISTS(SELECT 1 FROM descriptive_metadata m WHERE m.profile_id=a.profile_id AND m.source_id=a.source_id AND m.occurrence_id=a.occurrence_id)))`, c.profile, c.occurrence, d.Source, p.Instance()).Scan(&absent); err != nil {
 			return enrichmentAnswer{}, false, err
@@ -248,9 +256,26 @@ func (s *Sqlite) runEnrichmentStep(ctx context.Context, c *enrichmentClaim, d en
 		return enrichmentAnswer{}, false, err
 	}
 	binding := s.bindingFor(d)
+	var identityEvidence string
+	if chain == enrichment.ChainIdentity {
+		identityEvidence, err = identityLookupEvidence(ctx, s.db, *c)
+		if err != nil {
+			return enrichmentAnswer{}, false, err
+		}
+	}
 	target, err := binding.prepare(ctx, c, d, p, chain)
 	if err != nil {
 		return enrichmentAnswer{}, false, err
+	}
+	if chain == enrichment.ChainIdentity {
+		current, err := identityLookupEvidence(ctx, s.db, *c)
+		if err != nil {
+			return enrichmentAnswer{}, false, err
+		}
+		if current != identityEvidence {
+			return enrichmentAnswer{}, false, errors.New("identity evidence changed during lookup preparation")
+		}
+		target.identityEvidence = identityEvidence
 	}
 	// A user-requested reconsult reaches the external source: skip the provider's in-memory
 	// answer for the entities the user selected. The fresh answer still replaces the cached one.
@@ -258,9 +283,55 @@ func (s *Sqlite) runEnrichmentStep(ctx context.Context, c *enrichmentClaim, d en
 	if err != nil {
 		return enrichmentAnswer{}, false, err
 	}
+	if chain == enrichment.ChainIdentity && d.ID == enrichment.SubsonicDescriptor.ID {
+		// A completed identity does not require repeating Navidrome's metadata lookup.
+		snapshot := target.request.Snapshot
+		recording := uuidFromSnapshot(snapshot.Recording, snapshot.MappedRecording) != uuid.Nil
+		artists := enrichment.MissingArtistNames(snapshot)
+		for _, prior := range target.request.Prior {
+			if prior.Field != "musicbrainz_id" || uuidFromSnapshot(prior.Value) == uuid.Nil {
+				continue
+			}
+			if prior.Entity == "recording" {
+				recording = true
+			}
+			if prior.Entity == "artist" {
+				artists = slices.DeleteFunc(artists, func(name string) bool { return strings.EqualFold(name, prior.Name) })
+			}
+		}
+		if recording && len(artists) == 0 {
+			var metadataAbsent bool
+			if err := s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM enrichment_absences a JOIN metadata_sources src ON src.id=a.source_id WHERE a.profile_id=? AND a.occurrence_id=? AND src.source=? AND instance_key(src.instance)=? AND a.partial=0)`, c.profile, c.occurrence, d.Source, enrichment.InstanceKey(p.Instance())).Scan(&metadataAbsent); err != nil {
+				return enrichmentAnswer{}, false, err
+			}
+			if metadataAbsent {
+				return enrichmentAnswer{status: enrichment.Absent, instance: p.Instance(), recovered: true}, false, nil
+			}
+		}
+	}
+	if chain == enrichment.ChainIdentity {
+		target.identityFingerprint, err = identityFingerprint(*c, target.request, d.ID)
+		if err != nil {
+			return enrichmentAnswer{}, false, err
+		}
+		if !target.request.BypassCache {
+			marked, err := s.identityMarked(ctx, *c, d.Source, p.Instance(), target.identityFingerprint)
+			if err != nil {
+				return enrichmentAnswer{}, false, err
+			}
+			if marked {
+				return enrichmentAnswer{status: enrichment.Absent, instance: p.Instance(), recovered: true}, false, nil
+			}
+		}
+	}
 	attempt, cancel := context.WithTimeout(ctx, target.timeout)
 	result := p.Lookup(attempt, target.request)
+	attemptErr := attempt.Err()
 	cancel()
+	if attemptErr != nil {
+		// A provider that returned after its deadline cannot establish any durable answer.
+		result = enrichment.Result{Status: enrichment.Failed}
+	}
 	if ctx.Err() != nil {
 		return enrichmentAnswer{}, false, ctx.Err()
 	}
@@ -473,6 +544,11 @@ func (s *Sqlite) finishEnrichmentStep(ctx context.Context, c enrichmentClaim, d 
 		if err != nil {
 			return err
 		}
+		// A new reconsult invalidates this pass and restarts every provider from a fresh cache.
+		if s.reconsultChanged(c) {
+			closed = true
+			return restartReconsult(ctx, tx, c)
+		}
 		// Discard an in-flight response if the source was switched off before commit.
 		var enabled bool
 		if err := tx.QueryRowContext(ctx, `SELECT enabled AND available FROM enrichment_providers WHERE id=?`, d.ID).Scan(&enabled); err != nil {
@@ -491,7 +567,17 @@ func (s *Sqlite) finishEnrichmentStep(ctx context.Context, c enrichmentClaim, d 
 		}
 		status := result.Status
 		declarations := result.Declarations
-		if len(declarations) > 0 || (target.metadataEvidence != "" && len(result.MetadataOutcomes) > 0) {
+		if chain == enrichment.ChainIdentity {
+			current, err := identityLookupEvidence(ctx, tx, c)
+			if err != nil {
+				return err
+			}
+			if current != target.identityEvidence {
+				declarations, status = nil, enrichment.Ambiguous
+				result.IdentityAbsent = false
+			}
+		}
+		if len(declarations) > 0 || result.IdentityAbsent || (target.metadataEvidence != "" && len(result.MetadataOutcomes) > 0) {
 			// A changed relay or catalog observation invalidates in-flight lookup evidence.
 			holds, err := binding.current(ctx, tx, c, target)
 			if err != nil {
@@ -502,6 +588,7 @@ func (s *Sqlite) finishEnrichmentStep(ctx context.Context, c enrichmentClaim, d 
 					return failJob(tx)
 				}
 				declarations, status = nil, enrichment.Ambiguous
+				result.IdentityAbsent = false
 			}
 		}
 		wrote := false
@@ -516,6 +603,20 @@ func (s *Sqlite) finishEnrichmentStep(ctx context.Context, c enrichmentClaim, d 
 			}
 			if err := writeMBIDDeclaration(ctx, tx, c, event, original, missingArtists, instanceKey, declaration); err != nil {
 				return err
+			}
+		}
+		// Retain identity misses only for completed calls; successful identity claims clear stale marks.
+		if chain == enrichment.ChainIdentity && !result.Retryable && status != enrichment.Failed && status != enrichment.Disabled && status != enrichment.Ambiguous {
+			identityFound := false
+			for _, declaration := range declarations {
+				if declaration.Source == d.Source && declaration.Field == "musicbrainz_id" {
+					identityFound = true
+				}
+			}
+			if result.IdentityAbsent || identityFound {
+				if err := writeIdentityAbsence(ctx, tx, c, d.Source, instanceKey, target.identityFingerprint, result.IdentityAbsent && !identityFound); err != nil {
+					return err
+				}
 			}
 		}
 		// Persist only conclusive empty answers after checking the lease and catalog binding.
@@ -731,11 +832,6 @@ func writeMBIDDeclaration(ctx context.Context, tx *sql.Conn, c enrichmentClaim, 
 // closeEnrichment folds the answers of this pass into the receipt job. The first recorded instance
 // wins, as it did when a single provider owned the job.
 func (s *Sqlite) closeEnrichment(ctx context.Context, c enrichmentClaim, answers []enrichmentAnswer) error {
-	// The pass consulted with the marks gone: the reconsult memory can go, and the other listens
-	// go back to the refreshed in-memory cache.
-	if err := s.releaseReconsultBypass(ctx, c); err != nil {
-		return err
-	}
 	status, instance := enrichment.Disabled, ""
 	for _, answer := range answers {
 		status = combinedEnrichmentStatus(status, answer.status)
@@ -744,7 +840,15 @@ func (s *Sqlite) closeEnrichment(ctx context.Context, c enrichmentClaim, answers
 		}
 	}
 	return s.withIngestWriter(ctx, func(tx *sql.Conn) error {
-		return finishClaimedEnrichment(ctx, tx, c, string(status), instance)
+		if s.reconsultChanged(c) {
+			return restartReconsult(ctx, tx, c)
+		}
+		if err := finishClaimedEnrichment(ctx, tx, c, string(status), instance); err != nil {
+			return err
+		}
+		// Only release requests that this pass has observed while holding the writer lock.
+		s.releaseReconsultBypass(c)
+		return nil
 	})
 }
 

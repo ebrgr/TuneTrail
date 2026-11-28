@@ -151,6 +151,9 @@ func TestSubsonicRejectsChangedSongOrAlbum(t *testing.T) {
 			c, err := NewSubsonic(server.URL, "", "test", time.Second, time.Nanosecond)
 			require.NoError(t, err)
 			result := c.Lookup(t.Context(), Request{Chain: ChainIdentity, Snapshot: ingest.Snapshot{Title: "Title", Artist: "Artist", Release: "Album"}})
+			// A divergent detail is ambiguous even when a partial declaration survives.
+			require.False(t, result.IdentityAbsent)
+			require.False(t, result.DefinitiveAbsent)
 			if bad == "song" {
 				require.Equal(t, Ambiguous, result.Status)
 				require.Empty(t, result.Declarations)

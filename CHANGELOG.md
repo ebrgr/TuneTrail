@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Empty identification answers are retained per profile and source and can be reconsulted from ingestion health; earlier versions cannot open the upgraded database (ISSUE-239).
+
 ## [0.100] - 2026-11-28
 
 ### Added

@@ -50,6 +50,8 @@ Besides identifiers, the sources record descriptive data for each listening prof
 | Navidrome (Subsonic) | genres, year, ISRC, BPM | genres, release date, original release date | — |
 | MusicBrainz | one genre, first recording date | up to two genres and two tags, release date, first release date | up to two genres and two tags, country |
 
+For identification, a source that completes a search without resolving any open identifier is not asked the same question again for that profile and source instance. Changes to the queried listen or catalog evidence allow another search; failures and ambiguous answers remain eligible for retry. In ingestion health, select an item and reconsult to ask the sources again. A partial identification can cause another search for the fields still open.
+
 ListenBrainz is used for identifiers only. Tags are kept apart from genres, and a date may be a year, a year and month, or a full date. A failed lookup removes nothing and is tried again; a source that answers it has no data is not asked again for the same item (the health center can ask it again). MusicBrainz genres and tags are supplementary data under CC BY-NC-SA 3.0, which allows non-commercial use only.
 
 These values are not shown in the interface yet, and profile export files do not carry them: only a database backup preserves them.

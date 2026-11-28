@@ -122,7 +122,7 @@ func TestEnrichmentDisableDuringLookupDoesNotRecordAbsence(t *testing.T) {
 	require.NoError(t, r.Register(d, chainProvider{"fixture", func(context.Context, enrichment.Request) enrichment.Result {
 		close(entered)
 		<-release
-		return enrichment.Result{Status: enrichment.Absent, DefinitiveAbsent: true}
+		return enrichment.Result{Status: enrichment.Absent, DefinitiveAbsent: true, IdentityAbsent: true}
 	}}))
 	require.NoError(t, s.ConfigureEnrichmentProviders(t.Context(), r))
 	chainReceipt(t, s, "Switch during lookup", 1700001950)
@@ -133,6 +133,7 @@ func TestEnrichmentDisableDuringLookupDoesNotRecordAbsence(t *testing.T) {
 	close(release)
 	require.NoError(t, <-done)
 	require.Equal(t, 0, scalar(t, s, `SELECT count(*) FROM enrichment_absences`))
+	require.Equal(t, 0, scalar(t, s, `SELECT count(*) FROM identity_absences`))
 }
 
 // TestEnrichmentGlobalCoversFutureDescriptors covers new open and commercial sources without a migration.
