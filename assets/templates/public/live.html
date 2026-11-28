@@ -412,7 +412,7 @@
   <main class="listing">
     <h1>{{.Title}}</h1>
     {{template "partial/periods" .}}
-    <p class="date-range">{{.DateRange}} · {{.Timezone}}</p>
+    <p class="date-range">{{.DateRange}}</p>
     {{template "partial/filters" .}}
     {{- if .TrackGroups}}
       <nav class="card period-selector" aria-label="{{tr "ranking.grouping" "Track grouping"}}">

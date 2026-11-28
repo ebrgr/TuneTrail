@@ -34,8 +34,10 @@ func (v *View) Date(t time.Time) string {
 	return t.Format("01/02/2006")
 }
 
-// DateTime renders a local date and time without affecting the supplied timezone.
-func (v *View) DateTime(t time.Time) string { return v.Date(t) + t.Format(" 15:04:05 MST") }
+// DateTime renders a local date and time without the zone abbreviation: the
+// query timezone is internal and must not be labeled to the user (ISSUE-176,
+// user decision 20/11/2026). Admin screens format their own zones.
+func (v *View) DateTime(t time.Time) string { return v.Date(t) + t.Format(" 15:04:05") }
 
 // Month returns catalog names, keeping the numeric month independent from presentation.
 func (v *View) Month(m time.Month, short bool) string {

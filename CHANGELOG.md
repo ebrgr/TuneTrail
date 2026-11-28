@@ -4,7 +4,7 @@
 
 ### Fixed
 
-- Daily averages now divide the selected period's listens by its civil days, counting days without listens and capping in-progress periods at the query instant; /stats and /summary return the same average for the same period, and the rewind page no longer displays the query timezone (ISSUE-176).
+- Daily averages now divide the selected period's listens by its civil days, counting days without listens and capping in-progress periods at the query instant; /stats and /summary return the same average for the same period, and public pages no longer display the query timezone (ISSUE-176).
 
 ## [0.98] - 2026-11-28
 

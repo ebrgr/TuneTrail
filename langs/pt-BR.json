@@ -317,7 +317,7 @@
   "media.appears_on": "Aparece em",
   "media.listening_since": "Escutando desde",
   "media.albums_featuring": "Álbuns com {{.Artist}}",
-  "graph.daily_activity": "Atividade diária de reprodução · {{.Timezone}}",
+  "graph.daily_activity": "Atividade diária de reprodução",
   "graph.interest_desc": "{{.Count}} em {{.Intervals}}. Datas e quantidades exatas estão disponíveis na tabela de interesse.",
   "ui.listening_profile": "Perfil de reprodução",
   "ui.theme": "Tema",

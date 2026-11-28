@@ -203,7 +203,7 @@ func TestHomeAndMediaGraphsUseOnlyTheirOwnFiltersAndCounts(t *testing.T) {
 		if o.ArtistID != map[string]int32{"artist": 1}[kind] || o.AlbumID != map[string]int32{"album": 1}[kind] || o.TrackID != map[string]int32{"track": 1}[kind] || o.Timezone != time.UTC {
 			t.Fatalf("activity escaped its entity: %+v", o)
 		}
-		if !strings.Contains(w.Body.String(), "Activity values") || !strings.Contains(w.Body.String(), "Daily listening activity · UTC") {
+		if !strings.Contains(w.Body.String(), "Activity values") || !strings.Contains(w.Body.String(), "<caption>Daily listening activity</caption>") {
 			t.Fatal("missing non-JS activity values")
 		}
 		if kind == "home" {

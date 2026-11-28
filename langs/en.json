@@ -317,7 +317,7 @@
   "media.appears_on": "Appears on",
   "media.listening_since": "Listening since",
   "media.albums_featuring": "Albums featuring {{.Artist}}",
-  "graph.daily_activity": "Daily listening activity · {{.Timezone}}",
+  "graph.daily_activity": "Daily listening activity",
   "graph.interest_desc": "{{.Count}} in {{.Intervals}}. Exact dates and counts are available in the Interest values table.",
   "ui.listening_profile": "Listening profile",
   "ui.theme": "Theme",
