@@ -481,51 +481,6 @@ func TestDelete(t *testing.T) {
 	truncateTestData(t)
 }
 
-func TestLoginGate(t *testing.T) {
-	truncateTestData(t)
-	t.Run("Submit Listens", doSubmitListens)
-
-	req, err := http.NewRequest("DELETE", host()+"/apis/web/v1/artist/1", nil)
-	require.NoError(t, err)
-	req.Header.Add("Authorization", "Token "+apikey)
-	resp, err := http.DefaultClient.Do(req)
-	assert.NoError(t, err)
-	assert.Equal(t, 401, resp.StatusCode)
-
-	req, err = http.NewRequest("GET", host()+"/apis/web/v1/artist/3", nil)
-	require.NoError(t, err)
-	resp, err = http.DefaultClient.Do(req)
-	assert.NoError(t, err)
-	assert.Equal(t, 200, resp.StatusCode)
-	var artist models.Artist
-	err = json.NewDecoder(resp.Body).Decode(&artist)
-	require.NoError(t, err)
-	assert.Equal(t, "ネクライトーキー", artist.Name)
-
-	cfg.SetLoginGate(true)
-
-	req, err = http.NewRequest("GET", host()+"/apis/web/v1/artist/3", nil)
-	require.NoError(t, err)
-	// req.Header.Add("Authorization", "Token "+apikey)
-	resp, err = http.DefaultClient.Do(req)
-	assert.NoError(t, err)
-	assert.Equal(t, 200, resp.StatusCode)
-
-	req, err = http.NewRequest("GET", host()+"/apis/web/v1/artist/3", nil)
-	require.NoError(t, err)
-	req.Header.Add("Authorization", "Token "+apikey)
-	resp, err = http.DefaultClient.Do(req)
-	assert.NoError(t, err)
-	assert.Equal(t, 200, resp.StatusCode)
-	err = json.NewDecoder(resp.Body).Decode(&artist)
-	require.NoError(t, err)
-	assert.Equal(t, "ネクライトーキー", artist.Name)
-
-	cfg.SetLoginGate(false)
-
-	truncateTestData(t)
-}
-
 func TestAliasesAndSearch(t *testing.T) {
 	truncateTestData(t)
 	t.Run("Submit Listens", doSubmitListens)

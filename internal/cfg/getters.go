@@ -162,18 +162,6 @@ func SkipImport() bool {
 	return globalConfig.skipImport
 }
 
-func AllowedHosts() []string {
-	lock.RLock()
-	defer lock.RUnlock()
-	return globalConfig.allowedHosts
-}
-
-func AllowAllHosts() bool {
-	lock.RLock()
-	defer lock.RUnlock()
-	return globalConfig.allowAllHosts
-}
-
 func AllowedOrigins() []string {
 	lock.RLock()
 	defer lock.RUnlock()
@@ -209,12 +197,6 @@ func ArtistSeparators() []*regexp.Regexp {
 	lock.RLock()
 	defer lock.RUnlock()
 	return globalConfig.artistSeparators
-}
-
-func LoginGate() bool {
-	lock.RLock()
-	defer lock.RUnlock()
-	return globalConfig.loginGate
 }
 
 func ForceTZ() *time.Location {

@@ -113,7 +113,7 @@ func TestScanCollectsOneNoticePerVariable(t *testing.T) {
 
 // TestLegacyOnlyKeysHaveNoAlias: obsolete keys are not given TUNETRAIL_* names.
 func TestLegacyOnlyKeysHaveNoAlias(t *testing.T) {
-	for _, key := range []string{WEB_UI_ENV, DATABASE_URL_ENV, SQLITE_ENABLED, ENABLE_FULL_IMAGE_CACHE_ENV} {
+	for _, key := range []string{WEB_UI_ENV, DATABASE_URL_ENV, SQLITE_ENABLED} {
 		if CurrentName(key) != key {
 			t.Fatalf("%s has an alias", key)
 		}
@@ -122,8 +122,8 @@ func TestLegacyOnlyKeysHaveNoAlias(t *testing.T) {
 			t.Fatalf("%s accepted the TUNETRAIL_ name", key)
 		}
 	}
-	if len(aliasedKeys) != 30 {
-		t.Fatalf("%d aliased keys, want 30", len(aliasedKeys))
+	if len(aliasedKeys) != 28 {
+		t.Fatalf("%d aliased keys, want 28", len(aliasedKeys))
 	}
 }
 
@@ -139,5 +139,73 @@ func TestLoadConfigAcceptsNewNames(t *testing.T) {
 	}
 	if c.listenPort != 4999 || c.logLevel != 2 {
 		t.Fatalf("port %d level %d", c.listenPort, c.logLevel)
+	}
+}
+
+// TestRemovedLoginGateNotices covers the ISSUE-197 startup warning for every
+// spelling the removed LOGIN_GATE setting accepted: presence produces exactly
+// one notice, never an error, and the defined value never appears in it.
+func TestRemovedLoginGateNotices(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		env        map[string]string
+		wantNotice bool
+	}{
+		{"absent", nil, false},
+		{"empty counts as absent", map[string]string{"TUNETRAIL_LOGIN_GATE": ""}, false},
+		{"TUNETRAIL spelling", map[string]string{"TUNETRAIL_LOGIN_GATE": "secret-value-a"}, true},
+		{"KOITO spelling", map[string]string{"KOITO_LOGIN_GATE": "secret-value-b"}, true},
+		{"TUNETRAIL file spelling", map[string]string{"TUNETRAIL_LOGIN_GATE_FILE": secretFile(t, "secret-value-c")}, true},
+		{"KOITO file spelling", map[string]string{"KOITO_LOGIN_GATE_FILE": secretFile(t, "secret-value-d")}, true},
+		{"conflicting values still notice", map[string]string{"TUNETRAIL_LOGIN_GATE": "secret-value-e", "KOITO_LOGIN_GATE": "secret-value-f"}, true},
+		{"unreadable file still notice", map[string]string{"KOITO_LOGIN_GATE_FILE": "/nonexistent/gate-file"}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			reader, err := scanEnvironment(envMap(tc.env))
+			if err != nil {
+				t.Fatalf("removed variable must not fail startup: %v", err)
+			}
+			got := strings.Join(reader.notices, "\n")
+			if !tc.wantNotice {
+				if strings.Contains(got, "LOGIN_GATE") {
+					t.Fatalf("unexpected notice %q", got)
+				}
+				return
+			}
+			if len(reader.notices) != 1 {
+				t.Fatalf("%d notices, want exactly one: %q", len(reader.notices), got)
+			}
+			if !strings.Contains(got, "is still defined and will be ignored") ||
+				!strings.Contains(got, "Require login to view listens") {
+				t.Fatalf("notice %q does not explain the removal", got)
+			}
+			for name, value := range tc.env {
+				if value == "" {
+					continue
+				}
+				if strings.Contains(got, value) {
+					t.Fatalf("notice %q reveals the value of %s", got, name)
+				}
+			}
+		})
+	}
+}
+
+// TestRemovedLoginGateLoads: configuration loading ignores a defined removed
+// variable and the server configuration keeps its defaults.
+func TestRemovedLoginGateLoads(t *testing.T) {
+	reader, err := scanEnvironment(envMap(map[string]string{"TUNETRAIL_LOGIN_GATE": "true"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(reader.notices) != 1 {
+		t.Fatalf("notices %q, want one removal notice", reader.notices)
+	}
+	c, err := loadConfig(func(k string) string { v, _ := reader.get(k); return v }, "test")
+	if err != nil {
+		t.Fatalf("loading with a removed variable failed: %v", err)
+	}
+	if c == nil {
+		t.Fatal("nil config")
 	}
 }

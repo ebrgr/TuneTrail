@@ -23,7 +23,6 @@ const (
 	BIND_ADDR_ENV                  = "KOITO_BIND_ADDR"
 	LISTEN_PORT_ENV                = "KOITO_LISTEN_PORT"
 	ENABLE_STRUCTURED_LOGGING_ENV  = "KOITO_ENABLE_STRUCTURED_LOGGING"
-	ENABLE_FULL_IMAGE_CACHE_ENV    = "KOITO_ENABLE_FULL_IMAGE_CACHE"
 	LOG_LEVEL_ENV                  = "KOITO_LOG_LEVEL"
 	MUSICBRAINZ_URL_ENV            = "KOITO_MUSICBRAINZ_URL"
 	MUSICBRAINZ_RATE_LIMIT_ENV     = "KOITO_MUSICBRAINZ_RATE_LIMIT"
@@ -41,7 +40,6 @@ const (
 	SUBSONIC_PARAMS_ENV            = "KOITO_SUBSONIC_PARAMS"
 	LASTFM_API_KEY_ENV             = "KOITO_LASTFM_API_KEY"
 	SKIP_IMPORT_ENV                = "KOITO_SKIP_IMPORT"
-	ALLOWED_HOSTS_ENV              = "KOITO_ALLOWED_HOSTS"
 	CORS_ORIGINS_ENV               = "KOITO_CORS_ALLOWED_ORIGINS"
 	DISABLE_RATE_LIMIT_ENV         = "KOITO_DISABLE_RATE_LIMIT"
 	THROTTLE_IMPORTS_MS            = "KOITO_THROTTLE_IMPORTS_MS"
@@ -49,7 +47,6 @@ const (
 	IMPORT_AFTER_UNIX_ENV          = "KOITO_IMPORT_AFTER_UNIX"
 	FETCH_IMAGES_DURING_IMPORT_ENV = "KOITO_FETCH_IMAGES_DURING_IMPORT"
 	ARTIST_SEPARATORS_ENV          = "KOITO_ARTIST_SEPARATORS_REGEX"
-	LOGIN_GATE_ENV                 = "KOITO_LOGIN_GATE"
 	FORCE_TZ                       = "KOITO_FORCE_TZ"
 )
 
@@ -81,8 +78,6 @@ type config struct {
 	subsonicEnabled        bool
 	skipImport             bool
 	fetchImageDuringImport bool
-	allowedHosts           []string
-	allowAllHosts          bool
 	allowedOrigins         []string
 	disableRateLimit       bool
 	importThrottleMs       int
@@ -90,7 +85,6 @@ type config struct {
 	importBefore           time.Time
 	importAfter            time.Time
 	artistSeparators       []*regexp.Regexp
-	loginGate              bool
 	forceTZ                *time.Location
 }
 
@@ -113,6 +107,9 @@ func scanEnvironment(getenv func(string) string) (*envReader, error) {
 	for _, key := range aliasedKeys {
 		reader.get(key)
 	}
+	// Removed settings keep only an informational notice: presence is reported
+	// without reading the value, so conflicts and unreadable files cannot stop startup.
+	reader.notices = append(reader.notices, removedVariableNotices(getenv)...)
 	return reader, reader.err
 }
 
@@ -271,10 +268,6 @@ func loadConfig(getenv func(string) string, version string) (*config, error) {
 		cfg.configDir = DefaultConfigDir
 	}
 
-	rawHosts := getenv(ALLOWED_HOSTS_ENV)
-	cfg.allowedHosts = strings.Split(rawHosts, ",")
-	cfg.allowAllHosts = cfg.allowedHosts[0] == "*"
-
 	rawCors := getenv(CORS_ORIGINS_ENV)
 	cfg.allowedOrigins = strings.Split(rawCors, ",")
 
@@ -288,10 +281,6 @@ func loadConfig(getenv func(string) string, version string) (*config, error) {
 		}
 	} else {
 		cfg.artistSeparators = []*regexp.Regexp{regexp.MustCompile(`\s+·\s+`)}
-	}
-
-	if strings.ToLower(getenv(LOGIN_GATE_ENV)) == "true" {
-		cfg.loginGate = true
 	}
 
 	if getenv(FORCE_TZ) != "" {

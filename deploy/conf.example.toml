@@ -19,5 +19,10 @@ lastfm_api_key = ""
 url = ""
 params = ""
 
+[relay]
+# These two exist only in conf.toml: there are no environment variables for them.
+allow_http = false
+allow_private_network = false
+
 [time]
 force_tz = ""

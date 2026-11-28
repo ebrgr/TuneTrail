@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- The removed TUNETRAIL_LOGIN_GATE setting is now ignored with a one-time startup warning; listening-history protection remains per profile (ISSUE-197).
+
 ## [0.84] - 2026-11-28
 
 - MusicBrainz can enrich identified recordings, releases and artists with genres, tags, dates and country, while avoiding repeated empty lookups (ISSUE-217).

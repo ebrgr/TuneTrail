@@ -27,18 +27,43 @@ const (
 )
 
 // aliasedKeys are the active settings that also accept the TUNETRAIL_* name.
-// WEB_UI_ENV and DATABASE_URL_ENV only reject obsolete values, SQLITE_ENABLED only
-// warns and ENABLE_FULL_IMAGE_CACHE_ENV is never read: they keep the KOITO_* name.
+// WEB_UI_ENV and DATABASE_URL_ENV only reject obsolete values and SQLITE_ENABLED
+// only warns: they keep the KOITO_* name.
 var aliasedKeys = []string{
 	BIND_ADDR_ENV, LISTEN_PORT_ENV, ENABLE_STRUCTURED_LOGGING_ENV, LOG_LEVEL_ENV,
 	MUSICBRAINZ_URL_ENV, MUSICBRAINZ_RATE_LIMIT_ENV, ENABLE_LBZ_RELAY_ENV,
 	LBZ_RELAY_URL_ENV, LBZ_RELAY_TOKEN_ENV, CONFIG_DIR_ENV, DEFAULT_USERNAME_ENV,
 	DEFAULT_PASSWORD_ENV, DEFAULT_THEME_ENV, DISABLE_DEEZER_ENV,
 	DISABLE_COVER_ART_ARCHIVE_ENV, DISABLE_MUSICBRAINZ_ENV, SUBSONIC_URL_ENV,
-	SUBSONIC_PARAMS_ENV, LASTFM_API_KEY_ENV, SKIP_IMPORT_ENV, ALLOWED_HOSTS_ENV,
+	SUBSONIC_PARAMS_ENV, LASTFM_API_KEY_ENV, SKIP_IMPORT_ENV,
 	CORS_ORIGINS_ENV, DISABLE_RATE_LIMIT_ENV, THROTTLE_IMPORTS_MS,
 	IMPORT_BEFORE_UNIX_ENV, IMPORT_AFTER_UNIX_ENV, FETCH_IMAGES_DURING_IMPORT_ENV,
-	ARTIST_SEPARATORS_ENV, LOGIN_GATE_ENV, FORCE_TZ,
+	ARTIST_SEPARATORS_ENV, FORCE_TZ,
+}
+
+// removedLoginGateNames are the names the removed LOGIN_GATE setting accepted
+// (ISSUE-197): both prefixes and their _FILE forms. They are not aliased keys
+// anymore, so defining one can never fail startup; see removedVariableNotices.
+var removedLoginGateNames = []string{
+	"TUNETRAIL_LOGIN_GATE", "KOITO_LOGIN_GATE",
+	"TUNETRAIL_LOGIN_GATE_FILE", "KOITO_LOGIN_GATE_FILE",
+}
+
+// removedVariableNotices reports removed variables that are still defined, so
+// operators see why the setting no longer applies. It checks presence only and
+// never reads the value: conflicting prefixes and unreadable _FILE paths must
+// not stop startup for a setting that is already gone (ISSUE-197).
+func removedVariableNotices(getenv func(string) string) []string {
+	var set []string
+	for _, name := range removedLoginGateNames {
+		if getenv(name) != "" {
+			set = append(set, name)
+		}
+	}
+	if len(set) == 0 {
+		return nil
+	}
+	return []string{fmt.Sprintf("The removed setting %s is still defined and will be ignored; use the profile's \"Require login to view listens\" option instead", strings.Join(set, ", "))}
 }
 
 var aliased = func() map[string]bool {
@@ -60,14 +85,17 @@ func CurrentName(key string) string {
 
 // EnvironmentNames lists every variable name the configuration reads, in both
 // prefixes and with _FILE variants, so tests can clear them from the environment.
+// Removed settings stay listed for the same reason: their presence is still
+// checked for the startup notice, under their literal names (ISSUE-197).
 func EnvironmentNames() []string {
-	keys := append([]string{WEB_UI_ENV, DATABASE_URL_ENV, SQLITE_ENABLED, ENABLE_FULL_IMAGE_CACHE_ENV}, aliasedKeys...)
+	keys := append([]string{WEB_UI_ENV, DATABASE_URL_ENV, SQLITE_ENABLED}, aliasedKeys...)
 	var names []string
 	for _, k := range keys {
 		for _, name := range []string{k, CurrentName(k)} {
 			names = append(names, name, name+"_FILE")
 		}
 	}
+	names = append(names, removedLoginGateNames...)
 	sort.Strings(names)
 	out := names[:0]
 	for i, n := range names {

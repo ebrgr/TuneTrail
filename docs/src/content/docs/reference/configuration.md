@@ -3,7 +3,7 @@ title: Configuration
 description: Configuration options for TuneTrail.
 ---
 
-TuneTrail supports environment variables and an optional `conf.toml` for the settings listed below. The other options continue to use environment variables.
+TuneTrail supports environment variables and an optional `conf.toml` for the settings listed below; the two relay network policies exist only in `conf.toml`. The other options continue to use environment variables.
 
 ## Variable names
 
@@ -54,9 +54,15 @@ lastfm_api_key = ""
 url = ""
 params = ""
 
+[relay]
+allow_http = false
+allow_private_network = false
+
 [time]
 force_tz = ""
 ```
+
+The `[relay]` section holds the two instance-wide network policies. `allow_http` permits relay delivery and token validation over HTTP, and `allow_private_network` lets any profile owner reach LAN services through GET `/validate-token` and POST `/submit-listens`. Both default to `false`, apply to every profile including non-root owners, and take effect only after a restart; loopback and link-local addresses always need per-destination exceptions, so prefer those. These two settings exist **only** in `conf.toml`: there are no environment variables for them — `RELAY_ALLOW_HTTP` and `RELAY_ALLOW_PRIVATE_NETWORK`, the names shown on the settings page, are internal identifiers, not variable names. See [active ingestion](/guides/active-ingestion/) for the permission order and the exact rules.
 
 A nonempty direct environment variable takes priority over its `_FILE` value,
 then the TOML value, then the built-in default. An explicitly selected empty
@@ -67,12 +73,14 @@ The stored values are also validated before environment overrides are applied.
 `time.force_tz` is the application-wide forced timezone. Leave it empty to use
 the request/browser preference and then the process timezone (`TZ`). Subsonic
 URL and params must both be set or both be empty. Subsonic is used to fetch
-artwork and metadata, while ListenBrainz relay remains configured per profile
-in SQLite. Sign in as administrator and open **Server configuration** at
-`/admin/settings` to edit these ten global settings. The page groups the settings in cards by area. Each field shows the origin of its effective value, and the saved,
+artwork and metadata, while ListenBrainz relay destinations remain configured
+per profile in SQLite. Sign in as administrator and open **Server configuration** at
+`/admin/settings` to edit these twelve global settings. The page groups the settings in cards by area. Each field shows the origin of its effective value, and the saved,
 effective and running values can be expanded; a card tells you when a restart is needed. Fields controlled by environment variables are disabled and identify the controlling variable, including the `_FILE` suffix where applicable. Remove the override and restart to edit the field. Restart TuneTrail to
 apply effective changes. The **Generate Navidrome credentials** button next to the Subsonic parameters builds `u`, `t` and `s` from a Navidrome username and password in the browser; the password is never saved or sent. The Subsonic test uses the entered draft without saving;
-relay settings remain on each profile's administration page.
+per-profile relay destinations remain on each profile's administration page,
+while the two instance-wide network policies are edited on this page and
+stored in `conf.toml`.
 
 When Subsonic is configured, new ListenBrainz listens can also look up missing
 recording and artist MusicBrainz IDs asynchronously. TuneTrail requires an
@@ -139,6 +147,14 @@ code change; copying an extra JSON file alone will not enable it.
 Choose a language under **Settings → Appearance**; the choice is stored in a
 browser cookie. Without JavaScript, open the **Settings** disclosure on the page. “Use browser language” follows `Accept-Language`. The public and administrative interfaces, displayed dates, numbers and relative times support English and Brazilian Portuguese. The preference does not change profiles or time zones.
 
+##### TUNETRAIL_WEB_DIR
+
+- Description: The directory that holds the web interface assets (templates,
+  styles, scripts and images). TuneTrail loads them once at startup and fails
+  to start if the directory or its contents are missing. If unset, TuneTrail
+  looks for an `assets` folder next to the executable. Docker ships the files
+  in `/app/assets` and sets this variable accordingly.
+
 ##### KOITO_WEB_UI
 
 - Default: `go`
@@ -173,10 +189,13 @@ If the environment variable is defined without **and** with the suffix at the sa
 - Default: `yuu`
 - Description: The lowercase name of the default theme to be used by the client. Overridden if a user picks a theme in the theme switcher.
 
-##### TUNETRAIL_LOGIN_GATE
+##### TUNETRAIL_LOGIN_GATE (removed)
 
-- Default: `false`
-- This legacy setting has no effect. Use the profile’s **Require login to view listens** option to protect its listening history. See [Multiuser operations](/guides/multiuser-operations).
+This setting had no effect since the multiuser release and is no longer read
+at all. Defining any of `TUNETRAIL_LOGIN_GATE`, `KOITO_LOGIN_GATE`,
+`TUNETRAIL_LOGIN_GATE_FILE` or `KOITO_LOGIN_GATE_FILE` produces only a warning
+at startup and changes nothing. Remove the variable and use the profile’s
+**Require login to view listens** option to protect its listening history. See [Multiuser operations](/guides/multiuser-operations).
 
 ##### TUNETRAIL_BIND_ADDR
 

@@ -48,8 +48,10 @@ func getTestGetenv() func(string) string {
 			return dir
 		case cfg.LISTEN_PORT_ENV:
 			return port
-		case cfg.ALLOWED_HOSTS_ENV:
-			return "*"
+		// A removed variable must not stop startup: defining a TUNETRAIL_LOGIN_GATE
+		// spelling here proves the whole server boots with it set (ISSUE-197).
+		case "TUNETRAIL_LOGIN_GATE":
+			return "true"
 		case cfg.DISABLE_DEEZER_ENV, cfg.DISABLE_COVER_ART_ARCHIVE_ENV, cfg.DISABLE_MUSICBRAINZ_ENV, cfg.SKIP_IMPORT_ENV:
 			return "true"
 		default:
