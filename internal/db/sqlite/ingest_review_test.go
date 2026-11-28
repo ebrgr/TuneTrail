@@ -30,7 +30,7 @@ func TestIngestReviewDecisions(t *testing.T) {
 	var event, foreign string
 	require.NoError(t, s.db.QueryRow(`SELECT event_id FROM listens WHERE rowid=10`).Scan(&event))
 	require.NoError(t, s.db.QueryRow(`SELECT event_id FROM listens WHERE rowid=30`).Scan(&foreign))
-	execSQL(t, s, `UPDATE ingest_events SET evidence=json_object('candidate_event_id',?) WHERE receipt_id='foreign'`, foreign)
+	execSQL(t, s, `UPDATE ingest_events SET stored_evidence=json_object('candidate_event_id',?) WHERE receipt_id='foreign'`, foreign)
 
 	// Disabling the setting still allows decisions on existing receipts.
 	require.NoError(t, s.SetIngestReview(ctx, 1, false))
@@ -61,7 +61,7 @@ func TestIngestReviewDecisions(t *testing.T) {
 	require.ErrorIs(t, s.ResolveIngestReview(ctx, 1, 1, same), db.ErrConflict)
 	require.Zero(t, scalar(t, s, `SELECT count(*) FROM outbox`))
 	require.Equal(t, 3, scalar(t, s, `SELECT count(*) FROM listens`))
-	require.Equal(t, 1, scalar(t, s, `SELECT count(*) FROM ingest_events WHERE receipt_id='same' AND state='duplicate' AND event_id=? AND closed_at IS NOT NULL`, event))
+	require.Equal(t, 1, scalar(t, s, `SELECT count(*) FROM ingest_events WHERE receipt_id='same' AND state='duplicate' AND event_id=? AND resolved_at IS NOT NULL`, event))
 
 	separate := db.IngestReviewDecision{Receipt: "different", Version: 1, Value: "different"}
 	// Failure after the decision rolls the listen, version and revision back together.

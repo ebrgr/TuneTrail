@@ -14,7 +14,7 @@ func deleteSelectedActiveReceipts(ctx context.Context, tx *sql.Tx, profile int32
 	parameters := append(append([]any(nil), args...), profile)
 	_, err := tx.ExecContext(ctx, `WITH selected AS (`+selection+`)
 		DELETE FROM ingest_events WHERE profile_id=?
-		AND event_id IS NULL AND closed_at IS NULL AND occurrence_id IN (SELECT track_id FROM selected)`, parameters...)
+		AND event_id IS NULL AND state<>'invalid' AND occurrence_id IN (SELECT track_id FROM selected)`, parameters...)
 	return err
 }
 

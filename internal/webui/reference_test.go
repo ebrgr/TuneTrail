@@ -193,7 +193,7 @@ func TestUIReference(t *testing.T) {
 		VALUES('reference-source',1,'listenbrainz','Fictional player',0);
 		INSERT INTO ingest_events(receipt_id,profile_id,source_instance_id,schema_version,source_type,adapter_version,batch_id,
 			item_ordinal,operation,received_at,time_precision,time_semantics,original_snapshot,snapshot_digest,digest_version,
-			duplicate_decision,reason_codes,rule_version,evidence,state)
+			duplicate_decision,stored_reason_codes,stored_rule_version,stored_evidence,state)
 		VALUES('reference-receipt',1,'reference-source',1,'listenbrainz','1','reference',0,'single',1714564800,'second','start',
 			'{"client":"Fictional client"}','reference','1','review','["ambiguous_time_candidate"]',
 			'occurrence-v1','{"delta_seconds":3,"recording_mbid_match":true}','pending_identity');
@@ -207,7 +207,7 @@ func TestUIReference(t *testing.T) {
 		VALUES('relay:1',1,'listenbrainz-relay',0);
 		INSERT INTO ingest_events(receipt_id,profile_id,source_instance_id,schema_version,source_type,adapter_version,batch_id,
 			item_ordinal,operation,received_at,time_precision,time_semantics,original_snapshot,snapshot_digest,digest_version,
-			state,duplicate_decision,reason_codes,rule_version,event_id,occurrence_id,recording_id,identity_status)
+			state,duplicate_decision,stored_reason_codes,stored_rule_version,event_id,occurrence_id,recording_id,identity_status)
 		SELECT 'reference-active',l.profile_id,'reference-source',1,'listenbrainz','1','reference-2',0,'single',1714564860,'second','start',
 			'{"client":"Fictional client"}','reference','1','accepted','different','["no_candidate"]','active-v1',
 			l.event_id,l.track_id,o.recording_id,'resolved'
@@ -217,9 +217,9 @@ func TestUIReference(t *testing.T) {
 		FROM ingest_events WHERE receipt_id='reference-active';
 		INSERT INTO ingest_events(receipt_id,profile_id,source_instance_id,schema_version,source_type,adapter_version,batch_id,
 			item_ordinal,operation,received_at,listened_at,time_precision,time_semantics,original_snapshot,snapshot_digest,digest_version,
-			state,duplicate_decision,reason_codes,rule_version,evidence,resolution_version,identity_status,occurrence_id,recording_id)
+			state,duplicate_decision,stored_reason_codes,stored_rule_version,stored_evidence,resolution_version,identity_status,occurrence_id,recording_id)
 		SELECT 'f0000000-0000-4000-8000-000000000181',profile_id,source_instance_id,1,'listenbrainz','1','reference-review',
-			0,'single',1714564920,'2024-05-01T12:00:00.000000000Z','second','start','{}','reference','1','pending_duplicate',
+			0,'single',1714564920,1714564800,'second','start','{}','reference','1','pending_duplicate',
 			'review','["legacy_identity_collision"]','active-v1',json_object('candidate_event_id',event_id),1,'resolved',occurrence_id,recording_id
 		FROM ingest_events WHERE receipt_id='reference-active'`); err != nil {
 		t.Fatal(err)

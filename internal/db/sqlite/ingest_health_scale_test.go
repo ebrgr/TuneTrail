@@ -35,15 +35,15 @@ func TestIngestHealthQueryPlans(t *testing.T) {
 		WITH RECURSIVE sample(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM sample WHERE n<300000)
 		INSERT INTO ingest_events(receipt_id,profile_id,source_instance_id,schema_version,source_type,adapter_version,batch_id,
 			item_ordinal,operation,received_at,listened_at,time_precision,time_semantics,original_snapshot,snapshot_digest,digest_version,
-			state,identity_status,duplicate_decision,resolved_at,closed_at,event_id,occurrence_id,recording_id,evidence)
+			state,identity_status,duplicate_decision,resolved_at,event_id,occurrence_id,recording_id,stored_evidence)
 		SELECT printf('scale:%07d',n),l.profile_id,
 			CASE WHEN n%6=0 THEN 'scale:3' WHEN n%3=0 THEN 'scale:2' ELSE 'scale:1' END,
 			1,'listenbrainz','1','scale',n,'single',l.listened_at,
-			strftime('%Y-%m-%dT%H:%M:%S.000000000Z',l.listened_at,'unixepoch'),'second','start',
+			l.listened_at,'second','start',
 			json_object('title','Example title','artist','Example artist','release','Example release','client','player-'||(n%12)),
 			'fixture','1',CASE WHEN n%997=0 THEN 'pending_duplicate' ELSE 'accepted' END,
 			'resolved',CASE WHEN n%997=0 THEN 'review' ELSE 'different' END,
-			l.listened_at+1,CASE WHEN n%997<>0 THEN l.listened_at+1 END,
+			l.listened_at+1,
 			CASE WHEN n%997<>0 THEN l.event_id END,o.id,o.recording_id,
 			CASE WHEN n%997=0 THEN json_object('candidates',json_array(l.event_id)) ELSE '{}' END
 		FROM sample JOIN listens l ON l.event_id=printf('event:%07d',n) JOIN occurrences o ON o.id=l.track_id;

@@ -10,7 +10,7 @@ import (
 	"github.com/google/uuid"
 )
 
-const reviewQueueScope = "state='pending_duplicate' AND closed_at IS NULL"
+const reviewQueueScope = "state='pending_duplicate'"
 
 const reviewPageSize = 25
 
@@ -65,14 +65,14 @@ func (s *Sqlite) healthReviews(ctx context.Context, profile int32, page int, hea
 	for rows.Next() {
 		var item db.IngestReview
 		var received int64
-		var listened sql.NullString
+		var listened sql.NullInt64
 		if err := rows.Scan(&item.Receipt, &item.Source, &item.Title, &item.Reason, &item.Precision, &item.Rule,
 			&received, &listened, &item.Version, &item.CanKeep); err != nil {
 			return err
 		}
 		item.Received = time.Unix(received, 0).UTC()
-		at, err := time.Parse(receiptTime, listened.String)
-		if err == nil {
+		if listened.Valid {
+			at := time.Unix(listened.Int64, 0).UTC()
 			item.ListenedAt = &at
 		} else {
 			item.CanKeep = false
@@ -160,16 +160,16 @@ func (s *Sqlite) ResolveIngestReview(ctx context.Context, profile, actor int32, 
 func (s *Sqlite) resolveIngestReview(ctx context.Context, tx *sql.Conn, profile, actor int32, review db.IngestReviewDecision) error {
 	r := claimedReceipt{id: review.Receipt, profile: profile}
 	var state, rule, evidence string
-	var closed, occurrence, recording sql.NullInt64
-	var instant sql.NullString
+	var occurrence, recording sql.NullInt64
+	var instant sql.NullInt64
 	var played sql.NullInt64
-	err := tx.QueryRowContext(ctx, `SELECT state,closed_at,resolution_version,work_version,
+	err := tx.QueryRowContext(ctx, `SELECT state,resolution_version,work_version,
 		occurrence_id,recording_id,listened_at,coalesce(CASE WHEN json_type(original_snapshot,'$.client')='text' THEN json_extract(original_snapshot,'$.client') END,''),
 		CASE WHEN json_type(original_snapshot,'$.duration_played')='integer' AND json_extract(original_snapshot,'$.duration_played') BETWEEN 0 AND 2147483647
 		     THEN json_extract(original_snapshot,'$.duration_played') END,
 		source_type,coalesce(file_format,''),coalesce(nullif(rule_version,''),'manual-review-v1'),evidence
 		FROM ingest_events WHERE profile_id=? AND receipt_id=?`, profile, r.id).Scan(
-		&state, &closed, &r.version, &r.work, &occurrence, &recording, &instant, &r.client, &played,
+		&state, &r.version, &r.work, &occurrence, &recording, &instant, &r.client, &played,
 		&r.source, &r.format, &rule, &evidence)
 	if errors.Is(err, sql.ErrNoRows) {
 		return db.ErrNotFound
@@ -177,7 +177,7 @@ func (s *Sqlite) resolveIngestReview(ctx context.Context, tx *sql.Conn, profile,
 	if err != nil {
 		return err
 	}
-	if state != "pending_duplicate" || closed.Valid || r.version != review.Version {
+	if state != "pending_duplicate" || r.version != review.Version {
 		return db.ErrConflict
 	}
 
@@ -193,8 +193,7 @@ func (s *Sqlite) resolveIngestReview(ctx context.Context, tx *sql.Conn, profile,
 			return err
 		}
 	} else {
-		at, err := time.Parse(receiptTime, instant.String)
-		if err != nil || !occurrence.Valid {
+		if !instant.Valid || !occurrence.Valid {
 			return db.ErrConflict
 		}
 		// Re-read the recording because catalog reconciliation may have changed it during review.
@@ -208,16 +207,16 @@ func (s *Sqlite) resolveIngestReview(ctx context.Context, tx *sql.Conn, profile,
 		event, finalState, reason = uuid.NewString(), "accepted", "distinct_occurrence_event"
 		// Apply the current catalog limit when review accepts the original measurement.
 		if _, err := tx.ExecContext(ctx, `INSERT INTO listens(profile_id,track_id,listened_at,client,event_id,origin,duration_played)
-			VALUES(?,?,?,?,?,?,`+boundedPlayedSeconds+`)`, profile, occurrence, at.Unix(), r.client, event, occurrenceOrigin(r), played, occurrence); err != nil {
+			VALUES(?,?,?,?,?,?,`+boundedPlayedSeconds+`)`, profile, occurrence, instant.Int64, r.client, event, occurrenceOrigin(r), played, occurrence); err != nil {
 			return err
 		}
 	}
 	// Both fences and the pending state must still match before writing a revision or relay intent.
 	err = tx.QueryRowContext(ctx, `UPDATE ingest_events SET state=?,identity_status='resolved',duplicate_decision=?,
-		reason_codes=json_array(?),resolution_version=resolution_version+1,work_version=work_version+1,
-		resolved_at=?,closed_at=?,event_id=?,occurrence_id=?,recording_id=?,next_attempt_at=NULL,lease_owner=NULL,lease_until=NULL
+		stored_reason_codes=json_array(?),resolution_version=resolution_version+1,work_version=work_version+1,
+		resolved_at=?,event_id=?,occurrence_id=?,recording_id=?,next_attempt_at=NULL,lease_owner=NULL,lease_until=NULL
 		WHERE profile_id=? AND receipt_id=? AND resolution_version=? AND work_version=? AND `+reviewQueueScope+`
-		RETURNING resolution_version`, finalState, review.Value, reason, now, now, event, occurrence, recording,
+		RETURNING resolution_version`, finalState, review.Value, reason, now, event, occurrence, recording,
 		profile, r.id, review.Version, r.work).Scan(&r.version)
 	if errors.Is(err, sql.ErrNoRows) {
 		return db.ErrConflict

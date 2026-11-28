@@ -59,11 +59,11 @@ func TestAbsenceHealthPageListsAndReconsults(t *testing.T) {
 	seedAbsenceEngineTrack(1, 102, "Engine valued", true)
 	seedAbsenceEngineTrack(2, 201, "Engine two", false)
 	// One accepted receipt links the profile-1 track so the reconsult can queue it.
-	// Schema 28 receipts carry no writer mode, resolver variant or delivery policy.
+	// Current receipts carry no writer mode, resolver variant or delivery policy.
 	require.NoError(t, a.store.Exec(`INSERT INTO integrations(id,profile_id,source_type,created_at) VALUES('engine:source',1,'listenbrainz',0)`))
 	require.NoError(t, a.store.Exec(`INSERT INTO ingest_events(receipt_id,profile_id,source_instance_id,schema_version,
 		source_type,adapter_version,batch_id,item_ordinal,operation,received_at,time_precision,time_semantics,original_snapshot,
-		snapshot_digest,digest_version,state,event_id,duplicate_decision,reason_codes,rule_version,evidence,resolved_at,
+		snapshot_digest,digest_version,state,event_id,duplicate_decision,stored_reason_codes,stored_rule_version,stored_evidence,resolved_at,
 		identity_status,occurrence_id,recording_id)
 		SELECT 'engine:101',1,'engine:source',1,'listenbrainz','1','fixture',0,'single',1700000000,
 		'second','start',json_object('title','Engine one'),'fixture','1','accepted',event_id,'different',

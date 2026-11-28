@@ -372,8 +372,8 @@ func TestRelayOccurrenceIntent(t *testing.T) {
 	execSQL(t, s, `INSERT INTO ingest_events(receipt_id,profile_id,source_instance_id,schema_version,source_type,adapter_version,batch_id,item_ordinal,operation,
 		received_at,listened_at,time_precision,time_semantics,original_snapshot,snapshot_digest,digest_version)
 		VALUES('missing',1,'origin:1',1,'listenbrainz','1','missing',0,'single',?,?,'second','start',
-		'{"artist":"Artist","title":"Missing release"}','fixture','1')`, now.Unix(), now.Add(2*time.Hour).Format(receiptTime))
-	execSQL(t, s, `UPDATE ingest_events SET reason_codes='["client_batch_conflict"]' WHERE receipt_id='ambiguous'`)
+		'{"artist":"Artist","title":"Missing release"}','fixture','1')`, now.Unix(), now.Add(2*time.Hour).Unix())
+	execSQL(t, s, `UPDATE ingest_events SET stored_reason_codes='["client_batch_conflict"]' WHERE receipt_id='ambiguous'`)
 	for range 3 {
 		resolveOccurrenceFixture(t, s, &mbz.MbzErrorCaller{})
 	}
@@ -608,10 +608,10 @@ func fillRelayCapacity(t *testing.T, s *Sqlite, now time.Time) {
 		SELECT 1,1,x+1000000,printf('capacity-%06d',x),'listenbrainz_api' FROM n`)
 	execSQL(t, s, `INSERT INTO ingest_events(receipt_id,profile_id,source_instance_id,schema_version,source_type,adapter_version,batch_id,item_ordinal,operation,
 		received_at,listened_at,time_precision,time_semantics,original_snapshot,snapshot_digest,digest_version,state,identity_status,event_id,occurrence_id,recording_id,
-		closed_at)
+		resolved_at)
 		SELECT l.event_id,1,'source',1,'listenbrainz','1',l.event_id,0,'single',?,?,'second','start',
 		'{"artist":"Fixture","title":"Queue"}','fixture','1','accepted','resolved',l.event_id,1,o.recording_id,?
-		FROM listens l JOIN occurrences o ON o.id=l.track_id WHERE l.profile_id=1 AND l.event_id LIKE 'capacity-%'`, now.Unix(), now.Format(receiptTime), now.Unix())
+		FROM listens l JOIN occurrences o ON o.id=l.track_id WHERE l.profile_id=1 AND l.event_id LIKE 'capacity-%'`, now.Unix(), now.Unix(), now.Unix())
 	execSQL(t, s, `INSERT INTO integrations(id,profile_id,source_type,created_at) VALUES('relay:1',1,'listenbrainz-relay',0)`)
 	execSQL(t, s, `INSERT INTO outbox(id,profile_id,destination_id,event_id,operation,delivery_key,created_at,next_attempt_at,format_version)
 		SELECT event_id,1,'relay:1',event_id,'listen',event_id,?, ?,1 FROM ingest_events WHERE receipt_id LIKE 'capacity-%'`, now.Unix(), now.Unix())

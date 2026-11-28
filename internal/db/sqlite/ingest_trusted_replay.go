@@ -27,7 +27,7 @@ func reviewTrustedReplay(ctx context.Context, tx *sql.Conn, batch ingest.Batch, 
 		receipt_id,profile_id,source_instance_id,schema_version,source_type,adapter_version,batch_id,item_ordinal,operation,received_at,
 		external_namespace,external_event_id,listened_at,original_time,time_precision,time_semantics,original_offset,
 		original_snapshot,snapshot_digest,digest_version,state,identity_status,
-		duplicate_decision,reason_codes,evidence,rule_version,resolution_version,resolved_at,occurrence_id,recording_id,api_key_id)
+		duplicate_decision,stored_reason_codes,stored_evidence,stored_rule_version,resolution_version,resolved_at,occurrence_id,recording_id,api_key_id)
 		SELECT ?,e.profile_id,e.source_instance_id,e.schema_version,e.source_type,e.adapter_version,?,e.item_ordinal,e.operation,?,
 			e.external_namespace,e.external_event_id,e.listened_at,e.original_time,e.time_precision,e.time_semantics,e.original_offset,
 			e.original_snapshot,e.snapshot_digest,e.digest_version,'pending_duplicate','resolved',

@@ -21,12 +21,12 @@ func TestIngestDiscardStates(t *testing.T) {
 			relayReceipt(t, s, 1, state, now.Add(time.Duration(i+1)*time.Second))
 			if state == "parked" {
 				execSQL(t, s, `UPDATE ingest_events SET state='retryable',parked_at=?,park_reason='retry_exhausted',
-					reason_codes='["fixture_reason"]' WHERE receipt_id=?`, now.Unix(), state)
+					stored_reason_codes='["fixture_reason"]' WHERE receipt_id=?`, now.Unix(), state)
 			} else if state == "invalid" {
-				execSQL(t, s, `UPDATE ingest_events SET state='invalid',closed_at=?,rule_version='fixture',
-					reason_codes='["fixture_reason"]' WHERE receipt_id=?`, now.Unix(), state)
+				execSQL(t, s, `UPDATE ingest_events SET state='invalid',resolved_at=?,stored_rule_version='fixture',
+					stored_reason_codes='["fixture_reason"]' WHERE receipt_id=?`, now.Unix(), state)
 			} else {
-				execSQL(t, s, `UPDATE ingest_events SET state=?,rule_version='fixture',reason_codes='["fixture_reason"]' WHERE receipt_id=?`, state, state)
+				execSQL(t, s, `UPDATE ingest_events SET state=?,stored_rule_version='fixture',stored_reason_codes='["fixture_reason"]' WHERE receipt_id=?`, state, state)
 			}
 			execSQL(t, s, `INSERT INTO ingest_observations(id,profile_id,receipt_id,schema_version,snapshot_digest,digest_version,original_snapshot,received_at)
 				VALUES(?,1,?,1,'variant','1','{"body":"private"}',0)`, "variant-"+state, state)

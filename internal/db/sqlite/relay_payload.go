@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
-	"time"
 
 	"github.com/ebrgr/TuneTrail/internal/db"
 	"github.com/ebrgr/TuneTrail/internal/ingest"
@@ -22,7 +21,7 @@ import (
 func (s *Sqlite) RelayPayload(ctx context.Context, batch relay.Batch, item relay.Item) ([]byte, error) {
 	var version int
 	var snapshot string
-	var listenedAt sql.NullString
+	var listenedAt sql.NullInt64
 	err := s.db.QueryRowContext(ctx, `SELECT o.format_version,e.original_snapshot,e.listened_at
 		FROM outbox o JOIN ingest_events e ON e.profile_id=o.profile_id AND e.event_id=o.event_id
 		JOIN relay_destinations d ON d.profile_id=o.profile_id
@@ -41,11 +40,10 @@ func (s *Sqlite) RelayPayload(ctx context.Context, batch relay.Batch, item relay
 	if err := json.Unmarshal([]byte(snapshot), &original); err != nil {
 		return nil, relay.ErrSourceInvalid
 	}
-	at, err := time.Parse(receiptTime, listenedAt.String)
-	if err != nil {
+	if !listenedAt.Valid {
 		return nil, relay.ErrSourceInvalid
 	}
-	body, err := encodeRelayItem(version, original, at.Unix())
+	body, err := encodeRelayItem(version, original, listenedAt.Int64)
 	if err != nil {
 		return nil, relay.ErrSourceInvalid
 	}

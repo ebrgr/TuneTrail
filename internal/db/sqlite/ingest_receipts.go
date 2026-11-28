@@ -16,7 +16,15 @@ import (
 	sqlitecodes "modernc.org/sqlite/lib"
 )
 
-const receiptTime = "2006-01-02T15:04:05.000000000Z"
+// storedReceiptTime keeps the receipt instant in whole seconds; original_time holds the source text.
+// An instant outside four-digit years stays unknown, and the resolver rejects it.
+func storedReceiptTime(at time.Time) sql.NullInt64 {
+	year := at.UTC().Year()
+	return sql.NullInt64{Int64: at.Unix(), Valid: year >= 0 && year <= 9999}
+}
+
+// openReceiptScope selects receipts without a final decision.
+const openReceiptScope = "state NOT IN ('invalid','accepted','duplicate')"
 
 type preparedReceipt struct {
 	ingest.Item
@@ -133,19 +141,16 @@ const receiptColumns = `receipt_id, source_instance_id, coalesce(external_namesp
 
 // scanReceipt reads the stored receipt and its verdict.
 func scanReceipt(row interface{ Scan(...any) error }) (r dedup.Receipt, err error) {
-	var instant sql.NullString
+	var instant sql.NullInt64
 	var snapshot string
 	fields := []any{&r.ID, &r.Source, &r.Namespace, &r.ExternalID, &r.Digest, &r.BatchDigest, &r.Precision, &instant, &snapshot, &r.State, &r.DigestVersion, &r.Decision}
 	if err = row.Scan(fields...); err != nil {
 		return r, err
 	}
 	if instant.Valid {
-		r.Time, err = time.Parse(receiptTime, instant.String)
+		r.Time = time.Unix(instant.Int64, 0).UTC()
 	}
-	if err == nil {
-		err = json.Unmarshal([]byte(snapshot), &r.Snapshot)
-	}
-	return r, err
+	return r, json.Unmarshal([]byte(snapshot), &r.Snapshot)
 }
 
 var errReceiptKeyConflict = errors.New("receipt keys resolve to different items")
@@ -248,12 +253,12 @@ func receiveActiveItem(ctx context.Context, tx *sql.Conn, b ingest.Batch, i prep
 	statement := `INSERT INTO ingest_events
 		(receipt_id,profile_id,source_instance_id,schema_version,source_type,adapter_version,batch_id,item_ordinal,operation,received_at,
 		external_namespace,external_event_id,external_id_trusted,client_idempotency_key,batch_digest,file_digest,file_format,format_version,
-		listened_at,original_time,time_precision,time_semantics,original_offset,original_snapshot,snapshot_digest,digest_version,state,reason_codes,rule_version,api_key_id)
+		listened_at,original_time,time_precision,time_semantics,original_offset,original_snapshot,snapshot_digest,digest_version,state,stored_reason_codes,stored_rule_version,api_key_id)
 		VALUES(?,?,?,1,?,'1',?,?,?,?,nullif(?,''),nullif(?,''),?,nullif(?,''),nullif(?,''),nullif(?,''),nullif(?,''),CASE WHEN ?!='' THEN '1' END,
 		?,nullif(?,''),?,?,nullif(?,''),?,?,?,'received',?,?,CASE WHEN ?>0 THEN ? END)`
 	args := []any{
 		id, b.ProfileID, source, b.Source, batchID, i.Ordinal, b.Operation, b.ReceivedAt.Unix(), i.ExternalNamespace, i.ExternalID, i.ExternalID != "",
-		b.ClientKey, batchDigest, b.FileDigest, b.FileFormat, b.FileDigest, at.UTC().Format(receiptTime), i.OriginalTime(), precision, semantics, offset,
+		b.ClientKey, batchDigest, b.FileDigest, b.FileFormat, b.FileDigest, storedReceiptTime(at), i.OriginalTime(), precision, semantics, offset,
 		i.snapshot, i.digest, ingest.DigestVersion, reasons, activeRuleVersion, b.APIKeyID, b.APIKeyID}
 	_, err = tx.ExecContext(ctx, statement, args...)
 	return ingest.Result{ReceiptID: id, Pending: true}, err
@@ -274,17 +279,15 @@ func (s *Sqlite) ReadFileReceipts(ctx context.Context, profile int32, format, di
 	var result []ingest.FileReceipt
 	for rows.Next() {
 		var record ingest.FileReceipt
-		var snapshot, instant, state string
+		var snapshot, state string
+		var instant int64
 		if err := rows.Scan(&record.Ordinal, &record.ReceiptID, &snapshot, &instant, &record.Precision, &state, &record.IgnoredAliasConflicts, &record.IgnoredMBIDConflicts); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal([]byte(snapshot), &record.Snapshot); err != nil {
 			return nil, err
 		}
-		record.ListenedAt, err = time.Parse(receiptTime, instant)
-		if err != nil {
-			return nil, err
-		}
+		record.ListenedAt = time.Unix(instant, 0).UTC()
 		record.Pending = state == "pending_duplicate"
 		result = append(result, record)
 	}

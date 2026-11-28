@@ -21,7 +21,7 @@ func (s *Sqlite) PurgeClosedIngestDetails(ctx context.Context, now time.Time, li
 		SELECT d.id FROM ingest_observations d
 		JOIN ingest_events p ON p.profile_id=d.profile_id AND p.receipt_id=d.receipt_id
 		WHERE d.protected=0 AND d.closed_at IS NOT NULL AND d.closed_at<=?
-		  AND p.closed_at IS NOT NULL AND p.state='invalid' AND (p.lease_until IS NULL OR p.lease_until<=?)
+		  AND p.state='invalid' AND (p.lease_until IS NULL OR p.lease_until<=?)
 		ORDER BY d.closed_at,d.id LIMIT ?)`, now.Add(-observationRetention).Unix(), now.Unix(), limit)
 	if err != nil {
 		return 0, fmt.Errorf("purge ingest observations: %w", err)

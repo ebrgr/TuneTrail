@@ -59,7 +59,7 @@ func TestIngestRetryBudgetAndRecovery(t *testing.T) {
 			var original string
 			require.NoError(t, s.db.QueryRow(`SELECT original_snapshot FROM ingest_events WHERE receipt_id=?`, id).Scan(&original))
 
-			execSQL(t, s, `CREATE TRIGGER fixture_resolver_failure BEFORE INSERT ON ingest_revisions WHEN NEW.author='automatic'
+			execSQL(t, s, `CREATE TRIGGER fixture_resolver_failure BEFORE UPDATE OF state ON ingest_events WHEN NEW.state='accepted'
 				BEGIN SELECT RAISE(ABORT, 'fixture revision failure'); END`)
 			for i, delay := range []time.Duration{time.Minute, 2 * time.Minute, 4 * time.Minute, 8 * time.Minute} {
 				found, err := s.ResolveNextIngest(ctx, nil)
@@ -147,7 +147,7 @@ func TestIngestRetryRejectsInvalidInput(t *testing.T) {
 			require.True(t, found)
 			require.Equal(t, 1, scalar(t, s, `SELECT count(*) FROM ingest_events e
 				JOIN ingest_revisions r ON r.profile_id=e.profile_id AND r.receipt_id=e.receipt_id
-				WHERE e.receipt_id=? AND e.state='invalid' AND e.closed_at IS NOT NULL AND e.attempt_count=1
+				WHERE e.receipt_id=? AND e.state='invalid' AND e.resolved_at IS NOT NULL AND e.attempt_count=1
 				AND e.rule_version=? AND e.reason_codes=json_array(?) AND r.decision='invalid'`, id, activeRuleVersion, tc.reason))
 		})
 	}

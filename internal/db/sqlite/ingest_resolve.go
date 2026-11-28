@@ -62,12 +62,11 @@ func (s *Sqlite) resolveNextIngest(ctx context.Context, mbzc mbz.MusicBrainzCall
 }
 
 // resolveIngestClaim uses the attempt context through the decision commit.
-func (s *Sqlite) resolveIngestClaim(ctx context.Context, receipt claimedReceipt, snapshot, instant string, mbzc mbz.MusicBrainzCaller) error {
-	at, err := time.Parse(receiptTime, instant)
-	if err != nil {
+func (s *Sqlite) resolveIngestClaim(ctx context.Context, receipt claimedReceipt, snapshot string, instant sql.NullInt64, mbzc mbz.MusicBrainzCaller) error {
+	if !instant.Valid {
 		return s.rejectIngest(ctx, receipt, "invalid_listened_at")
 	}
-	receipt.unix = at.Unix()
+	receipt.unix = instant.Int64
 	// Decode as an object so a JSON null is rejected as well as syntax and type errors.
 	var decoded *ingest.Snapshot
 	if err := json.Unmarshal([]byte(snapshot), &decoded); err != nil || decoded == nil {
@@ -94,7 +93,7 @@ func (s *Sqlite) resolveIngestClaim(ctx context.Context, receipt claimedReceipt,
 	// Finish remote verification well before the 120-second claim expires.
 	proofCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	proof := verifyOccurrence(proofCtx, receipt.snapshot, mbzc, &s.occurrenceProofCache)
-	err = proofCtx.Err()
+	err := proofCtx.Err()
 	cancel()
 	if err != nil {
 		return err
@@ -103,29 +102,29 @@ func (s *Sqlite) resolveIngestClaim(ctx context.Context, receipt claimedReceipt,
 }
 
 // claimNextIngest reads a due receipt and atomically reserves its lease.
-func (s *Sqlite) claimNextIngest(ctx context.Context) (claimedReceipt, string, string, error) {
+func (s *Sqlite) claimNextIngest(ctx context.Context) (claimedReceipt, string, sql.NullInt64, error) {
 	clock := s.ingestNow()
 	now := clock.Unix()
 	var receipt claimedReceipt
-	var snapshot, instant string
+	var snapshot string
+	var instant sql.NullInt64
 	// The predicates must keep matching the partial resolver queue index.
 	const nextReceipt = `SELECT receipt_id FROM ingest_events INDEXED BY idx_ingest_resolver_queue
-		WHERE closed_at IS NULL
-		AND parked_at IS NULL AND state IN ('received','retryable') AND coalesce(next_attempt_at,0)<=? AND coalesce(lease_until,0)<=?
+		WHERE parked_at IS NULL AND state IN ('received','retryable') AND coalesce(next_attempt_at,0)<=? AND coalesce(lease_until,0)<=?
 		ORDER BY received_at,receipt_id LIMIT 1`
 	// Preserve FIFO among due receipts without scanning parked rows or taking an idle writer lock.
 	var next string
 	err := s.db.QueryRowContext(ctx, nextReceipt, now, now).Scan(&next)
 	if errors.Is(err, sql.ErrNoRows) {
-		return claimedReceipt{}, "", "", nil
+		return claimedReceipt{}, "", sql.NullInt64{}, nil
 	}
 	if err != nil {
-		return claimedReceipt{}, "", "", err
+		return claimedReceipt{}, "", sql.NullInt64{}, err
 	}
 	// Decide under the update's writer lock. A due receipt at the cap parks without issuing another claim.
 	err = s.db.QueryRowContext(ctx, `WITH candidate AS MATERIALIZED (
 		SELECT receipt_id, attempt_count-claim_attempt_base>=? AS exhausted FROM ingest_events
-		WHERE receipt_id=? AND closed_at IS NULL AND parked_at IS NULL
+		WHERE receipt_id=? AND parked_at IS NULL
 		AND state IN ('received','retryable') AND coalesce(next_attempt_at,0)<=? AND coalesce(lease_until,0)<=?
 	)
 	UPDATE ingest_events SET
@@ -140,16 +139,17 @@ func (s *Sqlite) claimNextIngest(ctx context.Context) (claimedReceipt, string, s
 		parked_at=CASE WHEN exhausted THEN ? END,
 		park_reason=CASE WHEN exhausted THEN ? END
 	FROM candidate WHERE ingest_events.receipt_id=candidate.receipt_id
-	RETURNING receipt_id,profile_id,resolution_version,work_version,listened_at,original_snapshot,source_type,
+	RETURNING receipt_id,profile_id,resolution_version,work_version,
+		CASE WHEN typeof(listened_at)='integer' THEN listened_at END,original_snapshot,source_type,
 		coalesce(file_format,''),attempt_count-retry_attempt_base,coalesce(lease_owner,'')`,
 		maxIngestClaims, next, now, now, uuid.NewString(), now+int64(ingestLease/time.Second), now, ingestLeaseExhausted).
 		Scan(&receipt.id, &receipt.profile, &receipt.version, &receipt.work, &instant, &snapshot, &receipt.source,
 			&receipt.format, &receipt.attempts, &receipt.lease)
 	if errors.Is(err, sql.ErrNoRows) {
-		return claimedReceipt{}, "", "", nil
+		return claimedReceipt{}, "", sql.NullInt64{}, nil
 	}
 	if err != nil {
-		return claimedReceipt{}, "", "", err
+		return claimedReceipt{}, "", sql.NullInt64{}, err
 	}
 	if receipt.lease == "" {
 		s.warnParkedIngest(ctx, ingestAlertKey{profile: receipt.profile, reason: ingestLeaseExhausted}, clock)

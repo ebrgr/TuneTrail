@@ -6,7 +6,6 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
-	"time"
 
 	"github.com/ebrgr/TuneTrail/internal/db"
 )
@@ -41,14 +40,13 @@ func ingestReviewBatch(ctx context.Context, tx ingestQueryer, profile int32, val
 	var reviews []db.IngestReviewDecision
 	for len(reviews) < ingestReviewBatchSize && rows.Next() {
 		review := db.IngestReviewDecision{Value: value}
+		// The third column is the candidate event, or the stored time that the "different" query requires.
 		var link string
 		if err := rows.Scan(&review.Receipt, &review.Version, &link); err != nil {
 			return nil, "", err
 		}
 		if value == "same" {
 			review.Candidate = link
-		} else if _, err := time.Parse(receiptTime, link); err != nil {
-			continue
 		}
 		reviews = append(reviews, review)
 	}

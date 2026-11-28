@@ -188,7 +188,7 @@ func (s *Sqlite) finishOccurrence(ctx context.Context, r claimedReceipt, proof o
 		err = tx.QueryRowContext(ctx, `SELECT e.time_precision,coalesce(json_extract(e.reason_codes,'$[0]'),'')
 			FROM ingest_events e JOIN listening_profiles p ON p.id=e.profile_id
 			WHERE e.receipt_id=? AND e.profile_id=?
-			  AND e.closed_at IS NULL AND e.state IN ('received','retryable') AND e.resolution_version=?
+			  AND e.state IN ('received','retryable') AND e.resolution_version=?
 			  AND e.work_version=? AND e.lease_owner=? AND e.lease_until>?`,
 			r.id, r.profile, r.version, r.work, r.lease, s.ingestNow().Unix()).Scan(&precision, &admissionReason)
 		if errors.Is(err, sql.ErrNoRows) {
@@ -337,16 +337,23 @@ func (s *Sqlite) finishOccurrence(ctx context.Context, r claimedReceipt, proof o
 	})
 }
 
-// writeOccurrenceDecision persists the final state and its revision in the same transaction.
+// The result of a normal acceptance. Migration 029 derives these literals for an accepted receipt
+// that stores none, so they describe the schema and must not follow a later rule change (ISSUE-204).
+const (
+	derivedAcceptedReason = "distinct_occurrence_event"
+	derivedAcceptedRule   = "occurrence-v1"
+)
+
+// writeOccurrenceDecision persists the final state. A receipt that is not accepted also gets its
+// automatic revision in the same transaction.
 func writeOccurrenceDecision(ctx context.Context, tx *sql.Conn, r claimedReceipt, match occurrenceMatch, state, reason, precision string, candidates []string, event string, mbEvidence *occurrenceMBEvidence) error {
 	status, decision := "pending", "review"
-	var closed any
 	now := time.Now().Unix()
 	switch {
 	case state == "accepted":
-		status, decision, closed = "resolved", "different", now
+		status, decision = "resolved", "different"
 	case state == "duplicate":
-		status, decision, closed = "resolved", "same", now
+		status, decision = "resolved", "same"
 	case state == "pending_duplicate" && match.id != 0:
 		status = "resolved"
 	}
@@ -362,11 +369,24 @@ func writeOccurrenceDecision(ctx context.Context, tx *sql.Conn, r claimedReceipt
 		return err
 	}
 	reasons := `["` + reason + `"]`
-	result, err := tx.ExecContext(ctx, `UPDATE ingest_events SET state=?,identity_status=?,duplicate_decision=?,reason_codes=?,evidence=?,
-		rule_version=?,resolution_version=resolution_version+1,resolved_at=?,event_id=nullif(?,''),occurrence_id=nullif(?,0),recording_id=nullif(?,0),
-		closed_at=?,next_attempt_at=NULL,lease_owner=NULL,lease_until=NULL
+	// An accepted receipt stores only what departs from the derived result.
+	storedReasons, storedEvidence, storedRule := any(reasons), any(string(evidence)), any(occurrenceRuleVersion)
+	if state == "accepted" {
+		if reason == derivedAcceptedReason {
+			storedReasons = nil
+			if occurrenceRuleVersion == derivedAcceptedRule {
+				storedRule = nil
+			}
+		}
+		if string(evidence) == `{"precision":"`+precision+`"}` {
+			storedEvidence = nil
+		}
+	}
+	result, err := tx.ExecContext(ctx, `UPDATE ingest_events SET state=?,identity_status=?,duplicate_decision=?,stored_reason_codes=?,stored_evidence=?,
+		stored_rule_version=?,resolution_version=resolution_version+1,resolved_at=?,event_id=nullif(?,''),occurrence_id=nullif(?,0),recording_id=nullif(?,0),
+		next_attempt_at=NULL,lease_owner=NULL,lease_until=NULL
 		WHERE receipt_id=? AND profile_id=? AND resolution_version=? AND work_version=? AND lease_owner=?`,
-		state, status, decision, reasons, string(evidence), occurrenceRuleVersion, now, event, match.id, match.recording, closed, r.id, r.profile, r.version, r.work, r.lease)
+		state, status, decision, storedReasons, storedEvidence, storedRule, now, event, match.id, match.recording, r.id, r.profile, r.version, r.work, r.lease)
 	if err != nil {
 		return err
 	}
@@ -376,6 +396,11 @@ func writeOccurrenceDecision(ctx context.Context, tx *sql.Conn, r claimedReceipt
 	}
 	if changed != 1 {
 		return errors.New("occurrence claim changed")
+	}
+	// The accepted receipt already holds this decision, so no automatic revision repeats it. User
+	// decisions and catalog merges still append theirs.
+	if state == "accepted" {
+		return nil
 	}
 	_, err = tx.ExecContext(ctx, `INSERT INTO ingest_revisions VALUES(?,?,?,'automatic',?,?,?,?,?)`,
 		r.profile, r.id, r.version+1, decision, reasons, string(evidence), occurrenceRuleVersion, now)

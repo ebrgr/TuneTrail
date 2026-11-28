@@ -234,7 +234,7 @@ func TestObservationRetention(t *testing.T) {
 	ctx := context.Background()
 	now := time.Unix(2000000000, 0)
 	cutoff := now.Unix() - 90*86400
-	execSQL(t, s, `UPDATE ingest_events SET state='invalid',identity_status='invalid',reason_codes='["invalid"]',rule_version='1',closed_at=1`)
+	execSQL(t, s, `UPDATE ingest_events SET state='invalid',identity_status='invalid',stored_reason_codes='["invalid"]',stored_rule_version='1',resolved_at=1`)
 	execSQL(t, s, `INSERT INTO ingest_observations(id,profile_id,receipt_id,schema_version,snapshot_digest,digest_version,original_snapshot,received_at,closed_at,protected) VALUES
 		('expired',1,'receipt',1,'expired','1','{}',0,?,0),('boundary',1,'receipt',1,'boundary','1','{}',0,?,0),('recent',1,'receipt',1,'recent','1','{}',0,?,0),
 		('protected',1,'receipt',1,'protected','1','{}',0,?,1),('open',1,'receipt',1,'open','1','{}',0,NULL,0)`, cutoff-1, cutoff, cutoff+1, cutoff)
@@ -245,9 +245,9 @@ func TestObservationRetention(t *testing.T) {
 		return count
 	}
 	// Reopening and active leases prevent expiry.
-	execSQL(t, s, `UPDATE ingest_events SET state='pending_identity',closed_at=NULL`)
+	execSQL(t, s, `UPDATE ingest_events SET state='pending_identity'`)
 	require.Zero(t, purge(500))
-	execSQL(t, s, `UPDATE ingest_events SET state='invalid',closed_at=1,lease_owner='worker',lease_until=?`, now.Unix()+1)
+	execSQL(t, s, `UPDATE ingest_events SET state='invalid',lease_owner='worker',lease_until=?`, now.Unix()+1)
 	require.Zero(t, purge(500))
 	execSQL(t, s, `UPDATE ingest_events SET lease_owner=NULL,lease_until=NULL`)
 	require.EqualValues(t, 1, purge(1))

@@ -154,7 +154,7 @@ func seedCleanupHistory(t *testing.T) (*Sqlite, func(int64) error, string) {
 			VALUES(1,1,'current-api','genre','Rock','https://example.com','fixture','2026-01-01');
 		INSERT INTO enrichment_absences(profile_id,source_id,release_id) VALUES(1,1,1);
 		UPDATE ingest_events SET external_namespace='fixture',external_event_id='current',external_id_trusted=1,client_idempotency_key='key',
-			batch_digest='batch',original_time='1700000000',original_offset='-03:00',resolved_at=90,api_key_id=7,
+			batch_digest='batch',original_time='1700000000',original_offset='-03:00',resolved_at=100,api_key_id=7,
 			evidence='{"precision":"second"}',reason_codes='["no_candidate"]',item_ordinal=3 WHERE receipt_id='current-api';
 		UPDATE ingest_events SET state='retryable',attempt_count=6,work_version=8,retry_attempt_base=4,claim_attempt_base=2,
 			next_attempt_at=70,lease_owner='worker',lease_until=80,reprocessed_at=60,reprocessed_by=1 WHERE receipt_id='current-received';
@@ -459,9 +459,10 @@ func TestReceiptGuardsAtCurrentSchema(t *testing.T) {
 	execSQL(t, s, `UPDATE listens SET track_id=70 WHERE event_id='bare'`)
 
 	for index, query := range map[string]string{
-		"idx_ingest_active_queue":   `SELECT receipt_id FROM ingest_events WHERE closed_at IS NULL AND state='pending_duplicate' ORDER BY next_attempt_at,received_at`,
+		"idx_ingest_active_queue": `SELECT receipt_id FROM ingest_events WHERE state NOT IN ('invalid','accepted','duplicate')
+			AND state='pending_duplicate' ORDER BY next_attempt_at,received_at`,
 		"idx_ingest_health_review":  `SELECT receipt_id FROM ingest_events WHERE profile_id=1 AND ` + reviewQueueScope + ` ORDER BY received_at DESC,receipt_id DESC`,
-		"idx_ingest_resolver_queue": `SELECT receipt_id FROM ingest_events INDEXED BY idx_ingest_resolver_queue WHERE closed_at IS NULL AND parked_at IS NULL AND state IN ('received','retryable') ORDER BY received_at,receipt_id`,
+		"idx_ingest_resolver_queue": `SELECT receipt_id FROM ingest_events INDEXED BY idx_ingest_resolver_queue WHERE parked_at IS NULL AND state IN ('received','retryable') ORDER BY received_at,receipt_id`,
 	} {
 		require.Contains(t, enrichmentQueryPlan(t, s, query), index)
 	}

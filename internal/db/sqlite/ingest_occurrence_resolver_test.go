@@ -62,8 +62,18 @@ func resolveOccurrenceFixture(t *testing.T, s *Sqlite, client mbz.MusicBrainzCal
 	require.True(t, found)
 }
 
+// requireReceiptState checks a decided receipt and its history. An accepted receipt is its own record
+// (ISSUE-204), so it holds the decision and has no automatic revision of it; other states keep theirs.
 func requireReceiptState(t *testing.T, s *Sqlite, id, state string) {
 	t.Helper()
+	if state == "accepted" {
+		require.Equal(t, 1, scalar(t, s, `SELECT count(*) FROM ingest_events e WHERE e.receipt_id=? AND e.state=?
+			AND e.rule_version='occurrence-v1' AND e.duplicate_decision='different' AND e.resolved_at IS NOT NULL
+			AND json_array_length(e.reason_codes)=1 AND json_extract(e.evidence,'$.precision')=e.time_precision
+			AND NOT EXISTS (SELECT 1 FROM ingest_revisions r WHERE (r.profile_id,r.receipt_id)=(e.profile_id,e.receipt_id)
+				AND r.author='automatic' AND r.decision='different')`, id, state))
+		return
+	}
 	require.Equal(t, 1, scalar(t, s, `SELECT count(*) FROM ingest_events e JOIN ingest_revisions r USING(profile_id,receipt_id,resolution_version)
 		WHERE e.receipt_id=? AND e.state=? AND e.rule_version='occurrence-v1' AND r.rule_version=e.rule_version`, id, state))
 }
@@ -206,7 +216,7 @@ func TestOccurrenceResolverRecovery(t *testing.T) {
 	require.NoError(t, s.finishOccurrence(ctx, receipt, occurrenceProof{}))
 	require.Zero(t, scalar(t, s, `SELECT count(*) FROM release_aliases WHERE alias='New release'`))
 	execSQL(t, s, `CREATE TABLE occurrence_commit_failure (profile INTEGER REFERENCES listening_profiles(id) DEFERRABLE INITIALLY DEFERRED);
-		CREATE TRIGGER occurrence_commit_failure_inject AFTER INSERT ON ingest_revisions WHEN NEW.rule_version='occurrence-v1'
+		CREATE TRIGGER occurrence_commit_failure_inject AFTER UPDATE OF state ON ingest_events WHEN NEW.state='accepted'
 		BEGIN INSERT INTO occurrence_commit_failure VALUES(-1); END`)
 	found, err := s.ResolveNextIngest(ctx, nil)
 	require.True(t, found)
@@ -284,7 +294,7 @@ func TestOccurrenceOriginGuard(t *testing.T) {
 	for _, query := range []string{`SELECT event_id FROM listens WHERE rowid=10`, `SELECT event_id FROM listens WHERE event_id='file-event'`} {
 		id := admitOccurrenceFixture(t, s, item, 1301, uuid.NewString())
 		update := `UPDATE ingest_events SET state=?,identity_status='resolved',resolution_version=1,event_id=(` + query + `),
-			occurrence_id=1,recording_id=(SELECT recording_id FROM occurrences WHERE id=1),closed_at=1 WHERE receipt_id=?`
+			occurrence_id=1,recording_id=(SELECT recording_id FROM occurrences WHERE id=1),resolved_at=1 WHERE receipt_id=?`
 		_, err := s.db.Exec(update, "accepted", id)
 		require.ErrorContains(t, err, "link origin conflicts")
 		execSQL(t, s, update, "duplicate", id)
@@ -299,7 +309,7 @@ func TestOccurrenceOriginGuard(t *testing.T) {
 	execSQL(t, s, `INSERT INTO integrations(id,profile_id,source_type,created_at) VALUES('guard',1,'file',0)`)
 	const insert = `INSERT INTO ingest_events(receipt_id,profile_id,source_instance_id,schema_version,source_type,adapter_version,batch_id,item_ordinal,
 		operation,received_at,time_precision,time_semantics,original_snapshot,snapshot_digest,digest_version,file_format,format_version,file_digest,
-		state,identity_status,closed_at,resolution_version,event_id,occurrence_id,recording_id)
+		state,identity_status,resolved_at,resolution_version,event_id,occurrence_id,recording_id)
 		SELECT ?,1,'guard',1,?,'1',?,0,'import',0,'second','start','{}','digest','1',nullif(?,''),CASE WHEN ?<>'' THEN '1' END,
 			CASE WHEN ?<>'' THEN printf('%064d',?) END,'accepted','resolved',1,1,?,1,(SELECT recording_id FROM occurrences WHERE id=1)`
 	for i, own := range formats {
@@ -503,11 +513,12 @@ func TestOccurrenceReimportAfterDeletion(t *testing.T) {
 			duplicate := admitOccurrenceFixture(t, s, batch.Items[0].Snapshot, 1800, "linked-duplicate")
 			execSQL(t, s, `UPDATE ingest_events SET state='duplicate',identity_status='resolved',resolution_version=1,
 				duplicate_decision='same',event_id=?,occurrence_id=?,recording_id=(SELECT recording_id FROM occurrences WHERE id=?),
-				closed_at=1 WHERE receipt_id=?`, oldEvent, track, track, duplicate)
+				resolved_at=1 WHERE receipt_id=?`, oldEvent, track, track, duplicate)
 			execSQL(t, s, `INSERT INTO ingest_revisions VALUES(1,?,1,'fixture','same','["fixture"]','{}','occurrence-v1',0)`, duplicate)
 			require.NoError(t, s.DeleteListen(db.WithProfile(ctx, 1), track, time.Unix(1800, 0)))
 			require.Zero(t, scalar(t, s, `SELECT count(*) FROM ingest_events WHERE receipt_id=?`, duplicate))
 			require.Zero(t, scalar(t, s, `SELECT count(*) FROM ingest_revisions WHERE receipt_id=?`, duplicate))
+			require.Zero(t, scalar(t, s, `SELECT count(*) FROM ingest_events WHERE receipt_id=?`, first[0].ReceiptID))
 			require.Zero(t, scalar(t, s, `SELECT count(*) FROM ingest_revisions WHERE receipt_id=?`, first[0].ReceiptID))
 			partial, err := s.AdmitOccurrence(ctx, batch)
 			require.NoError(t, err)
@@ -563,7 +574,7 @@ func TestExpandedSnapshotReplay(t *testing.T) {
 	execSQL(t, s, `INSERT INTO integrations(id,profile_id,source_type,created_at) VALUES('listenbrainz:1',1,'listenbrainz',0);
 		INSERT INTO ingest_events(receipt_id,profile_id,source_instance_id,schema_version,source_type,adapter_version,batch_id,
 			item_ordinal,operation,received_at,time_precision,time_semantics,original_snapshot,snapshot_digest,digest_version,
-			client_idempotency_key,batch_digest,state,identity_status,duplicate_decision,closed_at,resolution_version,occurrence_id,recording_id,event_id)
+			client_idempotency_key,batch_digest,state,identity_status,duplicate_decision,resolved_at,resolution_version,occurrence_id,recording_id,event_id)
 		VALUES('old',1,'listenbrainz:1',1,'listenbrainz','1','seed',0,'single',0,'second','unknown',?,?,?,'stable','old',
 			'duplicate','resolved','same',1,1,1,(SELECT recording_id FROM occurrences WHERE id=1),(SELECT event_id FROM listens WHERE rowid=10))`,
 		string(snapshot), digest, ingest.DigestVersion)

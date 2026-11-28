@@ -34,7 +34,7 @@ func TestIngestHealthIsolation(t *testing.T) {
 			profile, profile, profile, profile, profile))
 		require.NoError(t, a.store.Exec(`INSERT INTO ingest_events(receipt_id,profile_id,source_instance_id,schema_version,
 			source_type,adapter_version,batch_id,item_ordinal,operation,received_at,time_precision,time_semantics,original_snapshot,
-			snapshot_digest,digest_version,state,event_id,duplicate_decision,reason_codes,rule_version,evidence,resolved_at,identity_status,occurrence_id,recording_id)
+			snapshot_digest,digest_version,state,event_id,duplicate_decision,stored_reason_codes,stored_rule_version,stored_evidence,resolved_at,identity_status,occurrence_id,recording_id)
 			SELECT 'health:'||profile_id,profile_id,'health:'||profile_id,1,'listenbrainz','1','fixture',0,'single',?,
 			'estimated','start',json_object('client','Fixture client '||profile_id,'private','PRIVATE_RAW_SNAPSHOT'),
 			'fixture','1','accepted',event_id,'different',json_array('fixture_reason_'||profile_id),'fixture-rule-'||profile_id,
@@ -123,7 +123,7 @@ func TestIngestHealthReprocess(t *testing.T) {
 	}
 	// Advance to the fifth claim. The trigger aborts the decision and its listen together.
 	require.NoError(t, a.store.Exec(`UPDATE ingest_events SET attempt_count=4,work_version=4;
-		CREATE TRIGGER health_fixture_failure BEFORE INSERT ON ingest_revisions WHEN NEW.author='automatic'
+		CREATE TRIGGER health_fixture_failure BEFORE UPDATE OF state ON ingest_events WHEN NEW.state='accepted'
 		BEGIN SELECT RAISE(ABORT, 'persistent fixture failure'); END`))
 	for range 2 {
 		found, err := a.store.ResolveNextIngest(t.Context(), &mbz.MbzErrorCaller{})
@@ -238,10 +238,10 @@ func TestIngestHealthReviewActions(t *testing.T) {
 			VALUES('review:'||?,?,'listenbrainz','PRIVATE_TOKEN',0)`, profile, profile))
 		require.NoError(t, a.store.Exec(`INSERT INTO ingest_events(receipt_id,profile_id,source_instance_id,schema_version,
 			source_type,adapter_version,batch_id,item_ordinal,operation,received_at,listened_at,time_precision,time_semantics,
-			original_snapshot,snapshot_digest,digest_version,state,duplicate_decision,reason_codes,evidence,rule_version,
+			original_snapshot,snapshot_digest,digest_version,state,duplicate_decision,stored_reason_codes,stored_evidence,stored_rule_version,
 			resolution_version,occurrence_id,recording_id,identity_status)
 			SELECT ?,l.profile_id,'review:'||l.profile_id,1,'listenbrainz','1','review',0,'single',?,
-			'2024-05-01T12:00:00.000000000Z','second','start','{"private":"PRIVATE_BODY"}','fixture','1',
+			1714564800,'second','start','{"private":"PRIVATE_BODY"}','fixture','1',
 			'pending_duplicate','review','["legacy_identity_collision"]',json_object('candidate_event_id',l.event_id,'private','PRIVATE_EVIDENCE'),
 			'active-v1',1,o.id,o.recording_id,'resolved'
 			FROM listens l JOIN occurrences o ON o.id=l.track_id WHERE l.profile_id=?`, receipt, stamp, profile))

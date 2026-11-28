@@ -7,6 +7,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// receiptTime is the text form of listened_at before schema 29, which older fixtures still write.
+const receiptTime = "2006-01-02T15:04:05.000000000Z"
+
 // relayReceipt seeds a resolver input without calling a historical writer.
 func relayReceipt(t *testing.T, s *Sqlite, profile int32, id string, instant time.Time) {
 	t.Helper()
@@ -15,7 +18,7 @@ func relayReceipt(t *testing.T, s *Sqlite, profile int32, id string, instant tim
 		received_at,listened_at,time_precision,time_semantics,original_snapshot,snapshot_digest,digest_version)
 		VALUES(?,?,'origin:'||?,1,'listenbrainz','1',?,0,'single',? ,?,'second','start',
 		json_object('artist','Artist & Co','title','Relay Track','release','Fixture','client','fixture'),'fixture','1')`,
-		id, profile, profile, id, instant.Unix(), instant.UTC().Format(receiptTime))
+		id, profile, profile, id, instant.Unix(), instant.Unix())
 }
 
 // relayStoreFixture supplies catalog rows and profiles for the two independent writers.
