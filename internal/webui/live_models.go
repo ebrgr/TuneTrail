@@ -97,9 +97,14 @@ func publicProfile(p models.ListeningProfile) Profile {
 	return v
 }
 func itemLinks(slug string, artists []models.SimpleArtist) []Link {
+	// Unlinked credits are names only; there is no artist page for ID zero.
 	links := make([]Link, 0, len(artists))
 	for _, a := range artists {
-		links = append(links, Link{a.Name, mediaURL(slug, "artist", a.ID)})
+		url := ""
+		if a.ID > 0 {
+			url = mediaURL(slug, "artist", a.ID)
+		}
+		links = append(links, Link{a.Name, url})
 	}
 	return links
 }

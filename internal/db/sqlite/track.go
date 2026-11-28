@@ -701,6 +701,7 @@ func (s *Sqlite) GetTopTracksPaginated(ctx context.Context, opts db.GetItemsOpts
 
 // topTracksQuery aggregates eligible events and picks a stable, heard occurrence for each link.
 func topTracksQuery(opts db.GetItemsOpts, from, to int64, offset int) (string, []any) {
+	// Linked occurrence credits contribute once alongside legacy track relations.
 	group := "o.recording_id"
 	if opts.TrackGrouping == db.TrackByRelease {
 		group += ", o.release_id"
@@ -712,7 +713,7 @@ func topTracksQuery(opts db.GetItemsOpts, from, to int64, offset int) (string, [
 		filter = " AND o.release_id = ?"
 		args = append(args, opts.AlbumID)
 	case opts.ArtistID > 0:
-		join = " JOIN artist_tracks at ON at.track_id = o.id"
+		join = " JOIN " + occurrenceArtistRelations + " at ON at.track_id = o.id"
 		filter = " AND at.artist_id = ?"
 		args = append(args, opts.ArtistID)
 	}

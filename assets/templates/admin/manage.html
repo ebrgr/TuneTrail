@@ -331,7 +331,7 @@
                 <dt>{{tr "media.track" "Track"}}</dt>
                 <dd><a href="/{{.Profile.Slug}}/track/{{.ID}}">{{.Name}}</a></dd>
                 <dt>{{tr "ui.artists" "Artists"}}</dt>
-                <dd>{{range $i,$artist:=.Artists}}{{if $i}}, {{end}}<a href="/{{$.Profile.Slug}}/artist/{{.ID}}">{{.Name}}</a>{{end}}</dd>
+                <dd>{{range $i,$artist:=.Artists}}{{if $i}}, {{end}}{{if gt .ID 0}}<a href="/{{$.Profile.Slug}}/artist/{{.ID}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}{{end}}</dd>
                 <dt>{{tr "media.album" "Album"}}</dt>
                 <dd><a href="/{{.Profile.Slug}}/album/{{.AlbumID}}">{{.AlbumName}}</a></dd>
                 <dt>{{tr "admin.listen.date_time" "Date and time"}}</dt>

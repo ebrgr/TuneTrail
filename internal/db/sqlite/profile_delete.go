@@ -13,19 +13,19 @@ import (
 )
 
 // profileDeleteSelection uses binary primary-name equality and the entire unordered credit set.
-// Artist deletion requires exactly one credit, so collaborations always survive.
+// Artist deletion requires one distinct credit, including unlinked names, so collaborations survive.
 func profileDeleteSelection(kind string) (string, string, error) {
 	var table, relation, key string
 	switch kind {
 	case "track":
-		table, relation, key = "tracks_with_title", "artist_tracks", "track_id"
+		table, relation, key = occurrenceTitles, occurrenceArtistNames, "track_id"
 	case "album":
 		table, relation, key = "releases_with_title", albumArtistRelations, "release_id"
 	case "artist":
 		return `SELECT l.rowid,l.track_id,l.listened_at,l.client FROM listens l
-   JOIN artist_tracks c ON c.track_id=l.track_id JOIN artists_with_name a ON a.id=c.artist_id
-   WHERE l.profile_id=? AND a.name COLLATE BINARY=(SELECT name FROM artists_with_name WHERE id=?) COLLATE BINARY
-   AND (SELECT count(*) FROM artist_tracks WHERE track_id=l.track_id)=1 ORDER BY l.rowid`,
+   JOIN ` + occurrenceArtistNames + ` c ON c.track_id=l.track_id
+   WHERE l.profile_id=? AND c.name COLLATE BINARY=(SELECT name FROM artists_with_name WHERE id=?) COLLATE BINARY
+   AND (SELECT count(*) FROM ` + occurrenceArtistNames + ` WHERE track_id=l.track_id)=1 ORDER BY l.rowid`,
 			`SELECT name FROM artists_with_name WHERE id=?`, nil
 	default:
 		return "", "", db.ErrInvalidInput
@@ -36,6 +36,9 @@ func profileDeleteSelection(kind string) (string, string, error) {
 	}
 	// EXCEPT in both directions compares sets, avoiding concatenation and delimiter ambiguities.
 	credits := func(id string) string {
+		if kind == "track" {
+			return `SELECT c.name COLLATE BINARY FROM ` + relation + ` c WHERE c.` + key + `=` + id
+		}
 		return `SELECT a.name COLLATE BINARY FROM ` + relation + ` c JOIN artists_with_name a ON a.id=c.artist_id WHERE c.` + key + `=` + id
 	}
 	return `WITH source AS (SELECT id,title FROM ` + table + ` WHERE id=?)
@@ -49,6 +52,7 @@ func profileDeleteSelection(kind string) (string, string, error) {
 
 // profileDeleteIn owns the single selection used for the displayed count and write revalidation.
 func profileDeleteIn(ctx context.Context, tx *sql.Tx, profile int32, kind string, id int32) (db.ProfileDeletePlan, string, []any, error) {
+	// Selection and confirmation include standalone credits as well as legacy relations.
 	p := db.ProfileDeletePlan{ProfileID: profile, Kind: kind, ItemID: id}
 	if profile <= 0 || id <= 0 {
 		return p, "", nil, db.ErrInvalidInput
@@ -74,11 +78,15 @@ func profileDeleteIn(ctx context.Context, tx *sql.Tx, profile int32, kind string
 	}
 	// A change to the reviewed credit set also requires a fresh confirmation.
 	if kind != "artist" {
-		relation, key := "artist_tracks", "track_id"
+		relation, key := occurrenceArtistNames, "track_id"
 		if kind == "album" {
 			relation, key = albumArtistRelations, "release_id"
 		}
-		credits, creditErr := tx.QueryContext(ctx, `SELECT DISTINCT a.name FROM `+relation+` c JOIN artists_with_name a ON a.id=c.artist_id WHERE c.`+key+`=? ORDER BY a.name COLLATE BINARY`, id)
+		creditQuery := `SELECT DISTINCT c.name FROM ` + relation + ` c WHERE c.` + key + `=? ORDER BY c.name COLLATE BINARY`
+		if kind == "album" {
+			creditQuery = `SELECT DISTINCT a.name FROM ` + relation + ` c JOIN artists_with_name a ON a.id=c.artist_id WHERE c.` + key + `=? ORDER BY a.name COLLATE BINARY`
+		}
+		credits, creditErr := tx.QueryContext(ctx, creditQuery, id)
 		if creditErr != nil {
 			return p, "", nil, creditErr
 		}

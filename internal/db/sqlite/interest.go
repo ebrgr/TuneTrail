@@ -14,6 +14,7 @@ import (
 // entire listen history. The PG implementation used generate_series + EXTRACT(EPOCH);
 // here we fetch all timestamps in Go and do the bucketing in memory.
 func (s *Sqlite) GetInterest(ctx context.Context, opts db.GetInterestOpts) ([]db.InterestBucket, error) {
+	// Linked occurrence credits contribute once alongside legacy track relations.
 	if err := db.ValidateInterestBuckets(opts.Buckets); err != nil {
 		return nil, err
 	}
@@ -25,8 +26,7 @@ func (s *Sqlite) GetInterest(ctx context.Context, opts db.GetInterestOpts) ([]db
 	case opts.ArtistID != 0:
 		query = `
 			SELECT l.listened_at FROM listens l
-			JOIN tracks t ON t.id = l.track_id
-			JOIN artist_tracks at2 ON at2.track_id = t.id
+			JOIN ` + occurrenceArtistRelations + ` at2 ON at2.track_id = l.track_id
 			WHERE at2.artist_id = ? AND l.listened_at <= ?
 			ORDER BY l.listened_at`
 		arg = opts.ArtistID

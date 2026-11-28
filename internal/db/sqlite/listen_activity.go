@@ -13,6 +13,7 @@ import (
 
 // GetListenActivity counts original seconds in each requested local civil day.
 func (s *Sqlite) GetListenActivity(ctx context.Context, opts db.ListenActivityOpts) ([]db.ListenActivityItem, error) {
+	// Linked occurrence credits contribute once alongside legacy track relations.
 	if opts.Month != 0 && opts.Year == 0 {
 		return nil, errors.New("GetListenActivity: year must be specified with month")
 	}
@@ -35,7 +36,7 @@ func (s *Sqlite) GetListenActivity(ctx context.Context, opts db.ListenActivityOp
 		rows, err = s.queryContext(ctx, `
 			SELECT l.listened_at AS hour_bucket, COUNT(*) AS listen_count
 			FROM listens l
-			JOIN artist_tracks at2 ON l.track_id = at2.track_id
+			JOIN `+occurrenceArtistRelations+` at2 ON l.track_id = at2.track_id
 			WHERE l.listened_at >= ? AND l.listened_at <= ? AND at2.artist_id = ?
 			GROUP BY hour_bucket`,
 			t1.Unix(), t2.Unix(), opts.ArtistID,
@@ -123,6 +124,7 @@ func (s *Sqlite) GetListenStreak(ctx context.Context, opts db.ListenActivityOpts
 
 // getListenStreakAt fixes the clock for a single streak calculation.
 func (s *Sqlite) getListenStreakAt(ctx context.Context, opts db.ListenActivityOpts, now time.Time) (int, error) {
+	// Linked occurrence credits contribute once alongside legacy track relations.
 	loc := opts.Timezone
 	if loc == nil {
 		loc = time.UTC
@@ -140,7 +142,7 @@ func (s *Sqlite) getListenStreakAt(ctx context.Context, opts db.ListenActivityOp
 		rows, err = s.queryContext(ctx, `
 			SELECT l.listened_at AS hour_bucket
 			FROM listens l
-			JOIN artist_tracks at2 ON l.track_id = at2.track_id
+			JOIN `+occurrenceArtistRelations+` at2 ON l.track_id = at2.track_id
 			WHERE l.listened_at < ? AND at2.artist_id = ?
 			GROUP BY hour_bucket
 			ORDER BY hour_bucket DESC`,
@@ -270,6 +272,7 @@ func (s *Sqlite) GetLongestListenStreak(ctx context.Context, opts db.ListenActiv
 
 // getLongestListenStreakAt fixes the clock for a longest-streak calculation.
 func (s *Sqlite) getLongestListenStreakAt(ctx context.Context, opts db.ListenActivityOpts, now time.Time) (int, error) {
+	// Linked occurrence credits contribute once alongside legacy track relations.
 	loc := opts.Timezone
 	if loc == nil {
 		loc = time.UTC
@@ -293,7 +296,7 @@ func (s *Sqlite) getLongestListenStreakAt(ctx context.Context, opts db.ListenAct
 		rows, err = s.queryContext(ctx, `
 			SELECT l.listened_at AS hour_bucket
 			FROM listens l
-			JOIN artist_tracks at2 ON l.track_id = at2.track_id
+			JOIN `+occurrenceArtistRelations+` at2 ON l.track_id = at2.track_id
 			WHERE l.listened_at < ? AND at2.artist_id = ?
 			GROUP BY hour_bucket
 			ORDER BY hour_bucket DESC`,

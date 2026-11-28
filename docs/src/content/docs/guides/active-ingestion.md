@@ -104,6 +104,11 @@ With occurrence writing, a listen with an artist and track title can be accepted
 without an album. It counts toward the recording and the profile total and
 appears under **Unknown release** when tracks are grouped by release. Occurrence
 writing leaves the release empty even when the recording has a known album.
+Linked artist credits also count in that profile's artist rankings, statistics,
+activity, discovery dates, and artist history, once per artist for each listen.
+Track pages and history show all received credits; an unlinked name is displayed
+without an artist link and does not count as a catalog artist. Reading these
+credits does not create artists or link unresolved names.
 A matching title or exact alias and the same ordered artist credits reuse an
 existing release-less occurrence. An explicit recording MusicBrainz ID
 identifies the recording, and multiple matching occurrences stay pending.

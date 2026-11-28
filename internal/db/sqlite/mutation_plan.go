@@ -32,6 +32,7 @@ func catalogFingerprint(ctx context.Context, tx *sql.Tx, p db.CatalogPlan) (stri
 		`SELECT id,musicbrainz_id,release_id,duration FROM tracks ORDER BY id`,
 		`SELECT track_id,alias,source,is_primary FROM track_aliases ORDER BY track_id,alias`,
 		`SELECT artist_id,track_id,is_primary FROM artist_tracks ORDER BY artist_id,track_id`,
+		`SELECT occurrence_id,position,artist_id,name FROM occurrence_credits ORDER BY occurrence_id,position`,
 		`SELECT profile_id,event_id,track_id,listened_at,client FROM listens ORDER BY profile_id,event_id`,
 		`SELECT id,recording_id,release_id,presented_title FROM occurrences ORDER BY id`,
 		`SELECT id,musicbrainz_id FROM recordings ORDER BY id`,
@@ -74,6 +75,8 @@ func catalogFingerprint(ctx context.Context, tx *sql.Tx, p db.CatalogPlan) (stri
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
+
+// planCatalogIn includes linked standalone occurrences in source and destination impact.
 func planCatalogIn(ctx context.Context, tx *sql.Tx, p db.CatalogPlan) (db.CatalogPlan, error) {
 	if p.From <= 0 || (p.Action != "delete" && p.Action != "merge") || (p.Action == "delete" && (p.To != 0 || p.ReplaceImage)) || (p.Action == "merge" && (p.To <= 0 || p.From == p.To)) {
 		return p, db.ErrInvalidInput
@@ -159,11 +162,17 @@ func planCatalogIn(ctx context.Context, tx *sql.Tx, p db.CatalogPlan) (db.Catalo
 		if p.Kind == "album" {
 			rel, col = albumArtistRelations, "release_id"
 		} else if p.Kind == "track" {
-			rel, col = "artist_tracks", "track_id"
+			rel, col = occurrenceArtistRelations, "track_id"
 		} else {
 			return nil, nil
 		}
-		rows, e := tx.QueryContext(ctx, `SELECT r.artist_id,COALESCE((SELECT alias FROM artist_aliases WHERE artist_id=r.artist_id AND is_primary=1 LIMIT 1),''),r.is_primary FROM `+rel+` r WHERE r.`+col+`=? ORDER BY r.artist_id`, id)
+		query := `SELECT r.artist_id,COALESCE((SELECT alias FROM artist_aliases WHERE artist_id=r.artist_id AND is_primary=1 LIMIT 1),''),r.is_primary FROM ` + rel + ` r WHERE r.` + col + `=? ORDER BY r.artist_id`
+		args := []any{id}
+		if p.Kind == "track" {
+			query = occurrenceArtistCredits
+			args = append(args, id)
+		}
+		rows, e := tx.QueryContext(ctx, query, args...)
 		if e != nil {
 			return nil, e
 		}
@@ -205,7 +214,7 @@ func planCatalogIn(ctx context.Context, tx *sql.Tx, p db.CatalogPlan) (db.Catalo
 		args = []any{p.From}
 	case "artist":
 		// Album-level artist relationships also affect listeners of those tracks.
-		tracks = `SELECT track_id FROM artist_tracks WHERE artist_id=? UNION SELECT id FROM tracks WHERE release_id IN (SELECT release_id FROM artist_releases WHERE artist_id=?)`
+		tracks = `SELECT track_id FROM ` + occurrenceArtistRelations + ` WHERE artist_id=? UNION SELECT id FROM tracks WHERE release_id IN (SELECT release_id FROM artist_releases WHERE artist_id=?)`
 		args = []any{p.From, p.From}
 
 	}
@@ -272,7 +281,7 @@ func planCatalogIn(ctx context.Context, tx *sql.Tx, p db.CatalogPlan) (db.Catalo
 		var destArgs []any
 		switch p.Kind {
 		case "artist":
-			destinationTracks = `SELECT track_id FROM artist_tracks WHERE artist_id=? UNION SELECT id FROM tracks WHERE release_id IN (SELECT release_id FROM artist_releases WHERE artist_id=?)`
+			destinationTracks = `SELECT track_id FROM ` + occurrenceArtistRelations + ` WHERE artist_id=? UNION SELECT id FROM tracks WHERE release_id IN (SELECT release_id FROM artist_releases WHERE artist_id=?)`
 			destArgs = []any{p.To, p.To}
 		case "album":
 			destinationTracks = `SELECT id FROM tracks WHERE release_id=?`

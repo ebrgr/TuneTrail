@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Listens without an album now count for linked artists in rankings, statistics and history, and show unlinked artist names without links (ISSUE-241).
+
 ## [0.86] - 2026-11-28
 
 - No user-visible changes (ISSUE-187).

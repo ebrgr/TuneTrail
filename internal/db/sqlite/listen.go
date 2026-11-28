@@ -128,6 +128,7 @@ type listenRow struct {
 
 // GetListensPaginated includes the original client in each profile-scoped history record.
 func (s *Sqlite) GetListensPaginated(ctx context.Context, opts db.GetItemsOpts) (*db.PaginatedResponse[*models.Listen], error) {
+	// Linked occurrence credits contribute once alongside legacy track relations.
 	if opts.Limit == 0 {
 		opts.Limit = defaultItemsPerPage
 	}
@@ -146,7 +147,7 @@ func (s *Sqlite) GetListensPaginated(ctx context.Context, opts db.GetItemsOpts) 
 		where += " AND o.release_id = ?"
 		args = append(args, opts.AlbumID)
 	case opts.ArtistID > 0:
-		from += " JOIN artist_tracks at ON at.track_id = o.id"
+		from += " JOIN " + occurrenceArtistRelations + " at ON at.track_id = o.id"
 		where += " AND at.artist_id = ?"
 		args = append(args, opts.ArtistID)
 	}

@@ -38,6 +38,7 @@ func (s *Sqlite) queryRowContext(ctx context.Context, query string, args ...any)
 
 // requireRelated checks the occurrence actually heard by the profile.
 func (s *Sqlite) requireRelated(ctx context.Context, kind string, id int32) error {
+	// Linked occurrence credits contribute once alongside legacy track relations.
 	if db.ProfileID(ctx) <= 0 {
 		return nil
 	}
@@ -48,7 +49,7 @@ func (s *Sqlite) requireRelated(ctx context.Context, kind string, id int32) erro
 	case "album":
 		condition = "t.release_id = ?"
 	case "artist":
-		condition = "EXISTS (SELECT 1 FROM artist_tracks a WHERE a.track_id=l.track_id AND a.artist_id=?)"
+		condition = "EXISTS (SELECT 1 FROM " + occurrenceArtistRelations + " a WHERE a.track_id=l.track_id AND a.artist_id=?)"
 	default:
 		return fmt.Errorf("unknown catalog entity")
 	}

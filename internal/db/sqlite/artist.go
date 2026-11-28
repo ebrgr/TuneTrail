@@ -16,6 +16,7 @@ import (
 
 // GetArtist excludes other profiles' imported aliases from implicit identity resolution.
 func (s *Sqlite) GetArtist(ctx context.Context, opts db.GetArtistOpts) (*models.Artist, error) {
+	// Linked occurrence credits contribute once alongside legacy track relations.
 	if opts.MusicBrainzID != uuid.Nil {
 		var id int32
 		err := s.queryRowContext(ctx,
@@ -82,7 +83,7 @@ func (s *Sqlite) GetArtist(ctx context.Context, opts db.GetArtistOpts) (*models.
 
 	var listenCount int64
 	if err := s.queryRowContext(ctx,
-		`SELECT COUNT(*) FROM listens l JOIN artist_tracks at2 ON l.track_id = at2.track_id WHERE at2.artist_id = ?`,
+		`SELECT COUNT(*) FROM listens l JOIN `+occurrenceArtistRelations+` at2 ON l.track_id = at2.track_id WHERE at2.artist_id = ?`,
 		opts.ID).Scan(&listenCount); err != nil {
 		return nil, fmt.Errorf("GetArtist: count listens: %w", err)
 	}
@@ -91,8 +92,8 @@ func (s *Sqlite) GetArtist(ctx context.Context, opts db.GetArtistOpts) (*models.
 	var timeListened int64
 	if err := s.queryRowContext(ctx, `
 		SELECT COALESCE(SUM(COALESCE(l.duration_played, t.duration)), 0)
-		FROM listens l JOIN tracks t ON l.track_id = t.id
-		JOIN artist_tracks at2 ON t.id = at2.track_id
+		FROM listens l LEFT JOIN tracks t ON l.track_id = t.id
+		JOIN `+occurrenceArtistRelations+` at2 ON l.track_id = at2.track_id
 		WHERE at2.artist_id = ?`,
 		opts.ID).Scan(&timeListened); err != nil {
 		return nil, fmt.Errorf("GetArtist: time listened: %w", err)
@@ -101,7 +102,7 @@ func (s *Sqlite) GetArtist(ctx context.Context, opts db.GetArtistOpts) (*models.
 	var firstListenUnix int64
 	err = s.queryRowContext(ctx, `
 		SELECT l.listened_at FROM listens l
-		JOIN artist_tracks at2 ON l.track_id = at2.track_id
+		JOIN `+occurrenceArtistRelations+` at2 ON l.track_id = at2.track_id
 		WHERE at2.artist_id = ? ORDER BY l.listened_at ASC LIMIT 1`,
 		opts.ID).Scan(&firstListenUnix)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
@@ -113,7 +114,7 @@ func (s *Sqlite) GetArtist(ctx context.Context, opts db.GetArtistOpts) (*models.
 		SELECT rank FROM (
 			SELECT at2.artist_id,
 			       RANK() OVER (ORDER BY COUNT(*) DESC) AS rank
-			FROM listens l JOIN artist_tracks at2 ON l.track_id = at2.track_id
+			FROM listens l JOIN `+occurrenceArtistRelations+` at2 ON l.track_id = at2.track_id
 			GROUP BY at2.artist_id
 		) WHERE artist_id = ?`,
 		opts.ID).Scan(&rank); err != nil && !errors.Is(err, sql.ErrNoRows) {
@@ -450,14 +451,9 @@ func (s *Sqlite) GetArtistsForTrack(ctx context.Context, id int32) ([]*models.Ar
 		return nil, err
 	}
 
-	rows, err := s.queryContext(ctx, `
-		SELECT a.id, awn.name, a.musicbrainz_id, a.image, at2.is_primary
-		FROM artist_tracks at2
-		JOIN artists_with_name awn ON awn.id = at2.artist_id
-		JOIN artists a ON a.id = at2.artist_id
-		WHERE at2.track_id = ?
-		ORDER BY at2.is_primary DESC, awn.name`,
-		id)
+	// Resolve images only for linked credits; preserve unlinked names for display.
+	rows, err := s.queryContext(ctx, `SELECT c.id,c.name,a.musicbrainz_id,a.image,c.is_primary
+ FROM (`+occurrenceArtistCredits+`) c LEFT JOIN artists a ON a.id=c.id`, id, id)
 	if err != nil {
 		return nil, fmt.Errorf("GetArtistsForTrack: %w", err)
 	}
@@ -479,6 +475,7 @@ func (s *Sqlite) GetArtistsForTrack(ctx context.Context, id int32) ([]*models.Ar
 }
 
 func (s *Sqlite) GetTopArtistsPaginated(ctx context.Context, opts db.GetItemsOpts) (*db.PaginatedResponse[db.RankedItem[*models.Artist]], error) {
+	// Linked occurrence credits contribute once alongside legacy track relations.
 	if opts.Limit == 0 {
 		opts.Limit = defaultItemsPerPage
 	}
@@ -490,7 +487,7 @@ func (s *Sqlite) GetTopArtistsPaginated(ctx context.Context, opts db.GetItemsOpt
 		WITH ArtistCounts AS (
 			SELECT at2.artist_id, COUNT(*) AS listen_count
 			FROM listens l
-			JOIN artist_tracks at2 ON l.track_id = at2.track_id
+			JOIN ` + occurrenceArtistRelations + ` at2 ON l.track_id = at2.track_id
 			WHERE l.listened_at BETWEEN ? AND ?
 			GROUP BY at2.artist_id
 		),
@@ -628,11 +625,12 @@ func (s *Sqlite) SetPrimaryTrackArtist(ctx context.Context, id, artistID int32, 
 }
 
 func (s *Sqlite) CountArtists(ctx context.Context, timeframe db.Timeframe) (int64, error) {
+	// Linked occurrence credits contribute once alongside legacy track relations.
 	t1, t2 := db.TimeframeToTimeRange(timeframe)
 	var count int64
 	err := s.queryRowContext(ctx, `
 		SELECT COUNT(DISTINCT at2.artist_id)
-		FROM listens l JOIN artist_tracks at2 ON l.track_id = at2.track_id
+		FROM listens l JOIN `+occurrenceArtistRelations+` at2 ON l.track_id = at2.track_id
 		WHERE l.listened_at BETWEEN ? AND ?`,
 		t1.Unix(), t2.Unix()).Scan(&count)
 	return count, err
@@ -640,13 +638,14 @@ func (s *Sqlite) CountArtists(ctx context.Context, timeframe db.Timeframe) (int6
 
 // CountNewArtists finds the first heard credited occurrence within the profile.
 func (s *Sqlite) CountNewArtists(ctx context.Context, timeframe db.Timeframe) (int64, error) {
+	// Linked occurrence credits contribute once alongside legacy track relations.
 	t1, t2 := db.TimeframeToTimeRange(timeframe)
 	var count int64
 	err := s.queryRowContext(ctx, `
 		SELECT COUNT(*) FROM (
 			SELECT at2.artist_id
 			FROM listens l
-			JOIN artist_tracks at2 ON l.track_id = at2.track_id
+			JOIN `+occurrenceArtistRelations+` at2 ON l.track_id = at2.track_id
 			GROUP BY at2.artist_id
 			HAVING MIN(l.listened_at) BETWEEN ? AND ?
 		)`,

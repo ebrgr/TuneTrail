@@ -287,8 +287,7 @@
 {{end}}
 
 {{define "partial/artists"}}
-  <span class="media-artist">{{if .Various}}{{tr "ui.various_artists" "Various Artists"}}{{else}}{{range $i,$a:=.Artists}}{{if $i}}, {{end}}<a href="{{.URL}}">
-    {{- .Label}}</a>{{end}}{{end}}</span>
+  <span class="media-artist">{{if .Various}}{{tr "ui.various_artists" "Various Artists"}}{{else}}{{range $i,$a:=.Artists}}{{if $i}}, {{end}}{{if .URL}}<a href="{{.URL}}">{{.Label}}</a>{{else}}{{.Label}}{{end}}{{end}}{{end}}</span>
 {{end}}
 
 {{define "partial/media"}}

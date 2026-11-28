@@ -129,15 +129,8 @@ func (s *Sqlite) Close(_ context.Context) {
 // artistsForTrack fetches artists for a track as []models.SimpleArtist,
 // replacing the PG get_artists_for_track() function.
 func (s *Sqlite) artistsForTrack(ctx context.Context, trackID int32) ([]models.SimpleArtist, error) {
-	rows, err := s.db.QueryContext(ctx, `
-		SELECT a.id, awn.name, at2.is_primary
-		FROM artist_tracks at2
-		JOIN artists_with_name awn ON awn.id = at2.artist_id
-		JOIN artists a ON a.id = at2.artist_id
-		WHERE at2.track_id = ?
-		ORDER BY at2.is_primary DESC, awn.name`,
-		trackID,
-	)
+	// Show linked and unlinked occurrence credits without duplicating legacy artists.
+	rows, err := s.db.QueryContext(ctx, occurrenceArtistCredits, trackID, trackID)
 	if err != nil {
 		return nil, err
 	}

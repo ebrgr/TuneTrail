@@ -80,14 +80,14 @@ func (s *Sqlite) GetUserUploadedImageIDs(ctx context.Context) ([]uuid.UUID, erro
 	return ret, nil
 }
 
-// ListeningImageExists checks association at the origin even for cached variants.
+// ListeningImageExists checks both legacy relations and linked occurrence credits, including cached variants.
 func (s *Sqlite) ListeningImageExists(ctx context.Context, image uuid.UUID, profileID, playingTrackID int32) (bool, error) {
 	var exists bool
 	err := s.db.QueryRowContext(ctx, `
 		WITH matching_tracks(id) AS (
 			SELECT t.id FROM releases r JOIN tracks t ON t.release_id=r.id WHERE r.image=?
 			UNION ALL
-			SELECT at.track_id FROM artists a JOIN artist_tracks at ON at.artist_id=a.id WHERE a.image=?
+			SELECT at.track_id FROM artists a JOIN `+occurrenceArtistRelations+` at ON at.artist_id=a.id WHERE a.image=?
 			UNION ALL
 			SELECT t.id FROM artists a JOIN artist_releases ar ON ar.artist_id=a.id
 			JOIN tracks t ON t.release_id=ar.release_id WHERE a.image=?

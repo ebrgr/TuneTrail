@@ -18,6 +18,7 @@ func (s *Sqlite) CountListens(ctx context.Context, timeframe db.Timeframe) (int6
 }
 
 func (s *Sqlite) CountListensToItem(ctx context.Context, opts db.TimeListenedOpts) (int64, error) {
+	// Linked occurrence credits contribute once alongside legacy track relations.
 	t1, t2 := db.TimeframeToTimeRange(opts.Timeframe)
 	var count int64
 	var err error
@@ -25,7 +26,7 @@ func (s *Sqlite) CountListensToItem(ctx context.Context, opts db.TimeListenedOpt
 	case opts.ArtistID > 0:
 		err = s.queryRowContext(ctx, `
 			SELECT COUNT(*) FROM listens l
-			JOIN artist_tracks at2 ON l.track_id = at2.track_id
+			JOIN `+occurrenceArtistRelations+` at2 ON l.track_id = at2.track_id
 			WHERE l.listened_at BETWEEN ? AND ? AND at2.artist_id = ?`,
 			t1.Unix(), t2.Unix(), opts.ArtistID).Scan(&count)
 	case opts.AlbumID > 0:
@@ -61,6 +62,7 @@ func (s *Sqlite) CountTimeListened(ctx context.Context, timeframe db.Timeframe) 
 }
 
 func (s *Sqlite) CountTimeListenedToItem(ctx context.Context, opts db.TimeListenedOpts) (int64, error) {
+	// Linked occurrence credits contribute once alongside legacy track relations.
 	t1, t2 := db.TimeframeToTimeRange(opts.Timeframe)
 	// Keep catalog fallback and playback measurements within the same period.
 	var seconds int64
@@ -69,8 +71,8 @@ func (s *Sqlite) CountTimeListenedToItem(ctx context.Context, opts db.TimeListen
 	case opts.ArtistID > 0:
 		err = s.queryRowContext(ctx, `
 			SELECT COALESCE(SUM(COALESCE(l.duration_played, t.duration)), 0)
-			FROM listens l JOIN tracks t ON l.track_id = t.id
-			JOIN artist_tracks at2 ON t.id = at2.track_id
+			FROM listens l LEFT JOIN tracks t ON l.track_id = t.id
+			JOIN `+occurrenceArtistRelations+` at2 ON l.track_id = at2.track_id
 			WHERE l.listened_at BETWEEN ? AND ? AND at2.artist_id = ?`,
 			t1.Unix(), t2.Unix(), opts.ArtistID).Scan(&seconds)
 	case opts.AlbumID > 0:
