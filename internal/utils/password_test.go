@@ -1,4 +1,4 @@
-package passwords
+package utils
 
 import (
 	"go/ast"
@@ -16,18 +16,18 @@ import (
 // TestCostDefaultsAndTestOverride covers the production cost and the cheap test cost.
 func TestCostDefaultsAndTestOverride(t *testing.T) {
 	check := func(expected int) {
-		hash, err := Hash([]byte("fictional-password"))
+		hash, err := HashPassword([]byte("fictional-password"))
 		require.NoError(t, err)
 		require.NoError(t, bcrypt.CompareHashAndPassword(hash, []byte("fictional-password")))
-		for _, h := range [][]byte{hash, Dummy()} {
+		for _, h := range [][]byte{hash, DummyPasswordHash()} {
 			got, err := bcrypt.Cost(h)
 			require.NoError(t, err)
 			require.Equal(t, expected, got)
 		}
 	}
 	check(bcrypt.DefaultCost)
-	t.Cleanup(func() { cost = bcrypt.DefaultCost; dummy = mustDummy() })
-	UseMinimumCostForTests()
+	t.Cleanup(func() { passwordCost = bcrypt.DefaultCost; dummyPasswordHash = mustDummyPasswordHash() })
+	UseMinimumPasswordCostForTests()
 	check(bcrypt.MinCost)
 }
 
@@ -47,7 +47,7 @@ func TestProductionCodeKeepsTheCost(t *testing.T) {
 			return nil
 		}
 		if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") ||
-			filepath.ToSlash(path) == "../../internal/passwords/passwords.go" || strings.Contains(filepath.ToSlash(path), "/scripts/experiments/") {
+			filepath.ToSlash(path) == "../../internal/utils/password.go" || strings.Contains(filepath.ToSlash(path), "/scripts/experiments/") {
 			return nil
 		}
 		parsed, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
@@ -58,7 +58,7 @@ func TestProductionCodeKeepsTheCost(t *testing.T) {
 		ast.Inspect(parsed, func(node ast.Node) bool {
 			if selector, ok := node.(*ast.SelectorExpr); ok {
 				switch selector.Sel.Name {
-				case "UseMinimumCostForTests", "GenerateFromPassword":
+				case "UseMinimumPasswordCostForTests", "GenerateFromPassword":
 					offences = append(offences, path+": "+selector.Sel.Name)
 				}
 			}

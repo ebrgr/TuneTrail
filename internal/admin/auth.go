@@ -11,7 +11,7 @@ import (
 
 	"github.com/ebrgr/TuneTrail/internal/db"
 	"github.com/ebrgr/TuneTrail/internal/models"
-	"github.com/ebrgr/TuneTrail/internal/passwords"
+	"github.com/ebrgr/TuneTrail/internal/utils"
 	"github.com/google/uuid"
 	"golang.org/x/crypto/bcrypt"
 )
@@ -169,7 +169,7 @@ func loginWithCompare(ctx context.Context, store LoginStore, username, password 
 		return nil, fmt.Errorf("login: %w", err)
 	}
 	active := user != nil && user.Status == "active"
-	hash := passwords.Dummy()
+	hash := utils.DummyPasswordHash()
 	if active {
 		hash = user.Password
 	}

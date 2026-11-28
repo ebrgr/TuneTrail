@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/ebrgr/TuneTrail/internal/db"
-	"github.com/ebrgr/TuneTrail/internal/passwords"
+	"github.com/ebrgr/TuneTrail/internal/utils"
 )
 
 // accountPassword preserves the existing validators, normalization and hashing cost.
@@ -19,7 +19,7 @@ func accountPassword(username, password string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return passwords.Hash([]byte(pw))
+	return utils.HashPassword([]byte(pw))
 }
 
 // identifierCandidate keeps deterministic suffixes inside an ASCII identifier's size limit.

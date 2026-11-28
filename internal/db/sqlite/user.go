@@ -12,7 +12,7 @@ import (
 
 	"github.com/ebrgr/TuneTrail/internal/db"
 	"github.com/ebrgr/TuneTrail/internal/models"
-	"github.com/ebrgr/TuneTrail/internal/passwords"
+	"github.com/ebrgr/TuneTrail/internal/utils"
 )
 
 const (
@@ -158,7 +158,7 @@ func (s *Sqlite) UpdateUser(ctx context.Context, opts db.UpdateUserOpts) error {
 		if err != nil {
 			return fmt.Errorf("UpdateUser: %w", err)
 		}
-		hash, err := passwords.Hash([]byte(pw))
+		hash, err := utils.HashPassword([]byte(pw))
 		if err != nil {
 			return fmt.Errorf("UpdateUser: bcrypt: %w", err)
 		}

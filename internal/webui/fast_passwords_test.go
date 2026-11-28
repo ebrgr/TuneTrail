@@ -1,6 +1,6 @@
 package webui
 
-import "github.com/ebrgr/TuneTrail/internal/passwords"
+import "github.com/ebrgr/TuneTrail/internal/utils"
 
-// Accounts created by this test binary use the cheapest hash; see the passwords package.
-func init() { passwords.UseMinimumCostForTests() }
+// Accounts created by this test binary use the cheapest hash; see internal/utils/password.go.
+func init() { utils.UseMinimumPasswordCostForTests() }
