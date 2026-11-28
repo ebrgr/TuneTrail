@@ -89,8 +89,17 @@ func (s *Sqlite) AdmitOccurrence(ctx context.Context, batch ingest.Batch) ([]ing
 			comparableBatchDigest = v2BatchDigest
 		}
 		batchConflict := previousBatchDigest != "" && previousBatchDigest != comparableBatchDigest
+		// Only listens sent by players are corrected, by the rules active when they arrive (ISSUE-193).
+		var rules []ingest.Rule
+		if fromPlayer(batch.Source, batch.FileFormat) {
+			var err error
+			rules, err = metadataRules(ctx, tx, batch.ProfileID, " AND active=1")
+			if err != nil {
+				return err
+			}
+		}
 		for _, item := range prepared {
-			result, err := receiveActiveItem(ctx, tx, batch, item, source, batchID, batchDigest,
+			result, err := receiveActiveItem(ctx, tx, batch, item, rules, source, batchID, batchDigest,
 				v2BatchDigest, legacyBatchDigest, batchConflict)
 			if err != nil {
 				return err
@@ -200,8 +209,9 @@ func replayIngest(r *dedup.Receipt) ingest.Result {
 }
 
 // receiveActiveItem replays existing keys or inserts a new receipt, which stores its admission
-// result explicitly until it is decided (ISSUE-204).
-func receiveActiveItem(ctx context.Context, tx *sql.Conn, b ingest.Batch, i preparedReceipt, source, batchID, batchDigest, v2BatchDigest, legacyBatchDigest string, batchConflict bool) (ingest.Result, error) {
+// result explicitly until it is decided (ISSUE-204). Only a new receipt runs the rules, and a replay
+// keeps the result recorded the first time (ISSUE-193).
+func receiveActiveItem(ctx context.Context, tx *sql.Conn, b ingest.Batch, i preparedReceipt, rules []ingest.Rule, source, batchID, batchDigest, v2BatchDigest, legacyBatchDigest string, batchConflict bool) (ingest.Result, error) {
 	previous, err := findKey(ctx, tx, b, i.Item, source)
 	if errors.Is(err, errReceiptKeyConflict) {
 		return ingest.Result{Decision: "review", Pending: true}, nil
@@ -261,8 +271,10 @@ func receiveActiveItem(ctx context.Context, tx *sql.Conn, b ingest.Batch, i prep
 		id, b.ProfileID, source, b.Source, batchID, i.Ordinal, b.Operation, b.ReceivedAt.Unix(), i.ExternalNamespace, i.ExternalID, i.ExternalID != "",
 		b.ClientKey, batchDigest, b.FileDigest, b.FileFormat, b.FileDigest, storedReceiptTime(at), i.OriginalTime(), precision, semantics, offset,
 		i.snapshot, i.digest, ingest.DigestVersion, reasons, activeRuleVersion, b.APIKeyID, b.APIKeyID}
-	_, err = tx.ExecContext(ctx, statement, args...)
-	return ingest.Result{ReceiptID: id, Pending: true}, err
+	if _, err := tx.ExecContext(ctx, statement, args...); err != nil {
+		return ingest.Result{}, err
+	}
+	return ingest.Result{ReceiptID: id, Pending: true}, recordNormalization(ctx, tx, id, i.Snapshot, rules)
 }
 
 // ReadFileReceipts returns checkpoints in absolute ordinal order, independent of staging.

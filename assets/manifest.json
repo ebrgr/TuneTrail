@@ -11,6 +11,8 @@
   "admin/templates/nav.html": "templates/shared/nav.html",
   "admin/templates/profile-delete.html": "templates/admin/profile-delete.html",
   "admin/templates/profile-review.html": "templates/admin/profile-review.html",
+  "admin/templates/rules-preview.html": "templates/admin/rules-preview.html",
+  "admin/templates/rules.html": "templates/admin/rules.html",
   "admin/templates/settings.html": "templates/admin/settings.html",
   "public/palettes.json": "themes/palettes.json",
   "public/static/admin.css": [
@@ -18,6 +20,7 @@
     "css/admin/account.css",
     "css/admin/cards.css",
     "css/admin/health.css",
+    "css/admin/rules.css",
     "css/admin/settings.css",
     "css/admin/subsonic.css"
   ],

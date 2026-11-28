@@ -44,6 +44,8 @@ type Store interface {
 	db.ProfileStore
 	db.ImageStore
 	db.ExportStore
+	db.MetadataRuleStore
+	db.MetadataRuleStore
 	db.IngestHealthStore
 	importer.UploadStore
 }
@@ -138,8 +140,10 @@ type view struct {
 	Account                             db.AccountDetails
 	IssuedToken                         string
 	AccountPage                         *accountState
-	RedeemUsername, RedeemField         string
-	RedeemSession                       string
+	// Rules is the metadata rules tab of the own profile (ISSUE-193).
+	Rules                       *rulesPage
+	RedeemUsername, RedeemField string
+	RedeemSession               string
 	// ISSUE-126: shared account shell. Tab is the current tab, Context is true only while a
 	// root operates another account, and Rows feeds the root accounts list.
 	Tab     string

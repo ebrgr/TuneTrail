@@ -1,0 +1,98 @@
+{{/* ISSUE-193: the simulated effect of the rules on recent receipts. Reading it stores nothing. */}}
+{{define "admin/rules-preview"}}
+  <section id="rules-preview" class="account-card" aria-labelledby="rules-preview-title">
+    <h2 id="rules-preview-title">{{tr "admin.rules.preview_title" "Preview"}}</h2>
+    <p>
+      {{- if .Included}}{{trn "admin.rules.preview_with" "Rules that are on, plus rule {{.Number}}." "Number" .Included}}
+      {{- else}}{{tr "admin.rules.preview_on" "Rules that are on."}}{{end -}}
+    </p>
+    <p class="account-warning">{{tr "admin.rules.preview_note"
+      "Nothing is saved. Recent listens are compared with the current catalog and history, without consulting external services."}}</p>
+    <p>
+      {{trn "admin.rules.preview_examined" "Listens read: {{.Count}}." "Count" .Preview.Examined}}
+      {{trn "admin.rules.preview_matched" "Matched by a rule: {{.Count}}." "Count" .Preview.Changed}}
+      {{trn "admin.rules.preview_shown" "Shown: {{.Count}}." "Count" (len .Items)}}
+    </p>
+    {{range .Items}}
+      <details class="rules-sample" open>
+        <summary>{{.Before.Title}} · {{if .Client}}{{.Client}}{{else}}{{tr "admin.listen.unknown_client" "Not recorded"}}{{end}}</summary>
+        <h3>{{tr "admin.rules.received" "Received"}}</h3>
+        {{template "admin/rules-fields-shown" .Before}}
+        <h3>{{tr "admin.rules.result" "With the rules"}}</h3>
+        {{template "admin/rules-fields-shown" .After}}
+        <h3>{{tr "admin.rules.applied" "Matching rules, in order"}}</h3>
+        {{$item := .}}
+        <ul>
+          {{range .Applied}}
+            <li>
+              <strong>{{trn "admin.rules.number" "Rule {{.Number}}" "Number" .Number}}</strong>: {{template "admin/rule-text" .Rule}}
+              {{if .Ignored}}
+                <span class="rules-state" data-tone="skipped">
+                  {{- if $item.TooLarge}}{{tr "admin.rules.skipped_size" "Skipped: the result exceeds the size limit of a listen"}}
+                  {{- else if and $item.ArtistConflict (eq .Field "artist")}}
+                    {{- tr "admin.rules.skipped_identifiers" "Skipped: it would merge artists that have identifiers"}}
+                  {{- else}}{{tr "admin.rules.skipped_empty" "Skipped: it would leave a field empty"}}{{end -}}
+                </span>
+              {{end}}
+            </li>
+          {{end}}
+        </ul>
+        {{if .ReceivedUsed}}
+          <p class="account-warning">{{tr "admin.rules.received_used"
+            "The catalog and the duplicate check would use the received text, to keep the identification of this listen."}}</p>
+        {{end}}
+        <h3>{{tr "admin.rules.catalog" "Catalog"}}</h3>
+        <dl>
+          <dt>{{tr "admin.rules.without" "Without rules"}}</dt><dd>{{template "admin/rules-catalog" .Without}}</dd>
+          <dt>{{tr "admin.rules.result" "With the rules"}}</dt>
+          <dd>
+            {{template "admin/rules-catalog" .WithRule}}
+            {{if and .Without.Track (eq .Without.Track .WithRule.Track)}}
+              <strong>{{tr "admin.rules.same_entry" "Same catalog entry."}}</strong>
+            {{end}}
+          </dd>
+        </dl>
+        <h3>{{tr "admin.rules.duplicates" "Duplicate check, if it arrived again"}}</h3>
+        <dl>
+          <dt>{{tr "admin.rules.without" "Without rules"}}</dt><dd>{{template "admin/rules-duplicate" .Without}}</dd>
+          <dt>{{tr "admin.rules.result" "With the rules"}}</dt><dd>{{template "admin/rules-duplicate" .WithRule}}</dd>
+        </dl>
+      </details>
+    {{else}}
+      <p>{{tr "admin.rules.preview_empty" "No recent listen matches these rules."}}</p>
+    {{end}}
+  </section>
+{{end}}
+
+{{define "admin/rules-fields-shown"}}
+  <dl>
+    <dt>{{template "admin/rule-field" "title"}}</dt><dd>{{template "admin/rules-value" .Title}}</dd>
+    <dt>{{template "admin/rule-field" "artist"}}</dt><dd>{{template "admin/rules-value" .Artist}}</dd>
+    {{if .ArtistNames}}
+      <dt>{{tr "admin.rules.artist_list" "Artist list"}}</dt>
+      <dd>{{range .ArtistNames}}{{template "admin/rules-value" .}} {{end}}</dd>
+    {{end}}
+    <dt>{{template "admin/rule-field" "release"}}</dt><dd>{{template "admin/rules-value" .Release}}</dd>
+  </dl>
+{{end}}
+
+{{define "admin/rules-value"}}
+  {{- if .}}<samp class="rules-text">{{.}}</samp>{{else}}{{tr "admin.listen.unknown_client" "Not recorded"}}{{end -}}
+{{end}}
+
+{{define "admin/rules-catalog"}}
+  {{- if eq .Catalog "existing"}}{{tr "admin.rules.catalog_existing" "Existing track:"}} {{.Title}} · {{.Artist}}
+    {{- if .Release}} · {{.Release}}{{end}}
+  {{- else if eq .Catalog "new"}}{{tr "admin.rules.catalog_new" "A new catalog entry would be created."}}
+  {{- else}}{{tr "admin.rules.catalog_pending" "It would wait for identification:"}} <samp>{{.Reason}}</samp>{{end -}}
+{{end}}
+
+{{define "admin/rules-duplicate"}}
+  {{- if eq .Catalog "pending"}}{{tr "admin.rules.duplicate_unchecked" "Not checked until the listen is identified."}}
+  {{- else if eq .Duplicate "duplicate"}}{{tr "admin.rules.duplicate_same" "A listen at the same time exists: it would not be recorded again."}}
+  {{- else if eq .Duplicate "review"}}
+    {{- trn "admin.rules.duplicate_review" "It would wait for duplicate review. Nearby listens: {{.Count}}." "Count" .Candidates}}
+  {{- else if .Candidates}}
+    {{- trn "admin.rules.duplicate_deferred" "Review is off: it would be recorded. Nearby listens: {{.Count}}." "Count" .Candidates}}
+  {{- else}}{{tr "admin.rules.duplicate_none" "No nearby listen: it would be recorded."}}{{end -}}
+{{end}}

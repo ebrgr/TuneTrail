@@ -79,6 +79,8 @@ type occurrenceMatch struct {
 	trackMBID, recordingMBID string
 	disc, position           int
 	text, validated          bool
+	// identified reports a match chosen by a track or recording identifier (ISSUE-193).
+	identified bool
 }
 
 // verifyOccurrence checks release-track membership before acquiring the SQLite writer.
@@ -160,6 +162,91 @@ func verifyOccurrence(ctx context.Context, snapshot ingest.Snapshot, client mbz.
 	return proof
 }
 
+// verifyReceipt checks identifiers against the received text and, for a corrected receipt, also against
+// the corrected text. A correction can add proof and never removes what the received text proves (ISSUE-193).
+func verifyReceipt(ctx context.Context, r claimedReceipt, client mbz.MusicBrainzCaller, cache *occurrenceReleaseCache) occurrenceProof {
+	if r.received == nil {
+		return verifyOccurrence(ctx, r.snapshot, client, cache)
+	}
+	proof := verifyOccurrence(ctx, *r.received, client, cache)
+	if proof.conflict || proof.recording != "" {
+		return proof
+	}
+	corrected := verifyOccurrence(ctx, r.snapshot, client, cache)
+	if !corrected.conflict && corrected.release != "" && (proof.release == "" || corrected.recording != "") {
+		// A declaration that failed its canonical lookup stays ignored.
+		corrected.ignoreDeclaredRecording = corrected.ignoreDeclaredRecording || proof.ignoreDeclaredRecording
+		return corrected
+	}
+	return proof
+}
+
+// occurrenceIdentity is the catalog association of one version of a receipt's text.
+type occurrenceIdentity struct {
+	proof occurrenceProof
+	match occurrenceMatch
+	// reason leaves the receipt pending identification, with the competing entries.
+	reason    string
+	conflicts []string
+}
+
+// identifyOccurrence decides which catalog entry a snapshot belongs to, without writing. The resolver
+// and the rule preview share it (ISSUE-193).
+func identifyOccurrence(ctx context.Context, tx *sql.Conn, snapshot ingest.Snapshot, proof occurrenceProof) (occurrenceIdentity, error) {
+	result := occurrenceIdentity{proof: proof}
+	artists, artistConflicts, err := identifyOccurrenceArtists(ctx, tx, proof.profile, snapshot, proof.fileDeclared)
+	if err != nil {
+		return result, err
+	}
+	result.proof.artists = artists
+	if len(artistConflicts) != 0 {
+		result.reason, result.conflicts = "ambiguous_artist_mbid", artistConflicts
+		return result, nil
+	}
+	// Release-less listens use the usual duplicate decision and relay transaction.
+	match, conflicts, err := resolveOccurrence(ctx, tx, snapshot, result.proof)
+	if err != nil {
+		return result, err
+	}
+	if len(conflicts) > 0 {
+		result.reason, result.conflicts = "ambiguous_occurrence", conflicts
+		return result, nil
+	}
+	result.match = match
+	// Bridged tracks need catalog artists. Standalone credits can keep
+	// the observed name without a link when the alias is ambiguous.
+	if match.id == 0 && snapshot.Release != "" {
+		names := observedCredits(snapshot)
+		names = slices.DeleteFunc(names, func(name string) bool { return artists[name] != 0 })
+		conflicts, err := occurrenceCreditConflicts(ctx, tx, names)
+		if err != nil {
+			return result, err
+		}
+		if len(conflicts) > 0 {
+			result.match, result.reason, result.conflicts = occurrenceMatch{}, "ambiguous_artist_credit", conflicts
+		}
+	}
+	return result, nil
+}
+
+// identifyReceipt associates the corrected text, and goes back to the received text when the correction
+// would leave the receipt pending identification, or would miss the recording that its identifiers name
+// (ISSUE-193). The boolean reports that the received text was chosen.
+func identifyReceipt(ctx context.Context, tx *sql.Conn, r claimedReceipt, proof occurrenceProof) (occurrenceIdentity, bool, error) {
+	chosen, err := identifyOccurrence(ctx, tx, r.snapshot, proof)
+	if err != nil || r.received == nil {
+		return chosen, false, err
+	}
+	received, err := identifyOccurrence(ctx, tx, *r.received, proof)
+	if err != nil {
+		return chosen, false, err
+	}
+	if chosen.reason != "" || received.reason == "" && received.match.identified && received.match.recording != chosen.match.recording {
+		return received, true, nil
+	}
+	return chosen, false, nil
+}
+
 // occurrenceOrigin maps the persisted adapter, never the supplied client name.
 func occurrenceOrigin(r claimedReceipt) string {
 	if r.source == ingest.ShadowSourceListenBrainz && r.format == "" {
@@ -209,27 +296,26 @@ func (s *Sqlite) finishOccurrence(ctx context.Context, r claimedReceipt, proof o
 		if admissionReason == "client_batch_conflict" {
 			return writeOccurrenceDecision(ctx, tx, r, occurrenceMatch{}, "pending_duplicate", admissionReason, precision, nil, "", proof.evidence)
 		}
-		var artistConflicts []string
-		proof.artists, artistConflicts, err = identifyOccurrenceArtists(ctx, tx, r.profile, r.snapshot, proof.fileDeclared)
-		if err != nil {
-			return err
-		}
-		if len(artistConflicts) != 0 {
-			return writeOccurrenceDecision(ctx, tx, r, occurrenceMatch{}, "pending_identity", "ambiguous_artist_mbid", precision, artistConflicts, "", proof.evidence)
-		}
 		proof.profile = r.profile
 		proof.aliasSource = "Canonical"
 		if r.snapshot.OwnerImport && proof.fileDeclared {
 			proof.aliasSource = fmt.Sprintf("%s%d", db.ImportedAliasPrefix, r.profile)
 		}
-		// Release-less listens use the usual duplicate decision and relay transaction.
-		match, conflicts, err := resolveOccurrence(ctx, tx, r.snapshot, proof)
+		identity, receivedUsed, err := identifyReceipt(ctx, tx, r, proof)
 		if err != nil {
 			return err
 		}
-		if len(conflicts) > 0 {
-			return writeOccurrenceDecision(ctx, tx, r, occurrenceMatch{}, "pending_identity", "ambiguous_occurrence", precision, conflicts, "", proof.evidence)
+		if receivedUsed {
+			// Everything after this point, metadata lookups included, reads the received text (ISSUE-193).
+			r.snapshot = *r.received
+			if _, err := tx.ExecContext(ctx, `UPDATE ingest_normalizations SET received_used=1 WHERE receipt_id=?`, r.id); err != nil {
+				return err
+			}
 		}
+		if identity.reason != "" {
+			return writeOccurrenceDecision(ctx, tx, r, occurrenceMatch{}, "pending_identity", identity.reason, precision, identity.conflicts, "", proof.evidence)
+		}
+		proof, match := identity.proof, identity.match
 		if proof.fileDeclared && match.id != 0 {
 			r.ignoredMBIDConflicts, err = bindFileMBIDs(ctx, tx, r.snapshot, match, proof)
 			if err != nil {
@@ -247,7 +333,7 @@ func (s *Sqlite) finishOccurrence(ctx context.Context, r claimedReceipt, proof o
 			nativeAliases = nil
 		}
 		// An exact repeat stays a single listen even when candidate review is disabled.
-		candidates, exact, err := occurrenceListenCandidates(ctx, tx, r, match.id)
+		candidates, exact, err := occurrenceListenCandidates(ctx, tx, r, match.id, "")
 		if err != nil {
 			return err
 		}
@@ -270,19 +356,6 @@ func (s *Sqlite) finishOccurrence(ctx context.Context, r claimedReceipt, proof o
 			}
 		}
 		if match.id == 0 {
-			// Bridged tracks need catalog artists. Standalone credits can keep
-			// the observed name without a link when the alias is ambiguous.
-			if r.snapshot.Release != "" {
-				names := observedCredits(r.snapshot)
-				names = slices.DeleteFunc(names, func(name string) bool { return proof.artists[name] != 0 })
-				conflicts, err := occurrenceCreditConflicts(ctx, tx, names)
-				if err != nil {
-					return err
-				}
-				if len(conflicts) > 0 {
-					return writeOccurrenceDecision(ctx, tx, r, occurrenceMatch{}, "pending_identity", "ambiguous_artist_credit", precision, conflicts, "", proof.evidence)
-				}
-			}
 			match, err = createOccurrence(ctx, tx, r.snapshot, proof, match)
 			if err != nil {
 				return err
@@ -422,13 +495,14 @@ func writeOccurrenceDecision(ctx context.Context, tx *sql.Conn, r claimedReceipt
 }
 
 // occurrenceListenCandidates returns the review window and the first exact match, if any.
-// Evidence of distinct deliveries excludes a candidate even at the same second.
-func occurrenceListenCandidates(ctx context.Context, tx *sql.Conn, r claimedReceipt, occurrence int64) ([]string, string, error) {
+// Evidence of distinct deliveries excludes a candidate even at the same second. own leaves out the listen
+// a previewed receipt already created; the resolver passes none (ISSUE-193).
+func occurrenceListenCandidates(ctx context.Context, tx *sql.Conn, r claimedReceipt, occurrence int64, own string) ([]string, string, error) {
 	if occurrence == 0 {
 		return nil, "", nil
 	}
 	rows, err := tx.QueryContext(ctx, `SELECT l.event_id,l.listened_at FROM listens l
-		WHERE l.profile_id=? AND l.track_id=? AND l.listened_at BETWEEN ? AND ?
+		WHERE l.profile_id=? AND l.track_id=? AND l.listened_at BETWEEN ? AND ? AND l.event_id<>?
 		AND NOT EXISTS (
 			SELECT 1 FROM ingest_events prior JOIN ingest_events incoming ON incoming.receipt_id=?
 			WHERE (prior.profile_id,prior.event_id)=(l.profile_id,l.event_id) AND prior.state='accepted'
@@ -438,7 +512,7 @@ func occurrenceListenCandidates(ctx context.Context, tx *sql.Conn, r claimedRece
 			      AND prior.external_event_id<>incoming.external_event_id)
 			    OR (prior.file_digest=incoming.file_digest AND prior.file_format=incoming.file_format
 			      AND prior.format_version=incoming.format_version AND prior.item_ordinal<>incoming.item_ordinal)))
-		ORDER BY (l.listened_at=?) DESC,l.listened_at,l.event_id LIMIT 33`, r.profile, occurrence, r.unix-2, r.unix+2, r.id, r.unix)
+		ORDER BY (l.listened_at=?) DESC,l.listened_at,l.event_id LIMIT 33`, r.profile, occurrence, r.unix-2, r.unix+2, own, r.id, r.unix)
 	if err != nil {
 		return nil, "", err
 	}

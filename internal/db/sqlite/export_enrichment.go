@@ -113,15 +113,18 @@ func applyExportDeclarations(ctx context.Context, tx *sql.Tx, profile int32, ite
 	if err != nil {
 		return err
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT event_id,original_snapshot,received_at FROM ingest_events WHERE profile_id=? AND event_id IN (SELECT value FROM json_each(?))`, profile, string(encoded))
+	// The recorded correction only realigns received artist IDs with the corrected credit (ISSUE-193).
+	rows, err := tx.QueryContext(ctx, `SELECT e.event_id,e.original_snapshot,e.received_at,coalesce(n.result,'')
+		FROM ingest_events e LEFT JOIN ingest_normalizations n ON n.receipt_id=e.receipt_id AND n.received_used=0
+		WHERE e.profile_id=? AND e.event_id IN (SELECT value FROM json_each(?))`, profile, string(encoded))
 	if err != nil {
 		return err
 	}
 	observed := make(map[string][]exportObservation)
 	for rows.Next() {
-		var event, raw string
+		var event, raw, correction string
 		var at int64
-		if err := rows.Scan(&event, &raw, &at); err != nil {
+		if err := rows.Scan(&event, &raw, &at, &correction); err != nil {
 			rows.Close()
 			return err
 		}
@@ -129,6 +132,14 @@ func applyExportDeclarations(ctx context.Context, tx *sql.Tx, profile int32, ite
 		if err := json.Unmarshal([]byte(raw), &snapshot); err != nil {
 			rows.Close()
 			return err
+		}
+		if correction != "" {
+			var normalization ingest.Normalization
+			if err := json.Unmarshal([]byte(correction), &normalization); err != nil {
+				rows.Close()
+				return err
+			}
+			snapshot = normalization.Apply(snapshot)
 		}
 		observed[event] = append(observed[event], exportObservation{snapshot: snapshot, receivedAt: at})
 	}

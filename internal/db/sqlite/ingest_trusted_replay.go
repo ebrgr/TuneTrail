@@ -47,6 +47,12 @@ func reviewTrustedReplay(ctx context.Context, tx *sql.Conn, batch ingest.Batch, 
 	if inserted, err := result.RowsAffected(); err != nil {
 		return fallback, err
 	} else if inserted == 1 {
+		// The copied receipt keeps the result recorded for the original, not the current rules (ISSUE-193).
+		if _, err := tx.ExecContext(ctx, `INSERT INTO ingest_normalizations(receipt_id,result,received_used)
+			SELECT ?,n.result,n.received_used FROM ingest_normalizations n JOIN ingest_events e USING(receipt_id)
+			WHERE e.profile_id=? AND e.receipt_id=?`, id, batch.ProfileID, original); err != nil {
+			return fallback, err
+		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO ingest_revisions
 			SELECT profile_id,receipt_id,resolution_version,'automatic',duplicate_decision,reason_codes,evidence,rule_version,resolved_at
 			FROM ingest_events WHERE profile_id=? AND receipt_id=?`, batch.ProfileID, id); err != nil {

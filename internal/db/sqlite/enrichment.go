@@ -15,7 +15,9 @@ import (
 )
 
 type enrichmentClaim struct {
-	receipt, lease, snapshot       string
+	receipt, lease, snapshot string
+	// stored is the received snapshot as persisted; snapshot carries the recorded correction (ISSUE-193).
+	stored                         string
 	catalog                        string
 	profile                        int32
 	occurrence, recording, version int64
@@ -399,7 +401,7 @@ func (s *Sqlite) claimEnrichment(ctx context.Context) (enrichmentClaim, error) {
 		FROM ingest_events e JOIN listens l ON (l.profile_id,l.event_id)=(e.profile_id,e.event_id)
 		JOIN occurrences o ON o.id=l.track_id AND o.id=e.occurrence_id AND o.recording_id=e.recording_id
 		WHERE e.receipt_id=? AND e.state IN ('accepted','duplicate')`, c.receipt).
-		Scan(&c.profile, &c.snapshot, &c.version, &c.occurrence, &c.recording)
+		Scan(&c.profile, &c.stored, &c.version, &c.occurrence, &c.recording)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = s.withIngestWriter(ctx, func(tx *sql.Conn) error {
 			return finishClaimedEnrichment(ctx, tx, c, "failed", "")
@@ -407,9 +409,27 @@ func (s *Sqlite) claimEnrichment(ctx context.Context) (enrichmentClaim, error) {
 		c.lease = ""
 	}
 	if err == nil && c.lease != "" {
+		c.snapshot, err = s.correctedSnapshot(ctx, c.receipt, c.stored)
+	}
+	if err == nil && c.lease != "" {
 		err = s.db.QueryRowContext(ctx, enrichmentCatalogFingerprint, c.occurrence).Scan(&c.catalog)
 	}
 	return c, err
+}
+
+// correctedSnapshot gives metadata lookups the same text as the catalog: the stored snapshot, or the
+// stored snapshot under the correction recorded for the receipt (ISSUE-193).
+func (s *Sqlite) correctedSnapshot(ctx context.Context, receipt, stored string) (string, error) {
+	correction, err := recordedNormalization(ctx, s.db, receipt)
+	if err != nil || correction == nil {
+		return stored, err
+	}
+	var received ingest.Snapshot
+	if err := json.Unmarshal([]byte(stored), &received); err != nil {
+		return "", err
+	}
+	data, err := json.Marshal(correction.Apply(received))
+	return string(data), err
 }
 
 // finishEnrichmentStep revalidates ownership, links and existing identifiers under the writer lock,
@@ -446,7 +466,7 @@ func (s *Sqlite) finishEnrichmentStep(ctx context.Context, c enrichmentClaim, d 
 			JOIN occurrences o ON o.id=l.track_id AND o.id=e.occurrence_id AND o.recording_id=e.recording_id
 			WHERE j.receipt_id=? AND j.state='working' AND j.lease=? AND j.lease_until>? AND e.profile_id=?
 			AND e.resolution_version=? AND e.occurrence_id=? AND e.recording_id=? AND e.original_snapshot=?
-			AND e.state IN ('accepted','duplicate')`, c.receipt, c.lease, time.Now().Unix(), c.profile, c.version, c.occurrence, c.recording, c.snapshot).Scan(&event)
+			AND e.state IN ('accepted','duplicate')`, c.receipt, c.lease, time.Now().Unix(), c.profile, c.version, c.occurrence, c.recording, c.stored).Scan(&event)
 		if errors.Is(err, sql.ErrNoRows) {
 			return failJob(tx)
 		}

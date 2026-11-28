@@ -28,6 +28,8 @@ type claimedReceipt struct {
 	profile                           int32
 	version, work, unix, attempts     int64
 	snapshot                          ingest.Snapshot
+	// received is set when a recorded normalization makes snapshot differ from what arrived (ISSUE-193).
+	received *ingest.Snapshot
 }
 
 // ResolveNextIngest claims one open receipt independently of the admission flags.
@@ -91,10 +93,19 @@ func (s *Sqlite) resolveIngestClaim(ctx context.Context, receipt claimedReceipt,
 		}
 		return s.finishOccurrence(ctx, receipt, proof)
 	}
+	// The catalog and the duplicate check read the result recorded at admission (ISSUE-193).
+	correction, err := recordedNormalization(ctx, s.db, receipt.id)
+	if err != nil {
+		return err
+	}
+	if correction != nil {
+		received := receipt.snapshot
+		receipt.received, receipt.snapshot = &received, correction.Apply(received)
+	}
 	// Finish remote verification well before the 120-second claim expires.
 	proofCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
-	proof := verifyOccurrence(proofCtx, receipt.snapshot, mbzc, &s.occurrenceProofCache)
-	err := proofCtx.Err()
+	proof := verifyReceipt(proofCtx, receipt, mbzc, &s.occurrenceProofCache)
+	err = proofCtx.Err()
 	cancel()
 	if err != nil {
 		return err

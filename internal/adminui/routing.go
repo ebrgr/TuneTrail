@@ -58,7 +58,7 @@ func IsAction(path string) bool {
 		}
 		if len(p) == 5 {
 			switch p[3] + "/" + p[4] {
-			case "keys/create", "relay/save", "relay/test", "relay/remove":
+			case "keys/create", "relay/save", "relay/test", "relay/remove", "rules/save", "rules/active", "rules/move", "rules/delete":
 				return true
 			}
 		}

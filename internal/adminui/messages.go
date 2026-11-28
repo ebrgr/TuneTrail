@@ -32,6 +32,8 @@ func requestOf(w http.ResponseWriter) *http.Request {
 // adminMessages contains only fixed diagnostics owned by the server.
 var adminMessages = map[string]string{
 	"Sign in to continue.": "admin.message.sign_in_to_continue",
+	msgRuleInvalid:         "admin.rules.error_invalid",
+	msgRuleLimit:           "admin.rules.error_limit",
 	"Your account does not have permission to access this page.":                            "admin.message.page_forbidden",
 	"This profile or page is unavailable.":                                                  "ui.this_profile_or_page_is_unavailable",
 	"cannot issue a token for your own account":                                             "admin.message.cannot_issue_a_token_for_your_own_account",

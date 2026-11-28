@@ -21,6 +21,8 @@ import (
 var (
 	removedTables   = []string{"event_origins", "listen_export_order", "profile_ingest_review"}
 	removedTriggers = []string{"trg_identity_listen_origin_insert", "trg_listen_export_order"}
+	// The indexes and triggers added by migration 032.
+	addedObjects32 = []string{"idx_metadata_rules_order", "trg_ingest_normalization_immutable", "trg_enrichment_corrected_credit"}
 	// The listen columns of schema 30; export_sequence is compared against listen_export_order.
 	listenColumns30 = []string{"profile_id", "track_id", "listened_at", "user_id", "client", "event_id", "origin", "duration_played"}
 )
@@ -156,7 +158,10 @@ func TestSimplificationMigrationFromV30(t *testing.T) {
 	require.Equal(t, review, column(t, upgraded, `SELECT id||':'||ingest_review FROM listening_profiles ORDER BY id`))
 	require.Equal(t, []string{fmt.Sprintf("listens:%d", highWater)}, column(t, upgraded,
 		`SELECT name||':'||seq FROM sqlite_sequence WHERE name IN ('listens','listens_new','listen_export_order')`))
-	require.Equal(t, objects, creationOrder(t, upgraded))
+	// Migration 032 only adds objects (ISSUE-193); the ones that existed keep their relative order.
+	require.Equal(t, objects, slices.DeleteFunc(creationOrder(t, upgraded), func(line string) bool {
+		return slices.ContainsFunc(addedObjects32, func(name string) bool { return strings.HasSuffix(line, " "+name) })
+	}))
 	for _, name := range append(slices.Clone(removedTables), removedTriggers...) {
 		require.Zero(t, scalar(t, upgraded, `SELECT count(*) FROM sqlite_schema WHERE name=?`, name), name)
 	}

@@ -3,10 +3,11 @@ package webassets
 import "testing"
 
 // TestAccountTabs126 checks the tab addresses of both modes: the own account never carries
-// an ID, the administration context always does, and legacy sections map to a tab.
+// an ID, the administration context always does, and legacy sections map to a tab. The rules
+// tab exists only for the owner (ISSUE-193).
 func TestAccountTabs126(t *testing.T) {
 	self := AccountTabs(true, 7, TabKeys)
-	want := []string{"/account", "/account/profile", "/account/keys", "/account/history", "/account/relay"}
+	want := []string{"/account", "/account/profile", "/account/keys", "/account/history", "/account/relay", "/account/rules"}
 	if len(self) != len(want) {
 		t.Fatalf("got %d tabs, want %d", len(self), len(want))
 	}

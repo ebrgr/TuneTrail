@@ -56,6 +56,10 @@ func (h *Handler) authorizeAction(r *http.Request, id admin.Identity) error {
 	}
 	op := strings.Join(parts[2:], "/")
 	switch op {
+	case "rules/save", "rules/active", "rules/move", "rules/delete":
+		// Only the owner manages rules, and any other profile reads as missing (ISSUE-193).
+		_, err := admin.RuleProfile(r.Context(), h.store, id.User, n)
+		return err
 	case "account-token", "account-role":
 		// Resolve the profile owner before granting either root account capability.
 		action := admin.IssueAccountToken

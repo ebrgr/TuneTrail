@@ -313,6 +313,9 @@ func (h *Handler) action(w http.ResponseWriter, r *http.Request, identity admin.
 				err = nil
 			}
 		}
+	case "rules/save", "rules/active", "rules/move", "rules/delete":
+		h.rulesAction(w, r, identity, f, profile, operation)
+		return
 	default:
 		kp := strings.Split(operation, "/")
 		if len(kp) != 3 || kp[0] != "keys" {

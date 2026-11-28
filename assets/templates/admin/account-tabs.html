@@ -22,6 +22,8 @@
       {{template "admin/card-profile-export" .}}
     {{else if eq .Tab "relay"}}
       {{template "admin/card-profile-relay" .}}
+    {{else if eq .Tab "rules"}}
+      {{template "admin/profile-rules" .}}
     {{end}}
   </div>
 {{end}}

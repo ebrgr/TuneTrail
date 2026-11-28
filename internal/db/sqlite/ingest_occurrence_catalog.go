@@ -250,7 +250,10 @@ func resolveOccurrence(ctx context.Context, tx *sql.Conn, snapshot ingest.Snapsh
 		case 0:
 			continue
 		case 1:
-			return tier[0], nil, nil
+			// Tiers 0 and 2 come from a track or recording identifier (ISSUE-193).
+			chosen := tier[0]
+			chosen.identified = i == 0 || i == 2
+			return chosen, nil, nil
 		default:
 			ids := make([]string, 0, min(len(tier), 33))
 			for _, candidate := range tier[:min(len(tier), 33)] {

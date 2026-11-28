@@ -1,6 +1,9 @@
 package db
 
-import "errors"
+import (
+	"errors"
+	"fmt"
+)
 
 // ErrNotFound is returned by Store methods when a queried row does not exist.
 var ErrNotFound = errors.New("not found")
@@ -22,3 +25,6 @@ var ErrLastAdmin = errors.New("last administrator is required")
 
 // ErrForbidden marks an operation denied by the store's live authorization check.
 var ErrForbidden = errors.New("operation forbidden")
+
+// ErrRuleLimit refuses another metadata rule in a profile that already has the maximum (ISSUE-193).
+var ErrRuleLimit = fmt.Errorf("%w: metadata rule limit reached", ErrInvalidInput)

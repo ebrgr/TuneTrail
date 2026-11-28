@@ -10,6 +10,7 @@ import (
 	"github.com/ebrgr/TuneTrail/internal/adminweb"
 	"github.com/ebrgr/TuneTrail/internal/db"
 	"github.com/ebrgr/TuneTrail/internal/i18n"
+	"github.com/ebrgr/TuneTrail/internal/ingest"
 	"github.com/ebrgr/TuneTrail/internal/webassets"
 )
 
@@ -19,6 +20,9 @@ type accountState struct {
 	Card, Field   string
 	Error, Notice string
 	Username      string
+	// Preview selects the rules preview and Draft repopulates a refused rule form (ISSUE-193).
+	Preview string
+	Draft   ingest.Rule
 }
 
 // Fixed, non-secret card messages; their keys live in adminMessages.

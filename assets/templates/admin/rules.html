@@ -1,0 +1,158 @@
+{{/* ISSUE-193: literal metadata rules of the own profile. Every action is a plain POST form and the
+     preview is a plain GET link, so the tab works without scripts. */}}
+{{define "admin/profile-rules"}}
+  {{$page := .Rules}}
+  <div class="metadata-rules">
+    {{template "admin/message" (msg "error" "rules-error" .AccountPage.Error)}}
+    <section class="account-card" aria-labelledby="rules-about-title">
+      <h2 id="rules-about-title">{{tr "admin.rules.title" "Metadata rules"}}</h2>
+      <p>{{tr "admin.rules.scope"
+        "Rules correct the title, artist and album of new listens sent by your players. Past listens, file imports and manual listens keep their text."}}</p>
+      <p class="account-warning">{{tr "admin.rules.shared_catalog"
+        "The catalog is shared: the resulting name enters the catalog that every profile uses."}}</p>
+      <ul>
+        <li>{{tr "admin.rules.about_order" "Rules run from top to bottom, each on the result of the previous one."}}</li>
+        <li>{{tr "admin.rules.about_literal" "Text is compared exactly, including capital letters and spaces."}}</li>
+        <li>{{tr "admin.rules.about_empty" "A change that would leave a field empty is skipped."}}</li>
+        <li>{{tr "admin.rules.about_identifiers"
+          "Identifiers such as MBID and ISRC never change. If a correction would lose an identification, the catalog uses the received text."}}</li>
+        <li>{{tr "admin.rules.about_relay" "The relay forwards the text received from the player."}}</li>
+      </ul>
+    </section>
+    <section id="rules-list" class="account-card" aria-labelledby="rules-list-title">
+      <h2 id="rules-list-title">{{tr "admin.rules.list_title" "Rules in the order they run"}}</h2>
+      {{if $page.Rules}}
+        <ol class="rules-list">
+          {{range $page.Rules}}
+            <li class="rules-item" id="rule-{{.ID}}">
+              <p>
+                <strong>{{trn "admin.rules.number" "Rule {{.Number}}" "Number" .Number}}</strong>
+                <span class="rules-state"{{if .Active}} data-tone="active"{{end}}>
+                  {{- if .Active}}{{tr "admin.rules.state_active" "On"}}{{else}}{{tr "admin.rules.state_inactive" "Off"}}{{end -}}
+                </span>
+              </p>
+              <p>{{template "admin/rule-text" .Rule}}</p>
+              <div class="rules-actions">
+                <a class="account-secondary" href="/account/rules?preview={{.ID}}#rules-preview">{{tr "admin.rules.preview" "Preview"}}</a>
+                <form method="post" action="/admin/profile/{{$.Profile.ID}}/rules/active">
+                  {{template "admin/rule-hidden" $}}
+                  <input type="hidden" name="rule" value="{{.ID}}">
+                  <input type="hidden" name="revision" value="{{.Revision}}">
+                  {{if .Active}}
+                    <button class="account-secondary" name="active" value="0">{{tr "admin.rules.deactivate" "Turn off"}}</button>
+                  {{else}}
+                    <button class="account-action" name="active" value="1">{{tr "admin.rules.activate" "Turn on"}}</button>
+                  {{end}}
+                </form>
+                <form method="post" action="/admin/profile/{{$.Profile.ID}}/rules/move">
+                  {{template "admin/rule-hidden" $}}
+                  <input type="hidden" name="rule" value="{{.ID}}">
+                  <button class="account-secondary" name="direction" value="up" {{if .First}}disabled{{end}}>
+                    {{- tr "admin.rules.move_up" "Move up" -}}
+                  </button>
+                  <button class="account-secondary" name="direction" value="down" {{if .Last}}disabled{{end}}>
+                    {{- tr "admin.rules.move_down" "Move down" -}}
+                  </button>
+                </form>
+              </div>
+              <details>
+                <summary>{{tr "admin.rules.edit" "Edit"}}</summary>
+                <form method="post" class="account-form" action="/admin/profile/{{$.Profile.ID}}/rules/save">
+                  {{template "admin/rule-hidden" $}}
+                  <input type="hidden" name="rule" value="{{.ID}}">
+                  <input type="hidden" name="revision" value="{{.Revision}}">
+                  {{template "admin/rule-fields" .Rule}}
+                  <small class="form-help">{{tr "admin.rules.edit_help" "Saving a changed rule turns it off, so you can preview it first."}}</small>
+                  <button class="account-action">{{tr "admin.rules.save" "Save rule"}}</button>
+                </form>
+              </details>
+              <details>
+                <summary>{{tr "admin.rules.delete" "Delete"}}</summary>
+                <form method="post" class="account-form" action="/admin/profile/{{$.Profile.ID}}/rules/delete">
+                  {{template "admin/rule-hidden" $}}
+                  <input type="hidden" name="rule" value="{{.ID}}">
+                  <label><input type="checkbox" name="confirm" value="1" required>
+                    {{tr "admin.rules.delete_confirm" "Confirm deletion. Listens already corrected keep their text."}}</label>
+                  <button class="account-action">{{tr "admin.rules.delete_button" "Delete rule"}}</button>
+                </form>
+              </details>
+            </li>
+          {{end}}
+        </ol>
+        <a class="account-secondary" href="/account/rules?preview=active#rules-preview">
+          {{- tr "admin.rules.preview_active" "Preview the rules that are on" -}}
+        </a>
+      {{else}}
+        <p>{{tr "admin.rules.empty" "No rules yet."}}</p>
+      {{end}}
+    </section>
+    <section id="rules-new" class="account-card" aria-labelledby="rules-new-title">
+      <h2 id="rules-new-title">{{tr "admin.rules.new_title" "New rule"}}</h2>
+      {{if lt (len $page.Rules) $page.Max}}
+        <form method="post" class="account-form" action="/admin/profile/{{.Profile.ID}}/rules/save">
+          {{template "admin/rule-hidden" .}}
+          {{template "admin/rule-fields" $page.Draft}}
+          <small class="form-help">{{tr "admin.rules.new_help" "A new rule starts off. Preview it, then turn it on."}}</small>
+          <button class="account-action">{{tr "admin.rules.create" "Create rule"}}</button>
+        </form>
+      {{else}}
+        <p>{{tr "admin.rules.error_limit" "This profile already has the maximum number of rules. Delete one before adding another."}}</p>
+      {{end}}
+      <p class="form-help">{{trn "admin.rules.limits" "Up to {{.Max}} rules, with up to 200 characters in each text." "Max" $page.Max}}</p>
+      <datalist id="rules-origins">{{range $page.Clients}}<option value="{{.}}"></option>{{end}}</datalist>
+    </section>
+    {{if $page.Preview}}{{template "admin/rules-preview" $page}}{{end}}
+  </div>
+{{end}}
+
+{{define "admin/rule-hidden"}}
+  <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+  <input type="hidden" name="submission_token" value="{{.Submission}}">
+  <input type="hidden" name="profile_slug" value="{{.Profile.Slug}}">
+{{end}}
+
+{{define "admin/rule-fields"}}
+  <label>{{tr "admin.rules.field" "Field"}}
+    <select name="field">
+      <option value="title" {{if eq .Field "title"}}selected{{end}}>{{template "admin/rule-field" "title"}}</option>
+      <option value="artist" {{if eq .Field "artist"}}selected{{end}}>{{template "admin/rule-field" "artist"}}</option>
+      <option value="release" {{if eq .Field "release"}}selected{{end}}>{{template "admin/rule-field" "release"}}</option>
+    </select>
+  </label>
+  <label>{{tr "admin.rules.operation" "Action"}}
+    <select name="operation">
+      <option value="replace" {{if eq .Operation "replace"}}selected{{end}}>{{template "admin/rule-operation" "replace"}}</option>
+      <option value="prefix" {{if eq .Operation "prefix"}}selected{{end}}>{{template "admin/rule-operation" "prefix"}}</option>
+      <option value="suffix" {{if eq .Operation "suffix"}}selected{{end}}>{{template "admin/rule-operation" "suffix"}}</option>
+    </select>
+  </label>
+  <label>{{tr "admin.rules.pattern" "Text to find"}}
+    <input name="pattern" value="{{.Pattern}}" maxlength="200" required autocomplete="off">
+  </label>
+  <label>{{tr "admin.rules.replacement" "Replacement (only to replace an exact value)"}}
+    <input name="replacement" value="{{.Replacement}}" maxlength="200" autocomplete="off">
+  </label>
+  <label>{{tr "admin.rules.origin" "Origin: player or client (empty for all)"}}
+    <input name="origin" value="{{.Client}}" maxlength="200" list="rules-origins" autocomplete="off">
+  </label>
+{{end}}
+
+{{define "admin/rule-field"}}
+  {{- if eq . "title"}}{{tr "admin.rules.field_title" "Title"}}
+  {{- else if eq . "artist"}}{{tr "admin.rules.field_artist" "Artist"}}
+  {{- else}}{{tr "admin.rules.field_release" "Album"}}{{end -}}
+{{end}}
+
+{{define "admin/rule-operation"}}
+  {{- if eq . "replace"}}{{tr "admin.rules.operation_replace" "Replace exact value"}}
+  {{- else if eq . "prefix"}}{{tr "admin.rules.operation_prefix" "Remove prefix"}}
+  {{- else}}{{tr "admin.rules.operation_suffix" "Remove suffix"}}{{end -}}
+{{end}}
+
+{{/* The rule text keeps its spaces visible inside the dashed box. */}}
+{{define "admin/rule-text"}}
+  {{- template "admin/rule-field" .Field}} · {{template "admin/rule-operation" .Operation}} <samp class="rules-text">{{.Pattern}}</samp>
+  {{- if eq .Operation "replace"}} → <samp class="rules-text">{{.Replacement}}</samp>{{end}} ·
+  {{if .Client}}{{tr "admin.rules.only_origin" "Only from"}} <samp class="rules-text">{{.Client}}</samp>
+  {{- else}}{{tr "admin.rules.all_origins" "All origins"}}{{end -}}
+{{end}}

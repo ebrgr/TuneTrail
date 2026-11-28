@@ -405,13 +405,18 @@ func seedRelayQueue(t *testing.T, s *Sqlite) {
 		execSQL(t, s, `INSERT INTO profile_ingest_review(profile_id,review) VALUES(1,0)
 			ON CONFLICT(profile_id) DO UPDATE SET review=0;
 			ALTER TABLE listening_profiles ADD COLUMN ingest_review INTEGER NOT NULL DEFAULT 0`)
+		// The current resolver also reads the rule tables of schema 32 (ISSUE-193); both stay empty and leave too.
+		execSQL(t, s, `CREATE TABLE metadata_rules(id INTEGER,revision INTEGER,profile_id INTEGER,position INTEGER,field TEXT,
+			operation TEXT,pattern TEXT,replacement TEXT,client TEXT,active INTEGER);
+			CREATE TABLE ingest_normalizations(receipt_id TEXT,result TEXT,received_used INTEGER)`)
 		for i, id := range []string{"queue-first", "queue-second"} {
 			relayReceipt(t, s, 1, id, time.Unix(int64(1600000000+3600*i), 0))
 		}
 		resolveOccurrenceFixture(t, s, nil)
 		resolveOccurrenceFixture(t, s, nil)
 		require.Equal(t, 2, scalar(t, s, `SELECT count(*) FROM ingest_events WHERE profile_id=1 AND state='accepted'`))
-		execSQL(t, s, `ALTER TABLE listening_profiles DROP COLUMN ingest_review`)
+		execSQL(t, s, `ALTER TABLE listening_profiles DROP COLUMN ingest_review;
+			DROP TABLE metadata_rules; DROP TABLE ingest_normalizations`)
 	}
 	// The delete trigger keeps a destination row, so both tables are emptied in this order.
 	execSQL(t, s, `DELETE FROM profile_relays`)

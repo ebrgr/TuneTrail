@@ -27,7 +27,7 @@ func TestAccountTabsOwnAddress126(t *testing.T) {
 	a := taskApp139(t)
 	owner, _ := owner160(t, a)
 	ordinary := ordinarySession161(t, a)
-	tabs := []string{"/account", "/account/profile", "/account/keys", "/account/history", "/account/relay"}
+	tabs := []string{"/account", "/account/profile", "/account/keys", "/account/history", "/account/relay", "/account/rules"}
 	for name, cookie := range map[string]string{"ordinary": ordinary, "owner": owner, "root": a.cookie} {
 		for _, path := range tabs {
 			w := taskRequest139(a, "GET", path, cookie, nil, nil)

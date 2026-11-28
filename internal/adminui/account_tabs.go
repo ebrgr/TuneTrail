@@ -40,6 +40,8 @@ func operationTab(operation string) string {
 		return webassets.TabKeys
 	case strings.HasPrefix(operation, "relay/"):
 		return webassets.TabRelay
+	case strings.HasPrefix(operation, "rules/"):
+		return webassets.TabRules
 	case operation == "import":
 		return webassets.TabHistory
 	case operation == "account-role" || operation == "account-token":
@@ -94,9 +96,15 @@ func (h *Handler) accountTab(w http.ResponseWriter, r *http.Request) {
 		h.failForSession(w, r, identity, err)
 		return
 	}
-	if len(r.URL.Query()) != 0 {
-		h.fail(w, db.ErrInvalidInput)
-		return
+	tab := strings.TrimPrefix(r.URL.Path, "/account/")
+	// Only the rules tab reads a query: the preview it should show (ISSUE-193).
+	var preview string
+	if query := r.URL.Query(); len(query) != 0 {
+		if tab != webassets.TabRules || len(query) != 1 || len(query["preview"]) != 1 || query.Get("preview") == "" {
+			h.fail(w, db.ErrInvalidInput)
+			return
+		}
+		preview = query.Get("preview")
 	}
 	own, err := h.ownProfile(r.Context(), identity.User)
 	if err == nil {
@@ -107,7 +115,7 @@ func (h *Handler) accountTab(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, err)
 		return
 	}
-	h.renderProfileTab(w, r, identity, own, strings.TrimPrefix(r.URL.Path, "/account/"), true, accountState{}, http.StatusOK, "")
+	h.renderProfileTab(w, r, identity, own, tab, true, accountState{Preview: preview}, http.StatusOK, "")
 }
 
 // renderProfileTab renders one tab of the account shell for the target profile, or only the
@@ -145,6 +153,8 @@ func (h *Handler) renderProfileTab(w http.ResponseWriter, r *http.Request, id ad
 				v.RelayState = &states[0]
 			}
 		}
+	case webassets.TabRules:
+		v.Rules, err = h.rulesPage(r.Context(), id.User, profile.ID, st)
 	case webassets.TabAccount:
 		if !self {
 			// Account details and root tools exist only in the administration context.
