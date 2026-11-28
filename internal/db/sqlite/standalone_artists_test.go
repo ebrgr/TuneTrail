@@ -290,3 +290,35 @@ func TestStandaloneRelinkedHomonymKeepsSong(t *testing.T) {
 	require.Equal(t, 1, scalar(t, s, `SELECT count(DISTINCT o.recording_id) FROM listens l JOIN occurrences o ON o.id=l.track_id WHERE l.listened_at>=9000`))
 	require.Equal(t, 4, scalar(t, s, `SELECT count(*) FROM listens l JOIN occurrence_credits c ON c.occurrence_id=l.track_id WHERE l.listened_at>=9000 AND c.artist_id=?`, first.ID))
 }
+
+// TestStandaloneCommonHomonymsAcrossProfiles preserves shared songs before and after linking.
+func TestStandaloneCommonHomonymsAcrossProfiles(t *testing.T) {
+	for _, linked := range []bool{false, true} {
+		t.Run(fmt.Sprint("linked=", linked), func(t *testing.T) {
+			s := convertedOccurrenceFixture(t)
+			require.NoError(t, s.SetIngestReview(t.Context(), 2, false))
+			first, err := s.SaveArtist(t.Context(), db.SaveArtistOpts{Name: "Common Twin"})
+			require.NoError(t, err)
+			_, err = s.SaveArtist(t.Context(), db.SaveArtistOpts{Name: "Common Twin"})
+			require.NoError(t, err)
+			hear := func(profile int32, stamp int64) int32 {
+				receipts, err := s.AdmitOccurrence(t.Context(), ingest.Batch{ProfileID: profile, Source: ingest.ShadowSourceListenBrainz, Operation: "single", ReceivedAt: time.Now(), Items: []ingest.Item{{ListenedAt: time.Unix(stamp, 0), Snapshot: ingest.Snapshot{Title: "Shared tune", Artist: "Common Twin"}}}})
+				require.NoError(t, err)
+				resolveOccurrenceFixture(t, s, nil)
+				requireReceiptState(t, s, receipts[0].ReceiptID, "accepted")
+				var id int32
+				require.NoError(t, s.db.QueryRow(`SELECT occurrence_id FROM ingest_events WHERE receipt_id=?`, receipts[0].ReceiptID).Scan(&id))
+				return id
+			}
+			occurrence := hear(1, 10000)
+			if linked {
+				require.NoError(t, s.LinkOccurrenceCredit(t.Context(), occurrence, 0, "Common Twin", first.ID))
+			}
+			require.Equal(t, occurrence, hear(2, 10100))
+			if !linked {
+				require.NoError(t, s.LinkOccurrenceCredit(t.Context(), occurrence, 0, "Common Twin", first.ID))
+			}
+			require.Equal(t, 2, scalar(t, s, `SELECT count(*) FROM listens l JOIN occurrence_credits c ON c.occurrence_id=l.track_id WHERE l.track_id=? AND c.artist_id=?`, occurrence, first.ID))
+		})
+	}
+}

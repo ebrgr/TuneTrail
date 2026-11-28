@@ -264,8 +264,8 @@ func resolveOccurrence(ctx context.Context, tx *sql.Conn, snapshot ingest.Snapsh
 
 // resolveStandaloneOccurrence matches only release-less presentations with exact,
 // ordered credits, using linked identities or exact unresolved slots rather than foreign homonyms.
-// Ambiguous names may reuse an already linked credit heard by this profile.
-// Unresolved slots stay within their listening profile. A recording MBID supplies no album.
+// Common names share occurrences across profiles; imported identities remain scoped.
+// A recording MBID supplies no album.
 func resolveStandaloneOccurrence(ctx context.Context, tx *sql.Conn, snapshot ingest.Snapshot, identified map[string]int64, profile int32) (occurrenceMatch, []string, error) {
 	var match occurrenceMatch
 	credits, err := occurrenceCreditJSON(snapshot, identified)
@@ -291,9 +291,11 @@ func resolveStandaloneOccurrence(ctx context.Context, tx *sql.Conn, snapshot ing
 		    SELECT 1 FROM credits c WHERE NOT EXISTS (
 		      SELECT 1 FROM occurrence_credits oc WHERE oc.occurrence_id=o.id AND oc.position=c.position
 		      AND ((c.artist_id<>0 AND oc.artist_id=c.artist_id) OR (oc.artist_id IS NULL AND oc.name=c.name COLLATE BINARY
-		        AND NOT EXISTS (SELECT 1 FROM listens l WHERE l.track_id=o.id AND l.profile_id<>?))
+		        AND (NOT EXISTS (SELECT 1 FROM listens l WHERE l.track_id=o.id AND l.profile_id<>?)
+                     OR NOT EXISTS (SELECT 1 FROM artist_aliases a WHERE a.alias=c.name COLLATE BINARY AND a.is_primary=1 AND a.source LIKE 'ProfileImport:%')))
                 OR (c.artist_id=0 AND oc.artist_id IS NOT NULL
-                    AND EXISTS (SELECT 1 FROM listens l WHERE l.track_id=o.id AND l.profile_id=?)
+                    AND (EXISTS (SELECT 1 FROM listens l WHERE l.track_id=o.id AND l.profile_id=?)
+                         OR NOT EXISTS (SELECT 1 FROM artist_aliases a WHERE a.artist_id=oc.artist_id AND a.is_primary=1 AND a.source LIKE 'ProfileImport:%'))
                     AND `+standaloneArtistVisible("oc.artist_id", "?")+`
                     AND EXISTS (SELECT 1 FROM artist_aliases a WHERE a.artist_id=oc.artist_id AND a.alias=c.name COLLATE BINARY
                         AND (a.is_primary=1 OR a.source NOT LIKE 'ProfileImport:%')
