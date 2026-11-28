@@ -723,6 +723,7 @@ func TestRelayMigrationMeasurements(t *testing.T) {
 	require.NoError(t, err)
 	t.Logf("check_isolado=%s wal_check_isolado=%d", checkTime, checkWAL.Size())
 
+	current, _, _ := migrationDB(t, currentSchemaVersion)
 	for _, query := range []struct {
 		sql  string
 		args []any
@@ -730,7 +731,8 @@ func TestRelayMigrationMeasurements(t *testing.T) {
 		{relayCandidate, []any{1, 1, 1}},
 		{`SELECT id FROM outbox WHERE profile_id=? AND destination_id='relay:'||? AND relay_generation=? AND ` + relayDue + ` AND next_attempt_at<=? AND coalesce(lease_until,0)<=? AND created_at>? ORDER BY next_attempt_at,id LIMIT 100`, []any{1, 1, 1, 1, 1, 0}},
 	} {
-		rows, err := s.db.Query("EXPLAIN QUERY PLAN "+query.sql, query.args...)
+		// The plans belong to the current queries, so they are read on the current schema (ISSUE-205).
+		rows, err := current.db.Query("EXPLAIN QUERY PLAN "+query.sql, query.args...)
 		require.NoError(t, err)
 		for rows.Next() {
 			var a, b, c int
