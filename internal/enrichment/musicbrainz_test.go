@@ -24,6 +24,14 @@ func (b *mbCountingBudget) Do(ctx context.Context, job func(context.Context, *ht
 	return job(ctx, b.client)
 }
 
+// newMusicBrainz builds the provider under test; every test endpoint is a valid URL.
+func newMusicBrainz(t *testing.T, endpoint, agent string, budget Budget) *MusicBrainz {
+	t.Helper()
+	provider, err := NewMusicBrainz(endpoint, agent, budget)
+	require.NoError(t, err)
+	return provider
+}
+
 const recordingA = "11111111-1111-4111-8111-111111111111"
 const recordingB = "22222222-2222-4222-8222-222222222222"
 const mbArtistID = "33333333-3333-4333-8333-333333333333"
@@ -64,7 +72,7 @@ func TestMusicBrainzSearch(t *testing.T) {
 			registry := NewRegistry()
 			registry.SetBudget(BudgetMusicBrainz, budget)
 			shared, _ := registry.Budget(BudgetMusicBrainz)
-			provider := NewMusicBrainz(server.URL, "test-agent", shared)
+			provider := newMusicBrainz(t, server.URL, "test-agent", shared)
 			got := provider.Lookup(t.Context(), Request{Snapshot: ingest.Snapshot{Title: "Title", Artist: "Artist", Release: "Album", DurationMS: 200000}})
 			require.Equal(t, tc.status, got.Status)
 			if tc.status == Ambiguous {
@@ -88,7 +96,7 @@ func TestMusicBrainzFailures(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(tc.status); fmt.Fprint(w, tc.body) }))
 			defer server.Close()
 			b := &mbCountingBudget{client: server.Client()}
-			p := NewMusicBrainz(server.URL, "test", b)
+			p := newMusicBrainz(t, server.URL, "test", b)
 			require.Equal(t, Failed, p.Lookup(t.Context(), Request{Snapshot: ingest.Snapshot{Title: "T", Artist: "A", Release: "R"}}).Status)
 			require.Equal(t, 1, b.calls)
 		})
@@ -98,7 +106,7 @@ func TestMusicBrainzFailures(t *testing.T) {
 // TestMusicBrainzPriorAndEscape checks early exit and Lucene escaping.
 func TestMusicBrainzPriorAndEscape(t *testing.T) {
 	b := &mbCountingBudget{}
-	p := NewMusicBrainz("http://invalid", "test", b)
+	p := newMusicBrainz(t, "http://invalid", "test", b)
 	s := ingest.Snapshot{Title: "T", Artist: "A", Release: "R", ArtistMBIDs: []string{mbArtistID}}
 	r := p.Lookup(t.Context(), Request{Snapshot: s, Prior: []Declaration{{Entity: "recording", Field: "musicbrainz_id", Value: recordingA}}})
 	require.Equal(t, Absent, r.Status)
@@ -117,7 +125,7 @@ func TestMusicBrainzISRC(t *testing.T) {
 			require.NoError(t, json.NewEncoder(w).Encode(map[string]any{"recordings": tc.ids}))
 		}))
 		b := &mbCountingBudget{client: server.Client()}
-		require.Equal(t, tc.want, NewMusicBrainz(server.URL, "test", b).lookupISRC(t.Context(), "USABC1234567").Status)
+		require.Equal(t, tc.want, newMusicBrainz(t, server.URL, "test", b).lookupISRC(t.Context(), "USABC1234567").Status)
 		server.Close()
 	}
 }
@@ -131,7 +139,7 @@ func TestMusicBrainzQueryAndCredits(t *testing.T) {
 	}))
 	defer server.Close()
 	b := &mbCountingBudget{client: server.Client()}
-	result := NewMusicBrainz(server.URL, "test", b).Lookup(t.Context(), Request{Snapshot: ingest.Snapshot{Title: `A"B+`, Artist: "Artist", Release: "Album"}})
+	result := newMusicBrainz(t, server.URL, "test", b).Lookup(t.Context(), Request{Snapshot: ingest.Snapshot{Title: `A"B+`, Artist: "Artist", Release: "Album"}})
 	require.Equal(t, Found, result.Status)
 	require.Len(t, result.Declarations, 2)
 	require.Equal(t, "recording", result.Declarations[0].Entity)
@@ -161,7 +169,7 @@ func TestMusicBrainzConservativeEvidence(t *testing.T) {
 			defer server.Close()
 			b := &mbCountingBudget{client: server.Client()}
 			s := ingest.Snapshot{Title: "Title", Artist: "Artist", Release: "Album", DurationMS: 200000}
-			result := NewMusicBrainz(server.URL, "test", b).Lookup(t.Context(), Request{Snapshot: s, Prior: tc.prior})
+			result := newMusicBrainz(t, server.URL, "test", b).Lookup(t.Context(), Request{Snapshot: s, Prior: tc.prior})
 			require.Equal(t, tc.status, result.Status)
 			require.Empty(t, result.Declarations)
 		})
@@ -185,7 +193,7 @@ func TestMusicBrainzRedirectDoesNotBypassBudget(t *testing.T) {
 	}))
 	defer server.Close()
 	b := &mbCountingBudget{client: server.Client()}
-	got := NewMusicBrainz(server.URL, "test", b).Lookup(t.Context(), Request{Snapshot: ingest.Snapshot{Title: "T", Artist: "A", Release: "R"}})
+	got := newMusicBrainz(t, server.URL, "test", b).Lookup(t.Context(), Request{Snapshot: ingest.Snapshot{Title: "T", Artist: "A", Release: "R"}})
 	require.Equal(t, Failed, got.Status)
 	require.Equal(t, 1, b.calls)
 	require.Equal(t, 1, calls)
@@ -200,7 +208,7 @@ func TestMusicBrainzCreditNameRequiresTheObservedCredit(t *testing.T) {
 	}))
 	defer server.Close()
 	budget := &mbCountingBudget{client: server.Client()}
-	got := NewMusicBrainz(server.URL, "test", budget).Lookup(t.Context(), Request{Snapshot: ingest.Snapshot{Title: "Title", Artist: "Artist", Release: "Album", DurationMS: 200000}})
+	got := newMusicBrainz(t, server.URL, "test", budget).Lookup(t.Context(), Request{Snapshot: ingest.Snapshot{Title: "Title", Artist: "Artist", Release: "Album", DurationMS: 200000}})
 	require.Equal(t, Absent, got.Status)
 }
 
@@ -215,7 +223,9 @@ func searchProvider(t *testing.T, pages ...func(http.ResponseWriter)) (*MusicBra
 	}))
 	t.Cleanup(server.Close)
 	budget := &mbCountingBudget{client: server.Client()}
-	return NewMusicBrainz(server.URL, "test", budget), budget
+	provider, err := NewMusicBrainz(server.URL, "test", budget)
+	require.NoError(t, err)
+	return provider, budget
 }
 
 func page(count int, recordings ...any) func(http.ResponseWriter) {
@@ -318,7 +328,7 @@ func TestMusicBrainzAmbiguousISRCStopsIdentityLookup(t *testing.T) {
 	defer server.Close()
 	budget := &mbCountingBudget{client: server.Client()}
 	req := Request{Snapshot: ingest.Snapshot{Title: "Title", Artist: "Artist", Release: "Album"}, Prior: []Declaration{{Entity: "recording", Field: "isrc", Value: "USABC1234567"}}}
-	result := NewMusicBrainz(server.URL, "test", budget).Lookup(t.Context(), req)
+	result := newMusicBrainz(t, server.URL, "test", budget).Lookup(t.Context(), req)
 	require.Equal(t, Ambiguous, result.Status)
 	require.Empty(t, result.Declarations)
 	require.Equal(t, 1, calls)

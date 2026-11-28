@@ -39,6 +39,7 @@ func metadataLookupKey(target enrichment.MetadataTarget) ([]byte, error) {
 
 // metadataTargets selects only bound entities that this source has not answered conclusively.
 func (s *Sqlite) metadataTargets(ctx context.Context, c enrichmentClaim, snap ingest.Snapshot, prior []enrichment.Declaration, source, instance string) ([]enrichment.MetadataTarget, error) {
+	instance = enrichment.InstanceKey(instance)
 	var targets []enrichment.MetadataTarget
 	seen := map[string]bool{}
 	uniquePrior := func(entity, name string) uuid.UUID {
@@ -80,7 +81,7 @@ func (s *Sqlite) metadataTargets(ctx context.Context, c enrichmentClaim, snap in
 		if entity == "release" || entity == "release-group" {
 			// Missing identifiers do not contradict a previous answer for this release.
 			var oldRelease, oldGroup []byte
-			err := s.db.QueryRowContext(ctx, `SELECT a.mbid,a.group_mbid FROM enrichment_absences a JOIN metadata_sources s ON s.id=a.source_id WHERE a.profile_id=? AND a.release_id=? AND s.source=? AND s.instance=? AND (a.partial=0 OR EXISTS(SELECT 1 FROM descriptive_metadata m WHERE m.profile_id=a.profile_id AND m.source_id=a.source_id AND m.release_id=a.release_id))`, c.profile, entityID, source, instance).Scan(&oldRelease, &oldGroup)
+			err := s.db.QueryRowContext(ctx, `SELECT a.mbid,a.group_mbid FROM enrichment_absences a JOIN metadata_sources s ON s.id=a.source_id WHERE a.profile_id=? AND a.release_id=? AND s.source=? AND instance_key(s.instance)=? AND (a.partial=0 OR EXISTS(SELECT 1 FROM descriptive_metadata m WHERE m.profile_id=a.profile_id AND m.source_id=a.source_id AND m.release_id=a.release_id))`, c.profile, entityID, source, instance).Scan(&oldRelease, &oldGroup)
 			if err != nil && !errors.Is(err, sql.ErrNoRows) {
 				return err
 			}
@@ -114,7 +115,7 @@ func (s *Sqlite) metadataTargets(ctx context.Context, c enrichmentClaim, snap in
 			kindFilter = ` AND m.kind='first_release_date'`
 		}
 		markerActive := ` AND (a.partial=0 OR EXISTS(SELECT 1 FROM descriptive_metadata v WHERE v.profile_id=a.profile_id AND v.source_id=a.source_id AND v.` + column + `=a.` + column + `))`
-		query := `SELECT EXISTS(SELECT 1 FROM metadata_sources s WHERE s.source=? AND s.instance=? AND (
+		query := `SELECT EXISTS(SELECT 1 FROM metadata_sources s WHERE s.source=? AND instance_key(s.instance)=? AND (
  (EXISTS(SELECT 1 FROM descriptive_metadata m WHERE m.profile_id=? AND m.source_id=s.id AND m.` + column + `=?` + kindFilter + `)
  AND NOT EXISTS(SELECT 1 FROM enrichment_absences a WHERE a.profile_id=? AND a.source_id=s.id AND a.` + column + `=? AND a.mbid IS NOT ?` + markerActive + `)) OR
  EXISTS(SELECT 1 FROM enrichment_absences a WHERE a.profile_id=? AND a.source_id=s.id AND a.` + column + `=? AND a.mbid=?` + markerActive + `)))`
@@ -190,6 +191,9 @@ func storeEnrichmentAbsence(ctx context.Context, tx *sql.Conn, c enrichmentClaim
 	if source == "" || instance == "" {
 		return nil
 	}
+	// Callers pass the comparison key; normalizing here also keeps direct callers with a raw URL
+	// consistent with rows written by earlier versions (ISSUE-226).
+	instance = enrichment.InstanceKey(instance)
 	var mbid, group any
 	if withMBID {
 		key, err := metadataLookupKey(target)
@@ -234,12 +238,12 @@ func storeEnrichmentAbsence(ctx context.Context, tx *sql.Conn, c enrichmentClaim
 	}
 	// A partial marker remains effective only while this instance's values still exist.
 	var partial bool
-	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM descriptive_metadata m JOIN metadata_sources s ON s.id=m.source_id WHERE m.profile_id=? AND m.`+column+`=? AND s.source=? AND s.instance=?)`, c.profile, entityID, source, instance).Scan(&partial); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM descriptive_metadata m JOIN metadata_sources s ON s.id=m.source_id WHERE m.profile_id=? AND m.`+column+`=? AND s.source=? AND instance_key(s.instance)=?)`, c.profile, entityID, source, instance).Scan(&partial); err != nil {
 		return err
 	}
 	if target.Entity == "release" || target.Entity == "release-group" {
 		// Retain identifiers omitted by this listen while updating identifiers it supplied.
-		res, err := tx.ExecContext(ctx, `UPDATE enrichment_absences SET mbid=coalesce(?,mbid),group_mbid=coalesce(?,group_mbid),partial=? WHERE profile_id=? AND release_id=? AND source_id IN (SELECT id FROM metadata_sources WHERE source=? AND instance=?)`, mbid, group, partial, c.profile, entityID, source, instance)
+		res, err := tx.ExecContext(ctx, `UPDATE enrichment_absences SET mbid=coalesce(?,mbid),group_mbid=coalesce(?,group_mbid),partial=? WHERE profile_id=? AND release_id=? AND source_id IN (SELECT id FROM metadata_sources WHERE source=? AND instance_key(instance)=?)`, mbid, group, partial, c.profile, entityID, source, instance)
 		if err != nil {
 			return err
 		}
@@ -250,21 +254,22 @@ func storeEnrichmentAbsence(ctx context.Context, tx *sql.Conn, c enrichmentClaim
 		if n > 0 {
 			return nil
 		}
-		_, err = tx.ExecContext(ctx, `INSERT INTO enrichment_absences(profile_id,source_id,release_id,mbid,group_mbid,partial) SELECT ?,id,?,?,?,? FROM metadata_sources WHERE source=? AND instance=?`, c.profile, entityID, mbid, group, partial, source, instance)
+		_, err = tx.ExecContext(ctx, `INSERT INTO enrichment_absences(profile_id,source_id,release_id,mbid,group_mbid,partial) SELECT ?,(SELECT id FROM metadata_sources WHERE source=? AND instance_key(instance)=? ORDER BY (instance<>?) DESC, id LIMIT 1),?,?,?,?`, c.profile, source, instance, instance, entityID, mbid, group, partial)
 		return err
 	}
 	// Replace the old MBID-specific answer atomically when the identifier changes.
-	_, err := tx.ExecContext(ctx, `INSERT OR REPLACE INTO enrichment_absences(profile_id,source_id,`+column+`,mbid,partial) SELECT ?,id,?,?,? FROM metadata_sources WHERE source=? AND instance=?`, c.profile, entityID, mbid, partial, source, instance)
+	_, err := tx.ExecContext(ctx, `INSERT OR REPLACE INTO enrichment_absences(profile_id,source_id,`+column+`,mbid,partial) SELECT ?,(SELECT id FROM metadata_sources WHERE source=? AND instance_key(instance)=? ORDER BY (instance<>?) DESC, id LIMIT 1),?,?,?`, c.profile, source, instance, instance, entityID, mbid, partial)
 	return err
 }
 
 // retainReleaseAbsence preserves an existing marker when a different release identifier succeeds.
 func retainReleaseAbsence(ctx context.Context, tx *sql.Conn, c enrichmentClaim, source, instance string, target enrichment.MetadataTarget) (bool, error) {
+	instance = enrichment.InstanceKey(instance)
 	if target.Entity != "release" && target.Entity != "release-group" {
 		return false, nil
 	}
 	var exists bool
-	err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM enrichment_absences a JOIN metadata_sources s ON s.id=a.source_id JOIN occurrences o ON o.release_id=a.release_id WHERE a.profile_id=? AND o.id=? AND s.source=? AND s.instance=?)`, c.profile, c.occurrence, source, instance).Scan(&exists)
+	err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM enrichment_absences a JOIN metadata_sources s ON s.id=a.source_id JOIN occurrences o ON o.release_id=a.release_id WHERE a.profile_id=? AND o.id=? AND s.source=? AND instance_key(s.instance)=?)`, c.profile, c.occurrence, source, instance).Scan(&exists)
 	if err != nil || !exists {
 		return false, err
 	}
@@ -273,6 +278,7 @@ func retainReleaseAbsence(ctx context.Context, tx *sql.Conn, c enrichmentClaim, 
 
 // clearEnrichmentAbsence removes an obsolete negative answer after a successful replacement.
 func clearEnrichmentAbsence(ctx context.Context, tx *sql.Conn, c enrichmentClaim, source, instance string, target enrichment.MetadataTarget) error {
+	instance = enrichment.InstanceKey(instance)
 	var column string
 	var id int64
 	switch target.Entity {
@@ -293,12 +299,13 @@ func clearEnrichmentAbsence(ctx context.Context, tx *sql.Conn, c enrichmentClaim
 	if id == 0 {
 		return nil
 	}
-	_, err := tx.ExecContext(ctx, `DELETE FROM enrichment_absences WHERE profile_id=? AND `+column+`=? AND source_id IN (SELECT id FROM metadata_sources WHERE source=? AND instance=?)`, c.profile, id, source, instance)
+	_, err := tx.ExecContext(ctx, `DELETE FROM enrichment_absences WHERE profile_id=? AND `+column+`=? AND source_id IN (SELECT id FROM metadata_sources WHERE source=? AND instance_key(instance)=?)`, c.profile, id, source, instance)
 	return err
 }
 
 // metadataAnswerHasNoStoredValues recognizes a complete answer excluded by source-wide limits.
 func metadataAnswerHasNoStoredValues(ctx context.Context, tx *sql.Conn, c enrichmentClaim, source, instance string, target enrichment.MetadataTarget) (bool, error) {
+	instance = enrichment.InstanceKey(instance)
 	var column, filter string
 	var id int64
 	switch target.Entity {
@@ -322,6 +329,6 @@ func metadataAnswerHasNoStoredValues(ctx context.Context, tx *sql.Conn, c enrich
 		return true, nil
 	}
 	var exists bool
-	err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM descriptive_metadata m JOIN metadata_sources s ON s.id=m.source_id WHERE m.profile_id=? AND m.`+column+`=? AND s.source=? AND s.instance=?`+filter+`)`, c.profile, id, source, instance).Scan(&exists)
+	err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM descriptive_metadata m JOIN metadata_sources s ON s.id=m.source_id WHERE m.profile_id=? AND m.`+column+`=? AND s.source=? AND instance_key(s.instance)=?`+filter+`)`, c.profile, id, source, instance).Scan(&exists)
 	return !exists, err
 }

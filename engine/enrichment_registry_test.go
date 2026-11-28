@@ -1,13 +1,51 @@
 package engine
 
 import (
+	"bytes"
+	"context"
+	"net/http"
 	"testing"
 
 	"github.com/ebrgr/TuneTrail/internal/cfg"
 	"github.com/ebrgr/TuneTrail/internal/enrichment"
+	"github.com/ebrgr/TuneTrail/internal/logger"
 	"github.com/ebrgr/TuneTrail/internal/mbz"
+	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/require"
 )
+
+// budgetStub satisfies enrichment.Budget without making network requests.
+type budgetStub struct{}
+
+func (budgetStub) Do(ctx context.Context, job func(context.Context, *http.Client) ([]byte, error)) ([]byte, error) {
+	return job(ctx, http.DefaultClient)
+}
+
+// TestMusicBrainzProviderRejectsInvalidURLAndNeverLogsIt covers the ISSUE-226 warning: an invalid
+// endpoint disables the source, the warning is clear, and neither the warning nor the instance
+// ever echoes the configured URL (which may embed a credential).
+func TestMusicBrainzProviderRejectsInvalidURLAndNeverLogsIt(t *testing.T) {
+	registry := enrichment.NewRegistry()
+	registry.SetBudget(enrichment.BudgetMusicBrainz, budgetStub{})
+	var buf bytes.Buffer
+	log := zerolog.New(&buf)
+	ctx := logger.NewContext(&log)
+
+	credential := "senha-ficticia"
+	endpoint := "https://usuario:" + credential + "@mirror.example.com/mbz"
+	require.Nil(t, musicBrainzProvider(ctx, endpoint, registry), "an invalid URL leaves the source unavailable")
+	require.Contains(t, buf.String(), "unavailable", "the warning must be clear about the source state")
+	require.Contains(t, buf.String(), "http or https")
+	require.NotContains(t, buf.String(), credential, "the warning must never print the credential")
+	require.NotContains(t, buf.String(), endpoint, "the warning must never print the endpoint")
+
+	buf.Reset()
+	provider := musicBrainzProvider(ctx, "https://musicbrainz.org", registry)
+	require.NotNil(t, provider)
+	require.Empty(t, buf.String(), "a valid endpoint logs no warning")
+	require.NotContains(t, provider.Instance(), "musicbrainz.org")
+	require.NotContains(t, provider.Instance(), credential)
+}
 
 // TestEnrichmentRegistryKnowsEverySource keeps unconfigured sources listed as unavailable, so the
 // stored registry always shows what could be turned on (ISSUE-214).

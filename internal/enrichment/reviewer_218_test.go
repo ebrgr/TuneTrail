@@ -71,7 +71,7 @@ func TestReviewerISRCFailuresFallBack(t *testing.T) {
 				require.NoError(t, json.NewEncoder(w).Encode(map[string]any{"recordings": []any{candidate(recordingA, nil, "Album", "Artist", 100)}}))
 			}))
 			defer srv.Close()
-			p := NewMusicBrainz(srv.URL, "test", &mbCountingBudget{client: srv.Client()})
+			p := newMusicBrainz(t, srv.URL, "test", &mbCountingBudget{client: srv.Client()})
 			result := p.Lookup(t.Context(), Request{Snapshot: ingest.Snapshot{Title: "Title", Artist: "Artist", Release: "Album"}, Prior: []Declaration{{Entity: "recording", Field: "isrc", Value: "USABC1234567"}}})
 			require.Equal(t, Found, result.Status)
 		})
@@ -86,7 +86,7 @@ func TestReviewerMultipleISRCsJoinRecordingIDs(t *testing.T) {
 		require.NoError(t, json.NewEncoder(w).Encode(map[string]any{"recordings": []any{map[string]any{"id": recordingA}}}))
 	}))
 	defer srv.Close()
-	p := NewMusicBrainz(srv.URL, "test", &mbCountingBudget{client: srv.Client()})
+	p := newMusicBrainz(t, srv.URL, "test", &mbCountingBudget{client: srv.Client()})
 	req := Request{Snapshot: ingest.Snapshot{Title: "Title", Artist: "Artist", Release: "Album"}, Prior: []Declaration{{Entity: "recording", Field: "isrc", Value: "USABC1234568"}, {Entity: "recording", Field: "isrc", Value: "USABC1234567"}}}
 	require.Equal(t, Found, p.Lookup(t.Context(), req).Status)
 	require.Equal(t, Found, p.Lookup(t.Context(), req).Status)
@@ -100,7 +100,7 @@ func TestReviewerISRCCredits(t *testing.T) {
 		require.NoError(t, json.NewEncoder(w).Encode(map[string]any{"recordings": []any{candidate(recordingA, nil, "Album", "Artist", 100)}}))
 	}))
 	defer srv.Close()
-	p := NewMusicBrainz(srv.URL, "test", &mbCountingBudget{client: srv.Client()})
+	p := newMusicBrainz(t, srv.URL, "test", &mbCountingBudget{client: srv.Client()})
 	result := p.Lookup(t.Context(), Request{Snapshot: ingest.Snapshot{Title: "Title", Artist: "Artist", Release: "Album"}, Prior: []Declaration{{Entity: "recording", Field: "isrc", Value: "USABC1234567"}}})
 	require.Equal(t, Found, result.Status)
 	require.Len(t, result.Declarations, 2)
@@ -123,7 +123,7 @@ func TestReviewerISRCPartialFailureDoesNotBecomeNegative(t *testing.T) {
 		fmt.Fprint(w, `{"recordings":[]}`)
 	}))
 	defer srv.Close()
-	p := NewMusicBrainz(srv.URL, "test", &mbCountingBudget{client: srv.Client()})
+	p := newMusicBrainz(t, srv.URL, "test", &mbCountingBudget{client: srv.Client()})
 	req := Request{Snapshot: ingest.Snapshot{Title: "Title", Artist: "Artist", Release: "Album"}, Prior: []Declaration{{Entity: "recording", Field: "isrc", Value: "USABC1234567"}, {Entity: "recording", Field: "isrc", Value: "USABC1234568"}}}
 	require.Equal(t, Failed, p.Lookup(t.Context(), req).Status)
 	require.Equal(t, Failed, p.Lookup(t.Context(), req).Status)
@@ -142,7 +142,7 @@ func TestReviewerMultipleISRCDistinctRecordings(t *testing.T) {
 		fmt.Fprintf(w, `{"recordings":[{"id":"%s"}]}`, id)
 	}))
 	defer srv.Close()
-	p := NewMusicBrainz(srv.URL, "test", &mbCountingBudget{client: srv.Client()})
+	p := newMusicBrainz(t, srv.URL, "test", &mbCountingBudget{client: srv.Client()})
 	result := p.Lookup(t.Context(), Request{Snapshot: ingest.Snapshot{Title: "Title", Artist: "Artist", Release: "Album"}, Prior: []Declaration{{Entity: "recording", Field: "isrc", Value: "USABC1234568"}, {Entity: "recording", Field: "isrc", Value: "USABC1234567"}}})
 	require.Equal(t, Ambiguous, result.Status)
 	require.Equal(t, []string{"/ws/2/isrc/USABC1234567", "/ws/2/isrc/USABC1234568"}, paths)
@@ -152,7 +152,7 @@ func TestReviewerMultipleISRCDistinctRecordings(t *testing.T) {
 func TestReviewerISRC404IsAbsent(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusNotFound) }))
 	defer srv.Close()
-	p := NewMusicBrainz(srv.URL, "test", &mbCountingBudget{client: srv.Client()})
+	p := newMusicBrainz(t, srv.URL, "test", &mbCountingBudget{client: srv.Client()})
 	require.Equal(t, Absent, p.lookupISRC(t.Context(), "USABC1234567").Status)
 	require.Equal(t, Failed, p.Lookup(t.Context(), Request{Snapshot: ingest.Snapshot{Title: "Title", Artist: "Artist", Release: "Album"}}).Status)
 }
@@ -183,7 +183,7 @@ func TestReviewerISRCCreditsRejectKnownArtistConflict(t *testing.T) {
 		fmt.Fprintf(w, `{"recordings":[{"id":"%s","artist-credit":[{"name":"A","artist":{"id":"%s"}},{"name":"B","artist":{"id":"%s"}}]}]}`, recordingA, mbArtistID, recordingB)
 	}))
 	defer srv.Close()
-	p := NewMusicBrainz(srv.URL, "test", &mbCountingBudget{client: srv.Client()})
+	p := newMusicBrainz(t, srv.URL, "test", &mbCountingBudget{client: srv.Client()})
 	snap := ingest.Snapshot{Title: "Title", Artist: "A & B", Release: "Album", ArtistNames: []string{"A", "B"}, ArtistMbidMappings: []ingest.ArtistMapping{{Name: "B", MBID: recordingA}}}
 	result := p.Lookup(t.Context(), Request{Snapshot: snap, Prior: []Declaration{{Entity: "recording", Field: "isrc", Value: "USABC1234567"}}})
 	require.Equal(t, Absent, result.Status)
@@ -287,7 +287,7 @@ func TestISRCRespectsKnownArtistMBIDs(t *testing.T) {
 				fmt.Fprint(w, `{"recordings":[]}`)
 			}))
 			defer srv.Close()
-			p := NewMusicBrainz(srv.URL, "test", &mbCountingBudget{client: srv.Client()})
+			p := newMusicBrainz(t, srv.URL, "test", &mbCountingBudget{client: srv.Client()})
 			snapshot := ingest.Snapshot{Title: "Title", Artist: "A & B", Release: "Album", ArtistNames: []string{"A", "B"}, ArtistMbidMappings: []ingest.ArtistMapping{{Name: "B", MBID: recordingA}}}
 			result := p.Lookup(t.Context(), Request{Snapshot: snapshot, Prior: []Declaration{{Entity: "recording", Field: "isrc", Value: "USABC1234567"}}})
 			require.Equal(t, tc.want, result.Status)
@@ -313,7 +313,7 @@ func TestISRCIsSkippedForKnownRecording(t *testing.T) {
 				fmt.Fprint(w, `{"recordings":[]}`)
 			}))
 			defer srv.Close()
-			p := NewMusicBrainz(srv.URL, "test", &mbCountingBudget{client: srv.Client()})
+			p := newMusicBrainz(t, srv.URL, "test", &mbCountingBudget{client: srv.Client()})
 			req := Request{Snapshot: ingest.Snapshot{Title: "Title", Artist: "Artist", Release: "Album"}, Prior: []Declaration{{Entity: "recording", Field: "isrc", Value: "USABC1234567"}}}
 			switch source {
 			case "snapshot":
@@ -364,7 +364,7 @@ func TestISRCConflictCanResolveByName(t *testing.T) {
 		fmt.Fprintf(w, `{"recordings":[{"id":"%s","score":100,"artist-credit":[{"name":"Artist","artist":{"id":"%s"}}],"releases":[{"title":"Album"}]}]}`, recordingA, mbArtistID)
 	}))
 	defer srv.Close()
-	p := NewMusicBrainz(srv.URL, "test", &mbCountingBudget{client: srv.Client()})
+	p := newMusicBrainz(t, srv.URL, "test", &mbCountingBudget{client: srv.Client()})
 	snapshot := ingest.Snapshot{Title: "Title", Artist: "Artist", Release: "Album", ArtistMbidMappings: []ingest.ArtistMapping{{Name: "Artist", MBID: mbArtistID}}}
 	result := p.Lookup(t.Context(), Request{Snapshot: snapshot, Prior: []Declaration{{Entity: "recording", Field: "isrc", Value: "USABC1234567"}}})
 	require.Equal(t, Found, result.Status)

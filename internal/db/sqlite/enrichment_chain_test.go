@@ -422,7 +422,7 @@ func TestMusicBrainzIdentityChain(t *testing.T) {
 	}}))
 	descriptor := enrichment.MusicBrainzDescriptor
 	descriptor.Chains = []enrichment.Chain{enrichment.ChainIdentity}
-	require.NoError(t, registry.Register(descriptor, enrichment.NewMusicBrainz(server.URL, "test", shared)))
+	require.NoError(t, registry.Register(descriptor, newMusicBrainzProvider(t, server.URL, "test", shared)))
 	fallback := listenBrainz175Fixture(t, func(http.ResponseWriter, *http.Request) {
 		t.Error("ListenBrainz network requested after MusicBrainz resolved all fields")
 	})
@@ -445,6 +445,14 @@ func (b chainMusicBrainzBudget) Do(ctx context.Context, job func(context.Context
 	return job(ctx, b.client)
 }
 
+// newMusicBrainzProvider builds the provider for a test endpoint, which is always a valid URL.
+func newMusicBrainzProvider(t *testing.T, endpoint, agent string, budget enrichment.Budget) *enrichment.MusicBrainz {
+	t.Helper()
+	provider, err := enrichment.NewMusicBrainz(endpoint, agent, budget)
+	require.NoError(t, err)
+	return provider
+}
+
 // TestNavidromeISRCFeedsMusicBrainz verifies identity uses the stored ISRC in the same pass.
 func TestNavidromeISRCFeedsMusicBrainz(t *testing.T) {
 	s := convertedOccurrenceFixture(t)
@@ -463,7 +471,7 @@ func TestNavidromeISRCFeedsMusicBrainz(t *testing.T) {
 	}}))
 	descriptor := enrichment.MusicBrainzDescriptor
 	descriptor.Chains = []enrichment.Chain{enrichment.ChainIdentity}
-	require.NoError(t, registry.Register(descriptor, enrichment.NewMusicBrainz(server.URL, "test", chainMusicBrainzBudget{server.Client()})))
+	require.NoError(t, registry.Register(descriptor, newMusicBrainzProvider(t, server.URL, "test", chainMusicBrainzBudget{server.Client()})))
 	require.NoError(t, s.ConfigureEnrichmentProviders(t.Context(), registry))
 	chainReceipt(t, s, "ISRC", 1700003400)
 	found, err := s.ResolveNextEnrichmentChain(t.Context(), registry)

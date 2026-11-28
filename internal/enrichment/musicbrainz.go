@@ -3,6 +3,7 @@ package enrichment
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -48,19 +49,45 @@ type mbResponse struct {
 
 // MusicBrainz searches through the same budget as the existing resolver.
 type MusicBrainz struct {
-	endpoint, userAgent string
-	budget              Budget
-	mu                  sync.Mutex
-	cache               map[string]cachedResult
+	endpoint, instance, userAgent string
+	budget                        Budget
+	mu                            sync.Mutex
+	cache                         map[string]cachedResult
 }
 
-// NewMusicBrainz creates a provider backed exclusively by the shared budget.
-func NewMusicBrainz(endpoint, userAgent string, budget Budget) *MusicBrainz {
-	return &MusicBrainz{endpoint: strings.TrimRight(endpoint, "/"), userAgent: userAgent, budget: budget, cache: make(map[string]cachedResult)}
+// NewMusicBrainz creates a provider backed exclusively by the shared budget. The endpoint must be
+// http or https without an embedded user, query or fragment, like the Subsonic configuration;
+// anything else is rejected so a mirror URL can never carry a credential into the stored instance
+// or the request path. The error never echoes the endpoint because it may contain a credential.
+func NewMusicBrainz(endpoint, userAgent string, budget Budget) (*MusicBrainz, error) {
+	u, err := url.Parse(endpoint)
+	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		return nil, errors.New("invalid MusicBrainz configuration")
+	}
+	return &MusicBrainz{endpoint: strings.TrimRight(endpoint, "/"), instance: InstanceKey(endpoint), userAgent: userAgent,
+		budget: budget, cache: make(map[string]cachedResult)}, nil
 }
 
-// Instance identifies the configured MusicBrainz server.
-func (m *MusicBrainz) Instance() string { return m.endpoint }
+// Instance identifies the configured MusicBrainz server without retaining its URL: the value is a
+// hash of the credential-free endpoint, so no part of the configuration reaches stored data.
+func (m *MusicBrainz) Instance() string { return m.instance }
+
+// InstanceKey maps a configured or previously stored instance string to the key used for equality.
+// URL-shaped values collapse onto the hash of the endpoint without user info, query or fragment,
+// so rows recorded by earlier versions — including URLs with embedded credentials — still match
+// the validated configuration, and opaque values such as the Subsonic hash pass through unchanged.
+func InstanceKey(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" {
+		return raw
+	}
+	u.User = nil
+	u.RawQuery = ""
+	u.Fragment = ""
+	u.Path = strings.TrimRight(u.Path, "/")
+	sum := sha256.Sum256([]byte(u.String()))
+	return hex.EncodeToString(sum[:])
+}
 
 // luceneEscape protects the phrase from Lucene operators and quoted-string delimiters.
 func luceneEscape(s string) string {

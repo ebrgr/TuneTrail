@@ -30,7 +30,7 @@ func TestReleaseAlternatingGroup217(t *testing.T) {
 	}))
 	defer server.Close()
 	r := enrichment.NewRegistry()
-	require.NoError(t, r.Register(enrichment.MusicBrainzDescriptor, enrichment.NewMusicBrainz(server.URL, "test", chainMusicBrainzBudget{client: server.Client()})))
+	require.NoError(t, r.Register(enrichment.MusicBrainzDescriptor, newMusicBrainzProvider(t, server.URL, "test", chainMusicBrainzBudget{client: server.Client()})))
 	require.NoError(t, s.ConfigureEnrichmentProviders(t.Context(), r))
 	base := ingest.Snapshot{Title: "Alt song", Artist: "Alt artist", Release: "Alt album"}
 	for i := 0; i < 6; i++ {
@@ -122,7 +122,7 @@ func TestRecordingDirectPersistence217(t *testing.T) {
 			defer server.Close()
 			for i := 0; i < 2; i++ {
 				r := enrichment.NewRegistry()
-				require.NoError(t, r.Register(enrichment.MusicBrainzDescriptor, enrichment.NewMusicBrainz(server.URL, "test", chainMusicBrainzBudget{client: server.Client()})))
+				require.NoError(t, r.Register(enrichment.MusicBrainzDescriptor, newMusicBrainzProvider(t, server.URL, "test", chainMusicBrainzBudget{client: server.Client()})))
 				require.NoError(t, s.ConfigureEnrichmentProviders(t.Context(), r))
 				snap := ingest.Snapshot{Title: "Direct", Artist: "Artist", Release: "Album", Recording: fixtureRecording}
 				admitOccurrenceFixture(t, s, snap, 1700011000+int64(i), fmt.Sprintf("direct-%d", i))

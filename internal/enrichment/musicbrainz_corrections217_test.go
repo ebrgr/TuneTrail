@@ -29,7 +29,7 @@ func TestRecordingDirectDate217(t *testing.T) {
 				fmt.Fprintf(w, `{"id":%q,"first-release-date":%q}`, recordingA, tc.date)
 			}))
 			defer server.Close()
-			provider := NewMusicBrainz(server.URL, "test", &mbCountingBudget{client: server.Client()})
+			provider := newMusicBrainz(t, server.URL, "test", &mbCountingBudget{client: server.Client()})
 			got := provider.Lookup(t.Context(), Request{Chain: ChainMetadata, MetadataTargets: []MetadataTarget{{Entity: "recording", MBID: recordingA}}})
 			require.Equal(t, 1, calls)
 			require.Equal(t, tc.retry, got.Retryable)

@@ -18,7 +18,7 @@ func TestMusicBrainzMetadataLimitsAndDates(t *testing.T) {
 	}))
 	defer server.Close()
 	b := &mbCountingBudget{client: server.Client()}
-	p := NewMusicBrainz(server.URL, "test", b)
+	p := newMusicBrainz(t, server.URL, "test", b)
 	result := p.Lookup(t.Context(), Request{Chain: ChainMetadata, MetadataTargets: []MetadataTarget{{Entity: "recording", MBID: recordingA}, {Entity: "release", MBID: recordingB}, {Entity: "artist", Name: "A", MBID: mbArtistID}}})
 	require.Equal(t, Found, result.Status)
 	require.False(t, result.Retryable)
@@ -49,7 +49,7 @@ func TestMusicBrainzMetadataFailures(t *testing.T) {
 		t.Run(fmt.Sprint(tc.status), func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(tc.status) }))
 			defer server.Close()
-			p := NewMusicBrainz(server.URL, "test", &mbCountingBudget{client: server.Client()})
+			p := newMusicBrainz(t, server.URL, "test", &mbCountingBudget{client: server.Client()})
 			got := p.Lookup(t.Context(), Request{Chain: ChainMetadata, MetadataTargets: []MetadataTarget{{Entity: "artist", Name: "A", MBID: mbArtistID}}})
 			require.Equal(t, tc.retry, got.Retryable)
 			require.Equal(t, tc.empty, len(got.MetadataOutcomes) == 1 && got.MetadataOutcomes[0].Empty)
@@ -61,7 +61,7 @@ func TestMusicBrainzMetadataFailures(t *testing.T) {
 func TestMusicBrainzIncompleteResponseDoesNotMarkAbsence(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, `{}`) }))
 	defer server.Close()
-	p := NewMusicBrainz(server.URL, "test", &mbCountingBudget{client: server.Client()})
+	p := newMusicBrainz(t, server.URL, "test", &mbCountingBudget{client: server.Client()})
 	got := p.Lookup(t.Context(), Request{Chain: ChainMetadata, MetadataTargets: []MetadataTarget{{Entity: "artist", MBID: mbArtistID}}})
 	require.True(t, got.Retryable)
 	require.Empty(t, got.MetadataOutcomes)
@@ -83,7 +83,7 @@ func TestMusicBrainzMetadataPartialResponse(t *testing.T) {
 				fmt.Fprintf(w, `{"id":%q,"first-release-date":"1999","genres":[{"name":"Rock","count":1}],"releases":[{"date":"2020"}],"release-count":100}`, recordingA)
 			}))
 			defer server.Close()
-			p := NewMusicBrainz(server.URL, "test", &mbCountingBudget{client: server.Client()})
+			p := newMusicBrainz(t, server.URL, "test", &mbCountingBudget{client: server.Client()})
 			got := p.Lookup(t.Context(), Request{Chain: ChainMetadata, MetadataTargets: []MetadataTarget{{Entity: "recording", MBID: recordingA}}})
 			require.Equal(t, tc.retry, got.Retryable)
 			if tc.retry {
@@ -109,7 +109,7 @@ func TestMusicBrainzPartialEntityFailure(t *testing.T) {
 		fmt.Fprintf(w, `{"id":%q,"date":"2000-03"}`, recordingB)
 	}))
 	defer server.Close()
-	p := NewMusicBrainz(server.URL, "test", &mbCountingBudget{client: server.Client()})
+	p := newMusicBrainz(t, server.URL, "test", &mbCountingBudget{client: server.Client()})
 	got := p.Lookup(t.Context(), Request{Chain: ChainMetadata, MetadataTargets: []MetadataTarget{{Entity: "release", MBID: recordingB}, {Entity: "artist", MBID: mbArtistID}}})
 	require.Equal(t, Found, got.Status)
 	require.True(t, got.Retryable)
@@ -126,7 +126,7 @@ func TestMusicBrainzReleaseGroupLookup(t *testing.T) {
 		fmt.Fprintf(w, `{"id":%q,"first-release-date":"1987-03"}`, recordingB)
 	}))
 	defer server.Close()
-	p := NewMusicBrainz(server.URL, "test", &mbCountingBudget{client: server.Client()})
+	p := newMusicBrainz(t, server.URL, "test", &mbCountingBudget{client: server.Client()})
 	got := p.Lookup(t.Context(), Request{Chain: ChainMetadata, MetadataTargets: []MetadataTarget{{Entity: "release-group", MBID: recordingB}}})
 	require.Len(t, got.Declarations, 1)
 	require.Equal(t, "release", got.Declarations[0].Entity)
@@ -140,7 +140,7 @@ func TestMusicBrainzReleaseRejectsConflictingGroup(t *testing.T) {
 		fmt.Fprintf(w, `{"id":%q,"date":"2004","release-group":{"id":%q,"first-release-date":"1999"}}`, recordingA, recordingB)
 	}))
 	defer server.Close()
-	p := NewMusicBrainz(server.URL, "test", &mbCountingBudget{client: server.Client()})
+	p := newMusicBrainz(t, server.URL, "test", &mbCountingBudget{client: server.Client()})
 	got := p.Lookup(t.Context(), Request{Chain: ChainMetadata, MetadataTargets: []MetadataTarget{{Entity: "release", MBID: recordingA, GroupMBID: mbArtistID}}})
 	require.Len(t, got.Declarations, 1)
 	require.Equal(t, "release_date", got.Declarations[0].Field)
@@ -155,7 +155,7 @@ func TestMusicBrainzMetadataBudgetBoundsPerWork(t *testing.T) {
 	}))
 	defer server.Close()
 	b := &mbCountingBudget{client: server.Client()}
-	p := NewMusicBrainz(server.URL, "test", b)
+	p := newMusicBrainz(t, server.URL, "test", b)
 	targets := make([]MetadataTarget, 5)
 	for i := range targets {
 		targets[i] = MetadataTarget{Entity: "artist", MBID: mbArtistID, Name: fmt.Sprint(i)}

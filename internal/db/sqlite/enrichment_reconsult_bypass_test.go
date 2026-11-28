@@ -138,7 +138,7 @@ func TestReconsultBypassesMusicBrainzIdentityCache(t *testing.T) {
 	defer server.Close()
 	registry := enrichment.NewRegistry()
 	require.NoError(t, registry.Register(enrichment.MusicBrainzDescriptor,
-		enrichment.NewMusicBrainz(server.URL, "test", chainMusicBrainzBudget{client: server.Client()})))
+		newMusicBrainzProvider(t, server.URL, "test", chainMusicBrainzBudget{client: server.Client()})))
 	require.NoError(t, s.ConfigureEnrichmentProviders(t.Context(), registry))
 	snapshot := ingest.Snapshot{Title: "Track M", Artist: "Artist M", Release: "Album M"}
 	first := admitOccurrenceFixture(t, s, snapshot, 1700042000, "mb-1")
@@ -330,7 +330,7 @@ func TestReconsultFailureDropsMusicBrainzAnswer(t *testing.T) {
 	defer server.Close()
 	registry := enrichment.NewRegistry()
 	require.NoError(t, registry.Register(enrichment.MusicBrainzDescriptor,
-		enrichment.NewMusicBrainz(server.URL, "test", chainMusicBrainzBudget{client: server.Client()})))
+		newMusicBrainzProvider(t, server.URL, "test", chainMusicBrainzBudget{client: server.Client()})))
 	require.NoError(t, s.ConfigureEnrichmentProviders(t.Context(), registry))
 	snapshot := ingest.Snapshot{Title: "Track M", Artist: "Artist M", Release: "Album M"}
 	first := admitOccurrenceFixture(t, s, snapshot, 1700046000, "mb-1")

@@ -46,7 +46,7 @@ func TestAdvisor217RelistenRestoresNavAndRelease(t *testing.T) {
 		require.NoError(t, err)
 		r := enrichment.NewRegistry()
 		require.NoError(t, r.Register(enrichment.SubsonicDescriptor, p))
-		require.NoError(t, r.Register(enrichment.MusicBrainzDescriptor, enrichment.NewMusicBrainz(server.URL, "test", chainMusicBrainzBudget{client: server.Client()})))
+		require.NoError(t, r.Register(enrichment.MusicBrainzDescriptor, newMusicBrainzProvider(t, server.URL, "test", chainMusicBrainzBudget{client: server.Client()})))
 		require.NoError(t, s.ConfigureEnrichmentProviders(t.Context(), r))
 		receipt := admitOccurrenceFixture(t, s, snap, 1700020000+int64(i*100), fmt.Sprintf("back-%d", i))
 		receipts = append(receipts, receipt)
@@ -133,7 +133,7 @@ func TestAdvisor217EmptyMarkersSurviveDeletion(t *testing.T) {
 		require.NoError(t, err)
 		r := enrichment.NewRegistry()
 		require.NoError(t, r.Register(enrichment.SubsonicDescriptor, p))
-		require.NoError(t, r.Register(enrichment.MusicBrainzDescriptor, enrichment.NewMusicBrainz(server.URL, "test", chainMusicBrainzBudget{client: server.Client()})))
+		require.NoError(t, r.Register(enrichment.MusicBrainzDescriptor, newMusicBrainzProvider(t, server.URL, "test", chainMusicBrainzBudget{client: server.Client()})))
 		require.NoError(t, s.ConfigureEnrichmentProviders(t.Context(), r))
 		receipt := admitOccurrenceFixture(t, s, snap, 1700022000+int64(i*100), fmt.Sprintf("empty-%d", i))
 		resolveOccurrenceFixture(t, s, &mbz.MbzErrorCaller{})
@@ -204,7 +204,7 @@ func TestAdvisor217RelistenRestoresRecordingAndArtist(t *testing.T) {
 	var receipts []string
 	for i := 0; i < 3; i++ {
 		r := enrichment.NewRegistry()
-		require.NoError(t, r.Register(enrichment.MusicBrainzDescriptor, enrichment.NewMusicBrainz(server.URL, "test", chainMusicBrainzBudget{client: server.Client()})))
+		require.NoError(t, r.Register(enrichment.MusicBrainzDescriptor, newMusicBrainzProvider(t, server.URL, "test", chainMusicBrainzBudget{client: server.Client()})))
 		require.NoError(t, s.ConfigureEnrichmentProviders(t.Context(), r))
 		receipt := admitOccurrenceFixture(t, s, snap, 1700024000+int64(i*100), fmt.Sprintf("return-%d", i))
 		receipts = append(receipts, receipt)

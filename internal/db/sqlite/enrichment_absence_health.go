@@ -26,8 +26,8 @@ var defaultAbsenceKinds = map[string][]db.EnrichmentAbsenceKind{
 // absenceSourceNames maps source labels to the names shown in the health center. Unknown labels
 // display as-is, so a simulated or future service still appears.
 var absenceSourceNames = map[string]string{
-	enrichment.SubsonicDescriptor.Source:    "Navidrome",
-	enrichment.MusicBrainzDescriptor.Source: "MusicBrainz",
+	enrichment.SubsonicDescriptor.Source:     "Navidrome",
+	enrichment.MusicBrainzDescriptor.Source:  "MusicBrainz",
 	enrichment.ListenBrainzDescriptor.Source: "ListenBrainz",
 }
 
@@ -286,9 +286,14 @@ func (s *Sqlite) absenceKindCounts(ctx context.Context, profile int32, attending
 }
 
 // absenceMarksFor returns which page entities carry a partial=0 mark of each source at the current
-// instance. A mark from an older instance never covers the current one.
+// instance. A mark from an older instance never covers the current one; a mark recorded under the
+// raw legacy MusicBrainz URL covers the validated instance via the shared key (ISSUE-226).
 func (s *Sqlite) absenceMarksFor(ctx context.Context, profile int32, byKind map[db.EnrichmentAbsenceKind][]int64) (map[db.EnrichmentAbsenceKind]map[int64]map[string]bool, error) {
 	instances := s.currentInstances()
+	keys := make(map[string]string, len(instances))
+	for label, instance := range instances {
+		keys[label] = enrichment.InstanceKey(instance)
+	}
 	out := map[db.EnrichmentAbsenceKind]map[int64]map[string]bool{}
 	for kind, ids := range byKind {
 		if len(ids) == 0 {
@@ -309,7 +314,7 @@ func (s *Sqlite) absenceMarksFor(ctx context.Context, profile int32, byKind map[
 				rows.Close()
 				return nil, err
 			}
-			if instances[source] == "" || instance != instances[source] {
+			if keys[source] == "" || enrichment.InstanceKey(instance) != keys[source] {
 				continue
 			}
 			if kindMarks[id] == nil {

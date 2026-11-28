@@ -29,7 +29,7 @@ func TestMusicBrainzEmptyAnswersSurviveRestart(t *testing.T) {
 	defer server.Close()
 	newRegistry := func() *enrichment.Registry {
 		r := enrichment.NewRegistry()
-		require.NoError(t, r.Register(enrichment.MusicBrainzDescriptor, enrichment.NewMusicBrainz(server.URL, "test", chainMusicBrainzBudget{client: server.Client()})))
+		require.NoError(t, r.Register(enrichment.MusicBrainzDescriptor, newMusicBrainzProvider(t, server.URL, "test", chainMusicBrainzBudget{client: server.Client()})))
 		require.NoError(t, s.ConfigureEnrichmentProviders(t.Context(), r))
 		return r
 	}
@@ -63,7 +63,7 @@ func TestMusicBrainzEmptyAnswersSurviveRestart(t *testing.T) {
 	require.Equal(t, 4, calls)
 	require.Equal(t, 3, scalar(t, s, `SELECT count(*) FROM enrichment_absences`))
 	other := enrichment.NewRegistry()
-	require.NoError(t, other.Register(enrichment.MusicBrainzDescriptor, enrichment.NewMusicBrainz(server.URL+"/other", "test", chainMusicBrainzBudget{client: server.Client()})))
+	require.NoError(t, other.Register(enrichment.MusicBrainzDescriptor, newMusicBrainzProvider(t, server.URL+"/other", "test", chainMusicBrainzBudget{client: server.Client()})))
 	require.NoError(t, s.ConfigureEnrichmentProviders(t.Context(), other))
 	admitOccurrenceFixture(t, s, snapshot, 1700007250, "marks-other")
 	resolveOccurrenceFixture(t, s, &mbz.MbzErrorCaller{})
@@ -166,7 +166,7 @@ func TestMusicBrainzMetadataIsReusedAfterRestart(t *testing.T) {
 	defer server.Close()
 	newRegistry := func() *enrichment.Registry {
 		r := enrichment.NewRegistry()
-		require.NoError(t, r.Register(enrichment.MusicBrainzDescriptor, enrichment.NewMusicBrainz(server.URL, "test", chainMusicBrainzBudget{client: server.Client()})))
+		require.NoError(t, r.Register(enrichment.MusicBrainzDescriptor, newMusicBrainzProvider(t, server.URL, "test", chainMusicBrainzBudget{client: server.Client()})))
 		require.NoError(t, s.ConfigureEnrichmentProviders(t.Context(), r))
 		return r
 	}
@@ -198,7 +198,7 @@ func TestMusicBrainzMetadataIsReusedAfterRestart(t *testing.T) {
 	require.Equal(t, "/ws/2/recording/55555555-5555-4555-8555-555555555555", paths[3])
 	otherRegistry := func() *enrichment.Registry {
 		other := enrichment.NewRegistry()
-		require.NoError(t, other.Register(enrichment.MusicBrainzDescriptor, enrichment.NewMusicBrainz(server.URL+"/other", "test", chainMusicBrainzBudget{client: server.Client()})))
+		require.NoError(t, other.Register(enrichment.MusicBrainzDescriptor, newMusicBrainzProvider(t, server.URL+"/other", "test", chainMusicBrainzBudget{client: server.Client()})))
 		require.NoError(t, s.ConfigureEnrichmentProviders(t.Context(), other))
 		return other
 	}
@@ -212,7 +212,7 @@ func TestMusicBrainzMetadataIsReusedAfterRestart(t *testing.T) {
 	}
 	require.Equal(t, 7, calls)
 	require.Equal(t, beforeOther, scalar(t, s, `SELECT count(*) FROM descriptive_metadata`))
-	require.Equal(t, 3, scalar(t, s, `SELECT count(*) FROM enrichment_absences a JOIN metadata_sources src ON src.id=a.source_id WHERE src.instance=?`, server.URL+"/other"))
+	require.Equal(t, 3, scalar(t, s, `SELECT count(*) FROM enrichment_absences a JOIN metadata_sources src ON src.id=a.source_id WHERE instance_key(src.instance)=?`, enrichment.InstanceKey(server.URL+"/other")))
 }
 
 // TestMusicBrainzMetadataUsesPriorSourceID obtains the recording ID during the same job.
@@ -232,7 +232,7 @@ func TestMusicBrainzMetadataUsesPriorSourceID(t *testing.T) {
 		}
 		return enrichment.Result{Status: enrichment.Absent}
 	}}))
-	require.NoError(t, r.Register(enrichment.MusicBrainzDescriptor, enrichment.NewMusicBrainz(server.URL, "test", chainMusicBrainzBudget{client: server.Client()})))
+	require.NoError(t, r.Register(enrichment.MusicBrainzDescriptor, newMusicBrainzProvider(t, server.URL, "test", chainMusicBrainzBudget{client: server.Client()})))
 	require.NoError(t, s.ConfigureEnrichmentProviders(t.Context(), r))
 	snap := ingest.Snapshot{Title: "Prior ID", Artist: "Artist", Release: "Album", ArtistMBIDs: []string{"33333333-3333-4333-8333-333333333333"}}
 	admitOccurrenceFixture(t, s, snap, 1700007701, "prior-id")
@@ -258,7 +258,7 @@ func TestMusicBrainzMetadataFencesChangedDeclarations(t *testing.T) {
 	}))
 	defer server.Close()
 	r := enrichment.NewRegistry()
-	require.NoError(t, r.Register(enrichment.MusicBrainzDescriptor, enrichment.NewMusicBrainz(server.URL, "test", chainMusicBrainzBudget{client: server.Client()})))
+	require.NoError(t, r.Register(enrichment.MusicBrainzDescriptor, newMusicBrainzProvider(t, server.URL, "test", chainMusicBrainzBudget{client: server.Client()})))
 	require.NoError(t, s.ConfigureEnrichmentProviders(t.Context(), r))
 	snap := ingest.Snapshot{Title: "Fence", Artist: "Artist", Release: "Album", ArtistMBIDs: []string{"33333333-3333-4333-8333-333333333333"}}
 	receipt = admitOccurrenceFixture(t, s, snap, 1700007702, "fence-id")
@@ -368,7 +368,7 @@ func TestMusicBrainzTemporaryFailureDoesNotMark(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { calls++; w.WriteHeader(http.StatusServiceUnavailable) }))
 	defer server.Close()
 	r := enrichment.NewRegistry()
-	require.NoError(t, r.Register(enrichment.MusicBrainzDescriptor, enrichment.NewMusicBrainz(server.URL, "test", chainMusicBrainzBudget{client: server.Client()})))
+	require.NoError(t, r.Register(enrichment.MusicBrainzDescriptor, newMusicBrainzProvider(t, server.URL, "test", chainMusicBrainzBudget{client: server.Client()})))
 	require.NoError(t, s.ConfigureEnrichmentProviders(t.Context(), r))
 	id := chainReceipt(t, s, "Failure", 1700007300)
 	execSQL(t, s, `UPDATE recordings SET musicbrainz_id=? WHERE id=(SELECT recording_id FROM ingest_events WHERE receipt_id=?)`, fixtureRecording, id)
@@ -379,7 +379,7 @@ func TestMusicBrainzTemporaryFailureDoesNotMark(t *testing.T) {
 	firstCalls := calls
 	require.Greater(t, firstCalls, 0)
 	r = enrichment.NewRegistry()
-	require.NoError(t, r.Register(enrichment.MusicBrainzDescriptor, enrichment.NewMusicBrainz(server.URL, "test", chainMusicBrainzBudget{client: server.Client()})))
+	require.NoError(t, r.Register(enrichment.MusicBrainzDescriptor, newMusicBrainzProvider(t, server.URL, "test", chainMusicBrainzBudget{client: server.Client()})))
 	admitOccurrenceFixture(t, s, ingest.Snapshot{Title: "Failure", Artist: "Failure artist", Release: "Failure album"}, 1700007301, "failure-again")
 	resolveOccurrenceFixture(t, s, &mbz.MbzErrorCaller{})
 	_, err = s.ResolveNextEnrichmentChain(t.Context(), r)

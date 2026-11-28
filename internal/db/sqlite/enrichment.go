@@ -160,8 +160,11 @@ func (b snapshotBinding) prepare(ctx context.Context, c *enrichmentClaim, d enri
 			return enrichmentTarget{}, err
 		}
 	}
+	// Legacy rows may carry the raw configured URL as the instance; the key maps them onto the
+	// validated endpoint so the same instance keeps matching without a migration (ISSUE-226).
+	instance := enrichment.InstanceKey(p.Instance())
 	// Skip external work for identifiers already known in this profile's catalog.
-	if err := b.s.enrichmentKnownIDs(ctx, c, &snapshot, p.Instance()); err != nil {
+	if err := b.s.enrichmentKnownIDs(ctx, c, &snapshot, instance); err != nil {
 		return enrichmentTarget{}, err
 	}
 	excludeSource := d.Source
@@ -175,13 +178,13 @@ func (b snapshotBinding) prepare(ctx context.Context, c *enrichmentClaim, d enri
 	}
 	var metadataPresent bool
 	if err := b.s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM descriptive_metadata m
- JOIN metadata_sources s ON s.id=m.source_id WHERE m.profile_id=? AND m.occurrence_id=? AND s.source=? AND s.instance=?
- AND NOT EXISTS (SELECT 1 FROM metadata_retries r WHERE r.profile_id=m.profile_id AND r.occurrence_id=m.occurrence_id AND r.source_id=m.source_id))`, c.profile, c.occurrence, d.Source, p.Instance()).Scan(&metadataPresent); err != nil {
+ JOIN metadata_sources s ON s.id=m.source_id WHERE m.profile_id=? AND m.occurrence_id=? AND s.source=? AND instance_key(s.instance)=?
+ AND NOT EXISTS (SELECT 1 FROM metadata_retries r WHERE r.profile_id=m.profile_id AND r.occurrence_id=m.occurrence_id AND r.source_id=m.source_id))`, c.profile, c.occurrence, d.Source, instance).Scan(&metadataPresent); err != nil {
 		return enrichmentTarget{}, err
 	}
 	request := enrichment.Request{ProfileID: c.profile, Snapshot: snapshot, Chain: chain, Prior: prior, MetadataPresent: metadataPresent}
 	if d.ID == enrichment.MusicBrainzDescriptor.ID && chain == enrichment.ChainMetadata {
-		request.MetadataTargets, err = b.s.metadataTargets(ctx, *c, snapshot, prior, d.Source, p.Instance())
+		request.MetadataTargets, err = b.s.metadataTargets(ctx, *c, snapshot, prior, d.Source, instance)
 		if err != nil {
 			return enrichmentTarget{}, err
 		}
@@ -223,6 +226,11 @@ func (s *Sqlite) runEnrichmentStep(ctx context.Context, c *enrichmentClaim, d en
 		c.receipt, d.ID, string(chain)).Scan(&state, &instance)
 	if err == nil && state != string(enrichment.Failed) {
 		// A recovered job keeps the answers that were already final instead of repeating their calls.
+		// MusicBrainz rows from earlier versions may carry the raw URL; map them onto the key before
+		// the instance is folded back into the job, so no raw URL is re-copied (ISSUE-226).
+		if d.ID == enrichment.MusicBrainzDescriptor.ID {
+			instance = enrichment.InstanceKey(instance)
+		}
 		return enrichmentAnswer{status: enrichment.Status(state), instance: instance, recovered: true}, false, nil
 	}
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
@@ -249,10 +257,12 @@ func (s *Sqlite) runEnrichmentStep(ctx context.Context, c *enrichmentClaim, d en
 }
 
 // enrichmentKnownIDs augments only the transient lookup request, never the receipt.
+// The instance parameter is the comparison key; instance_key maps legacy raw URLs onto it.
 func (s *Sqlite) enrichmentKnownIDs(ctx context.Context, c *enrichmentClaim, snapshot *ingest.Snapshot, instance string) error {
+	instance = enrichment.InstanceKey(instance)
 	var recording sql.NullString
 	err := s.db.QueryRowContext(ctx, `SELECT coalesce(r.musicbrainz_id,(SELECT min(value) FROM metadata_values
-		WHERE profile_id=? AND recording_id=? AND kind='mbid' AND instance=? HAVING count(DISTINCT value)=1))
+		WHERE profile_id=? AND recording_id=? AND kind='mbid' AND instance_key(instance)=? HAVING count(DISTINCT value)=1))
 		FROM recordings r WHERE r.id=?`, c.profile, c.recording, instance, c.recording).Scan(&recording)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
@@ -269,7 +279,7 @@ func (s *Sqlite) enrichmentKnownIDs(ctx context.Context, c *enrichmentClaim, sna
 		var mbid sql.NullString
 		var artistID, count int64
 		err := s.db.QueryRowContext(ctx, `SELECT count(DISTINCT a.id),coalesce(min(a.id),0),CASE WHEN count(DISTINCT a.id)=1 THEN min(coalesce(a.musicbrainz_id,
-			(SELECT min(value) FROM metadata_values WHERE profile_id=? AND artist_id=a.id AND kind='mbid' AND instance=? HAVING count(DISTINCT value)=1))) END
+			(SELECT min(value) FROM metadata_values WHERE profile_id=? AND artist_id=a.id AND kind='mbid' AND instance_key(instance)=? HAVING count(DISTINCT value)=1))) END
 			FROM artists a WHERE a.id IN (SELECT artist_id FROM occurrence_credits WHERE occurrence_id=? AND name=? AND artist_id IS NOT NULL
 			UNION SELECT at.artist_id FROM artist_tracks at JOIN artist_aliases aa ON aa.artist_id=at.artist_id WHERE at.track_id=? AND aa.alias=? COLLATE BINARY)`,
 			c.profile, instance, c.occurrence, name, c.occurrence, name).Scan(&count, &artistID, &mbid)
@@ -407,6 +417,9 @@ func (s *Sqlite) finishEnrichmentStep(ctx context.Context, c enrichmentClaim, d 
 		return enrichmentAnswer{}, false, err
 	}
 	missingArtists := enrichment.MissingArtistNames(original)
+	// The key matches rows written with the raw legacy URL as well as rows written with the
+	// validated endpoint, and it is the value stored for new rows (ISSUE-226).
+	instanceKey := enrichment.InstanceKey(p.Instance())
 	closed := false
 	answer := enrichmentAnswer{status: enrichment.Failed}
 	failJob := func(tx *sql.Conn) error {
@@ -456,16 +469,16 @@ func (s *Sqlite) finishEnrichmentStep(ctx context.Context, c enrichmentClaim, d 
 				continue
 			}
 			wrote = true
-			if err := writeDescriptiveDeclaration(ctx, tx, c, p.Instance(), declaration); err != nil {
+			if err := writeDescriptiveDeclaration(ctx, tx, c, instanceKey, declaration); err != nil {
 				return err
 			}
-			if err := writeMBIDDeclaration(ctx, tx, c, event, original, missingArtists, p.Instance(), declaration); err != nil {
+			if err := writeMBIDDeclaration(ctx, tx, c, event, original, missingArtists, instanceKey, declaration); err != nil {
 				return err
 			}
 		}
 		// Persist only conclusive empty answers after checking the lease and catalog binding.
 		if result.DefinitiveAbsent && !result.Retryable && d.ID == enrichment.SubsonicDescriptor.ID {
-			if err := storeEnrichmentAbsence(ctx, tx, c, d.Source, p.Instance(), enrichment.MetadataTarget{Entity: "recording"}, false); err != nil {
+			if err := storeEnrichmentAbsence(ctx, tx, c, d.Source, instanceKey, enrichment.MetadataTarget{Entity: "recording"}, false); err != nil {
 				return err
 			}
 		}
@@ -477,23 +490,23 @@ func (s *Sqlite) finishEnrichmentStep(ctx context.Context, c enrichmentClaim, d 
 				empty := outcome.Empty
 				if !empty {
 					var err error
-					empty, err = metadataAnswerHasNoStoredValues(ctx, tx, c, d.Source, p.Instance(), outcome.Target)
+					empty, err = metadataAnswerHasNoStoredValues(ctx, tx, c, d.Source, instanceKey, outcome.Target)
 					if err != nil {
 						return err
 					}
 				}
 				if empty {
-					if err := storeEnrichmentAbsence(ctx, tx, c, d.Source, p.Instance(), outcome.Target, true); err != nil {
+					if err := storeEnrichmentAbsence(ctx, tx, c, d.Source, instanceKey, outcome.Target, true); err != nil {
 						return err
 					}
 				} else {
 					// Keep the other release identifier when a later lookup supplies new evidence.
-					kept, err := retainReleaseAbsence(ctx, tx, c, d.Source, p.Instance(), outcome.Target)
+					kept, err := retainReleaseAbsence(ctx, tx, c, d.Source, instanceKey, outcome.Target)
 					if err != nil {
 						return err
 					}
 					if !kept {
-						if err := clearEnrichmentAbsence(ctx, tx, c, d.Source, p.Instance(), outcome.Target); err != nil {
+						if err := clearEnrichmentAbsence(ctx, tx, c, d.Source, instanceKey, outcome.Target); err != nil {
 							return err
 						}
 					}
@@ -501,15 +514,15 @@ func (s *Sqlite) finishEnrichmentStep(ctx context.Context, c enrichmentClaim, d 
 			}
 		}
 		// A partial lookup must be retried even if its useful track claims were saved.
-		if result.Retryable && p.Instance() != "" {
-			if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO metadata_sources(source,instance) VALUES(?,?)`, d.Source, p.Instance()); err != nil {
+		if result.Retryable && instanceKey != "" {
+			if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO metadata_sources(source,instance) VALUES(?,?)`, d.Source, instanceKey); err != nil {
 				return err
 			}
-			if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO metadata_retries(profile_id,occurrence_id,source_id) SELECT ?,?,id FROM metadata_sources WHERE source=? AND instance=?`, c.profile, c.occurrence, d.Source, p.Instance()); err != nil {
+			if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO metadata_retries(profile_id,occurrence_id,source_id) SELECT ?,?,(SELECT id FROM metadata_sources WHERE source=? AND instance_key(instance)=? ORDER BY (instance<>?) DESC, id LIMIT 1)`, c.profile, c.occurrence, d.Source, instanceKey, instanceKey); err != nil {
 				return err
 			}
 		} else if status == enrichment.Found || status == enrichment.Absent || (status == enrichment.Ambiguous && result.Status == enrichment.Ambiguous) {
-			if _, err := tx.ExecContext(ctx, `DELETE FROM metadata_retries WHERE profile_id=? AND occurrence_id=? AND source_id IN (SELECT id FROM metadata_sources WHERE source=? AND instance=?)`, c.profile, c.occurrence, d.Source, p.Instance()); err != nil {
+			if _, err := tx.ExecContext(ctx, `DELETE FROM metadata_retries WHERE profile_id=? AND occurrence_id=? AND source_id IN (SELECT id FROM metadata_sources WHERE source=? AND instance_key(instance)=?)`, c.profile, c.occurrence, d.Source, instanceKey); err != nil {
 				return err
 			}
 		}
@@ -521,7 +534,7 @@ func (s *Sqlite) finishEnrichmentStep(ctx context.Context, c enrichmentClaim, d 
 		// A source that needs a profile credential records its instance only when it contributed.
 		instance := ""
 		if d.Eligibility == enrichment.EligibleConfigured || wrote {
-			instance = p.Instance()
+			instance = instanceKey
 		}
 		answer = enrichmentAnswer{status: status, instance: instance}
 		if status == enrichment.Absent || status == enrichment.Disabled {
@@ -551,7 +564,10 @@ func (s *Sqlite) finishEnrichmentStep(ctx context.Context, c enrichmentClaim, d 
 
 // writeDescriptiveDeclaration retains one observation per profile, entity, source and value.
 // observed_at is the time the value was first observed; repeated observations do not overwrite it.
+// The instance parameter is the comparison key, which also matches legacy rows kept under the raw
+// URL (ISSUE-226).
 func writeDescriptiveDeclaration(ctx context.Context, tx *sql.Conn, c enrichmentClaim, instance string, d enrichment.Declaration) error {
+	instance = enrichment.InstanceKey(instance)
 	if instance == "" || d.Source == "" || strings.TrimSpace(d.Value) == "" || d.ObservedAt.IsZero() {
 		return nil
 	}
@@ -586,9 +602,12 @@ func writeDescriptiveDeclaration(ctx context.Context, tx *sql.Conn, c enrichment
 	case "artist":
 		artist = c.artists[d.Name]
 	}
+	// Resolve a single source row: prefer the row already keyed by the current instance and fall
+	// back to a legacy row recorded with the raw URL, so one observation never fans out across
+	// both (ISSUE-226).
 	query := `INSERT OR IGNORE INTO descriptive_metadata(profile_id,artist_id,occurrence_id,release_id,source_id,kind,value,observed_at)
- SELECT ?,?,?,?,id,?,?,? FROM metadata_sources WHERE source=? AND instance=?`
-	args := []any{c.profile, artist, occurrence, release, d.Field, strings.TrimSpace(d.Value), d.ObservedAt.UTC().Format(time.RFC3339Nano), d.Source, instance}
+ SELECT ?,?,?,?,(SELECT id FROM metadata_sources WHERE source=? AND instance_key(instance)=? ORDER BY (instance<>?) DESC, id LIMIT 1),?,?,?`
+	args := []any{c.profile, artist, occurrence, release, d.Source, instance, instance, d.Field, strings.TrimSpace(d.Value), d.ObservedAt.UTC().Format(time.RFC3339Nano)}
 	if d.Source == enrichment.MusicBrainzDescriptor.Source && (d.Field == "genre" || d.Field == "tag") {
 		limit := 2
 		column, entityID := "", any(nil)
@@ -603,10 +622,10 @@ func writeDescriptiveDeclaration(ctx context.Context, tx *sql.Conn, c enrichment
 		case "artist":
 			column, entityID = "artist_id", artist
 		}
-		query += ` AND (SELECT count(*) FROM descriptive_metadata m JOIN metadata_sources existing ON existing.id=m.source_id WHERE m.profile_id=? AND existing.source=metadata_sources.source AND m.kind=? AND m.` + column + `=?) < ?`
-		args = append(args, c.profile, d.Field, entityID, limit)
-		query += ` AND NOT EXISTS (SELECT 1 FROM descriptive_metadata m JOIN metadata_sources existing ON existing.id=m.source_id WHERE m.profile_id=? AND existing.source=metadata_sources.source AND m.kind=? AND m.` + column + `=? AND m.value=?)`
-		args = append(args, c.profile, d.Field, entityID, strings.TrimSpace(d.Value))
+		query += ` WHERE (SELECT count(*) FROM descriptive_metadata m JOIN metadata_sources existing ON existing.id=m.source_id WHERE m.profile_id=? AND existing.source=? AND m.kind=? AND m.` + column + `=?) < ?`
+		args = append(args, c.profile, d.Source, d.Field, entityID, limit)
+		query += ` AND NOT EXISTS (SELECT 1 FROM descriptive_metadata m JOIN metadata_sources existing ON existing.id=m.source_id WHERE m.profile_id=? AND existing.source=? AND m.kind=? AND m.` + column + `=? AND m.value=?)`
+		args = append(args, c.profile, d.Source, d.Field, entityID, strings.TrimSpace(d.Value))
 	} else if d.Source == enrichment.MusicBrainzDescriptor.Source {
 		column, entityID := "", any(nil)
 		switch d.Entity {
@@ -617,8 +636,8 @@ func writeDescriptiveDeclaration(ctx context.Context, tx *sql.Conn, c enrichment
 		case "artist":
 			column, entityID = "artist_id", artist
 		}
-		query += ` AND NOT EXISTS (SELECT 1 FROM descriptive_metadata m JOIN metadata_sources existing ON existing.id=m.source_id WHERE m.profile_id=? AND existing.source=metadata_sources.source AND m.kind=? AND m.` + column + `=? AND m.value=?)`
-		args = append(args, c.profile, d.Field, entityID, strings.TrimSpace(d.Value))
+		query += ` WHERE NOT EXISTS (SELECT 1 FROM descriptive_metadata m JOIN metadata_sources existing ON existing.id=m.source_id WHERE m.profile_id=? AND existing.source=? AND m.kind=? AND m.` + column + `=? AND m.value=?)`
+		args = append(args, c.profile, d.Source, d.Field, entityID, strings.TrimSpace(d.Value))
 	}
 	_, err := tx.ExecContext(ctx, query, args...)
 	return err
@@ -628,6 +647,7 @@ func writeDescriptiveDeclaration(ctx context.Context, tx *sql.Conn, c enrichment
 // linked artist. Descriptive fields are stored separately by writeDescriptiveDeclaration.
 func writeMBIDDeclaration(ctx context.Context, tx *sql.Conn, c enrichmentClaim, event string, original ingest.Snapshot,
 	missingArtists []string, instance string, declaration enrichment.Declaration) error {
+	instance = enrichment.InstanceKey(instance)
 	id, err := uuid.Parse(declaration.Value)
 	if err != nil || id == uuid.Nil || declaration.Field != "musicbrainz_id" || declaration.ObservedAt.IsZero() || instance == "" {
 		return nil

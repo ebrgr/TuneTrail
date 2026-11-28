@@ -38,12 +38,27 @@ func enrichmentRegistry(ctx context.Context, mbzc mbz.MusicBrainzCaller) *enrich
 		registry.SetBudget(enrichment.BudgetMusicBrainz, budget)
 	}
 	// A missing budget leaves the provider visible but unavailable.
-	var musicBrainz enrichment.Provider
-	if budget, ok := registry.Budget(enrichment.BudgetMusicBrainz); ok {
-		musicBrainz = enrichment.NewMusicBrainz(cfg.MusicBrainzUrl(), cfg.UserAgent(), budget)
-	}
-	_ = registry.Register(enrichment.MusicBrainzDescriptor, musicBrainz)
+	_ = registry.Register(enrichment.MusicBrainzDescriptor, musicBrainzProvider(ctx, cfg.MusicBrainzUrl(), registry))
 	return registry
+}
+
+// musicBrainzConfigWarning is logged when the configured endpoint is rejected. The message is a
+// fixed constant: it never echoes the URL because the configuration may embed a credential.
+const musicBrainzConfigWarning = "MusicBrainz enrichment configuration unavailable: the URL must be http or https without embedded credentials, query or fragment"
+
+// musicBrainzProvider builds the MusicBrainz provider when the configured endpoint is valid. An
+// invalid endpoint disables the source and logs a clear warning (ISSUE-226).
+func musicBrainzProvider(ctx context.Context, endpoint string, registry *enrichment.Registry) enrichment.Provider {
+	budget, ok := registry.Budget(enrichment.BudgetMusicBrainz)
+	if !ok {
+		return nil
+	}
+	client, err := enrichment.NewMusicBrainz(endpoint, cfg.UserAgent(), budget)
+	if err == nil {
+		return client
+	}
+	logger.FromContext(ctx).Warn().Msg(musicBrainzConfigWarning)
+	return nil
 }
 
 // startEnrichment owns a separate worker so external calls never delay admission or receipt recovery.

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- MusicBrainz mirror URLs with embedded credentials are now rejected, and enrichment records only a credential-free instance hash, so no credential reaches the database, logs or exports (ISSUE-226).
+
 ## [0.92] - 2026-11-28
 
 ### Changed
