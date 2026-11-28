@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- The first-activity API now answers 200 with a null time for a profile without listens instead of a 500 error (ISSUE-233).
+
 ## [0.94] - 2026-11-28
 
 - Listens without an album now create unknown artists, resolve exact credits after artist merges, and let catalog managers link unresolved credits (ISSUE-242).
