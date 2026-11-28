@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ebrgr/TuneTrail/internal/testfixtures"
 	"github.com/stretchr/testify/require"
@@ -151,7 +152,17 @@ func seedCleanupHistory(t *testing.T) (*Sqlite, func(int64) error, string) {
 		INSERT INTO descriptive_metadata(profile_id,occurrence_id,source_id,kind,value,observed_at) VALUES(1,1,1,'genre','Rock','2026-01-01');
 		INSERT INTO metadata_values(profile_id,release_id,event_id,kind,value,instance,source,observed_at)
 			VALUES(1,1,'current-api','genre','Rock','https://example.com','fixture','2026-01-01');
-		INSERT INTO enrichment_absences(profile_id,source_id,release_id) VALUES(1,1,1)`)
+		INSERT INTO enrichment_absences(profile_id,source_id,release_id) VALUES(1,1,1);
+		UPDATE ingest_events SET external_namespace='fixture',external_event_id='current',external_id_trusted=1,client_idempotency_key='key',
+			batch_digest='batch',original_time='1700000000',original_offset='-03:00',resolved_at=90,api_key_id=7,
+			evidence='{"precision":"second"}',reason_codes='["no_candidate"]',item_ordinal=3 WHERE receipt_id='current-api';
+		UPDATE ingest_events SET state='retryable',attempt_count=6,work_version=8,retry_attempt_base=4,claim_attempt_base=2,
+			next_attempt_at=70,lease_owner='worker',lease_until=80,reprocessed_at=60,reprocessed_by=1 WHERE receipt_id='current-received';
+		UPDATE enrichment_jobs SET lease='lease',lease_until=90,instance='https://example.com' WHERE receipt_id='current-lastfm';
+		UPDATE ingest_observations SET closed_at=40,protected=1 WHERE id='current-api-observation';
+		UPDATE outbox SET attempt_count=1,work_version=2,lease_owner='sender',lease_until=95,last_attempt_at=3 WHERE id='current-queue';
+		INSERT INTO outbox(id,profile_id,destination_id,event_id,operation,delivery_key,state,created_at,closed_at,format_version)
+			VALUES('current-sent',1,'relay:1','current-koito','listen','current-sent','sent',2,4,1)`)
 	return s, up, filename
 }
 
@@ -232,6 +243,16 @@ func TestReceiptCleanupPreservesCurrentData(t *testing.T) {
 	for _, table := range []string{"listens", "occurrences", "ingest_discards", "descriptive_metadata", "metadata_values",
 		"enrichment_absences", "relay_destinations", "listen_export_order"} {
 		require.Positive(t, before[table].rows, "the fixture needs rows in %s", table)
+	}
+
+	// A column that is empty in every current row would hide a lost value during the rebuild.
+	for table, key := range filters {
+		for _, column := range tableColumns(t, s, table) {
+			if !slices.Contains(cleanupColumns[table], column) {
+				require.Positive(t, scalar(t, s, fmt.Sprintf(`SELECT count(*) FROM %s WHERE %s NOT LIKE 'old-%%' AND "%s" IS NOT NULL AND "%s" IS NOT 0`,
+					table, key, column, column)), "fixture value for %s.%s", table, column)
+			}
+		}
 	}
 
 	require.NoError(t, up(28))
@@ -378,4 +399,70 @@ func TestBootstrapV2KeepsListensPerProfile(t *testing.T) {
 		require.Equal(t, want.digest, queryDigest(t, db, `SELECT l.track_id,l.listened_at,l.client `+join+` ORDER BY l.listened_at`))
 	}
 	require.Zero(t, scalar(t, upgraded, `SELECT count(*) FROM ingest_events`))
+}
+
+// TestReceiptGuardsAtCurrentSchema exercises the guards rewritten without the legacy columns,
+// which now cover every receipt.
+func TestReceiptGuardsAtCurrentSchema(t *testing.T) {
+	s, _ := relayStoreFixture(t)
+	now := time.Now().Add(time.Minute).UTC().Truncate(time.Second)
+	relayReceipt(t, s, 1, "linked", now)
+	resolveOccurrenceFixture(t, s, nil)
+	requireReceiptState(t, s, "linked", "accepted")
+	relayReceipt(t, s, 1, "open", now.Add(time.Hour))
+	// An open receipt that is not waiting for a duplicate decision stays out of the review queue.
+	health, err := s.IngestHealth(t.Context(), 1)
+	require.NoError(t, err)
+	require.Zero(t, health.ReviewCount)
+	execSQL(t, s, `INSERT INTO recordings(id) VALUES(700);
+		INSERT INTO listens(profile_id,track_id,listened_at,event_id,origin) VALUES(1,1,5,'bare','listenbrainz_api')`)
+	var event string
+	var occurrence int
+	require.NoError(t, s.db.QueryRow(`SELECT event_id,occurrence_id FROM ingest_events WHERE receipt_id='linked'`).Scan(&event, &occurrence))
+	const outbox = `INSERT INTO outbox(id,profile_id,destination_id,event_id,operation,delivery_key,created_at)
+		VALUES(?1,1,'relay:1',?2,?1,?1,0)`
+	const duplicate = `INSERT INTO ingest_events(receipt_id,profile_id,source_instance_id,schema_version,source_type,adapter_version,batch_id,item_ordinal,
+		operation,received_at,time_precision,time_semantics,original_snapshot,snapshot_digest,digest_version,state,identity_status,event_id,occurrence_id,recording_id)
+		SELECT ?,profile_id,source_instance_id,1,source_type,'1','guard',0,'single',0,'second','start','{}','digest','1','duplicate','resolved',event_id,occurrence_id,%s
+		FROM ingest_events WHERE receipt_id='linked'`
+
+	for _, tc := range []struct {
+		name, guard, query string
+		args               []any
+	}{
+		{"revision without receipt", "Receipt revision requires an active receipt",
+			`INSERT INTO ingest_revisions VALUES(1,'missing',1,'user','review','["fixture"]','{}','1',0)`, nil},
+		{"delivery without accepted receipt", "Outbox intent requires an accepted active receipt", outbox, []any{"bare-delivery", "bare"}},
+		{"inconsistent link on insert", "Inconsistent resolved ingest link", fmt.Sprintf(duplicate, "700"), []any{"wrong-recording"}},
+		{"inconsistent link on update", "Inconsistent resolved ingest link",
+			`UPDATE ingest_events SET state='duplicate',identity_status='resolved',resolution_version=1,event_id='bare' WHERE receipt_id='open'`, nil},
+		{"decision without newer version", "Ingest decision requires a newer resolution version",
+			`UPDATE ingest_events SET duplicate_decision='review' WHERE receipt_id='linked'`, nil},
+		{"moving a resolved listen", "Cannot move an occurrence-resolved listen",
+			`UPDATE listens SET track_id=70 WHERE event_id=?`, []any{event}},
+		{"moving a linked release", "Cannot move release of a linked occurrence",
+			`UPDATE occurrences SET release_id=2 WHERE id=?`, []any{occurrence}},
+		{"reassigning a linked recording", "Cannot reassign a linked occurrence recording",
+			`UPDATE occurrences SET recording_id=700 WHERE id=?`, []any{occurrence}},
+	} {
+		if tc.name == "moving a linked release" {
+			// A second release lets the guard, rather than a missing parent, reject the move.
+			execSQL(t, s, `INSERT INTO releases(id) VALUES(2)`)
+		}
+		_, err := s.db.Exec(tc.query, tc.args...)
+		require.ErrorContains(t, err, tc.guard, tc.name)
+	}
+	// The same writes pass when the receipt supports them.
+	execSQL(t, s, fmt.Sprintf(duplicate, "recording_id"), "consistent")
+	execSQL(t, s, `DELETE FROM outbox`)
+	execSQL(t, s, outbox, "accepted-delivery", event)
+	execSQL(t, s, `UPDATE listens SET track_id=70 WHERE event_id='bare'`)
+
+	for index, query := range map[string]string{
+		"idx_ingest_active_queue":   `SELECT receipt_id FROM ingest_events WHERE closed_at IS NULL AND state='pending_duplicate' ORDER BY next_attempt_at,received_at`,
+		"idx_ingest_health_review":  `SELECT receipt_id FROM ingest_events WHERE profile_id=1 AND ` + reviewQueueScope + ` ORDER BY received_at DESC,receipt_id DESC`,
+		"idx_ingest_resolver_queue": `SELECT receipt_id FROM ingest_events INDEXED BY idx_ingest_resolver_queue WHERE closed_at IS NULL AND parked_at IS NULL AND state IN ('received','retryable') ORDER BY received_at,receipt_id`,
+	} {
+		require.Contains(t, enrichmentQueryPlan(t, s, query), index)
+	}
 }

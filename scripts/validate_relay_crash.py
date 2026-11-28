@@ -90,7 +90,7 @@ def run_case(binary, directory, boundary):
             app.stop()
             with sqlite3.connect(path) as db:
                 if boundary == 'admission':
-                    assert db.execute("SELECT count(*) FROM ingest_events WHERE delivery_policy='durable'").fetchone()[0] == 1
+                    assert db.execute('SELECT count(*) FROM ingest_events').fetchone()[0] == 1
                     assert db.execute('SELECT count(*) FROM outbox').fetchone()[0] == 0
                     db.execute('DROP TRIGGER test_relay_stop_resolution')
                     db.execute("UPDATE ingest_events SET lease_until=1 WHERE lease_owner IS NOT NULL")
