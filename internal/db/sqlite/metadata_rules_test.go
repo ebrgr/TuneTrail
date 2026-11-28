@@ -578,6 +578,16 @@ func TestRulesAreIsolatedByProfile(t *testing.T) {
 		require.NotContains(t, clients, map[int32]string{1: "second", 2: "first"}[profile])
 	}
 	require.NoError(t, s.DeleteMetadataRule(ctx, 2, theirs.ID))
+
+	// Removing a profile removes its rules and recorded results, and nothing of the other.
+	activeRule(t, s, 2, deluxeSuffix)
+	admitPlayer(t, s, 2, ingest.Snapshot{Title: "Theirs", Artist: "Artist", Release: "Y (Deluxe)"}, 30)
+	admitPlayer(t, s, 1, ingest.Snapshot{Title: "Mine [Official Video]", Artist: "Artist"}, 40)
+	mineResults := scalar(t, s, `SELECT count(*) FROM ingest_normalizations n JOIN ingest_events e USING(receipt_id) WHERE e.profile_id=1`)
+	require.Positive(t, mineResults)
+	execSQL(t, s, `DELETE FROM listening_profiles WHERE id=2`)
+	require.Zero(t, scalar(t, s, `SELECT count(*) FROM metadata_rules WHERE profile_id=2`))
+	require.Equal(t, mineResults, scalar(t, s, `SELECT count(*) FROM ingest_normalizations`))
 }
 
 // databaseState digests every table, so a single written row or counter shows.
