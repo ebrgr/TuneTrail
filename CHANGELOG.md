@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.89] - 2026-11-28
+
 ### Changed
 
 - Upgrading the database removes unused structures and discards ingestion receipts left by pre-release versions, keeping the listening history; it needs temporary free disk space and cannot be opened by earlier versions (ISSUE-203).
