@@ -55,7 +55,16 @@ func (s *Sqlite) ConfigureEnrichmentProviders(ctx context.Context, registry *enr
 }
 
 func (s *Sqlite) configureEnrichment(ctx context.Context, states []enrichmentProviderState) error {
+	repaired := false
 	err := s.withIngestWriter(ctx, func(tx *sql.Conn) error {
+		// Replace legacy raw MusicBrainz instances with the credential-free key before this pass
+		// reads or writes the enrichment tables; idempotent and independent of the current
+		// configuration, so an invalid or different endpoint never blocks it (ISSUE-226).
+		var err error
+		repaired, err = repairLegacyMusicBrainzInstances(ctx, tx)
+		if err != nil {
+			return err
+		}
 		// Availability is a statement about this process, so it starts from none on every start.
 		if _, err := tx.ExecContext(ctx, `UPDATE enrichment_providers SET available=0`); err != nil {
 			return err
@@ -104,6 +113,10 @@ func (s *Sqlite) configureEnrichment(ctx context.Context, states []enrichmentPro
 	})
 	// Admission only uses the enrichment tables after engine startup has configured them.
 	if err == nil {
+		if repaired {
+			// Fold the WAL into the database file so the credential text is not retained in it.
+			_, _ = s.db.ExecContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)")
+		}
 		s.enrichmentReady.Store(true)
 		// Keep the source labels and instances of this process for the health-center "sem dado"
 		// computation. Availability can change at runtime through SetEnrichmentProvider, so the

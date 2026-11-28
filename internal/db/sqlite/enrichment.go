@@ -417,9 +417,13 @@ func (s *Sqlite) finishEnrichmentStep(ctx context.Context, c enrichmentClaim, d 
 		return enrichmentAnswer{}, false, err
 	}
 	missingArtists := enrichment.MissingArtistNames(original)
-	// The key matches rows written with the raw legacy URL as well as rows written with the
-	// validated endpoint, and it is the value stored for new rows (ISSUE-226).
-	instanceKey := enrichment.InstanceKey(p.Instance())
+	// Only the MusicBrainz source stores the credential-free key; the other sources keep recording
+	// their own instance value, exactly as before ISSUE-226. The key still matches legacy rows
+	// recorded with the raw URL in every comparison.
+	instanceKey := p.Instance()
+	if d.ID == enrichment.MusicBrainzDescriptor.ID {
+		instanceKey = enrichment.InstanceKey(instanceKey)
+	}
 	closed := false
 	answer := enrichmentAnswer{status: enrichment.Failed}
 	failJob := func(tx *sql.Conn) error {
@@ -518,7 +522,7 @@ func (s *Sqlite) finishEnrichmentStep(ctx context.Context, c enrichmentClaim, d 
 			if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO metadata_sources(source,instance) VALUES(?,?)`, d.Source, instanceKey); err != nil {
 				return err
 			}
-			if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO metadata_retries(profile_id,occurrence_id,source_id) SELECT ?,?,(SELECT id FROM metadata_sources WHERE source=? AND instance_key(instance)=? ORDER BY (instance<>?) DESC, id LIMIT 1)`, c.profile, c.occurrence, d.Source, instanceKey, instanceKey); err != nil {
+			if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO metadata_retries(profile_id,occurrence_id,source_id) SELECT ?,?,(SELECT id FROM metadata_sources WHERE source=? AND instance_key(instance)=? ORDER BY (instance=?) DESC, id LIMIT 1)`, c.profile, c.occurrence, d.Source, instanceKey, instanceKey); err != nil {
 				return err
 			}
 		} else if status == enrichment.Found || status == enrichment.Absent || (status == enrichment.Ambiguous && result.Status == enrichment.Ambiguous) {
@@ -564,13 +568,14 @@ func (s *Sqlite) finishEnrichmentStep(ctx context.Context, c enrichmentClaim, d 
 
 // writeDescriptiveDeclaration retains one observation per profile, entity, source and value.
 // observed_at is the time the value was first observed; repeated observations do not overwrite it.
-// The instance parameter is the comparison key, which also matches legacy rows kept under the raw
-// URL (ISSUE-226).
+// The instance is stored as the caller passes it (the credential-free key for MusicBrainz, the
+// service's own value otherwise); the key is used only for comparisons, which also match legacy
+// rows kept under the raw URL (ISSUE-226).
 func writeDescriptiveDeclaration(ctx context.Context, tx *sql.Conn, c enrichmentClaim, instance string, d enrichment.Declaration) error {
-	instance = enrichment.InstanceKey(instance)
 	if instance == "" || d.Source == "" || strings.TrimSpace(d.Value) == "" || d.ObservedAt.IsZero() {
 		return nil
 	}
+	key := enrichment.InstanceKey(instance)
 	allowed := false
 	switch d.Entity {
 	case "recording":
@@ -606,8 +611,8 @@ func writeDescriptiveDeclaration(ctx context.Context, tx *sql.Conn, c enrichment
 	// back to a legacy row recorded with the raw URL, so one observation never fans out across
 	// both (ISSUE-226).
 	query := `INSERT OR IGNORE INTO descriptive_metadata(profile_id,artist_id,occurrence_id,release_id,source_id,kind,value,observed_at)
- SELECT ?,?,?,?,(SELECT id FROM metadata_sources WHERE source=? AND instance_key(instance)=? ORDER BY (instance<>?) DESC, id LIMIT 1),?,?,?`
-	args := []any{c.profile, artist, occurrence, release, d.Source, instance, instance, d.Field, strings.TrimSpace(d.Value), d.ObservedAt.UTC().Format(time.RFC3339Nano)}
+ SELECT ?,?,?,?,(SELECT id FROM metadata_sources WHERE source=? AND instance_key(instance)=? ORDER BY (instance=?) DESC, id LIMIT 1),?,?,?`
+	args := []any{c.profile, artist, occurrence, release, d.Source, key, key, d.Field, strings.TrimSpace(d.Value), d.ObservedAt.UTC().Format(time.RFC3339Nano)}
 	if d.Source == enrichment.MusicBrainzDescriptor.Source && (d.Field == "genre" || d.Field == "tag") {
 		limit := 2
 		column, entityID := "", any(nil)
@@ -645,9 +650,10 @@ func writeDescriptiveDeclaration(ctx context.Context, tx *sql.Conn, c enrichment
 
 // writeMBIDDeclaration stores one declared MusicBrainz ID for the recording or for exactly one
 // linked artist. Descriptive fields are stored separately by writeDescriptiveDeclaration.
+// The instance is stored exactly as the caller passes it: the credential-free key for MusicBrainz,
+// the service's own value for the other sources (ISSUE-226).
 func writeMBIDDeclaration(ctx context.Context, tx *sql.Conn, c enrichmentClaim, event string, original ingest.Snapshot,
 	missingArtists []string, instance string, declaration enrichment.Declaration) error {
-	instance = enrichment.InstanceKey(instance)
 	id, err := uuid.Parse(declaration.Value)
 	if err != nil || id == uuid.Nil || declaration.Field != "musicbrainz_id" || declaration.ObservedAt.IsZero() || instance == "" {
 		return nil

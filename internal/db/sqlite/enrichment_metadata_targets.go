@@ -191,9 +191,10 @@ func storeEnrichmentAbsence(ctx context.Context, tx *sql.Conn, c enrichmentClaim
 	if source == "" || instance == "" {
 		return nil
 	}
-	// Callers pass the comparison key; normalizing here also keeps direct callers with a raw URL
-	// consistent with rows written by earlier versions (ISSUE-226).
-	instance = enrichment.InstanceKey(instance)
+	// The instance is stored as the caller passes it (the credential-free key for MusicBrainz, the
+	// service's own value otherwise); comparisons use the key, which also matches legacy rows
+	// recorded with the raw URL (ISSUE-226).
+	key := enrichment.InstanceKey(instance)
 	var mbid, group any
 	if withMBID {
 		key, err := metadataLookupKey(target)
@@ -238,12 +239,12 @@ func storeEnrichmentAbsence(ctx context.Context, tx *sql.Conn, c enrichmentClaim
 	}
 	// A partial marker remains effective only while this instance's values still exist.
 	var partial bool
-	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM descriptive_metadata m JOIN metadata_sources s ON s.id=m.source_id WHERE m.profile_id=? AND m.`+column+`=? AND s.source=? AND instance_key(s.instance)=?)`, c.profile, entityID, source, instance).Scan(&partial); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM descriptive_metadata m JOIN metadata_sources s ON s.id=m.source_id WHERE m.profile_id=? AND m.`+column+`=? AND s.source=? AND instance_key(s.instance)=?)`, c.profile, entityID, source, key).Scan(&partial); err != nil {
 		return err
 	}
 	if target.Entity == "release" || target.Entity == "release-group" {
 		// Retain identifiers omitted by this listen while updating identifiers it supplied.
-		res, err := tx.ExecContext(ctx, `UPDATE enrichment_absences SET mbid=coalesce(?,mbid),group_mbid=coalesce(?,group_mbid),partial=? WHERE profile_id=? AND release_id=? AND source_id IN (SELECT id FROM metadata_sources WHERE source=? AND instance_key(instance)=?)`, mbid, group, partial, c.profile, entityID, source, instance)
+		res, err := tx.ExecContext(ctx, `UPDATE enrichment_absences SET mbid=coalesce(?,mbid),group_mbid=coalesce(?,group_mbid),partial=? WHERE profile_id=? AND release_id=? AND source_id IN (SELECT id FROM metadata_sources WHERE source=? AND instance_key(instance)=?)`, mbid, group, partial, c.profile, entityID, source, key)
 		if err != nil {
 			return err
 		}
@@ -254,11 +255,11 @@ func storeEnrichmentAbsence(ctx context.Context, tx *sql.Conn, c enrichmentClaim
 		if n > 0 {
 			return nil
 		}
-		_, err = tx.ExecContext(ctx, `INSERT INTO enrichment_absences(profile_id,source_id,release_id,mbid,group_mbid,partial) SELECT ?,(SELECT id FROM metadata_sources WHERE source=? AND instance_key(instance)=? ORDER BY (instance<>?) DESC, id LIMIT 1),?,?,?,?`, c.profile, source, instance, instance, entityID, mbid, group, partial)
+		_, err = tx.ExecContext(ctx, `INSERT INTO enrichment_absences(profile_id,source_id,release_id,mbid,group_mbid,partial) SELECT ?,(SELECT id FROM metadata_sources WHERE source=? AND instance_key(instance)=? ORDER BY (instance=?) DESC, id LIMIT 1),?,?,?,?`, c.profile, source, key, key, entityID, mbid, group, partial)
 		return err
 	}
 	// Replace the old MBID-specific answer atomically when the identifier changes.
-	_, err := tx.ExecContext(ctx, `INSERT OR REPLACE INTO enrichment_absences(profile_id,source_id,`+column+`,mbid,partial) SELECT ?,(SELECT id FROM metadata_sources WHERE source=? AND instance_key(instance)=? ORDER BY (instance<>?) DESC, id LIMIT 1),?,?,?`, c.profile, source, instance, instance, entityID, mbid, partial)
+	_, err := tx.ExecContext(ctx, `INSERT OR REPLACE INTO enrichment_absences(profile_id,source_id,`+column+`,mbid,partial) SELECT ?,(SELECT id FROM metadata_sources WHERE source=? AND instance_key(instance)=? ORDER BY (instance=?) DESC, id LIMIT 1),?,?,?`, c.profile, source, key, key, entityID, mbid, partial)
 	return err
 }
 
