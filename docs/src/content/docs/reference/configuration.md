@@ -41,6 +41,19 @@ All settings below have corresponding environment variables named `TUNETRAIL_ENR
 
 Switches and order apply when saved. Rate limits and timeouts apply after restart. MusicBrainz enrichment always shares `musicbrainz.rate_limit` with the resolver. A positive `enrichment.musicbrainz_rate` adds a separate ceiling; it can never raise the shared limit. Connection tests use server-configured endpoints, and never accept an endpoint from the submitted request.
 
+### Descriptive metadata
+
+Besides identifiers, the sources record descriptive data for each listening profile, with the source and the date it was observed:
+
+| Source | Track | Album | Artist |
+| --- | --- | --- | --- |
+| Navidrome (Subsonic) | genres, year, ISRC, BPM | genres, release date, original release date | — |
+| MusicBrainz | one genre, first recording date | up to two genres and two tags, release date, first release date | up to two genres and two tags, country |
+
+ListenBrainz is used for identifiers only. Tags are kept apart from genres, and a date may be a year, a year and month, or a full date. A failed lookup removes nothing and is tried again; a source that answers it has no data is not asked again for the same item (the health center can ask it again). MusicBrainz genres and tags are supplementary data under CC BY-NC-SA 3.0, which allows non-commercial use only.
+
+These values are not shown in the interface yet, and profile export files do not carry them: only a database backup preserves them.
+
 ## Optional `conf.toml`
 
 Place `conf.toml` in the configured data directory, next to `tunetrail.db`. The
