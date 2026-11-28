@@ -5,8 +5,9 @@
     {{/* ISSUE-126: the own profile lives at /account/profile; the navigation model chooses the address. */}}
     {{with .Nav.ProfileSettings}}<a href="{{.URL}}">{{tr "nav.profile_settings" "Profile settings"}}</a>{{end}}
     <a href="/admin/health?profile={{.Profile.ID}}" aria-current="page">{{tr "admin.health.nav" "Health"}}</a>
-    {{/* ISSUE-193: rules belong to the owner, so only the own profile offers them. */}}
-    {{if eq .Profile.UserID .User.ID}}<a href="/account/rules">{{tr "account.tab.rules" "Rules"}}</a>{{end}}
+    {{- /* ISSUE-193: rules belong to the owner, so only the own profile offers them. */ -}}
+    {{if eq .Profile.UserID .User.ID}}
+    <a href="/account/rules">{{tr "account.tab.rules" "Rules"}}</a>{{end}}
   </nav>
   {{if .Profiles}}
     <form method="get" action="/admin/health">
