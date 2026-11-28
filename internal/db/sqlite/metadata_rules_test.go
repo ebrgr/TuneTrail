@@ -778,11 +778,12 @@ func TestPreviewIsBounded(t *testing.T) {
 	require.NoError(t, err)
 	_, err = s.AdmitOccurrence(t.Context(), ingest.Batch{ProfileID: 1, Source: ingest.ShadowSourceFile, FileFormat: "lastfm",
 		Operation: "import", FileDigest: ingest.Digest([]byte("file")), ReceivedAt: time.Now().Add(time.Hour),
-		Items: []ingest.Item{{ListenedAt: time.Unix(1, 0), Snapshot: items[0].Snapshot}}})
+		Items: []ingest.Item{{ListenedAt: time.Unix(1, 0), Snapshot: ingest.Snapshot{Title: "From a file", Artist: "Artist"}}}})
 	require.NoError(t, err)
 	preview, err := s.PreviewMetadataRules(t.Context(), 1, rule.ID)
 	require.NoError(t, err)
 	require.Equal(t, previewReceipts, preview.Examined)
+	// The newest receipt came from a file: it neither matches nor takes a place among those read.
 	require.Equal(t, previewReceipts, preview.Changed)
 	require.Len(t, preview.Items, previewItems)
 	require.Equal(t, 1, scalar(t, s, `SELECT count(DISTINCT received_at) FROM ingest_events WHERE profile_id=1 AND file_format IS NULL`))

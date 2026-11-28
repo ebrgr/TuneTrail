@@ -200,7 +200,9 @@ func TestMetadataRulesRefusedForms193(t *testing.T) {
 	}
 	out = taskRequest139(a, "POST", route+"save", owner, form, nil)
 	require.Equal(t, 400, out.Code)
-	require.Contains(t, out.Body.String(), "This profile already has the maximum number of rules.")
+	// Once in the error message and once in place of the new rule form.
+	require.Equal(t, 2, strings.Count(out.Body.String(), "This profile already has the maximum number of rules."))
+	require.NotContains(t, out.Body.String(), "Check the rule.")
 	require.Equal(t, ingest.MaxRules, count())
 	for _, query := range []string{"preview=", "preview=x", "preview=-1", "preview=1&preview=2", "other=1"} {
 		require.Equal(t, 400, taskRequest139(a, "GET", "/account/rules?"+query, owner, nil, nil).Code, query)
