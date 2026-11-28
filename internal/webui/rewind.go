@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/ebrgr/TuneTrail/internal/db"
+	"github.com/ebrgr/TuneTrail/internal/i18n"
 	"github.com/ebrgr/TuneTrail/internal/summary"
 	"github.com/ebrgr/TuneTrail/internal/webquery"
 )
@@ -34,7 +35,7 @@ func (h *Pages) serveRewind(w http.ResponseWriter, r *http.Request, p LivePage) 
 			title = localized
 		}
 	}
-	stats, err := summary.GenerateSummary(r.Context(), h.store, int32(p.Profile.ID), selection.Timeframe, title)
+	stats, err := summary.GenerateSummary(r.Context(), h.store, int32(p.Profile.ID), selection.Timeframe, title, now)
 	if err != nil {
 		log.Printf("HTML rewind summary failed: %v", err)
 		h.fail(w, p, http.StatusInternalServerError)
@@ -55,8 +56,8 @@ func (h *Pages) serveRewind(w http.ResponseWriter, r *http.Request, p LivePage) 
 	}
 	page := &RewindPage{
 		Title: title, Year: selection.Year, Month: selection.Month, ShowTime: selection.ShowTime,
-		InProgress: selection.InProgress, Timezone: loc.String(), Stats: stats,
-		RangeLabel: p.Locale.DateTime(stats.IntervalFrom.In(loc)) + " – " + p.Locale.DateTime(stats.IntervalTo.In(loc)),
+		InProgress: selection.InProgress, Stats: stats,
+		RangeLabel: rangeLabel(p.Locale, stats.IntervalFrom.In(loc), stats.IntervalTo.In(loc)),
 		Empty:      len(stats.TopArtists) == 0 || len(stats.TopAlbums) == 0 || len(stats.TopTracks) == 0,
 	}
 	artistGroup, albumGroup, trackGroup := RewindGroup{Title: translated(p.Locale, "rewind.top_artist", "Top Artist")}, RewindGroup{Title: translated(p.Locale, "rewind.top_album", "Top Album")}, RewindGroup{Title: translated(p.Locale, "rewind.top_track", "Top Track")}
@@ -78,6 +79,13 @@ func (h *Pages) serveRewind(w http.ResponseWriter, r *http.Request, p LivePage) 
 	page.Yearly.Label = translated(p.Locale, "rewind.yearly", page.Yearly.Label)
 	p.Rewind, p.Title, p.Timezone, p.Params = page, title, loc.String(), selection.Query
 	h.render(w, p)
+}
+
+// rangeLabel renders the local date and time without the zone: the query
+// timezone is internal to the recorte and must not be labeled to the user
+// (ISSUE-176, user decision 20/11/2026).
+func rangeLabel(v *i18n.View, from, to time.Time) string {
+	return v.Date(from) + from.Format(" 15:04:05") + " – " + v.Date(to) + to.Format(" 15:04:05")
 }
 
 // Each destination is fully represented in a link, so all controls work without JS.

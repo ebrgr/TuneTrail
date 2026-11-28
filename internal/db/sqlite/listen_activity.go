@@ -227,21 +227,15 @@ func (s *Sqlite) getListenStreakAt(ctx context.Context, opts db.ListenActivityOp
 	return streak, nil
 }
 
-// GetActiveDays counts distinct local civil dates through the end of the current local day.
-func (s *Sqlite) GetActiveDays(ctx context.Context, tz *time.Location) (int, error) {
-	return s.getActiveDaysAt(ctx, tz, time.Now())
-}
-
-// getActiveDaysAt fixes the clock for a single active-day calculation.
-func (s *Sqlite) getActiveDaysAt(ctx context.Context, tz *time.Location, now time.Time) (int, error) {
+// GetActiveDays counts distinct local civil dates inside the timeframe, so the
+// per-active-day basis comes only from the selected recorte (ISSUE-176).
+func (s *Sqlite) GetActiveDays(ctx context.Context, tf db.Timeframe) (int, error) {
+	tz := tf.Timezone
 	if tz == nil {
 		tz = time.UTC
 	}
-	now = now.In(tz)
-	// Midnight following today is an exclusive bound, including the last second.
-	end := time.Date(now.Year(), now.Month(), now.Day()+1, 12, 0, 0, 0, tz)
-	end = db.CivilDayStart(end)
-	rows, err := s.queryContext(ctx, `SELECT DISTINCT listened_at FROM listens WHERE listened_at < ?`, end.Unix())
+	from, to := db.TimeframeToTimeRange(tf)
+	rows, err := s.queryContext(ctx, `SELECT DISTINCT listened_at FROM listens WHERE listened_at >= ? AND listened_at <= ?`, from.Unix(), to.Unix())
 	if err != nil {
 		return 0, fmt.Errorf("GetActiveDays: %w", err)
 	}

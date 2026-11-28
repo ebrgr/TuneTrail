@@ -107,7 +107,7 @@ func TestDurationPlayedIngestionAndTotals(t *testing.T) {
 		require.NoError(t, err)
 		require.EqualValues(t, 410, total)
 	}
-	rewind, err := summary.GenerateSummary(ctx, s, 1, window, "Rewind")
+	rewind, err := summary.GenerateSummary(ctx, s, 1, window, "Rewind", time.Now())
 	require.NoError(t, err)
 	require.Equal(t, 6, rewind.MinutesListened)
 	require.EqualValues(t, 410, rewind.TopTracks[0].Item.TimeListened)

@@ -22,7 +22,7 @@ func TestGenerateSummaryEmptySQLite(t *testing.T) {
 	}
 	defer store.Close(context.Background())
 	testfixtures.Profile(t, store, 1, "empty", "Empty", 1)
-	result, err := summary.GenerateSummary(context.Background(), store, 1, db.Timeframe{Year: 2024, Month: 2, Timezone: time.UTC}, "February")
+	result, err := summary.GenerateSummary(context.Background(), store, 1, db.Timeframe{Year: 2024, Month: 2, Timezone: time.UTC}, "February", time.Date(2026, 11, 5, 12, 0, 0, 0, time.UTC))
 	if err != nil {
 		t.Fatal(err)
 	}

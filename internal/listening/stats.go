@@ -3,7 +3,10 @@ package listening
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"time"
+
 	"github.com/ebrgr/TuneTrail/internal/db"
 )
 
@@ -32,25 +35,51 @@ func Ratio(a, b int64) float32 {
 	}
 	return float32(a) / float32(b)
 }
+
 func ReadStats(ctx context.Context, s StatsStore, tf db.Timeframe) (Stats, error) {
+	return ReadStatsAt(ctx, s, tf, time.Now())
+}
+
+// ReadStatsAt reads statistics for one timeframe against a single captured
+// clock. The daily average divides the recorte's listens by its civil days
+// (ISSUE-176); days_active is scoped to the recorte, while longest_streak keeps
+// the historical universe documented before the issue.
+func ReadStatsAt(ctx context.Context, s StatsStore, tf db.Timeframe, now time.Time) (Stats, error) {
 	var v Stats
+	var first int64
+	hasFirst := false
+	if tf.AllTime() {
+		var err error
+		first, err = s.GetFirstListenUnix(ctx)
+		switch {
+		case errors.Is(err, db.ErrNotFound):
+		case err != nil:
+			return v, fmt.Errorf("statistics: first listen: %w", err)
+		default:
+			hasFirst = true
+		}
+	}
+	resolved, days, err := db.ResolveDayCount(tf, now, first, hasFirst)
+	if err != nil {
+		return v, fmt.Errorf("statistics: %w", err)
+	}
 	counts := []struct {
 		dst *int64
 		get func(context.Context, db.Timeframe) (int64, error)
 	}{{&v.ListenCount, s.CountListens}, {&v.TrackCount, s.CountTracks}, {&v.AlbumCount, s.CountAlbums}, {&v.ArtistCount, s.CountArtists}}
 	for _, c := range counts {
-		n, err := c.get(ctx, tf)
+		n, err := c.get(ctx, resolved)
 		if err != nil {
 			return v, fmt.Errorf("statistics: %w", err)
 		}
 		*c.dst = n
 	}
-	seconds, err := s.CountTimeListened(ctx, tf)
+	seconds, err := s.CountTimeListened(ctx, resolved)
 	if err != nil {
 		return v, err
 	}
 	v.MinutesListened = seconds / 60
-	v.DaysActive, err = s.GetActiveDays(ctx, tf.Timezone)
+	v.DaysActive, err = s.GetActiveDays(ctx, resolved)
 	if err != nil {
 		return v, err
 	}
@@ -58,7 +87,7 @@ func ReadStats(ctx context.Context, s StatsStore, tf db.Timeframe) (Stats, error
 	if err != nil {
 		return v, err
 	}
-	v.AvgDailyPlays = Ratio(v.ListenCount, int64(v.DaysActive))
+	v.AvgDailyPlays = Ratio(v.ListenCount, days)
 	v.TracksPerArtist = Ratio(v.TrackCount, v.ArtistCount)
 	v.AlbumsPerArtist = Ratio(v.AlbumCount, v.ArtistCount)
 	return v, nil

@@ -26,8 +26,9 @@ func (h *Pages) loadHome(ctx context.Context, p *LivePage) {
 	p.Options.Timeframe = db.Timeframe{From: from.Truncate(time.Second), To: to.Truncate(time.Second), Timezone: loc, Resolved: true}
 	p.KPIs, _, err = readHomeKPIs(ctx, h.store, p.Options.Timeframe)
 	fail("kpis", err)
-	// Historical totals retain the original statistics semantics independently of KPIs.
-	p.Stats, err = listening.ReadStats(ctx, h.store, all)
+	// The all-time totals keep their historical universe; only the daily
+	// average follows the civil-day denominator of the selected semantics.
+	p.Stats, err = listening.ReadStatsAt(ctx, h.store, all, h.options.Now())
 	fail("stats", err)
 	p.Activity, err = readActivity(ctx, h.store, db.ListenActivityOpts{Timezone: loc}, p.WeekStart, 100, h.options.Now())
 	fail("activity", err)

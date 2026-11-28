@@ -35,12 +35,13 @@ type summaryStore interface {
 	db.ListenStore
 }
 
-func GenerateSummary(ctx context.Context, store summaryStore, userId int32, timeframe db.Timeframe, title string) (summary *Summary, err error) {
+func GenerateSummary(ctx context.Context, store summaryStore, userId int32, timeframe db.Timeframe, title string, now time.Time) (summary *Summary, err error) {
 	if userId <= 0 {
 		return nil, fmt.Errorf("profile required")
 	}
 	ctx = db.WithProfile(ctx, userId)
-	timeframe, daycount, err := resolveInterval(ctx, store, timeframe, time.Now())
+	// One captured clock resolves the bounds, the day count and the in-progress cap.
+	timeframe, daycount, err := resolveInterval(ctx, store, timeframe, now)
 	if err != nil {
 		return nil, fmt.Errorf("GenerateSummary: %w", err)
 	}

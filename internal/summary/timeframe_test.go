@@ -34,7 +34,7 @@ func TestSummaryCalendarDayCounts(t *testing.T) {
 		year, month, week int
 		zone              string
 		days              int64
-	}{{2026, 1, 0, "UTC", 31}, {2026, 2, 0, "UTC", 28}, {2024, 2, 0, "UTC", 29}, {2024, 0, 0, "UTC", 366}, {2026, 3, 0, "America/New_York", 31}, {2026, 11, 0, "America/New_York", 30}, {2026, 10, 0, "Australia/Lord_Howe", 31}, {2017, 10, 0, "America/Asuncion", 31}, {1, 1, 0, "UTC", 31}, {9999, 12, 0, "UTC", 31}, {9999, 0, 52, "UTC", 7}}
+	}{{2026, 1, 0, "UTC", 31}, {2026, 2, 0, "UTC", 28}, {2024, 2, 0, "UTC", 29}, {2024, 0, 0, "UTC", 366}, {2026, 3, 0, "America/New_York", 31}, {2026, 9, 0, "America/New_York", 30}, {2026, 10, 0, "Australia/Lord_Howe", 31}, {2017, 10, 0, "America/Asuncion", 31}, {1, 1, 0, "UTC", 31}, {9999, 12, 0, "UTC", 31}, {9999, 0, 52, "UTC", 7}}
 	for _, tc := range cases {
 		tf := db.Timeframe{Year: tc.year, Month: tc.month, Week: tc.week, Timezone: zones[tc.zone]}
 		resolved, days, err := resolveInterval(context.Background(), &firstReader{}, tf, now)
@@ -48,6 +48,52 @@ func TestSummaryCalendarDayCounts(t *testing.T) {
 		}
 	}
 }
+// TestSummaryInProgressDayCounts pins ISSUE-176: a calendar period that
+// contains the query instant is capped at now, counts today in the denominator
+// and keeps a frozen From bound.
+func TestSummaryInProgressDayCounts(t *testing.T) {
+	now := time.Date(2026, 11, 5, 12, 0, 0, 0, time.UTC)
+	zones := map[string]*time.Location{}
+	for _, name := range []string{"UTC", "America/New_York"} {
+		loc, err := time.LoadLocation(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		zones[name] = loc
+	}
+	cases := []struct {
+		tf      db.Timeframe
+		zone    string
+		days    int64
+		fromKey string
+	}{
+		{db.Timeframe{Year: 2026, Month: 11}, "UTC", 5, "2026-11-01"},
+		{db.Timeframe{Month: 11}, "UTC", 5, "2026-11-01"},              // year inferred from now
+		{db.Timeframe{Year: 2026}, "UTC", 309, "2026-01-01"},           // YTD
+		{db.Timeframe{Year: 2026, Week: 45}, "UTC", 4, "2026-11-02"},   // ISO week, today Thursday
+		{db.Timeframe{Week: 45}, "UTC", 4, "2026-11-02"},               // week year inferred from now
+		{db.Timeframe{Year: 2026, Month: 11}, "America/New_York", 5, "2026-11-01"},
+	}
+	for _, tc := range cases {
+		tf := tc.tf
+		tf.Timezone = zones[tc.zone]
+		resolved, days, err := resolveInterval(context.Background(), &firstReader{}, tf, now)
+		if err != nil || days != tc.days || !resolved.Resolved {
+			t.Fatalf("%+v: days=%d %v", tc, days, err)
+		}
+		from, _ := db.TimeframeToTimeRangeAt(tf, now)
+		if !resolved.From.Equal(from) {
+			t.Fatalf("%+v: From=%v want %v", tc, resolved.From, from)
+		}
+		if !resolved.To.Equal(now) {
+			t.Fatalf("%+v: To=%v want %v (capped at the query instant)", tc, resolved.To, now)
+		}
+		if key := resolved.From.In(zones[tc.zone]).Format("2006-01-02"); key != tc.fromKey {
+			t.Fatalf("%+v: From local date %s want %s", tc, key, tc.fromKey)
+		}
+	}
+}
+
 func TestSummaryGenericAndAllTimeIntervals(t *testing.T) {
 	now := time.Date(2026, 11, 5, 12, 0, 0, 0, time.UTC)
 	from := time.Date(2026, 1, 1, 23, 0, 0, 0, time.UTC)

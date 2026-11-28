@@ -45,7 +45,7 @@ func TestActiveDaysUsesCivilDatesNotUTCDays(t *testing.T) {
 	for _, d := range []time.Time{time.Date(2024, 4, 30, 23, 55, 0, 0, loc), time.Date(2024, 5, 1, 0, 5, 0, 0, loc)} {
 		testfixtures.OccurrenceListen(t, s, db.SaveListenOpts{ProfileID: 1, TrackID: 1, Time: d})
 	}
-	days, err := s.GetActiveDays(db.WithProfile(context.Background(), 1), loc)
+	days, err := s.GetActiveDays(db.WithProfile(context.Background(), 1), db.Timeframe{From: time.Time{}, To: time.Now(), Timezone: loc, Resolved: true})
 	require.NoError(t, err)
 	require.Equal(t, 2, days)
 }
@@ -64,7 +64,7 @@ func TestCivilStreakAndBoundsPreserveDatesThroughMidnightDST(t *testing.T) {
 	testfixtures.OccurrenceListen(t, s, db.SaveListenOpts{ProfileID: 2, TrackID: 1, Time: time.Date(2018, 11, 4, 1, 0, 0, 0, loc)})
 	now := time.Date(2018, 11, 4, 12, 0, 0, 0, loc)
 	ctx := db.WithProfile(context.Background(), 1)
-	days, err := s.getActiveDaysAt(ctx, loc, now)
+	days, err := s.GetActiveDays(ctx, db.Timeframe{From: time.Time{}, To: now, Timezone: loc, Resolved: true})
 	require.NoError(t, err)
 	require.Equal(t, 2, days)
 	opts := db.ListenActivityOpts{Year: 2018, Month: 11, Timezone: loc}
@@ -78,7 +78,7 @@ func TestCivilStreakAndBoundsPreserveDatesThroughMidnightDST(t *testing.T) {
 	longest, err := s.getLongestListenStreakAt(ctx, opts, now)
 	require.NoError(t, err)
 	require.Equal(t, 2, longest)
-	other, err := s.getActiveDaysAt(db.WithProfile(context.Background(), 2), loc, now)
+	other, err := s.GetActiveDays(db.WithProfile(context.Background(), 2), db.Timeframe{From: time.Time{}, To: now, Timezone: loc, Resolved: true})
 	require.NoError(t, err)
 	require.Equal(t, 1, other)
 }

@@ -81,7 +81,7 @@ type ListenStore interface {
 	CountTimeListened(ctx context.Context, timeframe Timeframe) (int64, error)
 	CountTimeListenedToItem(ctx context.Context, opts TimeListenedOpts) (int64, error)
 	GetFirstListenUnix(ctx context.Context) (int64, error)
-	GetActiveDays(ctx context.Context, tz *time.Location) (int, error)
+	GetActiveDays(ctx context.Context, tf Timeframe) (int, error)
 	GetListenStreak(ctx context.Context, opts ListenActivityOpts) (int, error)
 	GetLongestListenStreak(ctx context.Context, opts ListenActivityOpts) (int, error)
 }
