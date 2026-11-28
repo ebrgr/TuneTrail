@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.100] - 2026-11-28
+
 ### Added
 
 - Each profile owner can set literal metadata rules (replace an exact value, or remove a prefix or suffix, in title, artist or album) with a preview, applied to new listens sent by players; earlier versions cannot open the upgraded database (ISSUE-193).
