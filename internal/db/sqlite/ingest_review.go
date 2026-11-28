@@ -10,6 +10,8 @@ import (
 	"github.com/google/uuid"
 )
 
+// A pending duplicate is open by definition, and this text matches the predicate of
+// idx_ingest_health_review (ISSUE-204).
 const reviewQueueScope = "state='pending_duplicate'"
 
 const reviewPageSize = 25
@@ -35,6 +37,7 @@ func ingestReviewEnabled(ctx context.Context, tx ingestReviewReader, profile int
 }
 
 // healthReviews reads the requested page and its candidates from one SQLite snapshot.
+// The stored whole seconds are shown in UTC; an unknown time cannot be kept as a listen (ISSUE-204).
 func (s *Sqlite) healthReviews(ctx context.Context, profile int32, page int, health *db.IngestHealth) error {
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
@@ -157,6 +160,7 @@ func (s *Sqlite) ResolveIngestReview(ctx context.Context, profile, actor int32, 
 }
 
 // resolveIngestReview applies one decision inside the caller's writer transaction.
+// A user decision stores its reason explicitly and appends a user revision (ISSUE-204).
 func (s *Sqlite) resolveIngestReview(ctx context.Context, tx *sql.Conn, profile, actor int32, review db.IngestReviewDecision) error {
 	r := claimedReceipt{id: review.Receipt, profile: profile}
 	var state, rule, evidence string

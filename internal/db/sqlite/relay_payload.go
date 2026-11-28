@@ -18,6 +18,7 @@ import (
 // It returns db.ErrNotFound when nothing matches the claim: the item or its
 // accepted receipt is gone, or the claim lost its fence (lease owner, generation
 // or work version). FailRelaySource is fenced too, so a lost claim retires nothing.
+// A receipt without a known time is an invalid source (ISSUE-204).
 func (s *Sqlite) RelayPayload(ctx context.Context, batch relay.Batch, item relay.Item) ([]byte, error) {
 	var version int
 	var snapshot string

@@ -21,6 +21,7 @@ const reviewSingleCandidate = `CASE
 	END`
 
 // ingestReviewBatch selects the oldest eligible receipts and binds the action to those exact versions.
+// A stored receipt time is always readable, so "different" only has to require that it exists (ISSUE-204).
 func ingestReviewBatch(ctx context.Context, tx ingestQueryer, profile int32, value string) ([]db.IngestReviewDecision, string, error) {
 	query := `SELECT e.receipt_id,e.resolution_version,l.event_id
 		FROM ingest_events e CROSS JOIN listens l ON l.profile_id=e.profile_id AND l.event_id=(` + reviewSingleCandidate + `)

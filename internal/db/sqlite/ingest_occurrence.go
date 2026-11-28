@@ -178,6 +178,7 @@ func occurrenceOrigin(r claimedReceipt) string {
 }
 
 // finishOccurrence revalidates ownership before making any catalog writes.
+// A received or retryable state already excludes decided receipts (ISSUE-204).
 func (s *Sqlite) finishOccurrence(ctx context.Context, r claimedReceipt, proof occurrenceProof) error {
 	return s.withIngestWriter(ctx, func(tx *sql.Conn) error {
 		var precision, admissionReason string

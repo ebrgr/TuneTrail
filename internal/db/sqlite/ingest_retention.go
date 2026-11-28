@@ -13,6 +13,7 @@ const observationRetention = 90 * 24 * time.Hour
 // It is an explicit maintenance operation, not a scheduler or an ingest writer.
 // Current snapshots/evidence live in the core; open work and active leases win
 // over retention. A single statement revalidates eligibility on each run.
+// The invalid state alone identifies a closed invalid receipt (ISSUE-204).
 func (s *Sqlite) PurgeClosedIngestDetails(ctx context.Context, now time.Time, limit int) (int64, error) {
 	if limit < 1 || limit > 500 {
 		return 0, fmt.Errorf("purge batch limit must be between 1 and 500")

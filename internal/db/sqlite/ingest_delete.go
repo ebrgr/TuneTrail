@@ -9,6 +9,8 @@ import (
 
 // deleteSelectedActiveReceipts matches unresolved work against the same track
 // selection as the history delete, while the selected listens are still present.
+// A receipt without an event is neither accepted nor duplicate, so excluding invalid
+// leaves exactly the receipts without a final decision (ISSUE-204).
 func deleteSelectedActiveReceipts(ctx context.Context, tx *sql.Tx, profile int32, selection string, args []any) error {
 	// Open receipts need an explicit resolved occurrence, never a title resemblance.
 	parameters := append(append([]any(nil), args...), profile)

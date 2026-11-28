@@ -139,7 +139,7 @@ func isAlreadyRolledBack(err error) bool {
 const receiptColumns = `receipt_id, source_instance_id, coalesce(external_namespace,''), coalesce(external_event_id,''),
 	snapshot_digest, coalesce(batch_digest,''), time_precision, listened_at, original_snapshot, state, digest_version`
 
-// scanReceipt reads the stored receipt and its verdict.
+// scanReceipt reads the stored receipt and its verdict. Its time has whole seconds (ISSUE-204).
 func scanReceipt(row interface{ Scan(...any) error }) (r dedup.Receipt, err error) {
 	var instant sql.NullInt64
 	var snapshot string
@@ -199,7 +199,8 @@ func replayIngest(r *dedup.Receipt) ingest.Result {
 		Pending: r.State != "accepted" && r.State != "duplicate" && r.State != "invalid"}
 }
 
-// receiveActiveItem replays existing keys or inserts a new receipt.
+// receiveActiveItem replays existing keys or inserts a new receipt, which stores its admission
+// result explicitly until it is decided (ISSUE-204).
 func receiveActiveItem(ctx context.Context, tx *sql.Conn, b ingest.Batch, i preparedReceipt, source, batchID, batchDigest, v2BatchDigest, legacyBatchDigest string, batchConflict bool) (ingest.Result, error) {
 	previous, err := findKey(ctx, tx, b, i.Item, source)
 	if errors.Is(err, errReceiptKeyConflict) {
@@ -265,7 +266,8 @@ func receiveActiveItem(ctx context.Context, tx *sql.Conn, b ingest.Batch, i prep
 }
 
 // ReadFileReceipts returns checkpoints in absolute ordinal order, independent of staging.
-// Pass -1 to begin and the last returned ordinal to continue.
+// Pass -1 to begin and the last returned ordinal to continue. A checkpoint time has whole
+// seconds, and a receipt without a known time is an error (ISSUE-204).
 func (s *Sqlite) ReadFileReceipts(ctx context.Context, profile int32, format, digest string, after int) ([]ingest.FileReceipt, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT item_ordinal,receipt_id,original_snapshot,listened_at,time_precision,state,
 		coalesce(json_extract(evidence,'$.ignored_alias_conflicts'),0), coalesce(json_extract(evidence,'$.ignored_mbid_conflicts'),0)

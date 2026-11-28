@@ -30,6 +30,7 @@ func (s *Sqlite) ingestNow() time.Time {
 }
 
 // retryIngest reschedules or parks this claim in the same update that releases its lease.
+// Only a receipt without a final decision can be rescheduled (ISSUE-204).
 func (s *Sqlite) retryIngest(ctx context.Context, r claimedReceipt, cause error) error {
 	now := s.ingestNow()
 	var next, parked, reason any
@@ -73,6 +74,7 @@ func (s *Sqlite) warnParkedIngest(ctx context.Context, key ingestAlertKey, now t
 }
 
 // rejectIngest closes deterministic input errors and records the decision atomically.
+// resolved_at is the only decision time of the receipt (ISSUE-204).
 func (s *Sqlite) rejectIngest(ctx context.Context, r claimedReceipt, reason string) error {
 	return s.withIngestWriter(ctx, func(tx *sql.Conn) error {
 		now := s.ingestNow().Unix()

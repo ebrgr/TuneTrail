@@ -14,6 +14,7 @@ const trustedReplayReason = `["trusted_external_replay"]`
 
 // reviewTrustedReplay keeps one review receipt per resolved external key. The
 // original receipt retains the unique key and remains linked to its listen.
+// The pending replay stores its whole result and keeps its automatic revision (ISSUE-204).
 func reviewTrustedReplay(ctx context.Context, tx *sql.Conn, batch ingest.Batch, item ingest.Item, original, batchID string, fallback ingest.Result) (ingest.Result, error) {
 	enabled, err := ingestReviewEnabled(ctx, tx, batch.ProfileID)
 	if err != nil || !enabled {

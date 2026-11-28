@@ -62,6 +62,7 @@ func (s *Sqlite) resolveNextIngest(ctx context.Context, mbzc mbz.MusicBrainzCall
 }
 
 // resolveIngestClaim uses the attempt context through the decision commit.
+// An unknown receipt time rejects the receipt (ISSUE-204).
 func (s *Sqlite) resolveIngestClaim(ctx context.Context, receipt claimedReceipt, snapshot string, instant sql.NullInt64, mbzc mbz.MusicBrainzCaller) error {
 	if !instant.Valid {
 		return s.rejectIngest(ctx, receipt, "invalid_listened_at")
@@ -102,6 +103,8 @@ func (s *Sqlite) resolveIngestClaim(ctx context.Context, receipt claimedReceipt,
 }
 
 // claimNextIngest reads a due receipt and atomically reserves its lease.
+// The receipt time is returned only when stored as an integer, so damaged values are
+// rejected by the resolver instead of failing the claim. Due states are open by definition (ISSUE-204).
 func (s *Sqlite) claimNextIngest(ctx context.Context) (claimedReceipt, string, sql.NullInt64, error) {
 	clock := s.ingestNow()
 	now := clock.Unix()
