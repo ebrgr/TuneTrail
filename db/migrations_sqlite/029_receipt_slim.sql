@@ -487,6 +487,10 @@ BEGIN
     INSERT OR IGNORE INTO enrichment_jobs(receipt_id) VALUES(NEW.receipt_id);
 END;
 -- +goose StatementEnd
+-- Fail atomically if any rebuilt relationship is invalid.
+CREATE TEMP TABLE migration204_check(value INTEGER CHECK(value=0));
+INSERT INTO migration204_check SELECT count(*) FROM pragma_foreign_key_check;
+DROP TABLE migration204_check;
 
 -- +goose Down
 CREATE TEMP TABLE slim204_downgrade_guard (restore_verified_backup INTEGER CHECK(restore_verified_backup=0));

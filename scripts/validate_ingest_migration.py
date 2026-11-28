@@ -55,6 +55,11 @@ def check(path, version):
             assert conn.execute("""SELECT count(*) FROM sqlite_master WHERE name IN
                 ('relay_delivery_gate','relay_sent_archive','ingest_event_details','outbox_details')""").fetchone() == (0,)
             assert not columns & {"mode", "resolver_variant", "delivery_policy"}
+        if version >= 29:
+            # One decision time, a whole-second receipt instant and a derived normal result (ISSUE-204).
+            types = {row[1]: row[2] for row in conn.execute("PRAGMA table_xinfo(ingest_events)")}
+            assert "closed_at" not in types and types["listened_at"] == "INTEGER"
+            assert {"stored_reason_codes", "stored_evidence", "stored_rule_version"} <= set(types)
         assert conn.execute('PRAGMA foreign_key_check').fetchall() == []
 
 

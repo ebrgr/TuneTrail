@@ -382,6 +382,18 @@ func TestBootstrapV2KeepsListensPerProfile(t *testing.T) {
 	firstCount, first := perUser(`SELECT track_id,listened_at,client FROM listens WHERE user_id=%d ORDER BY listened_at`, 1)
 	secondCount, second := perUser(`SELECT track_id,listened_at,client FROM listens WHERE user_id=%d ORDER BY listened_at`, 2)
 	require.Equal(t, []int{200, 100}, []int{firstCount, secondCount})
+	// The v2 catalog and accounts keep their legacy columns through the whole jump.
+	catalog := []string{
+		`SELECT id,musicbrainz_id,image FROM artists ORDER BY id`, `SELECT id,musicbrainz_id,image FROM releases ORDER BY id`,
+		`SELECT id,release_id,musicbrainz_id,duration FROM tracks ORDER BY id`,
+		`SELECT artist_id,alias,source,is_primary FROM artist_aliases ORDER BY artist_id,alias`,
+		`SELECT artist_id,release_id,is_primary FROM artist_releases ORDER BY artist_id,release_id`,
+		`SELECT id,username,role,password FROM users ORDER BY id`,
+	}
+	var catalogBefore [][32]byte
+	for _, query := range catalog {
+		catalogBefore = append(catalogBefore, queryDigest(t, store.db, query))
+	}
 
 	path, err := bootstrap(filepath.Dir(source), false)
 	require.NoError(t, err)
@@ -399,6 +411,13 @@ func TestBootstrapV2KeepsListensPerProfile(t *testing.T) {
 		require.Equal(t, want.digest, queryDigest(t, db, `SELECT l.track_id,l.listened_at,l.client `+join+` ORDER BY l.listened_at`))
 	}
 	require.Zero(t, scalar(t, upgraded, `SELECT count(*) FROM ingest_events`))
+	for n, query := range catalog {
+		require.Equal(t, catalogBefore[n], queryDigest(t, db, query), query)
+	}
+	require.Equal(t, 1, scalar(t, upgraded, `PRAGMA foreign_keys`))
+	version, err := schemaVersion(db)
+	require.NoError(t, err)
+	require.Equal(t, currentSchemaVersion, version)
 }
 
 // TestReceiptGuardsAtCurrentSchema exercises the guards rewritten without the legacy columns,
