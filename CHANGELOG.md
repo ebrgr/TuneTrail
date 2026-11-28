@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.98] - 2026-11-28
+
 ### Changed
 
 - Upgrading rewrites the listening history table after the usual backup, saving about 80 bytes per listen; it needs temporary free disk space, the database file does not shrink by itself, and earlier versions cannot open the upgraded database (ISSUE-206).
