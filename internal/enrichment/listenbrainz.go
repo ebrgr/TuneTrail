@@ -116,7 +116,8 @@ func (c *ListenBrainz) Lookup(ctx context.Context, token string, request ListenB
 }
 
 // fetch serializes requests across profiles and caches only successful HTTP responses. A bypassed
-// fetch still writes the fresh answer, so the other listens keep using the refreshed cache.
+// fetch removes the previous answer before consulting and still writes the fresh one, so a failure
+// leaves nothing to replay and the other listens keep using the refreshed cache.
 func (c *ListenBrainz) fetch(ctx context.Context, token string, key listenBrainzKey, bypass bool) (cachedListenBrainzMatch, bool) {
 	select {
 	case c.gate <- struct{}{}:
@@ -124,10 +125,12 @@ func (c *ListenBrainz) fetch(ctx context.Context, token string, key listenBrainz
 	case <-ctx.Done():
 		return cachedListenBrainzMatch{}, false
 	}
-	if !bypass {
-		if cached, ok := c.cache[key]; ok && time.Since(cached.at) < 10*time.Minute {
-			return cached, true
-		}
+	if bypass {
+		// A user-requested reconsult removes the previous in-memory answer before consulting the
+		// mapper, so a failed or deferred consultation cannot replay it for the next listen.
+		delete(c.cache, key)
+	} else if cached, ok := c.cache[key]; ok && time.Since(cached.at) < 10*time.Minute {
+		return cached, true
 	}
 	if time.Now().Before(c.cooldown) {
 		return cachedListenBrainzMatch{}, false

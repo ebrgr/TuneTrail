@@ -324,6 +324,11 @@ func (c *Subsonic) Lookup(ctx context.Context, req Request) Result {
 	key := hex.EncodeToString(digest[:])
 	c.mu.Lock()
 	cached, ok := c.cache[key]
+	if req.BypassCache && ok {
+		// A user-requested reconsult removes the previous in-memory answer before consulting the
+		// server, so a failed consultation cannot replay it for the next listen.
+		delete(c.cache, key)
+	}
 	c.mu.Unlock()
 	if !req.BypassCache && ok && time.Now().Before(cached.until) {
 		return cached.result
