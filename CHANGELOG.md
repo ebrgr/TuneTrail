@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.93] - 2026-11-28
+
 - MusicBrainz mirror URLs with embedded credentials are now rejected, enrichment records only a credential-free instance hash, and startup replaces instances recorded with the raw URL; backups made before this version keep the old text (ISSUE-226).
 
 ## [0.92] - 2026-11-28
