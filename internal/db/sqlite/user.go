@@ -12,7 +12,7 @@ import (
 
 	"github.com/ebrgr/TuneTrail/internal/db"
 	"github.com/ebrgr/TuneTrail/internal/models"
-	"golang.org/x/crypto/bcrypt"
+	"github.com/ebrgr/TuneTrail/internal/passwords"
 )
 
 const (
@@ -158,7 +158,7 @@ func (s *Sqlite) UpdateUser(ctx context.Context, opts db.UpdateUserOpts) error {
 		if err != nil {
 			return fmt.Errorf("UpdateUser: %w", err)
 		}
-		hash, err := bcrypt.GenerateFromPassword([]byte(pw), bcrypt.DefaultCost)
+		hash, err := passwords.Hash([]byte(pw))
 		if err != nil {
 			return fmt.Errorf("UpdateUser: bcrypt: %w", err)
 		}

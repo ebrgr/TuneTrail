@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/ebrgr/TuneTrail/internal/models"
+	"github.com/ebrgr/TuneTrail/internal/passwords"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/crypto/bcrypt"
 )
@@ -24,7 +25,7 @@ func (s rejectedLoginStore) SaveAuthenticatedSession(context.Context, int32, []b
 
 // TestRejectedLoginRunsBcrypt159 observes comparison directly, independent of elapsed time.
 func TestRejectedLoginRunsBcrypt159(t *testing.T) {
-	cost, err := bcrypt.Cost(invalidLoginHash)
+	cost, err := bcrypt.Cost(passwords.Dummy())
 	require.NoError(t, err)
 	require.Equal(t, bcrypt.DefaultCost, cost)
 	for _, tc := range []struct {
@@ -38,7 +39,7 @@ func TestRejectedLoginRunsBcrypt159(t *testing.T) {
 			calls := 0
 			session, err := loginWithCompare(context.Background(), rejectedLoginStore{tc.user}, "account", "test-password", false, func(hash, password []byte) error {
 				calls++
-				require.Equal(t, invalidLoginHash, hash)
+				require.Equal(t, passwords.Dummy(), hash)
 				require.Equal(t, []byte("test-password"), password)
 				return bcrypt.CompareHashAndPassword(hash, password)
 			})

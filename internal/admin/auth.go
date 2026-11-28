@@ -11,6 +11,7 @@ import (
 
 	"github.com/ebrgr/TuneTrail/internal/db"
 	"github.com/ebrgr/TuneTrail/internal/models"
+	"github.com/ebrgr/TuneTrail/internal/passwords"
 	"github.com/google/uuid"
 	"golang.org/x/crypto/bcrypt"
 )
@@ -153,15 +154,6 @@ func Authenticate(ctx context.Context, store SessionReader, id uuid.UUID) (Ident
 	return Identity{User: &actor, SessionID: id}, nil
 }
 
-// invalidLoginHash is generated once at the same cost used by stored credentials.
-var invalidLoginHash = func() []byte {
-	hash, err := bcrypt.GenerateFromPassword([]byte("tunetrail-invalid-login"), bcrypt.DefaultCost)
-	if err != nil {
-		panic(fmt.Errorf("initialize login hash: %w", err))
-	}
-	return hash
-}()
-
 // Login performs bcrypt even for missing or pending accounts and binds sessions to the active hash.
 func Login(ctx context.Context, store LoginStore, username, password string, remember bool) (*models.Session, error) {
 	return loginWithCompare(ctx, store, username, password, remember, bcrypt.CompareHashAndPassword)
@@ -177,7 +169,7 @@ func loginWithCompare(ctx context.Context, store LoginStore, username, password 
 		return nil, fmt.Errorf("login: %w", err)
 	}
 	active := user != nil && user.Status == "active"
-	hash := invalidLoginHash
+	hash := passwords.Dummy()
 	if active {
 		hash = user.Password
 	}

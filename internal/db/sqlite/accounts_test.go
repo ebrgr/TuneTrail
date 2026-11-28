@@ -69,7 +69,10 @@ func TestAccountsMigrationPreservesData(t *testing.T) {
 			require.Equal(t, hash, kept)
 			cost, err := bcrypt.Cost(kept)
 			require.NoError(t, err)
-			require.Equal(t, bcrypt.DefaultCost, cost)
+			// The upgrade keeps the stored hash as is, whatever cost this test binary hashes with.
+			original, err := bcrypt.Cost(hash)
+			require.NoError(t, err)
+			require.Equal(t, original, cost)
 			require.Equal(t, 1, scalar(t, upgraded, `SELECT COUNT(*) FROM sessions WHERE id='keep-session' AND user_id=7`))
 			require.Equal(t, 2, scalar(t, upgraded, `SELECT COUNT(*) FROM users`))
 			require.Equal(t, 1, scalar(t, upgraded, `SELECT COUNT(*) FROM users u JOIN listening_profiles p ON p.user_id=u.id WHERE p.id=20 AND status='pending' AND role='user' AND length(password)=0 AND require_login=0`))

@@ -12,6 +12,13 @@ type ingestResolver interface {
 	ResolveNextIngest(context.Context, mbz.MusicBrainzCaller) (bool, error)
 }
 
+// defaultIngestRecoveryInterval is how long the server waits between bursts of resolution.
+const defaultIngestRecoveryInterval = time.Second
+
+// ingestRecoveryInterval differs from the default only in this package's tests, which would
+// otherwise spend most of a second idle after each submission.
+var ingestRecoveryInterval = defaultIngestRecoveryInterval
+
 // startIngestRecovery drains bounded bursts and lets the engine join it on shutdown.
 func startIngestRecovery(ctx context.Context, store any, mbzc mbz.MusicBrainzCaller) <-chan struct{} {
 	done := make(chan struct{})
@@ -22,7 +29,7 @@ func startIngestRecovery(ctx context.Context, store any, mbzc mbz.MusicBrainzCal
 	}
 	go func() {
 		defer close(done)
-		timer := time.NewTicker(time.Second)
+		timer := time.NewTicker(ingestRecoveryInterval)
 		defer timer.Stop()
 		for ctx.Err() == nil {
 			for attempt := 0; attempt < 32 && ctx.Err() == nil; attempt++ {

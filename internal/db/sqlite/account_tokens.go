@@ -9,8 +9,8 @@ import (
 	"time"
 
 	"github.com/ebrgr/TuneTrail/internal/db"
+	"github.com/ebrgr/TuneTrail/internal/passwords"
 	"github.com/google/uuid"
-	"golang.org/x/crypto/bcrypt"
 )
 
 const (
@@ -107,7 +107,7 @@ func (s *Sqlite) RedeemAccountToken(ctx context.Context, username string, digest
 	}
 	// Only the transaction that claimed a valid token can pay the bcrypt cost.
 	// Any error below rolls back consumption along with the password and session changes.
-	hash, err := bcrypt.GenerateFromPassword([]byte(pw), bcrypt.DefaultCost)
+	hash, err := passwords.Hash([]byte(pw))
 	if err != nil {
 		return db.ErrInvalidInput
 	}

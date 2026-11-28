@@ -7,10 +7,10 @@ import (
 	"strings"
 
 	"github.com/ebrgr/TuneTrail/internal/db"
-	"golang.org/x/crypto/bcrypt"
+	"github.com/ebrgr/TuneTrail/internal/passwords"
 )
 
-// accountPassword preserves the existing validators, normalization and bcrypt cost.
+// accountPassword preserves the existing validators, normalization and hashing cost.
 func accountPassword(username, password string) ([]byte, error) {
 	if err := validateUsername(username); err != nil {
 		return nil, err
@@ -19,7 +19,7 @@ func accountPassword(username, password string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return bcrypt.GenerateFromPassword([]byte(pw), bcrypt.DefaultCost)
+	return passwords.Hash([]byte(pw))
 }
 
 // identifierCandidate keeps deterministic suffixes inside an ASCII identifier's size limit.
