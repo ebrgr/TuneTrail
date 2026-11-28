@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.94] - 2026-11-28
+
 - Listens without an album now create unknown artists, resolve exact credits after artist merges, and let catalog managers link unresolved credits (ISSUE-242).
 
 ## [0.93] - 2026-11-28
