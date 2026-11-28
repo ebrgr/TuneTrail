@@ -209,6 +209,14 @@ func TestReceiptSlimMigrationFailureKeepsSchema28(t *testing.T) {
 	require.Equal(t, 28, scalar(t, s, `SELECT max(version_id) FROM goose_db_version`))
 	require.NoError(t, checkDatabase(s.db))
 	execSQL(t, s, `DROP TABLE temp.migration204_check`)
+	// A broken relationship found after the rebuild also leaves schema 28 in place.
+	execSQL(t, s, `PRAGMA foreign_keys=OFF;
+		INSERT INTO occurrence_credits(occurrence_id,position,name) VALUES(987654,0,'Orphan');
+		PRAGMA foreign_keys=ON`)
+	require.ErrorContains(t, up(29), "CHECK constraint failed")
+	require.Equal(t, 28, scalar(t, s, `SELECT max(version_id) FROM goose_db_version`))
+	require.Equal(t, 1, scalar(t, s, `SELECT count(*) FROM pragma_table_info('ingest_events') WHERE name='closed_at'`))
+	execSQL(t, s, `DELETE FROM occurrence_credits WHERE occurrence_id=987654`)
 	require.NoError(t, up(29))
 	require.Equal(t, 29, scalar(t, s, `SELECT max(version_id) FROM goose_db_version`))
 }
@@ -366,6 +374,15 @@ func TestAcceptedReceiptStoresNoDerivedResult(t *testing.T) {
 	require.Equal(t, "- - -", stored)
 	require.Equal(t, `["distinct_occurrence_event"] {"precision":"second"} occurrence-v1`, seen)
 	require.Equal(t, []string{"catalog:different"}, revisions)
+
+	// A held receipt stores its whole result, even when the evidence holds only the precision.
+	held := admitOccurrenceFixture(t, s, item, 4000, "held")
+	execSQL(t, s, `UPDATE ingest_events SET stored_reason_codes='["client_batch_conflict"]' WHERE receipt_id=?`, held)
+	resolveOccurrenceFixture(t, s, nil)
+	stored, seen, revisions = receiptShape(t, s, held)
+	require.Equal(t, `["client_batch_conflict"] {"precision":"second"} occurrence-v1`, stored)
+	require.Equal(t, stored, seen)
+	require.Equal(t, []string{"automatic:review"}, revisions)
 }
 
 // TestAcceptedReceiptKeepsMusicBrainzEvidence stores only the part that departs from the normal result.

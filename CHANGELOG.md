@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Each accepted listen now takes about 300 bytes less in a new database; upgrading rewrites the ingestion receipts after the usual backup, needs temporary free disk space and cannot be opened by earlier versions (ISSUE-204).
+
 ## [0.91] - 2026-11-28
 
 - No user-visible changes (ISSUE-247).
