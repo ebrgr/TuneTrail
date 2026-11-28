@@ -75,14 +75,16 @@ func TestNowPlaying189HTTP(t *testing.T) {
 		require.NoError(t, err)
 		require.Zero(t, n, table+" must not be written by playing_now")
 	}
-	// An explicit zero is invalid, rather than a timestamp-free repeat.
-	r = a.request("POST", submit, playingBody189("Second 189", explicit, 180), "first-key", false)
-	require.Equal(t, 200, r.Code, r.Body.String())
-	zeroBody := strings.Replace(playingBody189("Second 189", 0, 180), `"payload":[{`, `"payload":[{"listened_at":0,`, 1)
-	before = time.Now().Unix()
-	r = a.request("POST", submit, zeroBody, "first-key", false)
-	require.Equal(t, 200, r.Code, r.Body.String())
-	require.GreaterOrEqual(t, int64(getJSON(t, a, api)["started_at"].(float64)), before)
+	// Explicit epoch zero and Go's zero-time timestamp are invalid, rather than absent.
+	for _, invalid := range []int64{0, -62135596800} {
+		r = a.request("POST", submit, playingBody189("Second 189", explicit, 180), "first-key", false)
+		require.Equal(t, 200, r.Code, r.Body.String())
+		invalidBody := strings.Replace(playingBody189("Second 189", 0, 180), `"payload":[{`, fmt.Sprintf(`"payload":[{"listened_at":%d,`, invalid), 1)
+		before = time.Now().Unix()
+		r = a.request("POST", submit, invalidBody, "first-key", false)
+		require.Equal(t, 200, r.Code, r.Body.String())
+		require.GreaterOrEqual(t, int64(getJSON(t, a, api)["started_at"].(float64)), before, "invalid timestamp %d", invalid)
+	}
 	// Finalized listens still use durable admission and the original client timestamp.
 	const historical int64 = 1700000000
 	r = a.request("POST", submit, listenBody("single", "Historical 189", historical), "first-key", false)

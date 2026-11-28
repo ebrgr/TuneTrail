@@ -280,6 +280,10 @@ func LbzSubmitListenHandler(store submitListenHandlerStore, mbzc mbz.MusicBrainz
 			var listenedAt time.Time
 			if payload.OriginalListenedAt != "" || payload.ListenedAt != 0 {
 				listenedAt = time.Unix(int64(payload.ListenedAt), 0)
+				// Even Go's zero-time timestamp is an explicit, implausible start.
+				if listenedAt.IsZero() {
+					listenedAt = receivedAt
+				}
 			}
 
 			var artistMbidMap []catalog.ArtistMbidMap
