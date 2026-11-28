@@ -21,6 +21,39 @@ type EnrichmentProvider struct {
 	Eligibility enrichment.Eligibility
 }
 
+// EnrichmentProviderSetting is the effective configuration mirrored into the registry.
+type EnrichmentProviderSetting struct {
+	ID       string
+	Enabled  bool
+	Priority int
+}
+
+// SyncEnrichmentProviderSettings atomically applies a complete set of provider choices.
+// A missing provider or invalid priority rolls back every change in the batch.
+func (s *Sqlite) SyncEnrichmentProviderSettings(ctx context.Context, settings []EnrichmentProviderSetting) error {
+	return s.withIngestWriter(ctx, func(tx *sql.Conn) error {
+		seen := make(map[string]bool, len(settings))
+		for _, setting := range settings {
+			if setting.ID == "" || setting.Priority < 0 || seen[setting.ID] {
+				return fmt.Errorf("invalid enrichment provider setting")
+			}
+			seen[setting.ID] = true
+			result, err := tx.ExecContext(ctx, `UPDATE enrichment_providers SET enabled=?,priority=? WHERE id=?`, setting.Enabled, setting.Priority, setting.ID)
+			if err != nil {
+				return err
+			}
+			count, err := result.RowsAffected()
+			if err != nil {
+				return err
+			}
+			if count != 1 {
+				return fmt.Errorf("unknown enrichment provider %q", setting.ID)
+			}
+		}
+		return nil
+	})
+}
+
 // enrichmentProviderState pairs a descriptor with the process's availability for it and, when the
 // provider exists, the instance its answers are scoped to. The instance feeds the health-center
 // "sem dado" computation, because a mark only covers the instance that answered.
