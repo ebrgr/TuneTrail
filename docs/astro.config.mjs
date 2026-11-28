@@ -40,6 +40,7 @@ export default defineConfig({
             { label: "Multiuser operations", slug: "guides/multiuser-operations" },
             { label: "Importing Data", slug: "guides/importing" },
             { label: "Listening history ingestion", slug: "guides/active-ingestion" },
+            { label: "Metadata rules", slug: "guides/metadata-rules" },
             { label: "Setting up the Scrobbler", slug: "guides/scrobbler" },
             { label: "Editing Data", slug: "guides/editing" },
           ],

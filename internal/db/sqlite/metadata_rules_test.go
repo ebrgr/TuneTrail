@@ -164,7 +164,9 @@ func TestRetryUsesTheRecordedResult(t *testing.T) {
 			require.NoError(t, err)
 			require.NoError(t, s.SetMetadataRuleActive(t.Context(), 1, saved.ID, saved.Revision, true))
 		},
-		"deleted": func(t *testing.T, s *Sqlite, rule ingest.Rule) { require.NoError(t, s.DeleteMetadataRule(t.Context(), 1, rule.ID)) },
+		"deleted": func(t *testing.T, s *Sqlite, rule ingest.Rule) {
+			require.NoError(t, s.DeleteMetadataRule(t.Context(), 1, rule.ID))
+		},
 		"turned off": func(t *testing.T, s *Sqlite, rule ingest.Rule) {
 			require.NoError(t, s.SetMetadataRuleActive(t.Context(), 1, rule.ID, rule.Revision, false))
 		},
