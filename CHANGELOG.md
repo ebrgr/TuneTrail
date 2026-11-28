@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Upgrading rewrites the listening history table after the usual backup, saving about 80 bytes per listen; it needs temporary free disk space, the database file does not shrink by itself, and earlier versions cannot open the upgraded database (ISSUE-206).
+
 ## [0.97] - 2026-11-28
 
 - Configure metadata enrichment sources, their order, limits and connection tests in server settings (ISSUE-220).

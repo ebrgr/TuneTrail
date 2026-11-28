@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -91,7 +92,8 @@ func seedSimplificationHistory(t *testing.T) (*Sqlite, func(int64) error, string
 		DELETE FROM listens WHERE event_id='reused-row';
 		INSERT INTO listens(profile_id,track_id,listened_at,event_id,origin) VALUES(1,1,901,'after-reuse','manual');
 		INSERT INTO listens(profile_id,track_id,listened_at,event_id,origin) VALUES(1,1,902,'newest-deleted','manual');
-		DELETE FROM listens WHERE event_id='newest-deleted'`)
+		DELETE FROM listens WHERE event_id='newest-deleted';
+		UPDATE listens SET user_id=profile_id,duration_played=length(event_id) WHERE event_id<>'legacy-v9'`)
 	require.NotZero(t, scalar(t, s, `SELECT count(*) FROM listens l JOIN listen_export_order x USING(event_id) WHERE l.rowid<>x.sequence`),
 		"the fixture needs export numbers that differ from rowids")
 	return s, up, filename
@@ -158,7 +160,11 @@ func TestSimplificationMigrationFromV30(t *testing.T) {
 	for _, name := range append(slices.Clone(removedTables), removedTriggers...) {
 		require.Zero(t, scalar(t, upgraded, `SELECT count(*) FROM sqlite_schema WHERE name=?`, name), name)
 	}
-	require.Zero(t, scalar(t, upgraded, `PRAGMA legacy_alter_table`))
+	// The column constraints of listens survive the rebuild.
+	for _, change := range []string{`duration_played=-1`, `duration_played=1.5`} {
+		require.ErrorContains(t, upgraded.Exec(`UPDATE listens SET `+change+` WHERE event_id='current-api'`), "CHECK constraint failed", change)
+	}
+	require.ErrorContains(t, upgraded.Exec(`INSERT INTO listens(profile_id,track_id,listened_at,event_id) VALUES(1,1,1,'')`), "CHECK constraint failed")
 
 	// A listen added after the upgrade stays outside the boundary, and the started export ends as it would have.
 	next := insertListen(t, upgraded, 1, 1, "zz-after-upgrade")
@@ -234,6 +240,7 @@ func TestSimplificationMigrationSequenceEdges(t *testing.T) {
 			}
 			upgradeToCurrent(t, s)
 			require.Equal(t, 1, scalar(t, s, `PRAGMA foreign_keys`))
+			require.Zero(t, scalar(t, s, `PRAGMA legacy_alter_table`))
 			require.Equal(t, tc.next, insertListen(t, s, 1, 1, "next"))
 			require.Equal(t, []string{fmt.Sprintf("listens:%d", tc.next)}, column(t, s,
 				`SELECT name||':'||seq FROM sqlite_sequence WHERE name IN ('listens','listens_new','listen_export_order')`))
@@ -337,6 +344,16 @@ func TestListenOriginCheck(t *testing.T) {
 	require.Len(t, registered, 9)
 
 	s := mergeFixture(t)
+	// The CHECK lists exactly the registered origins, none missing and none added.
+	var ddl string
+	require.NoError(t, s.db.QueryRow(`SELECT sql FROM sqlite_schema WHERE type='table' AND name='listens'`).Scan(&ddl))
+	list := regexp.MustCompile(`origin IN \(([^)]*)\)`).FindStringSubmatch(ddl)
+	require.Len(t, list, 2)
+	var accepted []string
+	for _, quoted := range strings.Split(list[1], ",") {
+		accepted = append(accepted, strings.Trim(strings.TrimSpace(quoted), "'"))
+	}
+	require.ElementsMatch(t, registered, accepted)
 	for i, origin := range registered {
 		execSQL(t, s, `INSERT INTO listens(profile_id,track_id,listened_at,origin) VALUES(1,1,?,?)`, 1000+i, origin)
 	}

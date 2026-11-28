@@ -51,9 +51,8 @@ DROP TABLE event_origins;
 PRAGMA legacy_alter_table=ON;
 ALTER TABLE listens_new RENAME TO listens;
 PRAGMA legacy_alter_table=OFF;
+-- The copy leaves a counter row for listens even when it moves no listen, so raising it is enough.
 UPDATE sqlite_sequence SET seq=max(seq,coalesce((SELECT seq FROM stage206_sequence),0)) WHERE name='listens';
-INSERT INTO sqlite_sequence(name,seq) SELECT 'listens',seq FROM stage206_sequence
-    WHERE NOT EXISTS (SELECT 1 FROM sqlite_sequence WHERE name='listens');
 DROP TABLE stage206_sequence;
 -- The indexes and the remaining triggers return in their original order, which keeps the firing order.
 CREATE INDEX idx_listens_profile_listened_at ON listens(profile_id,listened_at);
