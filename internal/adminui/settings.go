@@ -1,10 +1,12 @@
 package adminui
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -13,6 +15,7 @@ import (
 	"github.com/ebrgr/TuneTrail/internal/adminweb"
 	"github.com/ebrgr/TuneTrail/internal/cfg"
 	"github.com/ebrgr/TuneTrail/internal/db"
+	"github.com/ebrgr/TuneTrail/internal/enrichment"
 	"github.com/ebrgr/TuneTrail/internal/i18n"
 	"github.com/ebrgr/TuneTrail/internal/models"
 	"github.com/ebrgr/TuneTrail/internal/relay"
@@ -32,6 +35,8 @@ type settingField struct {
 	Pending    bool
 	Options    []settingOption
 	Overridden bool
+	Concealed  bool
+	Live       bool
 	// Deprecated marks a KOITO_* override that has a TUNETRAIL_* name (ISSUE-111);
 	// CurrentVariable is that new name, shown as the rename suggestion.
 	Deprecated      bool
@@ -57,6 +62,20 @@ type settingsView struct {
 }
 
 var settingsFields = []settingSpec{
+	{"TUNETRAIL_ENRICHMENT_ENABLED", "Enable enrichment", "Enables identification and metadata enrichment.", "bool", "enrichment"},
+	{"TUNETRAIL_ENRICHMENT_NAVIDROME_ENABLED", "Navidrome enabled", "Enable this enrichment source.", "bool", "enrichment"},
+	{"TUNETRAIL_ENRICHMENT_NAVIDROME_PRIORITY", "Navidrome order", "Lower values run first.", "number", "enrichment"},
+	{"TUNETRAIL_ENRICHMENT_NAVIDROME_RATE", "Navidrome request limit", "Maximum requests per second.", "number", "enrichment"},
+	{"TUNETRAIL_ENRICHMENT_NAVIDROME_TIMEOUT", "Navidrome timeout", "Timeout in seconds.", "number", "enrichment"},
+	{"TUNETRAIL_ENRICHMENT_MUSICBRAINZ_ENABLED", "MusicBrainz enabled", "Enable this enrichment source.", "bool", "enrichment"},
+	{"TUNETRAIL_ENRICHMENT_MUSICBRAINZ_PRIORITY", "MusicBrainz order", "Lower values run first.", "number", "enrichment"},
+	{"TUNETRAIL_ENRICHMENT_MUSICBRAINZ_RATE", "MusicBrainz request limit", "Maximum requests per second.", "number", "enrichment"},
+	{"TUNETRAIL_ENRICHMENT_MUSICBRAINZ_TIMEOUT", "MusicBrainz timeout", "Timeout in seconds.", "number", "enrichment"},
+	{"TUNETRAIL_ENRICHMENT_LISTENBRAINZ_ENABLED", "ListenBrainz enabled", "Enable this enrichment source.", "bool", "enrichment"},
+	{"TUNETRAIL_ENRICHMENT_LISTENBRAINZ_PRIORITY", "ListenBrainz order", "Lower values run first.", "number", "enrichment"},
+	{"TUNETRAIL_ENRICHMENT_LISTENBRAINZ_RATE", "ListenBrainz request limit", "Maximum requests per second.", "number", "enrichment"},
+	{"TUNETRAIL_ENRICHMENT_LISTENBRAINZ_TIMEOUT", "ListenBrainz timeout", "Timeout in seconds.", "number", "enrichment"},
+
 	{cfg.RelayAllowHTTPKey, "Allow relay over HTTP", "Allows HTTP for durable relay and validation for every profile, including non-root owners. Prefer destination exceptions. Restart to apply.", "bool", "network"},
 	{cfg.RelayAllowPrivateKey, "Allow relay on private networks", "Allows all profile owners to reach the LAN through GET /validate-token and POST /submit-listens. Loopback and link-local require destination exceptions. Prefer exceptions. Restart to apply.", "bool", "network"},
 	{cfg.LOG_LEVEL_ENV, "Log level", "Controls the detail written to the application log.", "level", "general"},
@@ -73,7 +92,7 @@ var settingsFields = []settingSpec{
 
 // settingGroups is the order of the cards; titles are translated with admin.settings.card.<id>.
 var settingGroups = []struct{ ID, Title string }{
-	{"general", "General and log"}, {"time", "Time"}, {"musicbrainz", "MusicBrainz"},
+	{"enrichment", "Metadata sources"}, {"general", "General and log"}, {"time", "Time"}, {"musicbrainz", "MusicBrainz"},
 	{"images", "Images"}, {"subsonic", "Subsonic"}, {"network", "Network and relay"},
 }
 
@@ -168,6 +187,21 @@ func (h *Handler) renderSettings(r *http.Request, w http.ResponseWriter, id admi
 				}
 			}
 		}
+		// Connection-test responses never echo configured credentials or credential-bearing URLs.
+		if strings.HasPrefix(r.URL.Path, "/admin/settings/enrichment/test/") {
+			credentialURL := false
+			if spec.Name == cfg.MUSICBRAINZ_URL_ENV {
+				if u, err := url.Parse(value); err == nil && u.User != nil {
+					credentialURL = true
+				}
+			}
+			if spec.Name == cfg.SUBSONIC_PARAMS_ENV || credentialURL {
+				field.Concealed = true
+				field.Value = ""
+				field.Saved, field.Effective, field.Active = "—", "—", "—"
+				field.Description = adminText(v.Locale, "admin.enrichment.hidden_credential", "Credentials are hidden in test results. Reload the configuration to edit this field.")
+			}
+		}
 		if spec.Kind == "bool" {
 			field.Options = []settingOption{{"false", adminText(v.Locale, "admin.text.no", "No"), value == "false"}, {"true", adminText(v.Locale, "admin.text.yes", "Yes"), value == "true"}}
 		}
@@ -189,6 +223,8 @@ func (h *Handler) renderSettings(r *http.Request, w http.ResponseWriter, id admi
 				field.Options = append([]settingOption{{value, adminText(v.Locale, "admin.invalid_option", "Invalid: {{.Value}}", "Value", value), true}}, field.Options...)
 			}
 		}
+		// Switches and ordering are applied without a restart after synchronization.
+		field.Live = spec.Group == "enrichment" && (strings.HasSuffix(spec.Name, "_ENABLED") || strings.HasSuffix(spec.Name, "_PRIORITY"))
 		// A restart is needed when the value that will apply differs from the running one.
 		field.Pending = v.StateAvailable && snap.Effective[spec.Name] != snap.Active[spec.Name]
 		fieldsByGroup[spec.Group] = append(fieldsByGroup[spec.Group], field)
@@ -325,6 +361,39 @@ func (h *Handler) settingsAction(w http.ResponseWriter, r *http.Request, id admi
 			return
 		}
 	}
+	if strings.HasPrefix(path, "settings/enrichment/test/") {
+		// Test only server-controlled effective endpoints; submitted addresses are ignored.
+		var testErr error
+		switch strings.TrimPrefix(path, "settings/enrichment/test/") {
+		case "navidrome":
+			base, e := cfg.ValidateSubsonicDraft(current.Effective[cfg.SUBSONIC_URL_ENV], current.Effective[cfg.SUBSONIC_PARAMS_ENV])
+			if e != nil {
+				testErr = e
+			} else {
+				testErr = h.subsonicTest(r.Context(), base, current.Effective[cfg.SUBSONIC_PARAMS_ENV])
+			}
+		case "musicbrainz":
+			base, parseErr := url.Parse(current.Effective[cfg.MUSICBRAINZ_URL_ENV])
+			if parseErr != nil || base == nil || (base.Scheme != "http" && base.Scheme != "https") || base.Hostname() == "" || base.User != nil || base.RawQuery != "" || base.Fragment != "" || base.ForceQuery || base.Opaque != "" {
+				testErr = errors.New("invalid MusicBrainz endpoint")
+			} else {
+				base.Path = strings.TrimRight(base.Path, "/") + "/ws/2/recording"
+				base.RawQuery = "query=rid:00000000-0000-0000-0000-000000000000&fmt=json"
+				testErr = h.enrichmentTest(r.Context(), base.String())
+			}
+		case "listenbrainz":
+			testErr = h.enrichmentTest(r.Context(), enrichment.ListenBrainzBase+"/status/get-dump-info")
+		default:
+			h.fail(w, db.ErrInvalidInput)
+			return
+		}
+		notice, message, status := "Connection succeeded.", "", http.StatusOK
+		if testErr != nil {
+			notice, message, status = "", "Connection could not be validated.", http.StatusBadGateway
+		}
+		h.renderSettings(r, w, id, current, nil, current.Revision, notice, message, status, nil)
+		return
+	}
 	if path == "settings/subsonic/test" {
 		base, err := cfg.ValidateSubsonicDraft(draft[cfg.SUBSONIC_URL_ENV], draft[cfg.SUBSONIC_PARAMS_ENV])
 		notice, message, status := "", "", http.StatusOK
@@ -352,8 +421,31 @@ func (h *Handler) settingsAction(w http.ResponseWriter, r *http.Request, id admi
 			updates[name] = value
 		}
 	}
+	// Serialize file publication and mirror updates across administrator requests.
+	h.settingsApplyMu.Lock()
+	defer h.settingsApplyMu.Unlock()
 	snap, err := h.settings.Save(r.Context(), revision, updates)
 	if err == nil {
+		// Persisted settings are authoritative; a failed mirror is repaired on restart.
+		if syncer, ok := h.store.(interface {
+			SyncEnrichmentProviderSettings(context.Context, []cfg.EnrichmentProviderSetting) error
+		}); ok {
+			if syncErr := syncer.SyncEnrichmentProviderSettings(r.Context(), cfg.EnrichmentSettings(snap.Effective)); syncErr != nil {
+				h.renderSettings(r, w, id, snap, nil, snap.Revision, "", "Configuration was saved, but metadata sources could not be applied. Restart to retry.", http.StatusInternalServerError, nil)
+				return
+			}
+		}
+		if active, ok := h.settings.(interface {
+			MarkEnrichmentApplied(context.Context, map[string]string) error
+		}); ok {
+			if markErr := active.MarkEnrichmentApplied(r.Context(), snap.Effective); markErr != nil {
+				h.renderSettings(r, w, id, snap, nil, snap.Revision, "", "Configuration was saved, but metadata sources could not be applied. Restart to retry.", http.StatusInternalServerError, nil)
+				return
+			}
+			if refreshed, readErr := h.settings.Read(r.Context()); readErr == nil {
+				snap = refreshed
+			}
+		}
 		notice := "Configuration saved. The running server already uses the effective values."
 		if len(updates) == 0 {
 			notice = "No configuration changes to save."
@@ -396,4 +488,25 @@ func (h *Handler) settingsAction(w http.ResponseWriter, r *http.Request, id admi
 		message = localMessage(i18n.ViewOf(w), message) + localMessage(i18n.ViewOf(w), " Saved and running values are temporarily unavailable.")
 	}
 	h.renderSettings(r, w, id, current, draft, revision, "", message, status, nil)
+}
+
+// testEnrichmentEndpoint probes only a preconfigured endpoint and never exposes its response.
+func testEnrichmentEndpoint(ctx context.Context, endpoint string) error {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return err
+	}
+	request.Header.Set("User-Agent", "TuneTrail/metadata-connection-test ( "+cfg.ProjectURL+" )")
+	client := &http.Client{Timeout: 5 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	response, err := client.Do(request)
+	if err != nil {
+		return err
+	}
+	defer response.Body.Close()
+	if response.StatusCode < 200 || response.StatusCode >= 300 {
+		return fmt.Errorf("service unavailable")
+	}
+	return nil
 }

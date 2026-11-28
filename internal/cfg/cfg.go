@@ -51,6 +51,7 @@ const (
 )
 
 type config struct {
+	enrichment              map[string]string
 	relayHTTP, relayPrivate bool
 	webUI                   string
 	bindAddr                string
@@ -170,6 +171,28 @@ func Load(getenv func(string) string, version string) error {
 // loadConfig loads the configuration from environment variables.
 func loadConfig(getenv func(string) string, version string) (*config, error) {
 	cfg := new(config)
+	cfg.enrichment = make(map[string]string)
+	// Enrichment options share the managed configuration precedence.
+	for k, def := range managedDefaults {
+		if strings.HasPrefix(k, "TUNETRAIL_ENRICHMENT_") {
+			v := getenv(k)
+			if v == "" {
+				v = def
+			}
+			cfg.enrichment[k] = v
+		}
+	}
+	// Validate the new options even for installations without conf.toml.
+	validation := make(map[string]string, len(managedDefaults))
+	for k, v := range managedDefaults {
+		validation[k] = v
+	}
+	for k, v := range cfg.enrichment {
+		validation[k] = v
+	}
+	if err := validateManaged(validation); err != nil {
+		return nil, fmt.Errorf("invalid enrichment configuration: %w", err)
+	}
 	cfg.webUI = strings.ToLower(getenv(WEB_UI_ENV))
 	if cfg.webUI == "" {
 		cfg.webUI = "go"
@@ -311,4 +334,38 @@ func parseBool(s string) bool {
 	} else {
 		return false
 	}
+}
+
+// EnrichmentProviderSetting is the effective switch and order mirrored into the registry.
+type EnrichmentProviderSetting struct {
+	ID       string
+	Enabled  bool
+	Priority int
+	// GlobalEnabled is nil only for legacy callers that do not apply the global switch.
+	GlobalEnabled *bool
+}
+
+// EnrichmentSettings converts validated managed values into the registry mirror.
+func EnrichmentSettings(values map[string]string) []EnrichmentProviderSetting {
+	if values == nil {
+		values = managedDefaults
+	}
+	global := values["TUNETRAIL_ENRICHMENT_ENABLED"] == "true"
+	var out []EnrichmentProviderSetting
+	for _, p := range []struct{ key, id string }{{"NAVIDROME", "navidrome-subsonic"}, {"MUSICBRAINZ", "musicbrainz"}, {"LISTENBRAINZ", "listenbrainz"}} {
+		prefix := "TUNETRAIL_ENRICHMENT_" + p.key
+		priority, _ := strconv.Atoi(values[prefix+"_PRIORITY"])
+		out = append(out, EnrichmentProviderSetting{ID: p.id, Enabled: global && values[prefix+"_ENABLED"] == "true", Priority: priority, GlobalEnabled: &global})
+	}
+	return out
+}
+
+// StartupManagedSettings returns the effective values loaded at process startup.
+func StartupManagedSettings() map[string]string {
+	lock.RLock()
+	defer lock.RUnlock()
+	if globalConfig == nil {
+		return nil
+	}
+	return managedFromConfig(globalConfig)
 }

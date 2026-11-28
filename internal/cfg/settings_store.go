@@ -104,7 +104,16 @@ func managedFromConfig(c *config) map[string]string {
 	if c.forceTZ != nil {
 		tz = c.forceTZ.String()
 	}
-	return map[string]string{LOG_LEVEL_ENV: level, MUSICBRAINZ_URL_ENV: c.musicBrainzUrl, MUSICBRAINZ_RATE_LIMIT_ENV: strconv.Itoa(c.musicBrainzRateLimit), DISABLE_MUSICBRAINZ_ENV: strconv.FormatBool(c.disableMusicBrainz), DISABLE_DEEZER_ENV: strconv.FormatBool(c.disableDeezer), DISABLE_COVER_ART_ARCHIVE_ENV: strconv.FormatBool(c.disableCAA), LASTFM_API_KEY_ENV: c.lastfmApiKey, SUBSONIC_URL_ENV: c.subsonicUrl, SUBSONIC_PARAMS_ENV: c.subsonicParams, FORCE_TZ: tz, RelayAllowHTTPKey: strconv.FormatBool(c.relayHTTP), RelayAllowPrivateKey: strconv.FormatBool(c.relayPrivate)}
+	values := map[string]string{LOG_LEVEL_ENV: level, MUSICBRAINZ_URL_ENV: c.musicBrainzUrl, MUSICBRAINZ_RATE_LIMIT_ENV: strconv.Itoa(c.musicBrainzRateLimit), DISABLE_MUSICBRAINZ_ENV: strconv.FormatBool(c.disableMusicBrainz), DISABLE_DEEZER_ENV: strconv.FormatBool(c.disableDeezer), DISABLE_COVER_ART_ARCHIVE_ENV: strconv.FormatBool(c.disableCAA), LASTFM_API_KEY_ENV: c.lastfmApiKey, SUBSONIC_URL_ENV: c.subsonicUrl, SUBSONIC_PARAMS_ENV: c.subsonicParams, FORCE_TZ: tz, RelayAllowHTTPKey: strconv.FormatBool(c.relayHTTP), RelayAllowPrivateKey: strconv.FormatBool(c.relayPrivate)}
+	for k, def := range managedDefaults {
+		if strings.HasPrefix(k, "TUNETRAIL_ENRICHMENT_") {
+			values[k] = def
+			if v, ok := c.enrichment[k]; ok {
+				values[k] = v
+			}
+		}
+	}
+	return values
 }
 
 // settingsRevision distinguishes a missing file from every possible file body.
@@ -154,6 +163,9 @@ func (s *SettingsStore) makeSnapshot(raw []byte, present bool, r *envReader) (Se
 		}
 	}
 	sort.Strings(state.Overridden)
+	if err := validateEnrichment(state.Effective); err != nil {
+		return SettingsSnapshot{}, fmt.Errorf("%w: effective configuration: %v", ErrInvalidSettings, err)
+	}
 	if present {
 		if err := validateManaged(state.Effective); err != nil {
 			return SettingsSnapshot{}, fmt.Errorf("%w: effective configuration: %v", ErrInvalidSettings, err)
@@ -171,6 +183,20 @@ func (s *SettingsStore) makeSnapshot(raw []byte, present bool, r *envReader) (Se
 	}
 	state.RestartRequired = !reflect.DeepEqual(state.Active, state.Effective)
 	return state, nil
+}
+
+// MarkEnrichmentApplied updates the running snapshot after the database mirror is synchronized.
+func (s *SettingsStore) MarkEnrichmentApplied(ctx context.Context, effective map[string]string) error {
+	if err := acquireSettingsGate(ctx); err != nil {
+		return err
+	}
+	defer releaseSettingsGate()
+	for key, value := range effective {
+		if strings.HasPrefix(key, "TUNETRAIL_ENRICHMENT_") && (strings.HasSuffix(key, "_ENABLED") || strings.HasSuffix(key, "_PRIORITY")) {
+			s.active[key] = value
+		}
+	}
+	return nil
 }
 
 // readRawSettings reads a bounded snapshot and leaves reading existing symlinks to the legacy reader.
@@ -330,7 +356,7 @@ func writableSettingsInfo(path string) (os.FileInfo, error) {
 }
 
 // Save validates a partial patch and atomically publishes it only for the expected revision.
-// Keys in updates are the ten KOITO_* constants; no path or _FILE key is accepted.
+// Keys in updates are managed setting names; no path or _FILE key is accepted.
 func (s *SettingsStore) Save(ctx context.Context, expectedRevision string, updates map[string]string) (SettingsSnapshot, error) {
 	// Bound direct service calls before constructing an edited document.
 	total := 0

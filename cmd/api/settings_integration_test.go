@@ -164,7 +164,7 @@ disable_cover_art_archive=true
 	if response.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("API key accessed settings: %d", response.StatusCode)
 	}
-	for _, endpoint := range []string{"/admin/settings/save", "/admin/settings/subsonic/test", "/admin/settings/relay"} {
+	for _, endpoint := range []string{"/admin/settings/save", "/admin/settings/subsonic/test", "/admin/settings/relay", "/admin/settings/enrichment/test/navidrome", "/admin/settings/enrichment/test/musicbrainz", "/admin/settings/enrichment/test/listenbrainz"} {
 		deniedReq, _ := http.NewRequest("POST", base+endpoint, strings.NewReader(""))
 		deniedReq.Header.Set("Authorization", "Token fixture-profile-key")
 		deniedReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -200,7 +200,20 @@ disable_cover_art_archive=true
 		t.Fatal("parameters must be visible")
 	}
 	values := func(page string) url.Values {
-		return url.Values{"csrf_token": {extract(page, "csrf_token")}, "submission_token": {extract(page, "submission_token")}, "revision": {extract(page, "revision")}, cfg.MUSICBRAINZ_URL_ENV: {"https://musicbrainz.org"}, cfg.MUSICBRAINZ_RATE_LIMIT_ENV: {"1"}, cfg.DISABLE_MUSICBRAINZ_ENV: {"true"}, cfg.DISABLE_COVER_ART_ARCHIVE_ENV: {"true"}, cfg.LASTFM_API_KEY_ENV: {""}, cfg.SUBSONIC_URL_ENV: {""}, cfg.SUBSONIC_PARAMS_ENV: {""}, cfg.FORCE_TZ: {""}, cfg.RelayAllowHTTPKey: {"false"}, cfg.RelayAllowPrivateKey: {"false"}}
+		v := url.Values{"csrf_token": {extract(page, "csrf_token")}, "submission_token": {extract(page, "submission_token")}, "revision": {extract(page, "revision")}, cfg.MUSICBRAINZ_URL_ENV: {"https://musicbrainz.org"}, cfg.MUSICBRAINZ_RATE_LIMIT_ENV: {"1"}, cfg.DISABLE_MUSICBRAINZ_ENV: {"true"}, cfg.DISABLE_COVER_ART_ARCHIVE_ENV: {"true"}, cfg.LASTFM_API_KEY_ENV: {""}, cfg.SUBSONIC_URL_ENV: {""}, cfg.SUBSONIC_PARAMS_ENV: {""}, cfg.FORCE_TZ: {""}, cfg.RelayAllowHTTPKey: {"false"}, cfg.RelayAllowPrivateKey: {"false"}}
+		v.Set("TUNETRAIL_ENRICHMENT_ENABLED", "true")
+		for _, source := range []struct{ name, priority string }{{"NAVIDROME", "100"}, {"MUSICBRAINZ", "150"}, {"LISTENBRAINZ", "200"}} {
+			prefix := "TUNETRAIL_ENRICHMENT_" + source.name
+			v.Set(prefix+"_ENABLED", "true")
+			v.Set(prefix+"_PRIORITY", source.priority)
+			v.Set(prefix+"_RATE", "1")
+			timeout := "5"
+			if source.name == "MUSICBRAINZ" {
+				timeout = "20"
+			}
+			v.Set(prefix+"_TIMEOUT", timeout)
+		}
+		return v
 	}
 	for _, name := range []string{cfg.LOG_LEVEL_ENV, cfg.DISABLE_DEEZER_ENV} {
 		pattern := `(?s)<select[^>]*name="` + regexp.QuoteMeta(name) + `"[^>]* disabled`
@@ -217,6 +230,14 @@ disable_cover_art_archive=true
 	original, err := os.ReadFile(conf)
 	if err != nil {
 		t.Fatal(err)
+	}
+	for _, endpoint := range []string{"/admin/settings/enrichment/test/navidrome", "/admin/settings/enrichment/test/musicbrainz", "/admin/settings/enrichment/test/listenbrainz"} {
+		badTest := values(getPage())
+		badTest.Del("csrf_token")
+		status, _, _ := call("POST", endpoint, badTest, "")
+		if status != http.StatusForbidden {
+			t.Fatalf("connection test without CSRF accepted: %s %d", endpoint, status)
+		}
 	}
 	bad := values(page1)
 	bad.Del("csrf_token")

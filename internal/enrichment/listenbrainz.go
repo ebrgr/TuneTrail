@@ -88,6 +88,12 @@ func NewListenBrainz(userAgent string, transport http.RoundTripper) *ListenBrain
 	}
 }
 
+// SetLimits configures the request interval and timeout before the client is used.
+func (c *ListenBrainz) SetLimits(timeout, interval time.Duration) {
+	c.client.Timeout = timeout
+	c.interval = interval
+}
+
 // Lookup sends only text metadata and asks for structured credits when resolving artists.
 func (c *ListenBrainz) Lookup(ctx context.Context, token string, request ListenBrainzRequest) Result {
 	if token == "" {

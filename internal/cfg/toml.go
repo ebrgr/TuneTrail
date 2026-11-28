@@ -52,12 +52,41 @@ type tomlDocument struct {
 		AllowHTTP    *bool `toml:"allow_http"`
 		AllowPrivate *bool `toml:"allow_private_network"`
 	} `toml:"relay"`
+	Enrichment struct {
+		Enabled              *bool `toml:"enabled"`
+		NavidromeEnabled     *bool `toml:"navidrome_enabled"`
+		NavidromePriority    *int  `toml:"navidrome_priority"`
+		NavidromeRate        *int  `toml:"navidrome_rate"`
+		NavidromeTimeout     *int  `toml:"navidrome_timeout"`
+		MusicbrainzEnabled   *bool `toml:"musicbrainz_enabled"`
+		MusicbrainzPriority  *int  `toml:"musicbrainz_priority"`
+		MusicbrainzRate      *int  `toml:"musicbrainz_rate"`
+		MusicbrainzTimeout   *int  `toml:"musicbrainz_timeout"`
+		ListenbrainzEnabled  *bool `toml:"listenbrainz_enabled"`
+		ListenbrainzPriority *int  `toml:"listenbrainz_priority"`
+		ListenbrainzRate     *int  `toml:"listenbrainz_rate"`
+		ListenbrainzTimeout  *int  `toml:"listenbrainz_timeout"`
+	} `toml:"enrichment"`
 	Time struct {
 		ForceTZ *string `toml:"force_tz"`
 	} `toml:"time"`
 }
 
 var managedDefaults = map[string]string{
+	"TUNETRAIL_ENRICHMENT_ENABLED":               "true",
+	"TUNETRAIL_ENRICHMENT_NAVIDROME_ENABLED":     "true",
+	"TUNETRAIL_ENRICHMENT_NAVIDROME_PRIORITY":    "100",
+	"TUNETRAIL_ENRICHMENT_NAVIDROME_RATE":        "1",
+	"TUNETRAIL_ENRICHMENT_NAVIDROME_TIMEOUT":     "5",
+	"TUNETRAIL_ENRICHMENT_MUSICBRAINZ_ENABLED":   "true",
+	"TUNETRAIL_ENRICHMENT_MUSICBRAINZ_PRIORITY":  "150",
+	"TUNETRAIL_ENRICHMENT_MUSICBRAINZ_RATE":      "1",
+	"TUNETRAIL_ENRICHMENT_MUSICBRAINZ_TIMEOUT":   "20",
+	"TUNETRAIL_ENRICHMENT_LISTENBRAINZ_ENABLED":  "true",
+	"TUNETRAIL_ENRICHMENT_LISTENBRAINZ_PRIORITY": "200",
+	"TUNETRAIL_ENRICHMENT_LISTENBRAINZ_RATE":     "1",
+	"TUNETRAIL_ENRICHMENT_LISTENBRAINZ_TIMEOUT":  "5",
+
 	LOG_LEVEL_ENV: "info", MUSICBRAINZ_URL_ENV: defaultMusicBrainzUrl,
 	MUSICBRAINZ_RATE_LIMIT_ENV: "1", DISABLE_MUSICBRAINZ_ENV: "false",
 	DISABLE_DEEZER_ENV: "false", DISABLE_COVER_ART_ARCHIVE_ENV: "false",
@@ -154,6 +183,37 @@ func documentValues(d *tomlDocument) map[string]string {
 			out[k] = strconv.FormatBool(*v)
 		}
 	}
+	putBool("TUNETRAIL_ENRICHMENT_ENABLED", d.Enrichment.Enabled)
+	putBool("TUNETRAIL_ENRICHMENT_NAVIDROME_ENABLED", d.Enrichment.NavidromeEnabled)
+	if d.Enrichment.NavidromePriority != nil {
+		out["TUNETRAIL_ENRICHMENT_NAVIDROME_PRIORITY"] = strconv.Itoa(*d.Enrichment.NavidromePriority)
+	}
+	if d.Enrichment.NavidromeRate != nil {
+		out["TUNETRAIL_ENRICHMENT_NAVIDROME_RATE"] = strconv.Itoa(*d.Enrichment.NavidromeRate)
+	}
+	if d.Enrichment.NavidromeTimeout != nil {
+		out["TUNETRAIL_ENRICHMENT_NAVIDROME_TIMEOUT"] = strconv.Itoa(*d.Enrichment.NavidromeTimeout)
+	}
+	putBool("TUNETRAIL_ENRICHMENT_MUSICBRAINZ_ENABLED", d.Enrichment.MusicbrainzEnabled)
+	if d.Enrichment.MusicbrainzPriority != nil {
+		out["TUNETRAIL_ENRICHMENT_MUSICBRAINZ_PRIORITY"] = strconv.Itoa(*d.Enrichment.MusicbrainzPriority)
+	}
+	if d.Enrichment.MusicbrainzRate != nil {
+		out["TUNETRAIL_ENRICHMENT_MUSICBRAINZ_RATE"] = strconv.Itoa(*d.Enrichment.MusicbrainzRate)
+	}
+	if d.Enrichment.MusicbrainzTimeout != nil {
+		out["TUNETRAIL_ENRICHMENT_MUSICBRAINZ_TIMEOUT"] = strconv.Itoa(*d.Enrichment.MusicbrainzTimeout)
+	}
+	putBool("TUNETRAIL_ENRICHMENT_LISTENBRAINZ_ENABLED", d.Enrichment.ListenbrainzEnabled)
+	if d.Enrichment.ListenbrainzPriority != nil {
+		out["TUNETRAIL_ENRICHMENT_LISTENBRAINZ_PRIORITY"] = strconv.Itoa(*d.Enrichment.ListenbrainzPriority)
+	}
+	if d.Enrichment.ListenbrainzRate != nil {
+		out["TUNETRAIL_ENRICHMENT_LISTENBRAINZ_RATE"] = strconv.Itoa(*d.Enrichment.ListenbrainzRate)
+	}
+	if d.Enrichment.ListenbrainzTimeout != nil {
+		out["TUNETRAIL_ENRICHMENT_LISTENBRAINZ_TIMEOUT"] = strconv.Itoa(*d.Enrichment.ListenbrainzTimeout)
+	}
 	putString(LOG_LEVEL_ENV, d.Logging.Level)
 	putString(MUSICBRAINZ_URL_ENV, d.MusicBrainz.URL)
 	if d.MusicBrainz.RateLimit != nil {
@@ -179,8 +239,55 @@ func baseURL(value, name string) (string, error) {
 	return strings.TrimRight(value, "/"), nil
 }
 
+// validateEnrichment checks all enrichment scalars, including environment overrides.
+func validateEnrichment(v map[string]string) error {
+	if v["TUNETRAIL_ENRICHMENT_ENABLED"] != "true" && v["TUNETRAIL_ENRICHMENT_ENABLED"] != "false" {
+		return fmt.Errorf("enrichment.enabled must be true or false")
+	}
+	if v["TUNETRAIL_ENRICHMENT_NAVIDROME_ENABLED"] != "true" && v["TUNETRAIL_ENRICHMENT_NAVIDROME_ENABLED"] != "false" {
+		return fmt.Errorf("enrichment.navidrome_enabled must be true or false")
+	}
+	if n, e := strconv.Atoi(v["TUNETRAIL_ENRICHMENT_NAVIDROME_PRIORITY"]); e != nil || n < 0 || n > 1000000 {
+		return fmt.Errorf("invalid enrichment.navidrome_priority")
+	}
+	if n, e := strconv.Atoi(v["TUNETRAIL_ENRICHMENT_NAVIDROME_RATE"]); e != nil || n < 1 || n > 100 {
+		return fmt.Errorf("invalid enrichment.navidrome_rate")
+	}
+	if n, e := strconv.Atoi(v["TUNETRAIL_ENRICHMENT_NAVIDROME_TIMEOUT"]); e != nil || n < 1 || n > 60 {
+		return fmt.Errorf("invalid enrichment.navidrome_timeout")
+	}
+	if v["TUNETRAIL_ENRICHMENT_MUSICBRAINZ_ENABLED"] != "true" && v["TUNETRAIL_ENRICHMENT_MUSICBRAINZ_ENABLED"] != "false" {
+		return fmt.Errorf("enrichment.musicbrainz_enabled must be true or false")
+	}
+	if n, e := strconv.Atoi(v["TUNETRAIL_ENRICHMENT_MUSICBRAINZ_PRIORITY"]); e != nil || n < 0 || n > 1000000 {
+		return fmt.Errorf("invalid enrichment.musicbrainz_priority")
+	}
+	if n, e := strconv.Atoi(v["TUNETRAIL_ENRICHMENT_MUSICBRAINZ_RATE"]); e != nil || n < 1 || n > 100 {
+		return fmt.Errorf("invalid enrichment.musicbrainz_rate")
+	}
+	if n, e := strconv.Atoi(v["TUNETRAIL_ENRICHMENT_MUSICBRAINZ_TIMEOUT"]); e != nil || n < 1 || n > 60 {
+		return fmt.Errorf("invalid enrichment.musicbrainz_timeout")
+	}
+	if v["TUNETRAIL_ENRICHMENT_LISTENBRAINZ_ENABLED"] != "true" && v["TUNETRAIL_ENRICHMENT_LISTENBRAINZ_ENABLED"] != "false" {
+		return fmt.Errorf("enrichment.listenbrainz_enabled must be true or false")
+	}
+	if n, e := strconv.Atoi(v["TUNETRAIL_ENRICHMENT_LISTENBRAINZ_PRIORITY"]); e != nil || n < 0 || n > 1000000 {
+		return fmt.Errorf("invalid enrichment.listenbrainz_priority")
+	}
+	if n, e := strconv.Atoi(v["TUNETRAIL_ENRICHMENT_LISTENBRAINZ_RATE"]); e != nil || n < 1 || n > 100 {
+		return fmt.Errorf("invalid enrichment.listenbrainz_rate")
+	}
+	if n, e := strconv.Atoi(v["TUNETRAIL_ENRICHMENT_LISTENBRAINZ_TIMEOUT"]); e != nil || n < 1 || n > 60 {
+		return fmt.Errorf("invalid enrichment.listenbrainz_timeout")
+	}
+	return nil
+}
+
 // validateManaged validates and normalizes a complete managed configuration.
 func validateManaged(v map[string]string) error {
+	if err := validateEnrichment(v); err != nil {
+		return err
+	}
 	switch v[LOG_LEVEL_ENV] {
 	case "debug", "info", "warn", "error", "fatal":
 	default:
@@ -262,6 +369,22 @@ func prepareTOML(r *envReader) (*Document, map[string]string, error) {
 				return nil, nil, r.err
 			}
 			doc.Origins[k] = source
+		}
+		// Validate enrichment overrides even when no TOML exists, including empty _FILE values.
+		values := make(map[string]string, len(managedDefaults))
+		for k, v := range managedDefaults {
+			values[k] = v
+		}
+		for k := range values {
+			if strings.HasPrefix(k, "TUNETRAIL_ENRICHMENT_") {
+				value, origin := r.get(k)
+				if origin != OriginDefault {
+					values[k] = value
+				}
+			}
+		}
+		if err := validateManaged(values); err != nil {
+			return nil, nil, fmt.Errorf("effective configuration: %w", err)
 		}
 		return doc, nil, nil
 	}

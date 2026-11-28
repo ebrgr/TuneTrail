@@ -68,7 +68,7 @@ func (b listenBrainzBinding) prepare(ctx context.Context, c *enrichmentClaim, _ 
 		return enrichmentTarget{}, err
 	}
 	return enrichmentTarget{
-		timeout:      7 * time.Second,
+		timeout:      60 * time.Second,
 		listenBrainz: target,
 		request: enrichment.Request{ProfileID: c.profile, Chain: chain, Generation: target.request.Generation,
 			Snapshot: target.request.Snapshot, Recording: target.request.Recording, Artists: target.request.Artists, Credential: target.token},

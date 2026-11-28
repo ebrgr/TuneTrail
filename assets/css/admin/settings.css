@@ -42,7 +42,11 @@
   .admin-main .settings-card { padding:var(--space-5); }
   .admin-main .settings-actions { bottom:0; }
 }
+/* The larger enrichment card spans the grid and lays its fields out in columns. */
 @media (min-width:64rem) {
+  .admin-main #settings-enrichment { grid-column:1 / -1; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); column-gap:var(--space-4); }
+  .admin-main #settings-enrichment > :is(h2,p,.message,.server-settings-actions) { grid-column:1 / -1; }
+
   .admin-main .settings-grid { grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; }
 }
 /* ISSUE-127: .account-action and .account-secondary (account.css) give every button its hover and pressed

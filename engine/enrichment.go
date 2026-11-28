@@ -16,13 +16,14 @@ type enrichmentResolver interface {
 }
 
 // enrichmentRegistry lists every source this process knows. A source that is not configured is
-// registered as unavailable, so the stored registry still lists it; its order and enabled flag are
-// owner choices kept in the database (ISSUE-214).
+// registered as unavailable, so the stored registry still lists it; the effective configuration
+// determines its enabled flag and order (ISSUE-220).
 func enrichmentRegistry(ctx context.Context, mbzc mbz.MusicBrainzCaller) *enrichment.Registry {
 	registry := enrichment.NewRegistry()
+	values := cfg.StartupManagedSettings()
 	var subsonic enrichment.Provider
 	if cfg.SubsonicEnabled() {
-		client, err := enrichment.NewSubsonic(cfg.SubsonicUrl(), cfg.SubsonicParams(), cfg.UserAgent(), 5*time.Second, time.Second)
+		client, err := enrichment.NewSubsonic(cfg.SubsonicUrl(), cfg.SubsonicParams(), cfg.UserAgent(), time.Duration(enrichmentNumber(values, "NAVIDROME_TIMEOUT", 5))*time.Second, time.Second/time.Duration(enrichmentNumber(values, "NAVIDROME_RATE", 1)))
 		if err == nil {
 			subsonic = client
 		} else {
@@ -32,13 +33,19 @@ func enrichmentRegistry(ctx context.Context, mbzc mbz.MusicBrainzCaller) *enrich
 	// The descriptors are constants and valid, so registration cannot fail.
 	_ = registry.Register(enrichment.SubsonicDescriptor, subsonic)
 	// Relay approval is per receipt and may change without restarting the engine.
-	_ = registry.Register(enrichment.ListenBrainzDescriptor, enrichment.NewListenBrainzProvider(enrichment.NewListenBrainz(cfg.UserAgent(), nil)))
+	lb := enrichment.NewListenBrainz(cfg.UserAgent(), nil)
+	lb.SetLimits(time.Duration(enrichmentNumber(values, "LISTENBRAINZ_TIMEOUT", 5))*time.Second, time.Second/time.Duration(enrichmentNumber(values, "LISTENBRAINZ_RATE", 1)))
+	_ = registry.Register(enrichment.ListenBrainzDescriptor, enrichment.NewListenBrainzProvider(lb))
 	// The resolver and every MusicBrainz provider draw from the one queue of the real client.
 	if budget, ok := mbzc.(enrichment.Budget); ok {
-		registry.SetBudget(enrichment.BudgetMusicBrainz, budget)
+		registry.SetBudget(enrichment.BudgetMusicBrainz, &enrichmentLimit{budget: budget, interval: time.Second / time.Duration(enrichmentNumber(values, "MUSICBRAINZ_RATE", 1))})
 	}
 	// A missing budget leaves the provider visible but unavailable.
-	_ = registry.Register(enrichment.MusicBrainzDescriptor, musicBrainzProvider(ctx, cfg.MusicBrainzUrl(), registry))
+	mb := musicBrainzProvider(ctx, cfg.MusicBrainzUrl(), registry)
+	if mb != nil {
+		mb = enrichmentTimeout{Provider: mb, timeout: time.Duration(enrichmentNumber(values, "MUSICBRAINZ_TIMEOUT", 20)) * time.Second}
+	}
+	_ = registry.Register(enrichment.MusicBrainzDescriptor, mb)
 	return registry
 }
 
@@ -70,7 +77,16 @@ func startEnrichment(ctx context.Context, store any, mbzc mbz.MusicBrainzCaller)
 		return done
 	}
 	registry := enrichmentRegistry(ctx, mbzc)
-	if err := resolver.ConfigureEnrichmentProviders(ctx, registry); err != nil {
+	// Reconcile choices and availability in one startup transaction before processing jobs.
+	var err error
+	if startup, ok := store.(interface {
+		ConfigureEnrichmentProvidersWithSettings(context.Context, *enrichment.Registry, []cfg.EnrichmentProviderSetting) error
+	}); ok {
+		err = startup.ConfigureEnrichmentProvidersWithSettings(ctx, registry, cfg.EnrichmentSettings(cfg.StartupManagedSettings()))
+	} else {
+		err = resolver.ConfigureEnrichmentProviders(ctx, registry)
+	}
+	if err != nil {
 		logger.FromContext(ctx).Warn().Msg("Enrichment queue configuration unavailable")
 		close(done)
 		return done

@@ -43,7 +43,7 @@ func (h *Handler) authorizeAction(r *http.Request, id admin.Identity) error {
 		return admin.AuthorizeAction(id.User, admin.ManageAccount, nil)
 	case "profile/create":
 		return admin.AuthorizeAction(id.User, admin.ManageAccounts, nil)
-	case "settings/save", "settings/subsonic/test", "settings/relay":
+	case "settings/save", "settings/subsonic/test", "settings/relay", "settings/enrichment/test/navidrome", "settings/enrichment/test/musicbrainz", "settings/enrichment/test/listenbrainz":
 		return admin.AuthorizeAction(id.User, admin.ManageServer, nil)
 	}
 	parts := strings.Split(path, "/")

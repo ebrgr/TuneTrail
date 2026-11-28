@@ -43,6 +43,9 @@ func IsAction(path string) bool {
 	if isHealthAction(path) {
 		return true
 	}
+	if path == "/admin/settings/enrichment/test/navidrome" || path == "/admin/settings/enrichment/test/musicbrainz" || path == "/admin/settings/enrichment/test/listenbrainz" {
+		return true
+	}
 	if path == "/admin/redeem" || path == "/admin/login" || path == "/admin/logout" || path == "/admin/account/username" || path == "/admin/account/password" || path == "/admin/profile/create" || path == "/admin/settings/save" || path == "/admin/settings/subsonic/test" || path == "/admin/settings/relay" {
 		return true
 	}

@@ -6,10 +6,11 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/ebrgr/TuneTrail/internal/cfg"
 	"github.com/ebrgr/TuneTrail/internal/enrichment"
 )
 
-// EnrichmentProvider is one stored registry row: the owner's choices (Enabled, Priority) next to
+// EnrichmentProvider is one stored registry row: effective choices (Enabled, Priority) next to
 // what the running process reports (Available) and what the code declares (chains, eligibility).
 type EnrichmentProvider struct {
 	ID          string
@@ -21,16 +22,28 @@ type EnrichmentProvider struct {
 	Eligibility enrichment.Eligibility
 }
 
-// EnrichmentProviderSetting is the effective configuration mirrored into the registry.
-type EnrichmentProviderSetting struct {
-	ID       string
-	Enabled  bool
-	Priority int
-}
-
 // SyncEnrichmentProviderSettings atomically applies a complete set of provider choices.
 // A missing provider or invalid priority rolls back every change in the batch.
-func (s *Sqlite) SyncEnrichmentProviderSettings(ctx context.Context, settings []EnrichmentProviderSetting) error {
+func (s *Sqlite) SyncEnrichmentProviderSettings(ctx context.Context, settings []cfg.EnrichmentProviderSetting) error {
+	// Include descriptors without explicit settings so the global switch covers future sources.
+	s.enrichmentMu.RLock()
+	defaults := make(map[string]cfg.EnrichmentProviderSetting, len(s.enrichmentDefaults))
+	for id, setting := range s.enrichmentDefaults {
+		defaults[id] = setting
+	}
+	s.enrichmentMu.RUnlock()
+	if len(settings) > 0 && settings[0].GlobalEnabled != nil {
+		known := make(map[string]bool, len(settings))
+		for _, setting := range settings {
+			known[setting.ID] = true
+		}
+		for id, setting := range defaults {
+			if !known[id] {
+				setting.Enabled = setting.Enabled && *settings[0].GlobalEnabled
+				settings = append(settings, setting)
+			}
+		}
+	}
 	return s.withIngestWriter(ctx, func(tx *sql.Conn) error {
 		seen := make(map[string]bool, len(settings))
 		for _, setting := range settings {
@@ -66,15 +79,15 @@ type enrichmentProviderState struct {
 // ConfigureEnrichment keeps the ISSUE-174 call: whether a Subsonic server is configured. The
 // ListenBrainz provider is always attached, and each receipt still needs an approved relay.
 func (s *Sqlite) ConfigureEnrichment(ctx context.Context, subsonicConfigured bool) error {
-	return s.configureEnrichment(ctx, []enrichmentProviderState{
+	return s.configureEnrichment(ctx, nil, []enrichmentProviderState{
 		{enrichment.SubsonicDescriptor, subsonicConfigured, ""},
 		{enrichment.ListenBrainzDescriptor, true, enrichment.ListenBrainzBase},
 	})
 }
 
 // ConfigureEnrichmentProviders reconciles the stored registry with the providers of this process.
-// Missing rows are inserted with the default order, which is how a new source appears without a
-// migration; the owner's enabled flag and priority are kept for rows that already exist.
+// Missing rows are inserted with the default order; existing choices are preserved by this legacy
+// entry point. The engine uses ConfigureEnrichmentProvidersWithSettings to apply configuration.
 func (s *Sqlite) ConfigureEnrichmentProviders(ctx context.Context, registry *enrichment.Registry) error {
 	var states []enrichmentProviderState
 	for _, descriptor := range registry.Descriptors() {
@@ -84,10 +97,34 @@ func (s *Sqlite) ConfigureEnrichmentProviders(ctx context.Context, registry *enr
 		}
 		states = append(states, enrichmentProviderState{descriptor, registry.Available(descriptor.ID), instance})
 	}
-	return s.configureEnrichment(ctx, states)
+	return s.configureEnrichment(ctx, nil, states)
 }
 
-func (s *Sqlite) configureEnrichment(ctx context.Context, states []enrichmentProviderState) error {
+// ConfigureEnrichmentProvidersWithSettings reconciles startup availability and effective choices atomically.
+func (s *Sqlite) ConfigureEnrichmentProvidersWithSettings(ctx context.Context, registry *enrichment.Registry, settings []cfg.EnrichmentProviderSetting) error {
+	choices := make(map[string]cfg.EnrichmentProviderSetting, len(settings))
+	for _, choice := range settings {
+		if choice.Priority < 0 || choice.ID == "" {
+			return fmt.Errorf("invalid enrichment provider setting")
+		}
+		if _, ok := choices[choice.ID]; ok {
+			return fmt.Errorf("duplicate enrichment provider")
+		}
+		choices[choice.ID] = choice
+	}
+	var states []enrichmentProviderState
+	for _, descriptor := range registry.Descriptors() {
+		instance := ""
+		if provider, ok := registry.Provider(descriptor.ID); ok {
+			instance = provider.Instance()
+		}
+		states = append(states, enrichmentProviderState{descriptor, registry.Available(descriptor.ID), instance})
+	}
+	return s.configureEnrichment(ctx, choices, states)
+}
+
+// configureEnrichment reconciles the registry and closes work with no available source.
+func (s *Sqlite) configureEnrichment(ctx context.Context, choices map[string]cfg.EnrichmentProviderSetting, states []enrichmentProviderState) error {
 	repaired := false
 	err := s.withIngestWriter(ctx, func(tx *sql.Conn) error {
 		// Replace legacy raw MusicBrainz instances with the credential-free key before this pass
@@ -104,10 +141,26 @@ func (s *Sqlite) configureEnrichment(ctx context.Context, states []enrichmentPro
 		}
 		for _, state := range states {
 			d := state.descriptor
+			choice, configured := choices[d.ID]
+			enabled, priority := !d.Commercial, d.Priority
+			if configured {
+				enabled, priority = choice.Enabled, choice.Priority
+			} else if len(choices) > 0 {
+				// New sources inherit their declared default under the global switch.
+				for _, value := range choices {
+					if value.GlobalEnabled != nil {
+						enabled = enabled && *value.GlobalEnabled
+						configured = true
+					}
+					break
+				}
+			}
 			if _, err := tx.ExecContext(ctx, `INSERT INTO enrichment_providers(id,enabled,available,priority,identity,metadata,eligibility)
-				VALUES(?,1,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET available=excluded.available,
-				identity=excluded.identity,metadata=excluded.metadata,eligibility=excluded.eligibility`,
-				d.ID, state.available, d.Priority, d.In(enrichment.ChainIdentity), d.In(enrichment.ChainMetadata), string(d.Eligibility)); err != nil {
+    VALUES(?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET available=excluded.available,
+    identity=excluded.identity,metadata=excluded.metadata,eligibility=excluded.eligibility,
+    enabled=CASE WHEN ? THEN excluded.enabled ELSE enrichment_providers.enabled END,
+    priority=CASE WHEN ? THEN excluded.priority ELSE enrichment_providers.priority END`,
+				d.ID, enabled, state.available, priority, d.In(enrichment.ChainIdentity), d.In(enrichment.ChainMetadata), string(d.Eligibility), configured, configured); err != nil {
 				return err
 			}
 		}
@@ -156,11 +209,14 @@ func (s *Sqlite) configureEnrichment(ctx context.Context, states []enrichmentPro
 		// enabled and available flags stay in the registry rows and are read at query time.
 		labels := make(map[string]string, len(states))
 		instances := make(map[string]string, len(states))
+		defaults := make(map[string]cfg.EnrichmentProviderSetting, len(states))
 		for _, state := range states {
+			defaults[state.descriptor.ID] = cfg.EnrichmentProviderSetting{ID: state.descriptor.ID, Enabled: !state.descriptor.Commercial, Priority: state.descriptor.Priority}
 			labels[state.descriptor.ID] = state.descriptor.Source
 			instances[state.descriptor.Source] = state.instance
 		}
 		s.enrichmentMu.Lock()
+		s.enrichmentDefaults = defaults
 		s.enrichmentSourceLabels = labels
 		s.enrichmentInstances = instances
 		s.enrichmentMu.Unlock()

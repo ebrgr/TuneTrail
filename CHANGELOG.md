@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Configure metadata enrichment sources, their order, limits and connection tests in server settings (ISSUE-220).
+
 ## [0.96] - 2026-11-28
 
 ### Changed

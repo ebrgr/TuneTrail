@@ -43,7 +43,7 @@ func (h *Handler) action(w http.ResponseWriter, r *http.Request, identity admin.
 	if strings.HasSuffix(path, "/import") {
 		max = 100 << 20
 	}
-	if path == "settings/save" || path == "settings/subsonic/test" {
+	if path == "settings/save" || path == "settings/subsonic/test" || strings.HasPrefix(path, "settings/enrichment/test/") {
 		max = 64 << 10
 	}
 	f, err := h.csrf.ParseSessionForm(w, r, identity, adminweb.FormLimits{MaxBytes: max, TempDir: h.tempDir})
@@ -60,7 +60,7 @@ func (h *Handler) action(w http.ResponseWriter, r *http.Request, identity admin.
 	case "settings/relay":
 		h.relaySettingsAction(w, r, identity, f)
 		return
-	case "settings/save", "settings/subsonic/test":
+	case "settings/save", "settings/subsonic/test", "settings/enrichment/test/navidrome", "settings/enrichment/test/musicbrainz", "settings/enrichment/test/listenbrainz":
 		h.settingsAction(w, r, identity, f, path)
 		return
 	case "logout":

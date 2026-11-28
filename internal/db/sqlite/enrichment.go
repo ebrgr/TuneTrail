@@ -23,8 +23,9 @@ type enrichmentClaim struct {
 }
 
 // enrichmentLease is how long one step may hold the receipt. Every finished step renews it, so a
-// chain of slow sources never loses the lease between providers.
-const enrichmentLease = 60
+// chain of slow sources never loses the lease between providers. The lease exceeds the maximum
+// configured lookup timeout so a healthy response can be committed.
+const enrichmentLease = 120
 
 // enrichmentCatalogFingerprint captures the catalog fields used to bind a lookup.
 const enrichmentCatalogFingerprint = `SELECT json_object(
@@ -196,7 +197,7 @@ func (b snapshotBinding) prepare(ctx context.Context, c *enrichmentClaim, d enri
 			return enrichmentTarget{}, errors.New("metadata identity changed during lookup preparation")
 		}
 	}
-	return enrichmentTarget{request: request, timeout: 20 * time.Second, metadataEvidence: evidence}, nil
+	return enrichmentTarget{request: request, timeout: 60 * time.Second, metadataEvidence: evidence}, nil
 }
 
 // current rejects metadata from a lookup whose declared identifiers changed in flight.
@@ -211,6 +212,14 @@ func (snapshotBinding) current(ctx context.Context, q enrichmentReader, c enrich
 // runEnrichmentStep asks one provider and stores its answer. It reports closed when the receipt
 // can no longer be worked, so the caller stops the chain.
 func (s *Sqlite) runEnrichmentStep(ctx context.Context, c *enrichmentClaim, d enrichment.Descriptor, p enrichment.Provider, chain enrichment.Chain) (enrichmentAnswer, bool, error) {
+	// Recheck the mirror before a call selected by an earlier chain snapshot.
+	var enabled bool
+	if err := s.db.QueryRowContext(ctx, `SELECT enabled AND available FROM enrichment_providers WHERE id=?`, d.ID).Scan(&enabled); err != nil {
+		return enrichmentAnswer{}, false, err
+	}
+	if !enabled {
+		return enrichmentAnswer{status: enrichment.Disabled}, false, nil
+	}
 	// An empty Navidrome answer is scoped to its instance, not to the entire chain.
 	if d.ID == enrichment.SubsonicDescriptor.ID {
 		var absent bool
@@ -443,6 +452,15 @@ func (s *Sqlite) finishEnrichmentStep(ctx context.Context, c enrichmentClaim, d 
 		}
 		if err != nil {
 			return err
+		}
+		// Discard an in-flight response if the source was switched off before commit.
+		var enabled bool
+		if err := tx.QueryRowContext(ctx, `SELECT enabled AND available FROM enrichment_providers WHERE id=?`, d.ID).Scan(&enabled); err != nil {
+			return err
+		}
+		if !enabled {
+			answer.status = enrichment.Disabled
+			return nil
 		}
 		var catalog string
 		if err := tx.QueryRowContext(ctx, enrichmentCatalogFingerprint, c.occurrence).Scan(&catalog); err != nil {

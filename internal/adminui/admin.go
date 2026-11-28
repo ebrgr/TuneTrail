@@ -58,6 +58,7 @@ type Options struct {
 	Languages              *i18n.Catalog
 	Settings               SettingsStore
 	SubsonicTest           func(context.Context, string, string) error
+	EnrichmentTest         func(context.Context, string) error
 	RequireSubmissionToken bool
 	DefaultTheme           string
 	CSRF                   *adminweb.CSRF
@@ -91,6 +92,7 @@ type Handler struct {
 	languages         *i18n.Catalog
 	settings          SettingsStore
 	subsonicTest      func(context.Context, string, string) error
+	enrichmentTest    func(context.Context, string) error
 	requireSubmission bool
 	submissions       map[uuid.UUID]submissionTicket
 	store             Store
@@ -101,6 +103,7 @@ type Handler struct {
 	tmpl              *template.Template
 	entry             http.Handler
 	login             http.Handler
+	settingsApplyMu   sync.Mutex
 	mu                sync.Mutex
 	notices           map[uuid.UUID]notice
 	catalogPlans      map[uuid.UUID]pendingCatalogPlan
@@ -177,6 +180,9 @@ func New(store Store, opts Options) (*Handler, error) {
 	if err != nil {
 		return nil, err
 	}
+	if opts.EnrichmentTest == nil {
+		opts.EnrichmentTest = testEnrichmentEndpoint
+	}
 	if opts.SubsonicTest == nil {
 		opts.SubsonicTest = images.TestSubsonic
 	}
@@ -184,7 +190,7 @@ func New(store Store, opts Options) (*Handler, error) {
 	if opts.Now == nil {
 		opts.Now = time.Now
 	}
-	h := &Handler{now: opts.Now, languages: opts.Languages, settings: opts.Settings, subsonicTest: opts.SubsonicTest, requireSubmission: opts.RequireSubmissionToken, submissions: map[uuid.UUID]submissionTicket{}, store: store, csrf: csrf, tempDir: opts.TempDir, relayClient: opts.RelayClient, musicBrainz: opts.MusicBrainz, tmpl: tmpl, notices: map[uuid.UUID]notice{}, catalogPlans: map[uuid.UUID]pendingCatalogPlan{}}
+	h := &Handler{now: opts.Now, languages: opts.Languages, settings: opts.Settings, subsonicTest: opts.SubsonicTest, enrichmentTest: opts.EnrichmentTest, requireSubmission: opts.RequireSubmissionToken, submissions: map[uuid.UUID]submissionTicket{}, store: store, csrf: csrf, tempDir: opts.TempDir, relayClient: opts.RelayClient, musicBrainz: opts.MusicBrainz, tmpl: tmpl, notices: map[uuid.UUID]notice{}, catalogPlans: map[uuid.UUID]pendingCatalogPlan{}}
 	h.login = http.HandlerFunc(h.postLogin)
 	if opts.LoginMiddleware != nil {
 		h.login = opts.LoginMiddleware(h.login)

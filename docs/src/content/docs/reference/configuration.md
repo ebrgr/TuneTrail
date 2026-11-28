@@ -24,6 +24,22 @@ supplied `deploy/compose.yaml` from `deploy/.env` (`KOITO_DATA_DIR`,
 `KOITO_ADMIN_PASSWORD`, `KOITO_IMAGE_TAG` and similar) belong to Docker
 Compose, not to TuneTrail, and also keep their names until 2.0.
 
+## Metadata enrichment sources
+
+The server configuration card controls identification and metadata enrichment independently of artwork, relay delivery and the ingestion resolver. The global switch disables both enrichment chains without changing the individual choices or deleting metadata. ListenBrainz lookups require the profile's approved relay. The three current sources are enabled by default; future commercial sources start disabled.
+
+All settings below have corresponding environment variables named `TUNETRAIL_ENRICHMENT_` followed by the uppercase key, and accept the `_FILE` suffix. Direct environment values take precedence over `_FILE`, then an explicitly present TOML value, then the default. Environment-controlled fields are locked in the administration form. The database mirrors effective enablement and priority; after a save it is synchronized immediately. If synchronization fails the saved configuration remains authoritative and the next startup retries it.
+
+| `conf.toml` key under `[enrichment]` | Default | Meaning |
+| --- | --- | --- |
+| `enabled` | `true` | Global enrichment switch |
+| `navidrome_enabled`, `musicbrainz_enabled`, `listenbrainz_enabled` | `true` | Per-source switch |
+| `navidrome_priority`, `musicbrainz_priority`, `listenbrainz_priority` | `100`, `150`, `200` | Order in both chains; lower comes first |
+| `navidrome_rate`, `musicbrainz_rate`, `listenbrainz_rate` | `1` | Maximum enrichment requests per second, 1–100 |
+| `navidrome_timeout`, `musicbrainz_timeout`, `listenbrainz_timeout` | `5`, `20`, `5` | Request timeout in seconds, 1–60 |
+
+Switches and order apply when saved. Rate limits and timeouts apply after restart. MusicBrainz enrichment also shares the existing service-wide budget with the resolver, so its actual rate can be lower. Connection tests use server-configured endpoints, and never accept an endpoint from the submitted request.
+
 ## Optional `conf.toml`
 
 Place `conf.toml` in the configured data directory, next to `tunetrail.db`. The

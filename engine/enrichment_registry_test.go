@@ -75,5 +75,5 @@ func TestEnrichmentRegistrySharesTheMusicBrainzQueue(t *testing.T) {
 	require.True(t, enabled.Available(enrichment.MusicBrainzDescriptor.ID))
 	budget, ok := enabled.Budget(enrichment.BudgetMusicBrainz)
 	require.True(t, ok)
-	require.Same(t, client, budget, "the resolver and the providers draw from the same queue")
+	require.Same(t, client, budget.(*enrichmentLimit).budget, "the resolver and the providers draw from the same queue")
 }

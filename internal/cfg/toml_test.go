@@ -304,6 +304,20 @@ allow_http = true
 allow_private_network = true
 [time]
 force_tz = "UTC"
+[enrichment]
+enabled = true
+navidrome_enabled = true
+navidrome_priority = 1
+navidrome_rate = 1
+navidrome_timeout = 1
+musicbrainz_enabled = true
+musicbrainz_priority = 1
+musicbrainz_rate = 1
+musicbrainz_timeout = 1
+listenbrainz_enabled = true
+listenbrainz_priority = 1
+listenbrainz_rate = 1
+listenbrainz_timeout = 1
 `))
 	if err != nil {
 		t.Fatal(err)

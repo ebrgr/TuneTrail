@@ -20,7 +20,7 @@
           <h1>{{tr "admin.text.server_configuration" "Server configuration"}}</h1>
           <p>{{tr
             "admin.text.these_settings_apply_to_the_whole_server_effective_changes_require_a_restart_environment_overrides_retain_priority"
-            "These settings apply to the whole server. Effective changes require a restart; environment overrides retain priority."
+            "These settings apply to the whole server. Some changes require a restart; environment overrides retain priority."
           }}</p>
           {{template "admin/message" (msg "success" "settings-notice" .Notice)}}
           {{template "admin/message" (msg "error" "settings-error" .Error)}}
@@ -68,7 +68,7 @@
                       {{if .Options}}
                         <select
                           id="setting-{{.Name}}"
-                          name="{{.Name}}"{{if .Overridden}}
+                          name="{{.Name}}"{{if or .Overridden .Concealed}}
                           disabled{{end}}
                           aria-describedby="hint-{{.Name}}{{if .Overridden}} override-{{.Name}}{{end}}"
                         >
@@ -80,7 +80,7 @@
                         <input
                           id="setting-{{.Name}}"
                           name="{{.Name}}"
-                          value="{{.Value}}"{{if .Overridden}}
+                          value="{{.Value}}"{{if or .Overridden .Concealed}}
                           disabled{{end}}{{if eq .Kind "number"}}
                           inputmode="numeric"{{end}}
                           maxlength="4096"
@@ -133,7 +133,8 @@
                               </dd>
                             </div>
                             <div>
-                              <dt>{{tr "admin.text.effective_after_restart" "Effective after restart"}}</dt>
+                              <dt>{{if .Live}}{{tr "admin.enrichment.effective" "Effective"}}{{else}}{{tr
+                                "admin.text.effective_after_restart" "Effective after restart"}}{{end}}</dt>
                               <dd>
                                 {{.Effective}}
                                 <small>({{.Source}})</small>
@@ -147,6 +148,17 @@
                         </details>
                       {{end}}
                     </section>
+                  {{end}}
+                  {{if eq .ID "enrichment"}}
+                    <p>{{tr "admin.enrichment.test_help" "Connection tests use the saved server addresses."}}</p>
+                    <div class="server-settings-actions">
+                      <button type="submit" class="account-secondary" formaction="/admin/settings/enrichment/test/navidrome">
+                        {{- tr "admin.enrichment.test_navidrome" "Test Navidrome"}}</button>
+                      <button type="submit" class="account-secondary" formaction="/admin/settings/enrichment/test/musicbrainz">
+                        {{- tr "admin.enrichment.test_musicbrainz" "Test MusicBrainz"}}</button>
+                      <button type="submit" class="account-secondary" formaction="/admin/settings/enrichment/test/listenbrainz">
+                        {{- tr "admin.enrichment.test_listenbrainz" "Test ListenBrainz"}}</button>
+                    </div>
                   {{end}}
                   {{if eq .ID "subsonic"}}
                     <p>{{tr

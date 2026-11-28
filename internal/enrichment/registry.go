@@ -43,7 +43,9 @@ type Descriptor struct {
 	// Chains lists the questions the provider can answer.
 	Chains []Chain
 	// Priority is the default position when no stored priority exists. Lower runs first.
-	Priority    int
+	Priority int
+	// Commercial sources start disabled until explicitly configured.
+	Commercial  bool
 	Eligibility Eligibility
 }
 

@@ -36,6 +36,20 @@ func ManagedSettingNames() []string {
 }
 
 var settingFields = map[string]settingField{
+	"TUNETRAIL_ENRICHMENT_ENABLED":               {"enrichment", "enabled", "bool"},
+	"TUNETRAIL_ENRICHMENT_NAVIDROME_ENABLED":     {"enrichment", "navidrome_enabled", "bool"},
+	"TUNETRAIL_ENRICHMENT_NAVIDROME_PRIORITY":    {"enrichment", "navidrome_priority", "int"},
+	"TUNETRAIL_ENRICHMENT_NAVIDROME_RATE":        {"enrichment", "navidrome_rate", "int"},
+	"TUNETRAIL_ENRICHMENT_NAVIDROME_TIMEOUT":     {"enrichment", "navidrome_timeout", "int"},
+	"TUNETRAIL_ENRICHMENT_MUSICBRAINZ_ENABLED":   {"enrichment", "musicbrainz_enabled", "bool"},
+	"TUNETRAIL_ENRICHMENT_MUSICBRAINZ_PRIORITY":  {"enrichment", "musicbrainz_priority", "int"},
+	"TUNETRAIL_ENRICHMENT_MUSICBRAINZ_RATE":      {"enrichment", "musicbrainz_rate", "int"},
+	"TUNETRAIL_ENRICHMENT_MUSICBRAINZ_TIMEOUT":   {"enrichment", "musicbrainz_timeout", "int"},
+	"TUNETRAIL_ENRICHMENT_LISTENBRAINZ_ENABLED":  {"enrichment", "listenbrainz_enabled", "bool"},
+	"TUNETRAIL_ENRICHMENT_LISTENBRAINZ_PRIORITY": {"enrichment", "listenbrainz_priority", "int"},
+	"TUNETRAIL_ENRICHMENT_LISTENBRAINZ_RATE":     {"enrichment", "listenbrainz_rate", "int"},
+	"TUNETRAIL_ENRICHMENT_LISTENBRAINZ_TIMEOUT":  {"enrichment", "listenbrainz_timeout", "int"},
+
 	LOG_LEVEL_ENV:                 {"logging", "level", "string"},
 	MUSICBRAINZ_URL_ENV:           {"musicbrainz", "url", "string"},
 	MUSICBRAINZ_RATE_LIMIT_ENV:    {"musicbrainz", "rate_limit", "int"},
@@ -49,7 +63,7 @@ var settingFields = map[string]settingField{
 	RelayAllowPrivateKey:          {"relay", "allow_private_network", "bool"},
 	FORCE_TZ:                      {"time", "force_tz", "string"},
 }
-var settingSections = []string{"logging", "musicbrainz", "images", "subsonic", "time", "relay"}
+var settingSections = []string{"logging", "musicbrainz", "images", "subsonic", "time", "relay", "enrichment"}
 
 type byteEdit struct {
 	start, end int

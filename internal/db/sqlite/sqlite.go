@@ -31,6 +31,7 @@ type Sqlite struct {
 	enrichmentMu           sync.RWMutex
 	enrichmentSourceLabels map[string]string
 	enrichmentInstances    map[string]string
+	enrichmentDefaults     map[string]cfg.EnrichmentProviderSetting
 	// absenceKinds lists, per source label, the entity kinds whose definitive empty answers this
 	// process records. Tests replace it with simulated sources.
 	absenceKinds map[string][]db.EnrichmentAbsenceKind
