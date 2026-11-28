@@ -265,6 +265,7 @@ func resolveOccurrence(ctx context.Context, tx *sql.Conn, snapshot ingest.Snapsh
 // resolveStandaloneOccurrence matches only release-less presentations with exact,
 // ordered credits, using linked identities or exact unresolved slots rather than foreign homonyms.
 // Common names share occurrences across profiles; imported identities remain scoped.
+// Matching occurrences already heard by this profile take precedence.
 // A recording MBID supplies no album.
 func resolveStandaloneOccurrence(ctx context.Context, tx *sql.Conn, snapshot ingest.Snapshot, identified map[string]int64, profile int32) (occurrenceMatch, []string, error) {
 	var match occurrenceMatch
@@ -281,7 +282,7 @@ func resolveStandaloneOccurrence(ctx context.Context, tx *sql.Conn, snapshot ing
 	}
 	rows, err := tx.QueryContext(ctx, `
 		WITH credits AS (SELECT key AS position,value->>'name' AS name,value->>'id' AS artist_id FROM json_each(?))
-		SELECT o.id,o.recording_id
+		SELECT o.id,o.recording_id,EXISTS(SELECT 1 FROM listens own WHERE own.track_id=o.id AND own.profile_id=?) AS heard
 		FROM occurrences o
 		WHERE o.release_id IS NULL AND (?='' OR o.recording_id=?)
 		  AND (o.presented_title=? OR EXISTS (
@@ -300,17 +301,28 @@ func resolveStandaloneOccurrence(ctx context.Context, tx *sql.Conn, snapshot ing
                     AND EXISTS (SELECT 1 FROM artist_aliases a WHERE a.artist_id=oc.artist_id AND a.alias=c.name COLLATE BINARY
                         AND (a.is_primary=1 OR a.source NOT LIKE 'ProfileImport:%')
                         AND (a.source NOT LIKE 'ProfileImport:%' OR a.source='ProfileImport:'||?))))))
-		ORDER BY o.id LIMIT 33`, string(credits), mbid, match.recording, snapshot.Title, snapshot.Title, profile, profile, profile, profile)
+		ORDER BY heard DESC,o.id LIMIT 33`, string(credits), profile, mbid, match.recording, snapshot.Title, snapshot.Title, profile, profile, profile, profile)
 	if err != nil {
 		return match, nil, err
 	}
 	defer rows.Close()
 	var candidate occurrenceMatch
 	var candidates []string
+	var preferOwn bool
 	for rows.Next() {
-		if err := rows.Scan(&candidate.id, &candidate.recording); err != nil {
+		var heard bool
+		var row occurrenceMatch
+		if err := rows.Scan(&row.id, &row.recording, &heard); err != nil {
 			return match, nil, err
 		}
+		// Own matches are ordered first; leave other profiles out if any exist.
+		if len(candidates) == 0 {
+			preferOwn = heard
+		}
+		if preferOwn && !heard {
+			break
+		}
+		candidate = row
 		candidates = append(candidates, "occurrence:"+strconv.FormatInt(candidate.id, 10))
 	}
 	if err := rows.Err(); err != nil {

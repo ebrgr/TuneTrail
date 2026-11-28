@@ -659,7 +659,9 @@ func TestOccurrenceStandaloneExactCredits(t *testing.T) {
 
 	execSQL(t, s, `INSERT INTO recordings DEFAULT VALUES;
 		INSERT INTO occurrences(recording_id,presented_title) VALUES(last_insert_rowid(),'Solo');
-		INSERT INTO occurrence_credits(occurrence_id,position,name) VALUES(last_insert_rowid(),0,'Artist')`)
+		INSERT INTO occurrence_credits(occurrence_id,position,name) VALUES(last_insert_rowid(),0,'Artist');
+		INSERT INTO listens(profile_id,track_id,listened_at) VALUES(1,(SELECT max(id) FROM occurrences),2040)`)
+	// Two candidates already heard by the profile still require identity review.
 	id := admitOccurrenceFixture(t, s, ingest.Snapshot{Title: "Solo", Artist: "Artist"}, 2050, "")
 	resolveOccurrenceFixture(t, s, nil)
 	requireReceiptState(t, s, id, "pending_identity")

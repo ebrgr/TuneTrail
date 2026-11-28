@@ -322,3 +322,25 @@ func TestStandaloneCommonHomonymsAcrossProfiles(t *testing.T) {
 		})
 	}
 }
+
+// TestStandaloneProfileCandidatePrecedence keeps a private identity ahead of another profile's match.
+func TestStandaloneProfileCandidatePrecedence(t *testing.T) {
+	s := convertedOccurrenceFixture(t)
+	require.NoError(t, s.SetIngestReview(t.Context(), 2, false))
+	execSQL(t, s, `INSERT INTO artists(id) VALUES(90); INSERT INTO artist_aliases VALUES(90,'Name','ProfileImport:1',1)`)
+	var occurrences []int64
+	for i, profile := range []int32{1, 2, 1, 2} {
+		receipts, err := s.AdmitOccurrence(t.Context(), ingest.Batch{ProfileID: profile, Source: ingest.ShadowSourceListenBrainz, Operation: "single", ReceivedAt: time.Now(), Items: []ingest.Item{{ListenedAt: time.Unix(11000+int64(i)*100, 0), Snapshot: ingest.Snapshot{Title: "Song", Artist: "Name"}}}})
+		require.NoError(t, err)
+		resolveOccurrenceFixture(t, s, nil)
+		requireReceiptState(t, s, receipts[0].ReceiptID, "accepted")
+		var id int64
+		require.NoError(t, s.db.QueryRow(`SELECT occurrence_id FROM ingest_events WHERE receipt_id=?`, receipts[0].ReceiptID).Scan(&id))
+		occurrences = append(occurrences, id)
+	}
+	require.NotEqual(t, occurrences[0], occurrences[1])
+	require.Equal(t, occurrences[0], occurrences[2])
+	require.Equal(t, occurrences[1], occurrences[3])
+	require.Equal(t, 4, scalar(t, s, `SELECT count(*) FROM listens WHERE listened_at>=11000`))
+	require.Zero(t, scalar(t, s, `SELECT count(*) FROM listens l JOIN occurrence_credits c ON c.occurrence_id=l.track_id JOIN artist_aliases a ON a.artist_id=c.artist_id WHERE l.listened_at>=11000 AND a.is_primary=1 AND a.source LIKE 'ProfileImport:%' AND a.source<>'ProfileImport:'||l.profile_id`))
+}
