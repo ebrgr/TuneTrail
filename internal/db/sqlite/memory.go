@@ -15,10 +15,13 @@ import (
 
 // In-memory databases back the tests only; production opens database files and never reaches this.
 
+// memoryMu serializes the creation of in-memory databases: goose keeps its settings in package
+// globals and the first caller builds the template that the others copy.
+var memoryMu sync.Mutex
+
 // memoryTemplate is one database migrated to the current schema, kept open until the process ends,
 // so that a test binary pays for the migrations once instead of once per database.
 var memoryTemplate struct {
-	sync.Mutex
 	db  *sql.DB
 	dsn string
 }
@@ -30,6 +33,7 @@ func memoryDSN() string {
 }
 
 // openMemory opens an empty in-memory database limited to one connection, which keeps it alive.
+// Concurrent callers must hold memoryMu.
 func openMemory(dsn string) (*sql.DB, error) {
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
@@ -56,10 +60,8 @@ func migrateMemory(db *sql.DB, version int64) error {
 
 // copyMemoryTemplate fills an empty database with the migrated template through SQLite's backup
 // API, then draws its own archive identity: migration 014 creates a random one per database.
+// Concurrent callers must hold memoryMu.
 func copyMemoryTemplate(ctx context.Context, dst *sql.DB) error {
-	// Copies are serialized: the first caller builds the template the others read.
-	memoryTemplate.Lock()
-	defer memoryTemplate.Unlock()
 	if memoryTemplate.db == nil {
 		dsn := memoryDSN()
 		template, err := openMemory(dsn)

@@ -79,6 +79,8 @@ func NewInMemory() (*Sqlite, error) {
 // NewInMemoryAtVersion opens an isolated schema for historical migration fixtures. The current
 // version is copied from a per-process template; older versions run their migrations.
 func NewInMemoryAtVersion(version int64) (*Sqlite, error) {
+	memoryMu.Lock()
+	defer memoryMu.Unlock()
 	sqldb, err := openMemory(memoryDSN())
 	if err != nil {
 		return nil, fmt.Errorf("sqlite.NewInMemory: %w", err)
