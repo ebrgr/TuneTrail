@@ -280,6 +280,17 @@ func TestIdentifiersKeepPriorityOverCorrectedText(t *testing.T) {
 			trackOf(t, s, first), trackOf(t, s, second)))
 		require.Regexp(t, `^0:`, recorded(t, s, second))
 	})
+	t.Run("an album position does not hold a corrected album", func(t *testing.T) {
+		s := convertedOccurrenceFixture(t)
+		snapshot := ingest.Snapshot{Title: "Song", Artist: "Artist", Release: "Album (Deluxe)", DiscNumber: 1, TrackNumber: 2}
+		first := listen(t, s, snapshot, 1000)
+		activeRule(t, s, 1, deluxeSuffix)
+		second := listen(t, s, snapshot, 2000)
+		requireReceiptState(t, s, second, "accepted")
+		require.NotEqual(t, trackOf(t, s, first), trackOf(t, s, second))
+		require.Equal(t, "Album", heard(t, s, second)[2])
+		require.Regexp(t, `^0:`, recorded(t, s, second))
+	})
 	t.Run("a verified release MBID wins over a corrected album", func(t *testing.T) {
 		s := convertedOccurrenceFixture(t)
 		snapshot := ingest.Snapshot{Title: "Song", Artist: "Artist", Release: "Album (Deluxe)"}
@@ -321,10 +332,14 @@ func TestIdentifiersKeepPriorityOverCorrectedText(t *testing.T) {
 		execSQL(t, s, `INSERT INTO artists(id) VALUES(501),(502);
 			INSERT INTO artist_aliases VALUES(501,'Twin','Canonical',1),(502,'Twin','Canonical',1)`)
 		activeRule(t, s, 1, topicSuffix)
-		id := listen(t, s, ingest.Snapshot{Title: "New song", Artist: "Twin - Topic", Release: "New album"}, 1000)
+		id := listen(t, s, ingest.Snapshot{Title: "New song", Artist: "Twin - Topic", Release: "New album",
+			ArtistMbidMappings: []ingest.ArtistMapping{{Name: "Twin - Topic", MBID: uuid.NewString()}}}, 1000)
 		requireReceiptState(t, s, id, "accepted")
 		require.Equal(t, "Twin - Topic", heard(t, s, id)[1])
 		require.Regexp(t, `^1:`, recorded(t, s, id))
+		// The unused corrected name gains no received evidence.
+		require.Equal(t, []string{"Twin - Topic"}, column(t, s,
+			`SELECT name FROM enrichment_received_artist_credits WHERE receipt_id=? ORDER BY name`, id))
 	})
 }
 
@@ -363,6 +378,35 @@ func TestCorrectionNeverRemovesMusicBrainzProof(t *testing.T) {
 			require.Equal(t, []string{"Song", "Artist", "Album"}, heard(t, s, id))
 		})
 	}
+}
+
+// TestCorrectedProofKeepsAnIgnoredDeclaration carries over the declaration that failed its canonical
+// lookup under the received text when the corrected text supplies the release proof.
+func TestCorrectedProofKeepsAnIgnoredDeclaration(t *testing.T) {
+	releaseID := uuid.New()
+	track := mbz.MusicBrainzReleaseTrack{Title: "Song [Official Video]", Position: 1, ID: uuid.NewString()}
+	track.Recording.ID = fixtureRecording
+	received := ingest.Snapshot{Title: "Song [Official Video]", Release: "Album (Deluxe)", ReleaseMBID: releaseID.String(),
+		Recording: uuid.NewString()}
+	// The release is published under the corrected name, but the track under the received one: the received
+	// text proves nothing by itself and the corrected text proves only the release.
+	client := &occurrenceReleaseFixture{releases: map[uuid.UUID]*mbz.MusicBrainzRelease{releaseID: {ID: releaseID.String(),
+		Title: "Album", Media: []mbz.MusicBrainzMedium{{Position: 1, Tracks: []mbz.MusicBrainzReleaseTrack{track}}}}}}
+	corrected := received
+	corrected.Release, corrected.Title = "Album", "Song"
+	claim := claimedReceipt{snapshot: corrected, received: &received}
+	proof := verifyReceipt(t.Context(), claim, client, &occurrenceReleaseCache{})
+	require.Equal(t, releaseID.String(), proof.release)
+	require.False(t, proof.ignoreDeclaredRecording)
+	// Under the received album name, the recording lookup of the declaration fails.
+	published := *client.releases[releaseID]
+	published.Title = "Album (Deluxe)"
+	corrected.Release = "Album (Deluxe)"
+	received.Release = "Album (Deluxe)"
+	failing := &occurrenceReleaseFixture{releases: map[uuid.UUID]*mbz.MusicBrainzRelease{releaseID: &published}}
+	proof = verifyReceipt(t.Context(), claimedReceipt{snapshot: corrected, received: &received}, failing, &occurrenceReleaseCache{})
+	require.True(t, proof.ignoreDeclaredRecording)
+	require.Equal(t, releaseID.String(), proof.release)
 }
 
 // TestRelayAndExportOfACorrectedListen forwards the received text, and exports the catalog entry with the
@@ -571,6 +615,16 @@ func TestRulesAreIsolatedByProfile(t *testing.T) {
 	require.Len(t, preview.Items, 1)
 	require.Equal(t, "Theirs [Official Video]", preview.Items[0].After.Title)
 	require.Equal(t, "Y", preview.Items[0].After.Release)
+	// A file import of ListenBrainz history is not a player, and a shortened name cannot scope a rule.
+	_, err = s.AdmitOccurrence(ctx, ingest.Batch{ProfileID: 1, Source: ingest.ShadowSourceFile, FileFormat: "listenbrainz",
+		Operation: "import", FileDigest: ingest.Digest([]byte("origins")), ReceivedAt: time.Now(),
+		Items: []ingest.Item{{ListenedAt: time.Unix(50, 0), Snapshot: ingest.Snapshot{Title: "File", Artist: "Artist", Client: "importer"}}}})
+	require.NoError(t, err)
+	admitPlayer(t, s, 1, ingest.Snapshot{Title: "Long", Artist: "Artist", Client: strings.Repeat("c", 130)}, 60)
+	offered, err := s.MetadataRuleClients(ctx, 1)
+	require.NoError(t, err)
+	require.NotContains(t, offered, "importer")
+	require.NotContains(t, offered, strings.Repeat("c", 120))
 	for profile, client := range map[int32]string{1: "first", 2: "second"} {
 		clients, err := s.MetadataRuleClients(ctx, profile)
 		require.NoError(t, err)

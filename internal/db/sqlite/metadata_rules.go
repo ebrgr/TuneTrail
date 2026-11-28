@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 
 	"github.com/ebrgr/TuneTrail/internal/db"
 	"github.com/ebrgr/TuneTrail/internal/ingest"
@@ -161,12 +162,13 @@ func (s *Sqlite) DeleteMetadataRule(ctx context.Context, profile int32, id int64
 	return err
 }
 
-// MetadataRuleClients reads the origins from the source summary of the health page. That summary shortens
-// names to 120 characters, so a shortened one is left out: a scope compares the whole name.
+// MetadataRuleClients reads the player origins from the source summary of the health page; file imports have
+// their own source instance. That summary shortens names to 120 characters, so a shortened one is left
+// out: a scope compares the whole name.
 func (s *Sqlite) MetadataRuleClients(ctx context.Context, profile int32) ([]string, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT DISTINCT client FROM ingest_source_summary
-		WHERE profile_id=? AND source=? AND client<>'' AND length(client)<120 ORDER BY client LIMIT 100`,
-		profile, ingest.ShadowSourceListenBrainz)
+		WHERE profile_id=? AND source_instance_id=? AND client<>'' AND length(client)<120 ORDER BY client LIMIT 100`,
+		profile, receiptSourcePrefix(ingest.ShadowSourceListenBrainz)+strconv.Itoa(int(profile)))
 	if err != nil {
 		return nil, err
 	}
