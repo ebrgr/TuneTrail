@@ -160,3 +160,52 @@ func TestSchemaVersionRejectsIncompleteV26(t *testing.T) {
 		})
 	}
 }
+
+// TestBootstrapEnrichmentAbsencesFromV26 preserves metadata and creates the negative-answer store.
+func TestBootstrapEnrichmentAbsencesFromV26(t *testing.T) {
+	dir := t.TempDir()
+	path, err := bootstrapAtVersion(dir, true, 26)
+	require.NoError(t, err)
+	db, err := openExisting(path)
+	require.NoError(t, err)
+	s := &Sqlite{db: db}
+	testfixtures.Profile(t, s, 1, "metadata-v26", "Metadata", 100)
+	execSQL(t, s, `INSERT INTO recordings(id) VALUES(1);
+ INSERT INTO occurrences(id,recording_id,presented_title) VALUES(1,1,'Track');
+ INSERT INTO listens(profile_id,track_id,listened_at,event_id) VALUES(1,1,100,'v26-listen');
+ INSERT INTO metadata_sources(id,source,instance) VALUES(1,'fixture','server');
+ INSERT INTO descriptive_metadata(profile_id,occurrence_id,source_id,kind,value,observed_at)
+ VALUES(1,1,1,'genre','Rock','2026-01-01')`)
+	before := queryDigest(t, db, `SELECT * FROM descriptive_metadata`)
+	require.NoError(t, db.Close())
+	_, err = bootstrap(dir, false)
+	require.NoError(t, err)
+	db, err = openExisting(path)
+	require.NoError(t, err)
+	defer db.Close()
+	s = &Sqlite{db: db}
+	require.Equal(t, before, queryDigest(t, db, `SELECT * FROM descriptive_metadata`))
+	require.Equal(t, 1, scalar(t, s, `SELECT count(*) FROM sqlite_schema WHERE type='table' AND name='enrichment_absences'`))
+	require.NoError(t, checkDatabase(db))
+	assertForeignKeys(t, s)
+}
+
+// TestEnrichmentAbsenceCascade checks each parent and the per-entity uniqueness constraint.
+func TestEnrichmentAbsenceCascade(t *testing.T) {
+	s, _, _ := migrationDB(t, currentSchemaVersion)
+	testfixtures.Profile(t, s, 1, "absence-v27", "Absence", 100)
+	execSQL(t, s, `INSERT INTO metadata_sources VALUES(1,'fixture','instance');
+ INSERT INTO recordings(id) VALUES(1); INSERT INTO occurrences(id,recording_id,presented_title) VALUES(1,1,'Track');
+ INSERT INTO releases(id) VALUES(1); INSERT INTO artists(id) VALUES(1);
+ INSERT INTO enrichment_absences(profile_id,id,source_id,occurrence_id) VALUES(1,1,1,1);
+ INSERT INTO enrichment_absences(profile_id,id,source_id,release_id) VALUES(1,2,1,1);
+ INSERT INTO enrichment_absences(profile_id,id,source_id,artist_id) VALUES(1,3,1,1);`)
+	_, err := s.db.Exec(`INSERT INTO enrichment_absences(profile_id,id,source_id,artist_id) VALUES(1,4,1,1)`)
+	require.Error(t, err)
+	execSQL(t, s, `DELETE FROM artists WHERE id=1`)
+	require.Equal(t, 2, scalar(t, s, `SELECT count(*) FROM enrichment_absences`))
+	execSQL(t, s, `DELETE FROM releases WHERE id=1`)
+	require.Equal(t, 1, scalar(t, s, `SELECT count(*) FROM enrichment_absences`))
+	execSQL(t, s, `DELETE FROM occurrences WHERE id=1`)
+	require.Zero(t, scalar(t, s, `SELECT count(*) FROM enrichment_absences`))
+}
