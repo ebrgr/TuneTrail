@@ -14,8 +14,8 @@ import (
 // RelayTarget checks that the credential and permission snapshot still belongs to the claim.
 func (s *Sqlite) RelayTarget(ctx context.Context, batch relay.Batch) (string, string, relay.NetworkPolicy, error) {
 	var endpoint, token string
-	err := s.db.QueryRowContext(ctx, `SELECT p.url,p.token FROM profile_relays p JOIN relay_destinations d USING(profile_id)
-		WHERE p.profile_id=? AND d.generation=? AND d.config_version=? AND d.work_version=? AND d.lease_owner=?`,
+	err := s.db.QueryRowContext(ctx, `SELECT url,token FROM relay_destinations
+		WHERE profile_id=? AND url IS NOT NULL AND generation=? AND config_version=? AND work_version=? AND lease_owner=?`,
 		batch.Profile, batch.Generation, batch.ConfigVersion, batch.Version, batch.Owner).Scan(&endpoint, &token)
 	if err != nil {
 		return "", "", relay.NetworkPolicy{}, err

@@ -19,8 +19,8 @@ import (
 )
 
 // currentSchemaVersion is the latest embedded migration understood by bootstrap.
-// Version 29 slims the accepted receipt (ISSUE-204).
-const currentSchemaVersion = 29
+// Version 29 slims the accepted receipt (ISSUE-204); 30 keeps each relay in one table (ISSUE-205).
+const currentSchemaVersion = 30
 
 const enrichmentPreviewRecovery = "preserve the database and its sidecars, then use a backup or an export from the matching development revision"
 
@@ -187,7 +187,12 @@ func checkDatabase(db *sql.DB) error {
 	if version < 3 || version > currentSchemaVersion {
 		return fmt.Errorf("schema version %d is not a supported consolidated schema", version)
 	}
-	for _, q := range []string{`SELECT id,slug,display_name,avatar_image_id,avatar_icon,created_at FROM listening_profiles LIMIT 0`, `SELECT profile_id FROM listens LIMIT 0`, `SELECT profile_id FROM api_keys LIMIT 0`, `SELECT profile_id,url,token FROM profile_relays LIMIT 0`, `SELECT id,profile_id FROM legacy_relay_binding LIMIT 0`} {
+	// The relay endpoint moved into the queue state table in schema 30 (ISSUE-205).
+	relayTable := "relay_destinations"
+	if version < 30 {
+		relayTable = "profile_relays"
+	}
+	for _, q := range []string{`SELECT id,slug,display_name,avatar_image_id,avatar_icon,created_at FROM listening_profiles LIMIT 0`, `SELECT profile_id FROM listens LIMIT 0`, `SELECT profile_id FROM api_keys LIMIT 0`, `SELECT profile_id,url,token FROM ` + relayTable + ` LIMIT 0`, `SELECT id,profile_id FROM legacy_relay_binding LIMIT 0`} {
 		rows, err := db.Query(q)
 		if err != nil {
 			return fmt.Errorf("incompatible v%d schema: %w", version, err)

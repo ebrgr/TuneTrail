@@ -94,8 +94,7 @@ func TestActiveIngestACK(t *testing.T) {
 	invalid := strings.TrimSuffix(valid, "]}") + `,{"track_metadata":{"track_name":"No artist"}}]}`
 
 	require.NoError(t, a.store.ActivateRelayDelivery(ctx))
-	require.NoError(t, a.store.Exec(`INSERT INTO profile_relays(profile_id,url,token)
-		VALUES(1,'http://127.0.0.1:1','fixture-token')`))
+	require.NoError(t, a.store.SetProfileRelay(ctx, 1, "http://127.0.0.1:1", "fixture-token"))
 	approveFixtureRelay(t, a, 1)
 	response := a.request("POST", path, invalid, "first-key", false)
 	require.Equal(t, http.StatusBadRequest, response.Code, response.Body.String())

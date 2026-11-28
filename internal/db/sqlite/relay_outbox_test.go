@@ -158,16 +158,16 @@ func TestRelayD4KeepsTheLegacyCut(t *testing.T) {
 	s, _, _ := migrationDB(t, 12)
 	testfixtures.Profile(t, s, 1, "one", "One", 0)
 	testfixtures.Profile(t, s, 2, "two", "Two", 0)
-	require.NoError(t, s.SetProfileRelay(t.Context(), 1, "https://relay.test", "fixture"))
+	require.NoError(t, saveRelayBefore30(t, s, 1, "https://relay.test", "fixture"))
 	_, err := s.db.Exec("INSERT INTO profile_ingest_flags(profile_id,active,occurrence_write) VALUES(1,1,1)")
 	require.ErrorContains(t, err, "no relay")
 	execSQL(t, s, "INSERT INTO profile_ingest_flags(profile_id,active,occurrence_write) VALUES(1,1,0),(2,1,1)")
 	_, err = s.db.Exec("UPDATE profile_ingest_flags SET occurrence_write=1 WHERE profile_id=1")
 	require.ErrorContains(t, err, "no relay")
-	require.Error(t, s.SetProfileRelay(t.Context(), 2, "https://relay.test", "fixture"))
+	require.Error(t, saveRelayBefore30(t, s, 2, "https://relay.test", "fixture"))
 	execSQL(t, s, "UPDATE relay_delivery_gate SET policy='durable'")
 	execSQL(t, s, "UPDATE profile_ingest_flags SET occurrence_write=1 WHERE profile_id=1")
-	require.NoError(t, s.SetProfileRelay(t.Context(), 2, "http://127.0.0.1:1", "fixture"))
+	require.NoError(t, saveRelayBefore30(t, s, 2, "http://127.0.0.1:1", "fixture"))
 	_, err = s.db.Exec("UPDATE relay_delivery_gate SET policy='legacy'")
 	require.ErrorContains(t, err, "cannot be reversed")
 }
@@ -549,18 +549,18 @@ func TestRelayGenerationFencesClaim(t *testing.T) {
 
 // TestRelayBootstrapBinding keeps an already configured destination on boot.
 func TestRelayBootstrapBinding(t *testing.T) {
-	s, _, _ := migrationDB(t, 12)
+	s, _, _ := migrationDB(t, currentSchemaVersion)
 	testfixtures.Profile(t, s, 1, "one", "One", 0)
 	execSQL(t, s, "UPDATE users SET role='admin',status='active',password=X'01' WHERE id=1")
 	require.NoError(t, s.SetProfileRelay(t.Context(), 1, "https://relay.test", "fixture"))
 	require.NoError(t, s.InitializeLegacyRelay(t.Context(), "http://ignored.test", "different"))
 	require.Equal(t, 1, scalar(t, s, "SELECT config_version FROM relay_destinations"))
-	require.Equal(t, 1, scalar(t, s, "SELECT count(*) FROM profile_relays WHERE url='https://relay.test'"))
+	require.Equal(t, 1, scalar(t, s, "SELECT count(*) FROM relay_destinations WHERE url='https://relay.test'"))
 }
 
 // TestRelayBootstrapSeedsAdmin covers a new install configured through the environment.
 func TestRelayBootstrapSeedsAdmin(t *testing.T) {
-	s, _, _ := migrationDB(t, 12)
+	s, _, _ := migrationDB(t, currentSchemaVersion)
 	testfixtures.Profile(t, s, 1, "one", "One", 0)
 	execSQL(t, s, "UPDATE users SET role='admin',status='active',password=X'01' WHERE id=1")
 	require.NoError(t, s.InitializeLegacyRelay(t.Context(), "HTTP://127.0.0.1:80/prefix", "fixture"))
@@ -967,7 +967,7 @@ func TestRelayObsoleteArchiveLayout(t *testing.T) {
 
 // TestRelayLegacyDNSFailureKeepsRetryScheduled covers a blank install before DNS is available.
 func TestRelayLegacyDNSFailureKeepsRetryScheduled(t *testing.T) {
-	s, _, _ := migrationDB(t, 12)
+	s, _, _ := migrationDB(t, currentSchemaVersion)
 	testfixtures.Profile(t, s, 1, "one", "One", 0)
 	execSQL(t, s, "UPDATE users SET role='admin',status='active',password=X'01' WHERE id=1")
 	require.NoError(t, s.initializeLegacyRelay(t.Context(), "https://offline.test", "fixture", lookupFixture{}))

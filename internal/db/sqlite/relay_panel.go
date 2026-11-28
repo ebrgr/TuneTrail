@@ -19,10 +19,10 @@ func (s *Sqlite) RelayPolicyProfiles(ctx context.Context, session uuid.UUID, pro
 	if err := checkIngestRoot(ctx, s.db, session); err != nil {
 		return nil, err
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT p.id,p.display_name,coalesce(r.url,''),coalesce(d.pause_class,''),coalesce(d.awaiting_approval,0),
+	rows, err := s.db.QueryContext(ctx, `SELECT p.id,p.display_name,coalesce(d.url,''),coalesce(d.pause_class,''),coalesce(d.awaiting_approval,0),
 		d.pause_class IS NOT NULL AND (d.paused_until IS NULL OR d.paused_until>unixepoch()),
 		coalesce(a.host_port,''),coalesce(a.cidr,''),coalesce(a.origin,''),coalesce(a.allow_http,0),coalesce(a.allow_private,0)
-		FROM listening_profiles p LEFT JOIN profile_relays r ON r.profile_id=p.id
+		FROM listening_profiles p
 		LEFT JOIN relay_destinations d ON d.profile_id=p.id LEFT JOIN relay_allowlist a ON a.profile_id=p.id
 		WHERE (?=0 OR p.id=?) ORDER BY p.id,a.host_port,a.cidr,a.origin`, profile, profile)
 	if err != nil {

@@ -90,7 +90,7 @@ func TestAccountTokenTransaction162(t *testing.T) {
 	_, relay, err := s.GetProfileRelay(ctx, 1)
 	require.NoError(t, err)
 	require.Equal(t, "other-relay", relay)
-	require.Equal(t, 1, scalar(t, s, `SELECT COUNT(*) FROM profile_relays`))
+	require.Equal(t, 1, scalar(t, s, `SELECT COUNT(*) FROM relay_destinations WHERE url IS NOT NULL`))
 	require.Equal(t, 1, scalar(t, s, `SELECT COUNT(*) FROM listens WHERE profile_id=1`))
 	require.Equal(t, 1, scalar(t, s, `SELECT COUNT(*) FROM listens`))
 	require.Equal(t, 1, scalar(t, s, `SELECT COUNT(*) FROM tracks`))

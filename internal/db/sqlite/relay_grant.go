@@ -114,8 +114,7 @@ func (s *Sqlite) RelayGrant(ctx context.Context, session uuid.UUID, profile int3
 func (s *Sqlite) relayGrantEndpoint(ctx context.Context, profile int32) (string, int64, error) {
 	var raw string
 	var version int64
-	err := s.db.QueryRowContext(ctx, `SELECT r.url,d.config_version FROM profile_relays r
-		JOIN relay_destinations d USING(profile_id) WHERE r.profile_id=?`, profile).Scan(&raw, &version)
+	err := s.db.QueryRowContext(ctx, `SELECT url,config_version FROM relay_destinations WHERE profile_id=? AND url IS NOT NULL`, profile).Scan(&raw, &version)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = db.ErrNotFound
 	}
@@ -198,15 +197,15 @@ func (s *Sqlite) ConfirmRelayGrant(ctx context.Context, session uuid.UUID, profi
 func (s *Sqlite) RelayAwaitingApproval(ctx context.Context, profile int32) (bool, error) {
 	var draft bool
 	err := s.db.QueryRowContext(ctx, `SELECT coalesce((SELECT awaiting_approval FROM relay_destinations
-		JOIN profile_relays USING(profile_id) WHERE profile_id=?),0)`, profile).Scan(&draft)
+		WHERE profile_id=? AND url IS NOT NULL),0)`, profile).Scan(&draft)
 	return draft, err
 }
 
 // RelayTestApproved checks the exact approved configuration before an explicit probe.
 func (s *Sqlite) RelayTestApproved(ctx context.Context, profile int32, url, token string) (bool, error) {
 	var approved bool
-	err := s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM profile_relays r
-		JOIN relay_destinations d USING(profile_id) WHERE r.profile_id=? AND r.url=? AND r.token=? AND d.awaiting_approval=0)`,
+	err := s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM relay_destinations
+		WHERE profile_id=? AND url=? AND token=? AND awaiting_approval=0)`,
 		profile, url, token).Scan(&approved)
 	return approved, err
 }

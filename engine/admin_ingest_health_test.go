@@ -27,7 +27,7 @@ func TestIngestHealthIsolation(t *testing.T) {
 	}
 	resolveFixtureHistory(t, a)
 	for _, profile := range []int{1, 2} {
-		require.NoError(t, a.store.Exec(`INSERT INTO profile_relays(profile_id,url,token) VALUES(?,'https://fixture.invalid/private-url','PRIVATE_RELAY_TOKEN')`, profile))
+		require.NoError(t, a.store.SetProfileRelay(t.Context(), int32(profile), "https://fixture.invalid/private-url", "PRIVATE_RELAY_TOKEN"))
 		require.NoError(t, a.store.Exec(`INSERT INTO integrations(id,profile_id,source_type,display_name,token_ref,created_at) VALUES
 			('health:'||?,?,'listenbrainz','Fixture integration '||?,'PRIVATE_TOKEN_REF',0),
 			('relay:'||?,?,'listenbrainz-relay','','PRIVATE_TOKEN_REF',0)`,

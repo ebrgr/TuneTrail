@@ -46,7 +46,7 @@ func insertRelayIntent(ctx context.Context, tx *sql.Conn, r claimedReceipt, even
 	}
 	destination := "relay:" + strconv.FormatInt(int64(r.profile), 10)
 	if _, err := tx.ExecContext(ctx, `INSERT INTO integrations(id,profile_id,source_type,created_at)
-		SELECT ?,profile_id,'listenbrainz-relay',? FROM profile_relays WHERE profile_id=? AND url<>'' AND token<>''
+		SELECT ?,profile_id,'listenbrainz-relay',? FROM relay_destinations WHERE profile_id=? AND url<>'' AND token<>''
 		ON CONFLICT(id) DO NOTHING`, destination, now, r.profile); err != nil {
 		return err
 	}
@@ -54,8 +54,8 @@ func insertRelayIntent(ctx context.Context, tx *sql.Conn, r claimedReceipt, even
 		SELECT ?,d.profile_id,?,?,'listen',?,CASE WHEN d.open_count<100000 THEN 'pending' ELSE 'failed' END,?,
 			CASE WHEN d.open_count<100000 THEN ? END,
 			CASE WHEN d.open_count<100000 THEN '{}' ELSE '{"reason":"queue_capacity"}' END,1,d.generation
-		FROM relay_destinations d JOIN profile_relays p USING(profile_id)
-		WHERE d.profile_id=? AND p.url<>'' AND p.token<>'' AND d.generation=?`,
+		FROM relay_destinations d
+		WHERE d.profile_id=? AND d.url<>'' AND d.token<>'' AND d.generation=?`,
 		uuid.NewString(), destination, event, event, now, now, r.profile, admissionGeneration)
 	return err
 }
@@ -140,8 +140,8 @@ func (s *Sqlite) ClaimRelayBatch(ctx context.Context, now time.Time) (relay.Batc
 	return batch, nil
 }
 
-const relayCandidate = `SELECT d.profile_id FROM relay_destinations d JOIN profile_relays p USING(profile_id)
-	WHERE p.url<>'' AND p.token<>'' AND coalesce(d.lease_until,0)<=?
+const relayCandidate = `SELECT d.profile_id FROM relay_destinations d
+	WHERE d.url<>'' AND d.token<>'' AND coalesce(d.lease_until,0)<=?
 	AND (d.pause_class IS NULL OR d.paused_until<=?)
 	AND (EXISTS (SELECT 1 FROM outbox WHERE profile_id=d.profile_id AND destination_id='relay:'||d.profile_id AND relay_generation=d.generation AND ` + relayDue + ` AND next_attempt_at<=?)
 	OR (d.open_count<100000 AND EXISTS (SELECT 1 FROM outbox WHERE profile_id=d.profile_id AND destination_id='relay:'||d.profile_id AND relay_generation=d.generation AND ` + relayCapacity + `)))
@@ -236,8 +236,8 @@ func (s *Sqlite) RetryRelayItem(ctx context.Context, profile int32, id string, n
 		WHERE profile_id=? AND id=? AND destination_id='relay:'||? AND format_version>0
 		  AND (state='failed' OR (state IN ('pending','retryable') AND relay_generation<>(SELECT generation FROM relay_destinations WHERE profile_id=outbox.profile_id)))
 		  AND created_at>? AND attempt_count<8
-		  AND EXISTS (SELECT 1 FROM relay_destinations d JOIN profile_relays p USING(profile_id)
-		      WHERE d.profile_id=outbox.profile_id AND d.open_count<100000 AND p.url<>'' AND p.token<>'')`,
+		  AND EXISTS (SELECT 1 FROM relay_destinations d
+		      WHERE d.profile_id=outbox.profile_id AND d.open_count<100000 AND d.url<>'' AND d.token<>'')`,
 		now.Unix(), profile, id, profile, now.Add(-relayMaxAge).Unix())
 	if err != nil {
 		return false, err

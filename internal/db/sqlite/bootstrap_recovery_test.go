@@ -103,7 +103,16 @@ func digestTable(t *testing.T, db *sql.DB, table string, columns []string) table
 		quoted[i] = fmt.Sprintf("quote(%q)", c)
 	}
 	expr := strings.Join(quoted, "||'|'||")
-	rows, err := db.Query(fmt.Sprintf(`SELECT %s FROM %q`, expr, table))
+	source := fmt.Sprintf("%q", table)
+	// Schema 30 moved the relay endpoint and token into the queue state table (ISSUE-205).
+	if table == "profile_relays" {
+		var present bool
+		require.NoError(t, db.QueryRow(`SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE name='profile_relays')`).Scan(&present))
+		if !present {
+			source = `(SELECT profile_id,url,token FROM relay_destinations WHERE url IS NOT NULL)`
+		}
+	}
+	rows, err := db.Query(fmt.Sprintf(`SELECT %s FROM %s`, expr, source))
 	require.NoError(t, err)
 	var values []string
 	for rows.Next() {

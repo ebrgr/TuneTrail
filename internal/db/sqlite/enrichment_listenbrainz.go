@@ -25,8 +25,7 @@ type listenBrainzTarget struct {
 
 const listenBrainzRelay = `
 	FROM ingest_events e JOIN relay_destinations d ON d.profile_id=e.profile_id AND d.generation=e.relay_admission_generation
-	JOIN profile_relays p ON p.profile_id=d.profile_id
-	WHERE d.awaiting_approval=0 AND p.url=? AND p.token<>''
+	WHERE d.awaiting_approval=0 AND d.url=? AND d.token<>''
 	AND (d.pause_class IS NULL OR d.paused_until<=unixepoch())`
 
 // enqueueListenBrainzEnrichment queues only receipts with an eligible profile relay, and only when
@@ -90,7 +89,7 @@ func (listenBrainzBinding) current(ctx context.Context, q enrichmentReader, c en
 // already stored count as local evidence, so only the fields still open are requested.
 func prepareListenBrainz(ctx context.Context, q enrichmentReader, c enrichmentClaim) (listenBrainzTarget, error) {
 	var target listenBrainzTarget
-	err := q.QueryRowContext(ctx, `SELECT d.generation,d.config_version,p.token `+listenBrainzRelay+
+	err := q.QueryRowContext(ctx, `SELECT d.generation,d.config_version,d.token `+listenBrainzRelay+
 		` AND e.receipt_id=? AND e.profile_id=?`, enrichment.ListenBrainzBase, c.receipt, c.profile).
 		Scan(&target.request.Generation, &target.version, &target.token)
 	if errors.Is(err, sql.ErrNoRows) {

@@ -31,8 +31,8 @@ func relayStoreFixture(t *testing.T) (*Sqlite, string) {
 		UPDATE track_aliases SET alias='Relay Track' WHERE track_id=1;
 		UPDATE occurrences SET presented_title='Relay Track' WHERE id=1;
 		INSERT INTO release_aliases VALUES(1,'Fixture','Canonical',1)`)
-	require.NoError(t, s.SetProfileRelay(t.Context(), 1, "https://RELAY.test:443/prefix", "relay-fixture"))
-	require.NoError(t, s.SetProfileRelay(t.Context(), 2, "https://else.test", "relay-fixture-two"))
+	require.NoError(t, saveRelayBefore30(t, s, 1, "https://relay.test/prefix", "relay-fixture"))
+	require.NoError(t, saveRelayBefore30(t, s, 2, "https://else.test", "relay-fixture-two"))
 	// Pre-existing relays stay approved on upgrade. New configurations start as drafts.
 	_, err := provider.UpTo(t.Context(), currentSchemaVersion)
 	require.NoError(t, err)

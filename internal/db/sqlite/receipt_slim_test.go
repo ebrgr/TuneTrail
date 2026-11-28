@@ -259,7 +259,7 @@ func TestBootstrapReceiptSlimFromV28(t *testing.T) {
 	require.NoError(t, checkDatabase(conn))
 	version, err := schemaVersion(conn)
 	require.NoError(t, err)
-	require.Equal(t, 29, version)
+	require.Equal(t, currentSchemaVersion, version)
 	require.Equal(t, before, listenAndCatalogDigests(t, &Sqlite{db: conn}))
 	require.Equal(t, scalar(t, source, `SELECT count(*) FROM ingest_events`), scalar(t, &Sqlite{db: conn}, `SELECT count(*) FROM ingest_events`))
 	backups, err := filepath.Glob(path + ".pre-ingest-*.bak")

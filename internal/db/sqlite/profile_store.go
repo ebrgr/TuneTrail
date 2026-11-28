@@ -121,7 +121,7 @@ func affectedProfileRow(result sql.Result, err error) error {
 }
 func (s *Sqlite) GetProfileRelay(ctx context.Context, id int32) (string, string, error) {
 	var url, token string
-	err := s.db.QueryRowContext(ctx, `SELECT url,token FROM profile_relays WHERE profile_id=?`, id).Scan(&url, &token)
+	err := s.db.QueryRowContext(ctx, `SELECT url,token FROM relay_destinations WHERE profile_id=? AND url IS NOT NULL`, id).Scan(&url, &token)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", "", nil
 	}
@@ -141,7 +141,7 @@ func (s *Sqlite) initializeLegacyRelay(ctx context.Context, url, token string, r
 	var needsSeed bool
 	if err := s.db.QueryRowContext(ctx, `SELECT NOT EXISTS(SELECT 1 FROM legacy_relay_binding)
 		AND (SELECT count(*) FROM listening_profiles)=1
-		AND NOT EXISTS(SELECT 1 FROM profile_relays)
+		AND NOT EXISTS(SELECT 1 FROM relay_destinations WHERE url IS NOT NULL)
 		AND EXISTS(SELECT 1 FROM listening_profiles p JOIN users u ON u.id=p.user_id WHERE u.role='admin')`).Scan(&needsSeed); err != nil {
 		return err
 	}
@@ -174,7 +174,8 @@ func (s *Sqlite) initializeLegacyRelay(ctx context.Context, url, token string, r
 		if canonical, _, normalizeErr := canonicalRelay(url); normalizeErr == nil {
 			url = canonical
 		}
-		result, err := tx.ExecContext(ctx, `INSERT INTO profile_relays(profile_id,url,token) VALUES (?,?,?) ON CONFLICT(profile_id) DO NOTHING`, profileID.Int64, url, token)
+		// An existing relay is kept; a queue state without one receives it as a draft.
+		result, err := tx.ExecContext(ctx, saveProfileRelay+` WHERE relay_destinations.url IS NULL`, profileID.Int64, url, token)
 		if err != nil {
 			return err
 		}
@@ -201,18 +202,40 @@ func (s *Sqlite) initializeLegacyRelay(ctx context.Context, url, token string, r
 	return nil
 }
 
+// relayRestarts is true when a save starts a configuration: the profile had no relay, or the endpoint
+// identity or the token changed. Unqualified columns hold the values from before the save.
+const relayRestarts = `(url IS NULL OR tt_relay_canonical(url) IS NOT tt_relay_canonical(excluded.url) OR token IS NOT excluded.token)`
+
+// saveProfileRelay writes the endpoint and moves the queue state in one statement (ISSUE-205).
+// A configuration that restarts becomes an unapproved draft, without pause or backoff, and fences
+// earlier snapshots. Replacing a configured relay also starts a new generation with an empty queue
+// count; a first relay keeps both. A running lease is never touched.
+const saveProfileRelay = `INSERT INTO relay_destinations(profile_id,url,token,awaiting_approval) VALUES(?,?,?,1)
+	ON CONFLICT(profile_id) DO UPDATE SET url=excluded.url,token=excluded.token,
+		generation=generation+(url IS NOT NULL AND ` + relayRestarts + `),
+		open_count=iif(url IS NOT NULL AND ` + relayRestarts + `,0,open_count),
+		config_version=config_version+` + relayRestarts + `,
+		awaiting_approval=iif(` + relayRestarts + `,1,awaiting_approval),
+		pause_class=iif(` + relayRestarts + `,NULL,pause_class),
+		paused_until=iif(` + relayRestarts + `,NULL,paused_until),
+		backoff_count=iif(` + relayRestarts + `,0,backoff_count)`
+
+// removeProfileRelay forgets the endpoint and token but keeps the queue state, so that queued items and
+// claims of the removed relay stay fenced. Removing an absent relay changes nothing.
+const removeProfileRelay = `UPDATE relay_destinations SET url=NULL,token=NULL,generation=generation+1,
+	config_version=config_version+1,open_count=0,pause_class=NULL,paused_until=NULL,backoff_count=0
+	WHERE profile_id=? AND url IS NOT NULL`
+
 // SetProfileRelay saves a changed endpoint as a draft awaiting approval.
 func (s *Sqlite) SetProfileRelay(ctx context.Context, id int32, url, token string) error {
 	if url == "" && token == "" {
-		_, err := s.db.ExecContext(ctx, "DELETE FROM profile_relays WHERE profile_id=?", id)
+		_, err := s.db.ExecContext(ctx, removeProfileRelay, id)
 		return err
 	}
 	if canonical, _, err := canonicalRelay(url); err == nil {
 		url = canonical
 	}
-	// The migration triggers fence the previous generation and mark the draft.
-	_, err := s.db.ExecContext(ctx, `INSERT INTO profile_relays(profile_id,url,token) VALUES(?,?,?)
-		ON CONFLICT(profile_id) DO UPDATE SET url=excluded.url,token=excluded.token`, id, url, token)
+	_, err := s.db.ExecContext(ctx, saveProfileRelay, id, url, token)
 	return err
 }
 
