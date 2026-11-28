@@ -6,25 +6,36 @@ package sqlite
 const occurrenceArtistRelations = `(SELECT artist_id,track_id FROM artist_tracks
  UNION SELECT artist_id,occurrence_id AS track_id FROM occurrence_credits WHERE artist_id IS NOT NULL)`
 
-// occurrenceArtistCredits preserves unlinked names and the first received credit order.
-// Linked credits use the current catalog name; an unlinked credit has ID zero for display only.
-const occurrenceArtistCredits = `WITH credits AS (
- SELECT a.artist_id,n.name,a.is_primary,0 AS position FROM artist_tracks a
- JOIN artists_with_name n ON n.id=a.artist_id WHERE a.track_id=?
+// occurrenceArtistCredits groups one occurrence before looking up its catalog names.
+// Point lookups avoid materializing every artist alias for each history row.
+const occurrenceArtistCreditCTE = `WITH credits AS (
+ SELECT artist_id,NULL AS name,is_primary,0 AS position FROM artist_tracks WHERE track_id=?
  UNION ALL
- SELECT c.artist_id,COALESCE(n.name,c.name),c.position=0,c.position FROM occurrence_credits c
- LEFT JOIN artists_with_name n ON n.id=c.artist_id WHERE c.occurrence_id=?
-)
-SELECT COALESCE(artist_id,0) AS id,name,MAX(is_primary) AS is_primary
-FROM credits GROUP BY artist_id,CASE WHEN artist_id IS NULL THEN name ELSE '' END
-ORDER BY MAX(is_primary) DESC,MIN(position),name`
+ SELECT artist_id,name,position=0,position FROM occurrence_credits WHERE occurrence_id=?
+), grouped AS (
+ SELECT artist_id,MIN(name) AS received_name,MAX(is_primary) AS is_primary,MIN(position) AS position
+ FROM credits GROUP BY artist_id,CASE WHEN artist_id IS NULL THEN name ELSE '' END
+), named AS (
+ SELECT COALESCE(artist_id,0) AS id,
+ COALESCE((SELECT alias FROM artist_aliases WHERE artist_id=grouped.artist_id AND is_primary=1 ORDER BY alias LIMIT 1),received_name) AS name,
+ is_primary,position FROM grouped
+)`
 
-// occurrenceArtistNames compares the full credit set, including names without catalog links.
-const occurrenceArtistNames = `(SELECT a.artist_id,a.track_id,n.name FROM artist_tracks a
- JOIN artists_with_name n ON n.id=a.artist_id
- UNION SELECT c.artist_id,c.occurrence_id,COALESCE(n.name,c.name) FROM occurrence_credits c
- LEFT JOIN artists_with_name n ON n.id=c.artist_id)`
+// occurrenceArtistCredits is shared by simple credit reads and mutation previews.
+const occurrenceArtistCredits = occurrenceArtistCreditCTE + `
+SELECT id,name,is_primary FROM named WHERE name IS NOT NULL
+ORDER BY is_primary DESC,position,name`
 
-// occurrenceTitles includes standalone entries in name-based personal history deletion.
-const occurrenceTitles = `(SELECT o.id,COALESCE(o.presented_title,t.title,'') AS title
- FROM occurrences o LEFT JOIN tracks_with_title t ON t.id=o.legacy_track_id)`
+// occurrenceArtistNamesFor restricts both sources before comparing the full credit set.
+// occurrence is an internal SQL expression or placeholder, never request text.
+func occurrenceArtistNamesFor(occurrence string) string {
+	return `(SELECT a.artist_id,n.alias AS name FROM artist_tracks a
+ JOIN artist_aliases n ON n.artist_id=a.artist_id AND n.is_primary=1 WHERE a.track_id=` + occurrence + `
+ UNION SELECT c.artist_id,COALESCE((SELECT alias FROM artist_aliases
+ WHERE artist_id=c.artist_id AND is_primary=1 ORDER BY alias LIMIT 1),c.name)
+ FROM occurrence_credits c WHERE c.occurrence_id=` + occurrence + `)`
+}
+
+// occurrenceTitles resolves legacy titles by occurrence instead of building the entire title view.
+const occurrenceTitles = `(SELECT o.id,COALESCE(o.presented_title,(SELECT alias FROM track_aliases
+ WHERE track_id=o.legacy_track_id AND is_primary=1 ORDER BY alias LIMIT 1),'') AS title FROM occurrences o)`

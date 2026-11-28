@@ -110,13 +110,16 @@ func (s *Sqlite) GetArtist(ctx context.Context, opts db.GetArtistOpts) (*models.
 	}
 
 	var rank int64
-	if err := s.queryRowContext(ctx, `
-		SELECT rank FROM (
-			SELECT at2.artist_id,
-			       RANK() OVER (ORDER BY COUNT(*) DESC) AS rank
-			FROM listens l JOIN `+occurrenceArtistRelations+` at2 ON l.track_id = at2.track_id
-			GROUP BY at2.artist_id
-		) WHERE artist_id = ?`,
+	// Count each occurrence once before attributing its events to distinct artists.
+	if err := s.queryRowContext(ctx, `WITH OccurrenceCounts AS MATERIALIZED (
+        SELECT track_id,COUNT(*) AS listen_count FROM listens GROUP BY track_id
+    ), ArtistCounts AS (
+        SELECT a.artist_id,SUM(l.listen_count) AS listen_count
+        FROM OccurrenceCounts l JOIN `+occurrenceArtistRelations+` a ON a.track_id=l.track_id
+        GROUP BY a.artist_id
+    ) SELECT rank FROM (
+        SELECT artist_id,RANK() OVER (ORDER BY listen_count DESC) AS rank FROM ArtistCounts
+    ) WHERE artist_id=?`,
 		opts.ID).Scan(&rank); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("GetArtist: rank: %w", err)
 	}
@@ -452,8 +455,9 @@ func (s *Sqlite) GetArtistsForTrack(ctx context.Context, id int32) ([]*models.Ar
 	}
 
 	// Resolve images only for linked credits; preserve unlinked names for display.
-	rows, err := s.queryContext(ctx, `SELECT c.id,c.name,a.musicbrainz_id,a.image,c.is_primary
- FROM (`+occurrenceArtistCredits+`) c LEFT JOIN artists a ON a.id=c.id`, id, id)
+	rows, err := s.queryContext(ctx, occurrenceArtistCreditCTE+` SELECT c.id,c.name,a.musicbrainz_id,a.image,c.is_primary
+ FROM named c LEFT JOIN artists a ON a.id=c.id WHERE c.name IS NOT NULL
+ ORDER BY c.is_primary DESC,c.position,c.name`, id, id)
 	if err != nil {
 		return nil, fmt.Errorf("GetArtistsForTrack: %w", err)
 	}
@@ -482,15 +486,16 @@ func (s *Sqlite) GetTopArtistsPaginated(ctx context.Context, opts db.GetItemsOpt
 	offset := (opts.Page - 1) * opts.Limit
 	t1, t2 := db.TimeframeToTimeRange(opts.Timeframe)
 
-	// Unified query using CTEs, deferred joins, and a total_count window function
+	// Aggregate events before the credit join; deferred catalog joins preserve tied ranks.
 	query := `
-		WITH ArtistCounts AS (
-			SELECT at2.artist_id, COUNT(*) AS listen_count
-			FROM listens l
-			JOIN ` + occurrenceArtistRelations + ` at2 ON l.track_id = at2.track_id
-			WHERE l.listened_at BETWEEN ? AND ?
-			GROUP BY at2.artist_id
-		),
+		WITH OccurrenceCounts AS MATERIALIZED (
+            SELECT track_id,COUNT(*) AS listen_count FROM listens
+            WHERE listened_at BETWEEN ? AND ? GROUP BY track_id
+        ), ArtistCounts AS (
+            SELECT at2.artist_id,SUM(l.listen_count) AS listen_count
+            FROM OccurrenceCounts l JOIN ` + occurrenceArtistRelations + ` at2 ON l.track_id=at2.track_id
+            GROUP BY at2.artist_id
+        ),
 		RankedArtists AS (
 			SELECT artist_id,
 			       listen_count,
@@ -625,30 +630,30 @@ func (s *Sqlite) SetPrimaryTrackArtist(ctx context.Context, id, artistID int32, 
 }
 
 func (s *Sqlite) CountArtists(ctx context.Context, timeframe db.Timeframe) (int64, error) {
-	// Linked occurrence credits contribute once alongside legacy track relations.
+	// Existence probes avoid joining every event just to count distinct credited artists.
 	t1, t2 := db.TimeframeToTimeRange(timeframe)
 	var count int64
 	err := s.queryRowContext(ctx, `
 		SELECT COUNT(DISTINCT at2.artist_id)
-		FROM listens l JOIN `+occurrenceArtistRelations+` at2 ON l.track_id = at2.track_id
-		WHERE l.listened_at BETWEEN ? AND ?`,
+		FROM `+occurrenceArtistRelations+` at2
+        WHERE EXISTS (SELECT 1 FROM listens l WHERE l.track_id=at2.track_id AND l.listened_at BETWEEN ? AND ?)`,
 		t1.Unix(), t2.Unix()).Scan(&count)
 	return count, err
 }
 
 // CountNewArtists finds the first heard credited occurrence within the profile.
 func (s *Sqlite) CountNewArtists(ctx context.Context, timeframe db.Timeframe) (int64, error) {
-	// Linked occurrence credits contribute once alongside legacy track relations.
+	// Reduce first listens per occurrence before attributing artist discovery dates.
 	t1, t2 := db.TimeframeToTimeRange(timeframe)
 	var count int64
 	err := s.queryRowContext(ctx, `
-		SELECT COUNT(*) FROM (
-			SELECT at2.artist_id
-			FROM listens l
-			JOIN `+occurrenceArtistRelations+` at2 ON l.track_id = at2.track_id
-			GROUP BY at2.artist_id
-			HAVING MIN(l.listened_at) BETWEEN ? AND ?
-		)`,
+		WITH FirstListens AS MATERIALIZED (
+            SELECT track_id,MIN(listened_at) AS first_listen FROM listens GROUP BY track_id
+        ) SELECT COUNT(*) FROM (
+            SELECT at2.artist_id FROM FirstListens l
+            JOIN `+occurrenceArtistRelations+` at2 ON l.track_id=at2.track_id
+            GROUP BY at2.artist_id HAVING MIN(l.first_listen) BETWEEN ? AND ?
+        )`,
 		t1.Unix(), t2.Unix()).Scan(&count)
 	return count, err
 }

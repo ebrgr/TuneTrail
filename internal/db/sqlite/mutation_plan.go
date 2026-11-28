@@ -76,7 +76,7 @@ func catalogFingerprint(ctx context.Context, tx *sql.Tx, p db.CatalogPlan) (stri
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
-// planCatalogIn includes linked standalone occurrences in source and destination impact.
+// planCatalogIn probes source/destination credits directly before counting shared catalog impact.
 func planCatalogIn(ctx context.Context, tx *sql.Tx, p db.CatalogPlan) (db.CatalogPlan, error) {
 	if p.From <= 0 || (p.Action != "delete" && p.Action != "merge") || (p.Action == "delete" && (p.To != 0 || p.ReplaceImage)) || (p.Action == "merge" && (p.To <= 0 || p.From == p.To)) {
 		return p, db.ErrInvalidInput
@@ -214,8 +214,8 @@ func planCatalogIn(ctx context.Context, tx *sql.Tx, p db.CatalogPlan) (db.Catalo
 		args = []any{p.From}
 	case "artist":
 		// Album-level artist relationships also affect listeners of those tracks.
-		tracks = `SELECT track_id FROM ` + occurrenceArtistRelations + ` WHERE artist_id=? UNION SELECT id FROM tracks WHERE release_id IN (SELECT release_id FROM artist_releases WHERE artist_id=?)`
-		args = []any{p.From, p.From}
+		tracks = `SELECT track_id FROM artist_tracks WHERE artist_id=? UNION SELECT occurrence_id FROM occurrence_credits WHERE artist_id=? UNION SELECT id FROM tracks WHERE release_id IN (SELECT release_id FROM artist_releases WHERE artist_id=?)`
+		args = []any{p.From, p.From, p.From}
 
 	}
 	count := func(q string, a ...any) (int64, error) {
@@ -281,8 +281,8 @@ func planCatalogIn(ctx context.Context, tx *sql.Tx, p db.CatalogPlan) (db.Catalo
 		var destArgs []any
 		switch p.Kind {
 		case "artist":
-			destinationTracks = `SELECT track_id FROM ` + occurrenceArtistRelations + ` WHERE artist_id=? UNION SELECT id FROM tracks WHERE release_id IN (SELECT release_id FROM artist_releases WHERE artist_id=?)`
-			destArgs = []any{p.To, p.To}
+			destinationTracks = `SELECT track_id FROM artist_tracks WHERE artist_id=? UNION SELECT occurrence_id FROM occurrence_credits WHERE artist_id=? UNION SELECT id FROM tracks WHERE release_id IN (SELECT release_id FROM artist_releases WHERE artist_id=?)`
+			destArgs = []any{p.To, p.To, p.To}
 		case "album":
 			destinationTracks = `SELECT id FROM tracks WHERE release_id=?`
 			destArgs = []any{p.To}

@@ -18,15 +18,28 @@ func profileDeleteSelection(kind string) (string, string, error) {
 	var table, relation, key string
 	switch kind {
 	case "track":
-		table, relation, key = occurrenceTitles, occurrenceArtistNames, "track_id"
+		table, key = occurrenceTitles, "track_id"
 	case "album":
 		table, relation, key = "releases_with_title", albumArtistRelations, "release_id"
 	case "artist":
-		return `SELECT l.rowid,l.track_id,l.listened_at,l.client FROM listens l
-   JOIN ` + occurrenceArtistNames + ` c ON c.track_id=l.track_id
-   WHERE l.profile_id=? AND c.name COLLATE BINARY=(SELECT name FROM artists_with_name WHERE id=?) COLLATE BINARY
-   AND (SELECT count(*) FROM ` + occurrenceArtistNames + ` WHERE track_id=l.track_id)=1 ORDER BY l.rowid`,
-			`SELECT name FROM artists_with_name WHERE id=?`, nil
+		// Find named candidates first, then inspect only their profile-local credit sets.
+		return `WITH target(profile_id,name) AS (
+            SELECT ?,name FROM artists_with_name WHERE id=?
+        ), candidates(track_id) AS (
+            SELECT track_id FROM artist_tracks WHERE artist_id IN (
+                SELECT id FROM artists_with_name WHERE name COLLATE BINARY=(SELECT name FROM target) COLLATE BINARY
+            )
+            UNION SELECT c.occurrence_id FROM occurrence_credits c
+            WHERE COALESCE((SELECT alias FROM artist_aliases
+                WHERE artist_id=c.artist_id AND is_primary=1 ORDER BY alias LIMIT 1),c.name)
+                COLLATE BINARY=(SELECT name FROM target) COLLATE BINARY
+        ), matching AS MATERIALIZED (
+            SELECT track_id FROM candidates WHERE EXISTS (
+                SELECT 1 FROM listens WHERE profile_id=(SELECT profile_id FROM target) AND track_id=candidates.track_id
+            ) AND (SELECT COUNT(*) FROM ` + occurrenceArtistNamesFor("candidates.track_id") + `)=1
+        ) SELECT l.rowid,l.track_id,l.listened_at,l.client FROM listens l
+        WHERE l.profile_id=(SELECT profile_id FROM target) AND l.track_id IN (SELECT track_id FROM matching)
+        ORDER BY l.rowid`, `SELECT name FROM artists_with_name WHERE id=?`, nil
 	default:
 		return "", "", db.ErrInvalidInput
 	}
@@ -37,9 +50,22 @@ func profileDeleteSelection(kind string) (string, string, error) {
 	// EXCEPT in both directions compares sets, avoiding concatenation and delimiter ambiguities.
 	credits := func(id string) string {
 		if kind == "track" {
-			return `SELECT c.name COLLATE BINARY FROM ` + relation + ` c WHERE c.` + key + `=` + id
+			return `SELECT c.name COLLATE BINARY FROM ` + occurrenceArtistNamesFor(id) + ` c`
 		}
 		return `SELECT a.name COLLATE BINARY FROM ` + relation + ` c JOIN artists_with_name a ON a.id=c.artist_id WHERE c.` + key + `=` + id
+	}
+	if kind == "track" {
+		// Match catalog titles once, rather than expanding credits for each listening event.
+		return `WITH source AS (SELECT id,title FROM ` + table + ` WHERE id=?), scope(profile_id) AS (VALUES(?)),
+        matching AS MATERIALIZED (
+            SELECT item.id FROM ` + table + ` item CROSS JOIN source
+            WHERE item.title COLLATE BINARY=source.title COLLATE BINARY
+            AND EXISTS (SELECT 1 FROM listens WHERE profile_id=(SELECT profile_id FROM scope) AND track_id=item.id)
+            AND NOT EXISTS (` + credits("item.id") + ` EXCEPT ` + credits("source.id") + `)
+            AND NOT EXISTS (` + credits("source.id") + ` EXCEPT ` + credits("item.id") + `)
+        ) SELECT l.rowid,l.track_id,l.listened_at,l.client FROM listens l
+        WHERE l.profile_id=(SELECT profile_id FROM scope) AND l.track_id IN (SELECT id FROM matching)
+        ORDER BY l.rowid`, `SELECT title FROM ` + table + ` WHERE id=?`, nil
 	}
 	return `WITH source AS (SELECT id,title FROM ` + table + ` WHERE id=?)
   SELECT l.rowid,l.track_id,l.listened_at,l.client FROM listens l
@@ -52,7 +78,7 @@ func profileDeleteSelection(kind string) (string, string, error) {
 
 // profileDeleteIn owns the single selection used for the displayed count and write revalidation.
 func profileDeleteIn(ctx context.Context, tx *sql.Tx, profile int32, kind string, id int32) (db.ProfileDeletePlan, string, []any, error) {
-	// Selection and confirmation include standalone credits as well as legacy relations.
+	// Fingerprint only the selected occurrence's complete credit set, using point lookups.
 	p := db.ProfileDeletePlan{ProfileID: profile, Kind: kind, ItemID: id}
 	if profile <= 0 || id <= 0 {
 		return p, "", nil, db.ErrInvalidInput
@@ -78,15 +104,13 @@ func profileDeleteIn(ctx context.Context, tx *sql.Tx, profile int32, kind string
 	}
 	// A change to the reviewed credit set also requires a fresh confirmation.
 	if kind != "artist" {
-		relation, key := occurrenceArtistNames, "track_id"
+		creditQuery := `SELECT DISTINCT name FROM ` + occurrenceArtistNamesFor("?") + ` ORDER BY name COLLATE BINARY`
+		creditArgs := []any{id, id}
 		if kind == "album" {
-			relation, key = albumArtistRelations, "release_id"
+			creditQuery = `SELECT DISTINCT a.name FROM ` + albumArtistRelations + ` c JOIN artists_with_name a ON a.id=c.artist_id WHERE c.release_id=? ORDER BY a.name COLLATE BINARY`
+			creditArgs = []any{id}
 		}
-		creditQuery := `SELECT DISTINCT c.name FROM ` + relation + ` c WHERE c.` + key + `=? ORDER BY c.name COLLATE BINARY`
-		if kind == "album" {
-			creditQuery = `SELECT DISTINCT a.name FROM ` + relation + ` c JOIN artists_with_name a ON a.id=c.artist_id WHERE c.` + key + `=? ORDER BY a.name COLLATE BINARY`
-		}
-		credits, creditErr := tx.QueryContext(ctx, creditQuery, id)
+		credits, creditErr := tx.QueryContext(ctx, creditQuery, creditArgs...)
 		if creditErr != nil {
 			return p, "", nil, creditErr
 		}

@@ -315,3 +315,55 @@ func TestArtistOccurrenceImageScope(t *testing.T) {
 		require.Equal(t, tt.want, ok)
 	}
 }
+
+// TestArtistOccurrenceAggregatePeriod preserves event multiplicity and artist discovery across occurrences.
+func TestArtistOccurrenceAggregatePeriod(t *testing.T) {
+	s := artistOccurrenceFixture(t)
+	execSQL(t, s, `INSERT INTO occurrence_credits(occurrence_id,position,artist_id,name) VALUES(3,1,2,'Two');
+ INSERT INTO listens(profile_id,track_id,listened_at,duration_played) VALUES(1,2,50,120);
+ INSERT INTO listens(profile_id,track_id,listened_at,duration_played,origin) VALUES(1,3,200,60,'listenbrainz_api');`)
+	ctx := db.WithProfile(t.Context(), 1)
+	period := db.Timeframe{FromUnix: 150, ToUnix: 300}
+	count, err := s.CountArtists(ctx, period)
+	require.NoError(t, err)
+	require.EqualValues(t, 2, count)
+	count, err = s.CountNewArtists(ctx, period)
+	require.NoError(t, err)
+	require.Zero(t, count)
+	ranks, err := s.GetTopArtistsPaginated(ctx, db.GetItemsOpts{Page: 1, Limit: 10, Timeframe: period})
+	require.NoError(t, err)
+	require.Len(t, ranks.Items, 2)
+	for i, row := range ranks.Items {
+		require.EqualValues(t, i+1, row.Item.ID)
+		require.EqualValues(t, 1, row.Rank)
+		require.EqualValues(t, 2, row.Item.ListenCount)
+	}
+	count, err = s.CountArtists(db.WithProfile(t.Context(), 2), period)
+	require.NoError(t, err)
+	require.Zero(t, count)
+	execSQL(t, s, `DELETE FROM listens WHERE profile_id=1 AND track_id=2`)
+	count, err = s.CountNewArtists(ctx, period)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, count)
+	a, err := s.GetArtist(ctx, db.GetArtistOpts{ID: 2})
+	require.NoError(t, err)
+	require.EqualValues(t, 200, a.FirstListen)
+	require.EqualValues(t, 2, a.ListenCount)
+	require.EqualValues(t, 2, a.AllTimeRank)
+}
+
+// TestArtistOccurrenceCreditOrder preserves received secondary order in both simple and full reads.
+func TestArtistOccurrenceCreditOrder(t *testing.T) {
+	s := artistOccurrenceFixture(t)
+	execSQL(t, s, `INSERT INTO occurrence_credits(occurrence_id,position,artist_id,name) VALUES(3,1,NULL,'Z guest'),(3,2,2,'Two');`)
+	ctx := db.WithProfile(t.Context(), 1)
+	full, err := s.GetArtistsForTrack(ctx, 3)
+	require.NoError(t, err)
+	require.Len(t, full, 3)
+	track, err := s.GetTrack(ctx, db.GetTrackOpts{ID: 3})
+	require.NoError(t, err)
+	for i, name := range []string{"One", "Z guest", "Two"} {
+		require.Equal(t, name, full[i].Name)
+		require.Equal(t, name, track.Artists[i].Name)
+	}
+}

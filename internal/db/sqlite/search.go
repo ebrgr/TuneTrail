@@ -39,14 +39,15 @@ func sliceTopN[T any](candidates []T, scoreOf func(T) float64, n int) []T {
 }
 
 func (s *Sqlite) SearchArtists(ctx context.Context, q string) ([]*models.Artist, error) {
-	// Linked occurrence credits contribute once alongside legacy track relations.
+	// Compute the heard artist set once instead of scanning history for each search candidate.
 	rows, err := s.queryContext(ctx, `
 		SELECT DISTINCT a.id, awn.name, a.musicbrainz_id, a.image
 		FROM artist_aliases aa
 		JOIN artists_with_name awn ON aa.artist_id = awn.id
 		JOIN artists a ON a.id = awn.id
 		WHERE (aa.alias LIKE ? OR aa.alias LIKE ?)
-        AND (? = 0 OR EXISTS (SELECT 1 FROM listens l WHERE EXISTS (SELECT 1 FROM `+occurrenceArtistRelations+` at2 WHERE at2.track_id=l.track_id AND at2.artist_id=a.id)))
+        AND (? = 0 OR a.id IN (SELECT at2.artist_id FROM `+occurrenceArtistRelations+` at2
+        WHERE EXISTS (SELECT 1 FROM listens l WHERE l.track_id=at2.track_id)))
 		LIMIT 50`,
 		q+"%", "%"+q+"%", db.ProfileID(ctx),
 	)

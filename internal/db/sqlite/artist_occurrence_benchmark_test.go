@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"github.com/google/uuid"
 	"os"
@@ -143,20 +142,13 @@ func TestArtistOccurrenceMeasurements(t *testing.T) {
 		previous = events
 		for _, name := range names {
 			m := artistReadMeasurement{Events: events, Name: name}
-			parent := ctx
-			timed, cancel := context.WithTimeout(parent, 5*time.Second)
-			ctx = timed
+			// Complete slow searches too: the decision requires an exact before/after comparison.
 			artistReadCapture = &m.Statements
 			started := time.Now()
 			err := cases[name]()
 			elapsed := time.Since(started)
 			artistReadCapture = nil
-			cancel()
-			ctx = parent
-			m.TimedOut = errors.Is(err, context.DeadlineExceeded) || errors.Is(timed.Err(), context.DeadlineExceeded)
-			if !m.TimedOut {
-				require.NoError(t, err, name)
-			}
+			require.NoError(t, err, name)
 			m.Milliseconds = float64(elapsed) / float64(time.Millisecond)
 			for i := range m.Statements {
 				st := &m.Statements[i]
@@ -172,7 +164,7 @@ func TestArtistOccurrenceMeasurements(t *testing.T) {
 				require.NoError(t, rows.Close())
 			}
 			var samples []time.Duration
-			for repeat := 0; repeat < 3 && !m.TimedOut && elapsed < time.Second; repeat++ {
+			for repeat := 0; repeat < 3 && elapsed < time.Second; repeat++ {
 				start := time.Now()
 				require.NoError(t, cases[name](), name)
 				samples = append(samples, time.Since(start))
