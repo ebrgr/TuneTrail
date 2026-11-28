@@ -19,7 +19,7 @@ import (
 )
 
 // currentSchemaVersion is the latest embedded migration understood by bootstrap.
-const currentSchemaVersion = 27
+const currentSchemaVersion = 28
 
 const enrichmentPreviewRecovery = "preserve the database and its sidecars, then use a backup or an export from the matching development revision"
 
@@ -126,18 +126,15 @@ func schemaVersion(db *sql.DB) (int, error) {
 	if err := db.QueryRow(`SELECT COALESCE(MAX(version_id),0) FROM goose_db_version WHERE is_applied=1`).Scan(&version); err != nil {
 		return 0, fmt.Errorf("invalid migration history: %w", err)
 	}
-	// Preview builds used 24–28 with another layout. Version 24 is the released enrichment schema
-	// 25 its provider registry (ISSUE-214), 26 descriptive metadata, and 27 absence markers. Each is
-	// distinguished by a table that only its final layout has (or only the preview has for 24).
-	// Supported versions still
-	// undergo layout validation.
-	if version > currentSchemaVersion && version >= 26 && version <= 28 {
-		return 0, fmt.Errorf("unsupported schema version %d (ISSUE-174 development preview): %s", version, enrichmentPreviewRecovery)
-	}
-	if version == 24 || version == 25 || version == 26 || version == 27 {
+	// Preview builds used 24–28 with another layout. Version 24 is the released enrichment schema,
+	// 25 its provider registry (ISSUE-214), 26 descriptive metadata, 27 absence markers and 28 the
+	// receipt cleanup (ISSUE-203). Each is distinguished by a table that only its final layout has
+	// (or only the preview has for 24). Version 28 adds no table, so it is told apart by the
+	// absence markers it inherits from 27. Supported versions still undergo layout validation.
+	if version >= 24 && version <= 28 {
 		var preview bool
 		query := `SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='enrichment_recording_claims')`
-		if version == 27 {
+		if version == 27 || version == 28 {
 			query = `SELECT (SELECT count(*) FROM pragma_table_info('enrichment_absences') WHERE name IN ('id','profile_id','source_id','occurrence_id','release_id','artist_id','mbid','group_mbid','partial')) != 9`
 		} else if version == 26 {
 			query = `SELECT NOT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='descriptive_metadata') OR NOT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='metadata_retries')`

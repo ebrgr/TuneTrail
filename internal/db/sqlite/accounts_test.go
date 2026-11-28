@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -43,13 +44,23 @@ func TestAccountsMigrationPreservesData(t *testing.T) {
 			defer conn.Close()
 			execSQL(t, &Sqlite{db: conn}, `PRAGMA journal_mode=WAL; INSERT INTO listens(profile_id,track_id,listened_at) VALUES(20,1,43)`)
 			before = legacyDigests(t, conn)
+			// The upgrade removes this unused column (ISSUE-203); every other source column must survive.
+			var surviving tableDigest
+			if source, ok := before["integrations"]; ok {
+				columns := slices.DeleteFunc(slices.Clone(source.columns), func(c string) bool { return c == "details_retention_days" })
+				surviving = digestTable(t, conn, "integrations", columns)
+			}
 			_, err = bootstrap(filepath.Dir(path), true)
 			require.NoError(t, err)
 			upgraded := &Sqlite{db: conn}
 			require.NoError(t, checkDatabase(conn))
 			for name, want := range before {
-				if name == "users" || name == "legacy_user_profiles" {
+				// The v4 detail tables are empty here and leave with the receipt cleanup (ISSUE-203).
+				if name == "users" || name == "legacy_user_profiles" || name == "ingest_event_details" || name == "outbox_details" {
 					continue
+				}
+				if name == "integrations" {
+					want = surviving
 				}
 				require.Equal(t, want, digestTable(t, conn, name, want.columns), name)
 			}

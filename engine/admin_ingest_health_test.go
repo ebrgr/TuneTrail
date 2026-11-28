@@ -20,8 +20,7 @@ func TestIngestHealthIsolation(t *testing.T) {
 	a := newProfileTestApp(t)
 	const stamp = 1714564800
 	require.NoError(t, a.store.Exec(`UPDATE users SET status='active',password=(SELECT password FROM users WHERE id=1) WHERE id=2;
-		UPDATE listening_profiles SET require_login=1 WHERE id=2;
-		UPDATE relay_delivery_gate SET policy='durable'`))
+		UPDATE listening_profiles SET require_login=1 WHERE id=2`))
 	for _, key := range []string{"first-key", "second-key"} {
 		w := a.request("POST", "/apis/listenbrainz/1/submit-listens", listenBody("single", "Shared Track", stamp), key, false)
 		require.Equal(t, 200, w.Code, w.Body.String())
@@ -35,11 +34,11 @@ func TestIngestHealthIsolation(t *testing.T) {
 			profile, profile, profile, profile, profile))
 		require.NoError(t, a.store.Exec(`INSERT INTO ingest_events(receipt_id,profile_id,source_instance_id,schema_version,
 			source_type,adapter_version,batch_id,item_ordinal,operation,received_at,time_precision,time_semantics,original_snapshot,
-			snapshot_digest,digest_version,mode,state,event_id,duplicate_decision,reason_codes,rule_version,evidence,resolved_at,delivery_policy,identity_status,occurrence_id,recording_id,resolver_variant)
+			snapshot_digest,digest_version,state,event_id,duplicate_decision,reason_codes,rule_version,evidence,resolved_at,identity_status,occurrence_id,recording_id)
 			SELECT 'health:'||profile_id,profile_id,'health:'||profile_id,1,'listenbrainz','1','fixture',0,'single',?,
 			'estimated','start',json_object('client','Fixture client '||profile_id,'private','PRIVATE_RAW_SNAPSHOT'),
-			'fixture','1','active','accepted',event_id,'different',json_array('fixture_reason_'||profile_id),'fixture-rule-'||profile_id,
-			json_object('delta_seconds',17,'private','PRIVATE_EVIDENCE'),?,'durable','resolved',l.track_id,o.recording_id,'occurrence'
+			'fixture','1','accepted',event_id,'different',json_array('fixture_reason_'||profile_id),'fixture-rule-'||profile_id,
+			json_object('delta_seconds',17,'private','PRIVATE_EVIDENCE'),?,'resolved',l.track_id,o.recording_id
 			FROM listens l JOIN occurrences o ON o.id=l.track_id WHERE l.profile_id=?`, stamp+int(profile)*60, stamp+120, profile))
 		require.NoError(t, a.store.Exec(`INSERT INTO outbox(id,profile_id,destination_id,event_id,operation,delivery_key,state,created_at,attempt_count,result,format_version)
 			SELECT 'health:'||profile_id,profile_id,'relay:'||profile_id,event_id,'listen','PRIVATE_DELIVERY_KEY','failed',?,3,
@@ -239,12 +238,12 @@ func TestIngestHealthReviewActions(t *testing.T) {
 			VALUES('review:'||?,?,'listenbrainz','PRIVATE_TOKEN',0)`, profile, profile))
 		require.NoError(t, a.store.Exec(`INSERT INTO ingest_events(receipt_id,profile_id,source_instance_id,schema_version,
 			source_type,adapter_version,batch_id,item_ordinal,operation,received_at,listened_at,time_precision,time_semantics,
-			original_snapshot,snapshot_digest,digest_version,mode,state,duplicate_decision,reason_codes,evidence,rule_version,
-			resolution_version,occurrence_id,recording_id,identity_status,resolver_variant)
+			original_snapshot,snapshot_digest,digest_version,state,duplicate_decision,reason_codes,evidence,rule_version,
+			resolution_version,occurrence_id,recording_id,identity_status)
 			SELECT ?,l.profile_id,'review:'||l.profile_id,1,'listenbrainz','1','review',0,'single',?,
-			'2024-05-01T12:00:00.000000000Z','second','start','{"private":"PRIVATE_BODY"}','fixture','1','active',
+			'2024-05-01T12:00:00.000000000Z','second','start','{"private":"PRIVATE_BODY"}','fixture','1',
 			'pending_duplicate','review','["legacy_identity_collision"]',json_object('candidate_event_id',l.event_id,'private','PRIVATE_EVIDENCE'),
-			'active-v1',1,o.id,o.recording_id,'resolved','occurrence'
+			'active-v1',1,o.id,o.recording_id,'resolved'
 			FROM listens l JOIN occurrences o ON o.id=l.track_id WHERE l.profile_id=?`, receipt, stamp, profile))
 	}
 	session, err := a.store.SaveSession(t.Context(), 2, time.Now().Add(time.Hour), false)

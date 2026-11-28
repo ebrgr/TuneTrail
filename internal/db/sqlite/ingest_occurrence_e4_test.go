@@ -62,12 +62,12 @@ func TestOccurrenceAdmissionSQLiteFull(t *testing.T) {
 	require.ErrorAs(t, err, &unavailable)
 	require.ErrorContains(t, err, "database or disk is full")
 	require.Empty(t, results)
-	require.Zero(t, scalar(t, store, `SELECT count(*) FROM ingest_events WHERE resolver_variant='occurrence'`))
+	require.Zero(t, scalar(t, store, `SELECT count(*) FROM ingest_events`))
 	require.Zero(t, scalar(t, store, `SELECT count(*) FROM integrations WHERE id='listenbrainz:1'`))
 
 	execSQL(t, store, fmt.Sprintf("PRAGMA max_page_count=%d", limit+2000))
 	results, err = store.AdmitOccurrence(ctx, batch)
 	require.NoError(t, err)
 	require.Len(t, results, len(batch.Items))
-	require.Equal(t, len(batch.Items), scalar(t, store, `SELECT count(*) FROM ingest_events WHERE resolver_variant='occurrence'`))
+	require.Equal(t, len(batch.Items), scalar(t, store, `SELECT count(*) FROM ingest_events`))
 }

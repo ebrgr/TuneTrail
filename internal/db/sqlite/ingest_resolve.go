@@ -22,15 +22,15 @@ const (
 )
 
 type claimedReceipt struct {
-	ignoredMBIDConflicts                                       int
-	ignoredAliasConflicts                                      int
-	id, lease, client, source, variant, format, deliveryPolicy string
-	profile                                                    int32
-	version, work, unix, attempts                              int64
-	snapshot                                                   ingest.Snapshot
+	ignoredMBIDConflicts              int
+	ignoredAliasConflicts             int
+	id, lease, client, source, format string
+	profile                           int32
+	version, work, unix, attempts     int64
+	snapshot                          ingest.Snapshot
 }
 
-// ResolveNextIngest claims one active receipt independently of the admission flags.
+// ResolveNextIngest claims one open receipt independently of the admission flags.
 func (s *Sqlite) ResolveNextIngest(ctx context.Context, mbzc mbz.MusicBrainzCaller) (bool, error) {
 	// Keep the resolution deadline shorter than the claim lease.
 	return s.resolveNextIngest(ctx, mbzc, ingestAttemptTimeout)
@@ -75,9 +75,6 @@ func (s *Sqlite) resolveIngestClaim(ctx context.Context, receipt claimedReceipt,
 	}
 	receipt.snapshot = *decoded
 	receipt.client = receipt.snapshot.Client
-	if receipt.variant != "occurrence" {
-		return s.rejectIngest(ctx, receipt, "unsupported_resolver_variant")
-	}
 	// Normalize comparisons without changing the persisted observations.
 	if strings.TrimSpace(receipt.snapshot.Release) == "" {
 		receipt.snapshot.Release = ""
@@ -111,8 +108,9 @@ func (s *Sqlite) claimNextIngest(ctx context.Context) (claimedReceipt, string, s
 	now := clock.Unix()
 	var receipt claimedReceipt
 	var snapshot, instant string
+	// The predicates must keep matching the partial resolver queue index.
 	const nextReceipt = `SELECT receipt_id FROM ingest_events INDEXED BY idx_ingest_resolver_queue
-		WHERE mode='active' AND closed_at IS NULL
+		WHERE closed_at IS NULL
 		AND parked_at IS NULL AND state IN ('received','retryable') AND coalesce(next_attempt_at,0)<=? AND coalesce(lease_until,0)<=?
 		ORDER BY received_at,receipt_id LIMIT 1`
 	// Preserve FIFO among due receipts without scanning parked rows or taking an idle writer lock.
@@ -127,7 +125,7 @@ func (s *Sqlite) claimNextIngest(ctx context.Context) (claimedReceipt, string, s
 	// Decide under the update's writer lock. A due receipt at the cap parks without issuing another claim.
 	err = s.db.QueryRowContext(ctx, `WITH candidate AS MATERIALIZED (
 		SELECT receipt_id, attempt_count-claim_attempt_base>=? AS exhausted FROM ingest_events
-		WHERE receipt_id=? AND mode='active' AND closed_at IS NULL AND parked_at IS NULL
+		WHERE receipt_id=? AND closed_at IS NULL AND parked_at IS NULL
 		AND state IN ('received','retryable') AND coalesce(next_attempt_at,0)<=? AND coalesce(lease_until,0)<=?
 	)
 	UPDATE ingest_events SET
@@ -143,10 +141,10 @@ func (s *Sqlite) claimNextIngest(ctx context.Context) (claimedReceipt, string, s
 		park_reason=CASE WHEN exhausted THEN ? END
 	FROM candidate WHERE ingest_events.receipt_id=candidate.receipt_id
 	RETURNING receipt_id,profile_id,resolution_version,work_version,listened_at,original_snapshot,source_type,
-		resolver_variant,coalesce(file_format,''),attempt_count-retry_attempt_base,delivery_policy,coalesce(lease_owner,'')`,
+		coalesce(file_format,''),attempt_count-retry_attempt_base,coalesce(lease_owner,'')`,
 		maxIngestClaims, next, now, now, uuid.NewString(), now+int64(ingestLease/time.Second), now, ingestLeaseExhausted).
 		Scan(&receipt.id, &receipt.profile, &receipt.version, &receipt.work, &instant, &snapshot, &receipt.source,
-			&receipt.variant, &receipt.format, &receipt.attempts, &receipt.deliveryPolicy, &receipt.lease)
+			&receipt.format, &receipt.attempts, &receipt.lease)
 	if errors.Is(err, sql.ErrNoRows) {
 		return claimedReceipt{}, "", "", nil
 	}

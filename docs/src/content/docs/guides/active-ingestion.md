@@ -93,6 +93,20 @@ filename in a clean directory without old WAL or SHM files. Run
 check the profile totals before allowing writes. Listens received after the
 backup belong to the upgraded database.
 
+## Upgrade to schema 28
+
+This upgrade removes unused database structures. It also discards ingestion
+receipts written by development versions that predate the current writer,
+together with their diagnostics and queued relay items. Listens, the catalog and
+profiles are kept. A database upgraded straight from Koito has none of these
+receipts.
+
+The upgrade rewrites every receipt. Keep free space for the automatic backup,
+the write-ahead log and SQLite's temporary files before starting it. The
+database file keeps the released space for later writes. To roll back, restore
+the automatic `.pre-ingest-*.bak` copy as described above. Earlier versions
+refuse to open the upgraded database.
+
 ## Occurrence-based ingestion
 
 The occurrence resolver preserves the album and track position supplied by the
@@ -252,9 +266,8 @@ backups out of shared locations, do not send them to third parties, and protect
 or delete them using the same procedures as the live database. History exports,
 the administrative relay GET, and relay diagnostics omit the token.
 
-Deleting history removes unsent relay work for those events and keeps at most
-30 days of daily aggregate sent counts. Purging all history removes those
-aggregates too.
+Deleting history removes the relay work for those events, including the record
+that a listen was sent.
 
 Shutdown stops new delivery claims and gives in-flight HTTP a bounded grace
 period. The supplied Compose deployment allows 30 seconds for shutdown.

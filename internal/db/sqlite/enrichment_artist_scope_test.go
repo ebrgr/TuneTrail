@@ -18,12 +18,24 @@ func TestEnrichmentReceivedArtistProjection(t *testing.T) {
 	execSQL(t, s, `DELETE FROM ingest_events WHERE mode='shadow' AND event_id IS NULL`)
 	_, err := migration.UpTo(t.Context(), 23)
 	require.NoError(t, err)
-	require.NoError(t, s.SetIngestReview(t.Context(), 1, false))
 	duet := ingest.Snapshot{Title: "Projected duet", Artist: "A & B", ArtistNames: []string{"A", "B"}, ArtistMbidMappings: []ingest.ArtistMapping{{Name: "A", MBID: knownArtist174}}}
-	old := admitOccurrenceFixture(t, s, duet, 1700000100, "projection-old")
-	resolveOccurrenceFixture(t, s, &mbz.MbzErrorCaller{})
+	// A receipt accepted by the schema 23 writer, in the layout that release stored.
+	const old = "projection-old"
+	encoded, digest := ingest.Item{Snapshot: duet}.Encode()
+	execSQL(t, s, `UPDATE relay_delivery_gate SET policy='durable';
+		INSERT INTO recordings(id) VALUES(800);
+		INSERT INTO occurrences(id,recording_id,presented_title) VALUES(800,800,'Projected duet');
+		INSERT INTO occurrence_credits VALUES(800,0,'A',NULL),(800,1,'B',NULL);
+		INSERT INTO listens(profile_id,track_id,listened_at,event_id,origin) VALUES(1,800,1700000100,'projection-event','listenbrainz_api');
+		INSERT INTO integrations(id,profile_id,source_type,created_at) VALUES('listenbrainz:1',1,'listenbrainz',0)`)
+	execSQL(t, s, `INSERT INTO ingest_events(receipt_id,profile_id,source_instance_id,schema_version,source_type,adapter_version,batch_id,item_ordinal,
+			operation,received_at,time_precision,time_semantics,original_snapshot,snapshot_digest,digest_version,mode,resolver_variant,delivery_policy,
+			state,identity_status,duplicate_decision,closed_at,resolution_version,event_id,occurrence_id,recording_id)
+		VALUES(?,1,'listenbrainz:1',1,'listenbrainz','1','seed',0,'single',0,'second','start',?,?,?,'active','occurrence','durable',
+			'accepted','resolved','different',1,1,'projection-event',800,800)`, old, string(encoded), digest, ingest.DigestVersion)
 	_, err = migration.UpTo(t.Context(), currentSchemaVersion)
 	require.NoError(t, err)
+	require.NoError(t, s.SetIngestReview(t.Context(), 1, false))
 	// Standalone credits without catalog IDs remain unlinked. Give this fixture two linked credits.
 	for i, name := range []string{"A", "B"} {
 		artist := 500 + i

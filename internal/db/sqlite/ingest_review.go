@@ -10,7 +10,7 @@ import (
 	"github.com/google/uuid"
 )
 
-const reviewQueueScope = "mode='active' AND state='pending_duplicate' AND closed_at IS NULL"
+const reviewQueueScope = "state='pending_duplicate' AND closed_at IS NULL"
 
 const reviewPageSize = 25
 
@@ -159,19 +159,19 @@ func (s *Sqlite) ResolveIngestReview(ctx context.Context, profile, actor int32, 
 // resolveIngestReview applies one decision inside the caller's writer transaction.
 func (s *Sqlite) resolveIngestReview(ctx context.Context, tx *sql.Conn, profile, actor int32, review db.IngestReviewDecision) error {
 	r := claimedReceipt{id: review.Receipt, profile: profile}
-	var state, mode, rule, evidence string
+	var state, rule, evidence string
 	var closed, occurrence, recording sql.NullInt64
 	var instant sql.NullString
 	var played sql.NullInt64
-	err := tx.QueryRowContext(ctx, `SELECT state,mode,closed_at,resolution_version,work_version,
+	err := tx.QueryRowContext(ctx, `SELECT state,closed_at,resolution_version,work_version,
 		occurrence_id,recording_id,listened_at,coalesce(CASE WHEN json_type(original_snapshot,'$.client')='text' THEN json_extract(original_snapshot,'$.client') END,''),
 		CASE WHEN json_type(original_snapshot,'$.duration_played')='integer' AND json_extract(original_snapshot,'$.duration_played') BETWEEN 0 AND 2147483647
 		     THEN json_extract(original_snapshot,'$.duration_played') END,
-		source_type,coalesce(file_format,''),delivery_policy,coalesce(nullif(rule_version,''),'manual-review-v1'),evidence
+		source_type,coalesce(file_format,''),coalesce(nullif(rule_version,''),'manual-review-v1'),evidence
 		FROM ingest_events WHERE profile_id=? AND receipt_id=?`, profile, r.id).Scan(
-		&state, &mode, &closed, &r.version, &r.work, &occurrence, &recording, &instant, &r.client, &played,
-		&r.source, &r.format, &r.deliveryPolicy, &rule, &evidence)
-	if errors.Is(err, sql.ErrNoRows) || err == nil && mode != "active" {
+		&state, &closed, &r.version, &r.work, &occurrence, &recording, &instant, &r.client, &played,
+		&r.source, &r.format, &rule, &evidence)
+	if errors.Is(err, sql.ErrNoRows) {
 		return db.ErrNotFound
 	}
 	if err != nil {

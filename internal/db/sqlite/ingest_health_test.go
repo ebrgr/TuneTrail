@@ -75,9 +75,9 @@ func TestIngestHealthSourceSummary(t *testing.T) {
 	execSQL(t, s, `INSERT INTO integrations(id,profile_id,source_type,created_at) VALUES('source',1,'test',0);
 		WITH RECURSIVE sample(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM sample WHERE n<101)
 		INSERT INTO ingest_events(receipt_id,profile_id,source_instance_id,schema_version,source_type,adapter_version,batch_id,
-			item_ordinal,operation,received_at,time_precision,time_semantics,original_snapshot,snapshot_digest,digest_version,mode,resolver_variant)
+			item_ordinal,operation,received_at,time_precision,time_semantics,original_snapshot,snapshot_digest,digest_version)
 		SELECT 'source-summary-'||n,1,'source',1,'test','1','batch',n,'single',n+10,'second','start',
-			json_object('client','client-'||n),'digest','1','active','occurrence' FROM sample`)
+			json_object('client','client-'||n),'digest','1' FROM sample`)
 	first, err := s.IngestHealth(ctx, 1)
 	require.NoError(t, err)
 	require.Len(t, first.Sources, healthSourcePageSize)

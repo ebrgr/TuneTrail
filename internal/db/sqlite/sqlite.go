@@ -299,11 +299,10 @@ func (s *Sqlite) PurgeAllData(ctx context.Context) error {
 		return fmt.Errorf("PurgeAllData: BeginTx: %w", err)
 	}
 	defer tx.Rollback()
-	// Delete the events first so open relay work is discarded and sent diagnostics are archived.
+	// Delete the events first so open relay work is discarded.
 	// The remaining cascades clean up junction and alias tables.
 	for _, stmt := range []string{
 		`DELETE FROM listens`,
-		`DELETE FROM relay_sent_archive`,
 		`DELETE FROM ingest_events`,
 		`DELETE FROM ingest_discards`,
 		`DELETE FROM tracks`,

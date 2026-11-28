@@ -28,8 +28,8 @@ func TestIngestDiscardStates(t *testing.T) {
 			} else {
 				execSQL(t, s, `UPDATE ingest_events SET state=?,rule_version='fixture',reason_codes='["fixture_reason"]' WHERE receipt_id=?`, state, state)
 			}
-			execSQL(t, s, `INSERT INTO ingest_event_details(profile_id,receipt_id,resolution_version,kind,payload)
-				VALUES(1,?,0,'test','{"body":"private"}')`, state)
+			execSQL(t, s, `INSERT INTO ingest_observations(id,profile_id,receipt_id,schema_version,snapshot_digest,digest_version,original_snapshot,received_at)
+				VALUES(?,1,?,1,'variant','1','{"body":"private"}',0)`, "variant-"+state, state)
 
 			preview, err := s.IngestDiscardPreview(ctx, 1, state, 1)
 			require.NoError(t, err)
@@ -43,7 +43,7 @@ func TestIngestDiscardStates(t *testing.T) {
 				AND origin_state=CASE WHEN ?='parked' THEN 'retryable' ELSE ? END
 				AND park_reason IS CASE WHEN ?='parked' THEN 'retry_exhausted' END`, state, now.Unix(), state, state, state))
 			require.Zero(t, scalar(t, s, `SELECT count(*) FROM ingest_events WHERE receipt_id=?`, state))
-			require.Zero(t, scalar(t, s, `SELECT count(*) FROM ingest_event_details WHERE receipt_id=?`, state))
+			require.Zero(t, scalar(t, s, `SELECT count(*) FROM ingest_observations WHERE receipt_id=?`, state))
 			require.Zero(t, scalar(t, s, `SELECT count(*) FROM ingest_source_summary WHERE profile_id=1`))
 			require.Zero(t, scalar(t, s, `SELECT count(*) FROM ingest_inbox_daily WHERE profile_id=1`))
 		})
@@ -164,7 +164,7 @@ func TestIngestDiscardWriterRace(t *testing.T) {
 func TestIngestDiscardBatch(t *testing.T) {
 	s, _ := relayStoreFixture(t)
 	ctx := t.Context()
-	seedDiscardQueue(t, s, ingestDiscardBatchSize+2, "occurrence")
+	seedDiscardQueue(t, s, ingestDiscardBatchSize+2)
 	latest, err := s.IngestDiscardPreview(ctx, 1, "bulk-00502", 1)
 	require.NoError(t, err)
 	require.NoError(t, s.DiscardIngestPending(ctx, 1, 7, "bulk-00502", latest.Receipts[0].Digest))
@@ -196,7 +196,7 @@ func TestIngestDiscardBatch(t *testing.T) {
 func TestIngestDiscardSetDrift(t *testing.T) {
 	s, _ := relayStoreFixture(t)
 	ctx := t.Context()
-	seedDiscardQueue(t, s, ingestDiscardBatchSize+2, "occurrence")
+	seedDiscardQueue(t, s, ingestDiscardBatchSize+2)
 	now := time.Now()
 	s.ingestClock = func() time.Time { return now }
 	execSQL(t, s, `UPDATE ingest_events SET lease_owner='fixture',lease_until=? WHERE receipt_id='bulk-00502'`, now.Add(time.Second).Unix())
@@ -263,7 +263,7 @@ func TestIngestDiscardRetention(t *testing.T) {
 	execSQL(t, s, `INSERT INTO ingest_discards(profile_id,receipt_id,actor_id,discarded_at,origin_state,reason_codes)
 		VALUES(1,'expired',7,?,'received','[]'),(1,'boundary',7,?,'received','[]'),(2,'other',7,?,'received','[]')`,
 		boundary-1, boundary, boundary-1)
-	seedDiscardQueue(t, s, 1, "occurrence")
+	seedDiscardQueue(t, s, 1)
 	p, err := s.IngestDiscardPreview(ctx, 1, "", 1)
 	require.NoError(t, err)
 	require.NoError(t, s.DiscardIngestPending(ctx, 1, 7, "", p.Batch.Digest))
@@ -272,14 +272,19 @@ func TestIngestDiscardRetention(t *testing.T) {
 }
 
 // seedDiscardQueue creates one source with monotonically ordered synthetic receipts.
-func seedDiscardQueue(t *testing.T, s *Sqlite, count int, variant string) {
+// A historical fixture passes the extra columns its schema requires and their literal values.
+func seedDiscardQueue(t *testing.T, s *Sqlite, count int, legacy ...string) {
 	t.Helper()
+	var columns, values string
+	if len(legacy) == 2 {
+		columns, values = ","+legacy[0], ","+legacy[1]
+	}
 	execSQL(t, s, `INSERT INTO integrations(id,profile_id,source_type,created_at) VALUES('bulk',1,'listenbrainz',0)`)
 	execSQL(t, s, `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<?)
 		INSERT INTO ingest_events(receipt_id,profile_id,source_instance_id,schema_version,source_type,adapter_version,batch_id,item_ordinal,
-			operation,received_at,time_precision,time_semantics,original_snapshot,snapshot_digest,digest_version,mode,delivery_policy,resolver_variant)
+			operation,received_at,time_precision,time_semantics,original_snapshot,snapshot_digest,digest_version`+columns+`)
 		SELECT printf('bulk-%05d',i),1,'bulk',1,'listenbrainz','1','bulk',i,'single',1714564800+i,'second','start',
-			'{"title":"Discard fixture"}','fixture','1','active',(SELECT policy FROM relay_delivery_gate WHERE id=1),? FROM n`, count, variant)
+			'{"title":"Discard fixture"}','fixture','1'`+values+` FROM n`, count)
 }
 
 // TestIngestDiscardScale measures the confirmed writer calls for 10,000 receipts.
@@ -290,7 +295,7 @@ func TestIngestDiscardScale(t *testing.T) {
 	s, _ := relayStoreFixture(t)
 	ctx := t.Context()
 	const size = 10_000
-	seedDiscardQueue(t, s, size, "occurrence")
+	seedDiscardQueue(t, s, size)
 	execSQL(t, s, `UPDATE ingest_events SET state='retryable',attempt_count=5,work_version=5,parked_at=received_at,park_reason='retry_exhausted'
 		WHERE profile_id=1`)
 	previewStart := time.Now()
@@ -313,7 +318,7 @@ func TestIngestDiscardMigration(t *testing.T) {
 	ctx := t.Context()
 	seedIdentityHistory(t, s)
 	execSQL(t, s, `DELETE FROM ingest_events WHERE receipt_id='shadow'`)
-	seedDiscardQueue(t, s, 1, "v9")
+	seedDiscardQueue(t, s, 1, "mode,delivery_policy,resolver_variant", `'active','legacy','v9'`)
 	_, err := provider.UpTo(ctx, 20)
 	require.NoError(t, err)
 	preview, err := s.IngestDiscardPreview(ctx, 1, "", 1)

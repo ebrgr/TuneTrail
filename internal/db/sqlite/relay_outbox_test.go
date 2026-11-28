@@ -188,7 +188,7 @@ func TestRelayOutboxClaims(t *testing.T) {
 		resolveOccurrenceFixture(t, s, nil)
 	}
 	require.Equal(t, 2, scalar(t, s, "SELECT open_count FROM relay_destinations WHERE profile_id=1"))
-	require.Equal(t, 1, scalar(t, s, "SELECT count(*) FROM ingest_events WHERE mode='active' AND state='duplicate'"))
+	require.Equal(t, 1, scalar(t, s, "SELECT count(*) FROM ingest_events WHERE state='duplicate'"))
 	execSQL(t, s, `UPDATE outbox SET format_version=2 WHERE event_id=(SELECT event_id FROM ingest_events WHERE receipt_id='two')`)
 	other, err := openExisting(path)
 	require.NoError(t, err)
@@ -359,7 +359,7 @@ func TestRelayPauseAndCancellation(t *testing.T) {
 	require.NoError(t, err)
 	require.EqualValues(t, 1, expired)
 	require.Equal(t, 1, scalar(t, s, "SELECT count(*) FROM outbox WHERE profile_id=1 AND json_extract(result,'$.reason')='expired'"))
-	require.Equal(t, 2, scalar(t, s, "SELECT count(*) FROM ingest_events WHERE delivery_policy='durable' AND state='accepted'"))
+	require.Equal(t, 2, scalar(t, s, "SELECT count(*) FROM ingest_events WHERE state='accepted'"))
 }
 
 // TestRelayOccurrenceIntent verifies the occurrence path and pending decision suppression.
@@ -370,9 +370,9 @@ func TestRelayOccurrenceIntent(t *testing.T) {
 	relayReceipt(t, s, 1, "ambiguous", now.Add(time.Hour))
 	// An accepted release-less snapshot has the same delivery intent.
 	execSQL(t, s, `INSERT INTO ingest_events(receipt_id,profile_id,source_instance_id,schema_version,source_type,adapter_version,batch_id,item_ordinal,operation,
-		received_at,listened_at,time_precision,time_semantics,original_snapshot,snapshot_digest,digest_version,mode,resolver_variant,delivery_policy)
+		received_at,listened_at,time_precision,time_semantics,original_snapshot,snapshot_digest,digest_version)
 		VALUES('missing',1,'origin:1',1,'listenbrainz','1','missing',0,'single',?,?,'second','start',
-		'{"artist":"Artist","title":"Missing release"}','fixture','1','active','occurrence','durable')`, now.Unix(), now.Add(2*time.Hour).Format(receiptTime))
+		'{"artist":"Artist","title":"Missing release"}','fixture','1')`, now.Unix(), now.Add(2*time.Hour).Format(receiptTime))
 	execSQL(t, s, `UPDATE ingest_events SET reason_codes='["client_batch_conflict"]' WHERE receipt_id='ambiguous'`)
 	for range 3 {
 		resolveOccurrenceFixture(t, s, &mbz.MbzErrorCaller{})
@@ -383,9 +383,9 @@ func TestRelayOccurrenceIntent(t *testing.T) {
 	require.Equal(t, 1, scalar(t, s, `SELECT count(*) FROM ingest_events e JOIN ingest_events original USING(profile_id,event_id)
 		WHERE e.receipt_id='accepted-repeat' AND original.receipt_id='accepted' AND e.state='duplicate'`))
 	require.Equal(t, 1, scalar(t, s, "SELECT count(*) FROM ingest_events WHERE receipt_id='ambiguous' AND state='pending_duplicate'"))
-	require.Greater(t, scalar(t, s, "SELECT count(*) FROM ingest_events WHERE mode='active' AND state='accepted'"), 0)
+	require.Greater(t, scalar(t, s, "SELECT count(*) FROM ingest_events WHERE state='accepted'"), 0)
 	require.Equal(t, 1, scalar(t, s, "SELECT count(*) FROM ingest_events WHERE receipt_id='missing' AND state='accepted'"))
-	require.Equal(t, scalar(t, s, "SELECT count(*) FROM ingest_events WHERE mode='active' AND state='accepted'"),
+	require.Equal(t, scalar(t, s, "SELECT count(*) FROM ingest_events WHERE state='accepted'"),
 		scalar(t, s, "SELECT count(*) FROM outbox WHERE format_version=1 AND delivery_key=event_id"))
 }
 
@@ -411,7 +411,7 @@ func TestRelaySourceRevisionAndMerge(t *testing.T) {
 	require.Equal(t, payload, after)
 }
 
-// TestRelayHistoryDeletion removes open claims and keeps only source-free sent diagnostics.
+// TestRelayHistoryDeletion removes open claims and sent records together with their events.
 func TestRelayHistoryDeletion(t *testing.T) {
 	for _, operation := range []string{"single", "track", "album", "artist", "purge"} {
 		t.Run(operation, func(t *testing.T) {
@@ -450,12 +450,6 @@ func TestRelayHistoryDeletion(t *testing.T) {
 			}
 			require.Zero(t, scalar(t, s, "SELECT count(*) FROM outbox"))
 			require.Zero(t, scalar(t, s, "SELECT open_count FROM relay_destinations WHERE profile_id=1"))
-			want := 1
-			if operation == "purge" {
-				want = 0
-			}
-			require.Equal(t, want, scalar(t, s, "SELECT coalesce(sum(sent_count),0) FROM relay_sent_archive WHERE sent_day=?", now.Unix()/86400))
-			require.Zero(t, scalar(t, s, "SELECT count(*) FROM pragma_table_info('relay_sent_archive') WHERE name IN ('id','event_id','sent_at')"))
 			_, err = s.RelayPayload(ctx, batch, open)
 			require.ErrorIs(t, err, db.ErrNotFound)
 			renewed, err := s.RenewRelayBatch(ctx, batch, now)
@@ -463,10 +457,9 @@ func TestRelayHistoryDeletion(t *testing.T) {
 			require.False(t, renewed)
 			_, err = s.FinishRelayBatch(ctx, batch, []relay.Item{open}, relay.Result{Class: relay.Success, Status: 200}, now, true)
 			require.NoError(t, err)
-			require.Equal(t, want, scalar(t, s, "SELECT count(*) FROM relay_sent_archive"))
 			_, err = s.ExpireRelayWork(ctx, 1, now.Add(30*24*time.Hour))
 			require.NoError(t, err)
-			require.Zero(t, scalar(t, s, "SELECT count(*) FROM relay_sent_archive"))
+			require.Zero(t, scalar(t, s, "SELECT count(*) FROM outbox"))
 			require.NoError(t, checkIntegrity(s.db))
 		})
 	}
@@ -615,9 +608,9 @@ func fillRelayCapacity(t *testing.T, s *Sqlite, now time.Time) {
 		SELECT 1,1,x+1000000,printf('capacity-%06d',x),'listenbrainz_api' FROM n`)
 	execSQL(t, s, `INSERT INTO ingest_events(receipt_id,profile_id,source_instance_id,schema_version,source_type,adapter_version,batch_id,item_ordinal,operation,
 		received_at,listened_at,time_precision,time_semantics,original_snapshot,snapshot_digest,digest_version,state,identity_status,event_id,occurrence_id,recording_id,
-		mode,delivery_policy,closed_at,resolver_variant)
+		closed_at)
 		SELECT l.event_id,1,'source',1,'listenbrainz','1',l.event_id,0,'single',?,?,'second','start',
-		'{"artist":"Fixture","title":"Queue"}','fixture','1','accepted','resolved',l.event_id,1,o.recording_id,'active','durable',?,'occurrence'
+		'{"artist":"Fixture","title":"Queue"}','fixture','1','accepted','resolved',l.event_id,1,o.recording_id,?
 		FROM listens l JOIN occurrences o ON o.id=l.track_id WHERE l.profile_id=1 AND l.event_id LIKE 'capacity-%'`, now.Unix(), now.Format(receiptTime), now.Unix())
 	execSQL(t, s, `INSERT INTO integrations(id,profile_id,source_type,created_at) VALUES('relay:1',1,'listenbrainz-relay',0)`)
 	execSQL(t, s, `INSERT INTO outbox(id,profile_id,destination_id,event_id,operation,delivery_key,created_at,next_attempt_at,format_version)
@@ -664,7 +657,7 @@ func TestRelayCapacity(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Second)
 	fillRelayCapacity(t, s, now)
 	relayReceipt(t, s, 1, "overflow", now.Add(time.Hour))
-	require.Equal(t, 1, scalar(t, s, `SELECT count(*) FROM ingest_events WHERE receipt_id='overflow' AND delivery_policy='durable'`))
+	require.Equal(t, 1, scalar(t, s, `SELECT count(*) FROM ingest_events WHERE receipt_id='overflow' AND relay_admission_generation IS NOT NULL`))
 	resolveOccurrenceFixture(t, s, nil)
 	require.Equal(t, 100000, scalar(t, s, "SELECT open_count FROM relay_destinations WHERE profile_id=1"))
 	require.Equal(t, 1, scalar(t, s, "SELECT count(*) FROM outbox WHERE json_extract(result,'$.reason')='queue_capacity'"))

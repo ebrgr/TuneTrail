@@ -51,10 +51,10 @@ type IngestSource struct {
 }
 
 type IngestDecision struct {
-	Mode, Value, Reason, Rule, Precision, CandidateCount string
-	DeltaSeconds, RecordingMatch, ReleaseDiffers         string
-	At                                                   time.Time
-	TrustedExternalID                                    bool
+	Value, Reason, Rule, Precision, CandidateCount string
+	DeltaSeconds, RecordingMatch, ReleaseDiffers   string
+	At                                             time.Time
+	TrustedExternalID                              bool
 }
 
 type IngestDelivery struct {

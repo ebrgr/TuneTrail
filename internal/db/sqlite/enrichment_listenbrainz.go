@@ -37,7 +37,7 @@ func (s *Sqlite) enqueueListenBrainzEnrichment(ctx context.Context, tx *sql.Conn
 		return nil
 	}
 	_, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO enrichment_jobs(receipt_id) SELECT e.receipt_id
-		`+listenBrainzRelay+` AND e.receipt_id=? AND e.mode='active' AND e.source_type='listenbrainz'
+		`+listenBrainzRelay+` AND e.receipt_id=? AND e.source_type='listenbrainz'
 		AND e.file_format IS NULL
 		AND NOT EXISTS (SELECT 1 FROM enrichment_providers WHERE enabled=1 AND available=1 AND eligibility='configured')
 		AND EXISTS (SELECT 1 FROM enrichment_providers WHERE enabled=1 AND available=1 AND eligibility='profile-relay')`,

@@ -35,7 +35,6 @@
   "ranking.grouping": "Track grouping",
   "ranking.unknown_release": "Unknown release",
   "admin.health.relay_untracked": "Relay deliveries are not tracked for this database.",
-  "admin.health.shadow": "Shadow mode",
   "admin.health.external_id": "Trusted external ID",
   "admin.health.recorded": "Recorded",
   "admin.health.release_differs": "Title differs from the MusicBrainz release",

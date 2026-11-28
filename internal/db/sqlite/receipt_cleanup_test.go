@@ -305,6 +305,38 @@ func TestReceiptCleanupFailureKeepsSchema27(t *testing.T) {
 	require.Equal(t, 28, scalar(t, s, `SELECT max(version_id) FROM goose_db_version`))
 }
 
+// TestBootstrapReceiptCleanupFromV27 upgrades through bootstrap and keeps a usable schema 27 copy.
+func TestBootstrapReceiptCleanupFromV27(t *testing.T) {
+	source, _, filename := seedCleanupHistory(t)
+	dir := t.TempDir()
+	path := filepath.Join(dir, "tunetrail.db")
+	require.NoError(t, copyDatabase(filename, path))
+	listens := `SELECT profile_id,event_id,track_id,listened_at,client,origin,duration_played FROM listens ORDER BY profile_id,event_id`
+	before := queryDigest(t, source.db, listens)
+
+	upgraded, err := bootstrap(dir, false)
+	require.NoError(t, err)
+	db, err := openExisting(upgraded)
+	require.NoError(t, err)
+	defer db.Close()
+	require.NoError(t, checkDatabase(db))
+	version, err := schemaVersion(db)
+	require.NoError(t, err)
+	require.Equal(t, currentSchemaVersion, version)
+	require.Equal(t, before, queryDigest(t, db, listens))
+	backups, err := filepath.Glob(path + ".pre-ingest-*.bak")
+	require.NoError(t, err)
+	require.Len(t, backups, 1)
+	backup, err := openExisting(backups[0])
+	require.NoError(t, err)
+	defer backup.Close()
+	require.NoError(t, checkDatabase(backup))
+	version, err = schemaVersion(backup)
+	require.NoError(t, err)
+	require.Equal(t, 27, version)
+	require.Equal(t, 2, scalar(t, &Sqlite{db: backup}, `SELECT count(*) FROM ingest_events WHERE receipt_id LIKE 'old-%'`))
+}
+
 // TestReceiptCleanupDowngradeRefused keeps the guard shared with the previous migrations.
 func TestReceiptCleanupDowngradeRefused(t *testing.T) {
 	s, provider, _ := migrationDB(t, 28)

@@ -192,7 +192,7 @@ func (s *Sqlite) ApplyProfileDelete(ctx context.Context, expected db.ProfileDele
 			return 0, staleWriteConflict(err)
 		}
 	}
-	// Event cascades discard open relay work and archive sent diagnostics in this transaction.
+	// Event cascades discard receipts and relay work in this transaction.
 	result, err := tx.ExecContext(ctx, `DELETE FROM listens WHERE profile_id=? AND rowid IN (SELECT rowid FROM (`+selection+`))`, append([]any{expected.ProfileID}, args...)...)
 	if err != nil {
 		return 0, staleWriteConflict(fmt.Errorf("delete profile listens: %w", err))
@@ -204,11 +204,8 @@ func (s *Sqlite) ApplyProfileDelete(ctx context.Context, expected db.ProfileDele
 	if count != current.Count {
 		return 0, db.ErrConflict
 	}
-	// Shadow receipts have no stable event link for a bulk catalog deletion.
+	// Drop adapter identities that no remaining receipt references.
 	if count > 0 {
-		if _, err := tx.ExecContext(ctx, `DELETE FROM ingest_events WHERE profile_id=? AND mode='shadow'`, expected.ProfileID); err != nil {
-			return 0, staleWriteConflict(err)
-		}
 		if err := deleteShadowIntegrations(ctx, tx, expected.ProfileID); err != nil {
 			return 0, staleWriteConflict(err)
 		}

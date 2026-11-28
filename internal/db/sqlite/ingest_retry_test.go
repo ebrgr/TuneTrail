@@ -135,7 +135,7 @@ func TestIngestRetryRejectsInvalidInput(t *testing.T) {
 		{"malformed snapshot JSON", "original_snapshot", `{"duration_ms":`, "invalid_snapshot"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			s, _, _ := migrationDB(t, 21)
+			s, _, _ := migrationDB(t, currentSchemaVersion)
 			testfixtures.Profile(t, s, 1, "retry", "Retry", 0)
 			id := admitRetryFixture(t, s, time.Now(), tc.reason)
 			// Simulate a malformed historical receipt beyond the normal writer guards.
@@ -173,10 +173,6 @@ func TestIngestRetryUpgradeFromV12(t *testing.T) {
 	require.Equal(t, 20, version)
 	require.Equal(t, 1, scalar(t, migrated, `SELECT count(*) FROM ingest_events WHERE receipt_id=? AND
 		client_idempotency_key='v12-key' AND attempt_count=3 AND retry_attempt_base=0 AND parked_at IS NULL`, id))
-	claimed, _, _, err := migrated.claimNextIngest(t.Context())
-	require.NoError(t, err)
-	require.Equal(t, id, claimed.id)
-	require.EqualValues(t, 4, claimed.attempts)
 	backups, err := filepath.Glob(target + ".pre-*.bak")
 	require.NoError(t, err)
 	require.Len(t, backups, 1)
@@ -206,7 +202,7 @@ func TestIngestParkWarningRate(t *testing.T) {
 
 // TestIngestLeaseClaimCap makes every resolution cross the lease boundary using the scheduler clock.
 func TestIngestLeaseClaimCap(t *testing.T) {
-	s, _, _ := migrationDB(t, 21)
+	s, _, _ := migrationDB(t, currentSchemaVersion)
 	testfixtures.Profile(t, s, 1, "retry", "Retry", 0)
 	now := time.Now().Truncate(time.Second)
 	id := admitRetryFixture(t, s, now, "lease-cap")

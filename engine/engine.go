@@ -235,7 +235,7 @@ func Run(
 		Handler: mux,
 	}
 
-	// Activate the policy before any submission handler can observe the database.
+	// Lift startup-dependent relay pauses before any submission handler can observe the database.
 	relayStore, ok := store.(interface {
 		relayoutbox.Store
 		ActivateRelayDelivery(context.Context) error

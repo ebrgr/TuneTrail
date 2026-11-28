@@ -140,19 +140,16 @@ func TestOccurrenceHTTPFixture(t *testing.T) {
 func TestOccurrenceHTTPZeroTimestamp(t *testing.T) {
 	app := newProfileTestApp(t)
 
-	for _, tc := range []struct{ key, variant, stamp string }{
-		{"first-key", "v9", "0"}, {"second-key", "occurrence", "0"}, {"second-key", "occurrence", "0.25"},
-	} {
+	for _, tc := range []struct{ key, stamp string }{{"first-key", "0"}, {"second-key", "0"}, {"second-key", "0.25"}} {
 		raw := `{"listen_type":"single","payload":[{"listened_at":` + tc.stamp + `,"track_metadata":{"artist_name":"Artist","track_name":"Track","release_name":"Album"}}]}`
 		resp := app.request(http.MethodPost, "/apis/listenbrainz/1/submit-listens", raw, tc.key, false)
 		require.Equal(t, http.StatusOK, resp.Code, resp.Body.String())
 	}
-	count, err := app.store.Count(`SELECT count(*) FROM ingest_events WHERE mode='active' AND resolver_variant IN ('v9','occurrence')
-		AND time_precision='estimated' AND original_time IS NULL AND json_extract(original_snapshot,'$.original_time') IS NULL
+	count, err := app.store.Count(`SELECT count(*) FROM ingest_events WHERE time_precision='estimated' AND original_time IS NULL AND json_extract(original_snapshot,'$.original_time') IS NULL
 		AND substr(listened_at,1,4)<>'1970'`)
 	require.NoError(t, err)
 	require.Equal(t, 3, count)
-	count, err = app.store.Count(`SELECT count(DISTINCT snapshot_digest) FROM ingest_events WHERE mode='active'`)
+	count, err = app.store.Count(`SELECT count(DISTINCT snapshot_digest) FROM ingest_events`)
 	require.NoError(t, err)
 	require.Equal(t, 1, count)
 }

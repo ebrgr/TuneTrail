@@ -23,7 +23,7 @@ func TestBootstrapEnrichmentFromV23(t *testing.T) {
 	execSQL(t, s, `INSERT INTO recordings(id) VALUES(1);
 		INSERT INTO occurrences(id,recording_id,presented_title) VALUES(1,1,'Track');
 		INSERT INTO listens(profile_id,track_id,listened_at,event_id) VALUES(1,1,100,'v23-listen')`)
-	before := queryDigest(t, db, `SELECT * FROM listens ORDER BY event_id`)
+	before := queryDigest(t, db, `SELECT profile_id,track_id,listened_at,client,event_id,origin FROM listens ORDER BY event_id`)
 	require.NoError(t, db.Close())
 
 	upgraded, err := bootstrap(dir, false)
@@ -36,7 +36,7 @@ func TestBootstrapEnrichmentFromV23(t *testing.T) {
 	version, err := schemaVersion(db)
 	require.NoError(t, err)
 	require.Equal(t, currentSchemaVersion, version)
-	require.Equal(t, before, queryDigest(t, db, `SELECT * FROM listens ORDER BY event_id`))
+	require.Equal(t, before, queryDigest(t, db, `SELECT profile_id,track_id,listened_at,client,event_id,origin FROM listens ORDER BY event_id`))
 	require.Zero(t, scalar(t, &Sqlite{db: db}, `SELECT count(*) FROM metadata_values`))
 	backups, err := filepath.Glob(path + ".pre-ingest-*.bak")
 	require.NoError(t, err)
@@ -48,7 +48,7 @@ func TestBootstrapEnrichmentFromV23(t *testing.T) {
 	version, err = schemaVersion(backup)
 	require.NoError(t, err)
 	require.Equal(t, 23, version)
-	require.Equal(t, before, queryDigest(t, backup, `SELECT * FROM listens ORDER BY event_id`))
+	require.Equal(t, before, queryDigest(t, backup, `SELECT profile_id,track_id,listened_at,client,event_id,origin FROM listens ORDER BY event_id`))
 }
 
 // TestV26MusicBrainzRegistryAcquiresMetadataChain retains owner choices after upgrade.
@@ -110,6 +110,19 @@ func TestBootstrapEnrichmentRegistryFromV24(t *testing.T) {
 			require.NotEmpty(t, backups, "the upgrade keeps a verified copy of the v24 database")
 		})
 	}
+}
+
+// TestBootstrapRejectsNewerSchema refuses a database written by a later release without changing it.
+func TestBootstrapRejectsNewerSchema(t *testing.T) {
+	dir := t.TempDir()
+	path, err := bootstrap(dir, true)
+	require.NoError(t, err)
+	db, err := openExisting(path)
+	require.NoError(t, err)
+	execSQL(t, &Sqlite{db: db}, `INSERT INTO goose_db_version(version_id,is_applied) VALUES(?,1)`, currentSchemaVersion+1)
+	require.NoError(t, db.Close())
+	_, err = bootstrap(dir, false)
+	require.ErrorContains(t, err, fmt.Sprintf("unsupported schema version %d", currentSchemaVersion+1))
 }
 
 // TestBootstrapRejectsEnrichmentPreview protects databases with reused or retired version numbers.

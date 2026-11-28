@@ -32,7 +32,7 @@ func TestEnrichmentUpgrade(t *testing.T) {
 	_, err := provider.UpTo(t.Context(), 23)
 	require.NoError(t, err)
 	queries := []string{
-		`SELECT * FROM listens ORDER BY event_id`,
+		`SELECT profile_id,track_id,listened_at,client,event_id,origin,duration_played FROM listens ORDER BY event_id`,
 		`SELECT receipt_id,original_snapshot FROM ingest_events ORDER BY receipt_id`,
 		`SELECT id,musicbrainz_id FROM artists ORDER BY id`,
 		`SELECT id,musicbrainz_id,mbid_source FROM recordings ORDER BY id`,

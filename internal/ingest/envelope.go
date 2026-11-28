@@ -139,7 +139,6 @@ type Batch struct {
 type Result struct {
 	IgnoredMBIDConflicts  int
 	IgnoredAliasConflicts int
-	DeliveryPolicy        string
 	ReceiptID             string
 	Decision              string
 	Pending               bool

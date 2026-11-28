@@ -199,7 +199,6 @@ func TestListenAdmissionErrorClasses(t *testing.T) {
 		name, setup     string
 		status, listens int
 	}{
-		{"missing delivery policy", `ALTER TABLE relay_delivery_gate RENAME TO fixture_gate`, 503, 0},
 		{"generic after admission begins", `CREATE TRIGGER fixture_admission_abort BEFORE INSERT ON ingest_events
 			BEGIN SELECT RAISE(ABORT, 'generic fixture error'); END`, 500, 0},
 	} {

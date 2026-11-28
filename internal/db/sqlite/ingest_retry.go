@@ -39,7 +39,7 @@ func (s *Sqlite) retryIngest(ctx context.Context, r claimedReceipt, cause error)
 		next = now.Add(time.Minute << (r.attempts - 1)).Unix()
 	}
 	result, err := s.db.ExecContext(ctx, `UPDATE ingest_events SET state='retryable',next_attempt_at=?,parked_at=?,park_reason=?,
-		lease_owner=NULL,lease_until=NULL WHERE receipt_id=? AND profile_id=? AND mode='active' AND closed_at IS NULL
+		lease_owner=NULL,lease_until=NULL WHERE receipt_id=? AND profile_id=? AND closed_at IS NULL
 		AND resolution_version=? AND work_version=? AND lease_owner=? AND lease_until>?`,
 		next, parked, reason, r.id, r.profile, r.version, r.work, r.lease, now.Unix())
 	if err != nil {
@@ -79,7 +79,7 @@ func (s *Sqlite) rejectIngest(ctx context.Context, r claimedReceipt, reason stri
 		result, err := tx.ExecContext(ctx, `UPDATE ingest_events SET state='invalid',identity_status='invalid',
 			duplicate_decision=NULL,reason_codes=json_array(?),rule_version=?,resolved_at=?,closed_at=?,
 			resolution_version=resolution_version+1,next_attempt_at=NULL,lease_owner=NULL,lease_until=NULL
-			WHERE receipt_id=? AND profile_id=? AND mode='active' AND closed_at IS NULL
+			WHERE receipt_id=? AND profile_id=? AND closed_at IS NULL
 			AND resolution_version=? AND work_version=? AND lease_owner=? AND lease_until>?`,
 			reason, activeRuleVersion, now, now, r.id, r.profile, r.version, r.work, r.lease, now)
 		if err != nil {

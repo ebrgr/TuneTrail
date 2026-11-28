@@ -12,9 +12,9 @@ func relayReceipt(t *testing.T, s *Sqlite, profile int32, id string, instant tim
 	t.Helper()
 	execSQL(t, s, `INSERT INTO integrations(id,profile_id,source_type,created_at) VALUES('origin:'||?,?,'listenbrainz',0) ON CONFLICT DO NOTHING`, profile, profile)
 	execSQL(t, s, `INSERT INTO ingest_events(receipt_id,profile_id,source_instance_id,schema_version,source_type,adapter_version,batch_id,item_ordinal,operation,
-		received_at,listened_at,time_precision,time_semantics,original_snapshot,snapshot_digest,digest_version,mode,resolver_variant,delivery_policy)
+		received_at,listened_at,time_precision,time_semantics,original_snapshot,snapshot_digest,digest_version)
 		VALUES(?,?,'origin:'||?,1,'listenbrainz','1',?,0,'single',? ,?,'second','start',
-		json_object('artist','Artist & Co','title','Relay Track','release','Fixture','client','fixture'),'fixture','1','active','occurrence','durable')`,
+		json_object('artist','Artist & Co','title','Relay Track','release','Fixture','client','fixture'),'fixture','1')`,
 		id, profile, profile, id, instant.Unix(), instant.UTC().Format(receiptTime))
 }
 
@@ -24,7 +24,6 @@ func relayStoreFixture(t *testing.T) (*Sqlite, string) {
 	s, provider, path := migrationDB(t, 20)
 	seedIdentityHistory(t, s)
 	execSQL(t, s, `DELETE FROM ingest_events WHERE mode='shadow';
-		UPDATE relay_delivery_gate SET policy='durable';
 		UPDATE artist_aliases SET alias='Artist & Co' WHERE artist_id=1;
 		UPDATE track_aliases SET alias='Relay Track' WHERE track_id=1;
 		UPDATE occurrences SET presented_title='Relay Track' WHERE id=1;

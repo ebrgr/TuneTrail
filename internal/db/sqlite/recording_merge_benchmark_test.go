@@ -20,10 +20,10 @@ func TestRecordingMergeLargeFixture(t *testing.T) {
 		UNION ALL SELECT 1,id,1000,id||':second','listenbrainz_api' FROM occurrences WHERE id>100;
 		INSERT INTO integrations(id,profile_id,source_type,created_at) VALUES('bench',1,'listenbrainz',0);
 		INSERT INTO ingest_events(receipt_id,profile_id,source_instance_id,schema_version,source_type,adapter_version,batch_id,item_ordinal,
-			operation,received_at,time_precision,time_semantics,original_snapshot,snapshot_digest,digest_version,mode,resolver_variant,
+			operation,received_at,time_precision,time_semantics,original_snapshot,snapshot_digest,digest_version,
 			state,identity_status,duplicate_decision,event_id,occurrence_id,recording_id,resolution_version)
 		SELECT 'bench:'||l.event_id,1,'bench',1,'listenbrainz','1','bench',l.rowid,'single',0,'second','start','{}','digest','1',
-			'active','occurrence','accepted','resolved','different',l.event_id,o.id,o.recording_id,1
+			'accepted','resolved','different',l.event_id,o.id,o.recording_id,1
 		FROM listens l JOIN occurrences o ON o.id=l.track_id WHERE o.id>100;
 		INSERT INTO ingest_revisions SELECT profile_id,receipt_id,1,'fixture','different','["fixture"]','{}','fixture-v1',0
 			FROM ingest_events WHERE source_instance_id='bench';

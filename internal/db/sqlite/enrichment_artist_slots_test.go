@@ -146,8 +146,8 @@ func TestListenBrainzSparseArtistDigest(t *testing.T) {
 		t.Run(version, func(t *testing.T) {
 			execSQL(t, s, `INSERT OR IGNORE INTO integrations(id,profile_id,source_type,created_at) VALUES('listenbrainz:1',1,'listenbrainz',0)`)
 			execSQL(t, s, `INSERT INTO ingest_events(receipt_id,profile_id,source_instance_id,schema_version,source_type,adapter_version,batch_id,item_ordinal,
-				operation,received_at,time_precision,time_semantics,original_snapshot,snapshot_digest,digest_version,client_idempotency_key,batch_digest,mode,resolver_variant,state,duplicate_decision,identity_status,closed_at,event_id,occurrence_id,recording_id,resolution_version)
-				VALUES(?,1,'listenbrainz:1',1,'listenbrainz','1',?,0,'single',0,'estimated','unknown',?,?,?,?,?,'active','occurrence','duplicate','same','resolved',1,
+				operation,received_at,time_precision,time_semantics,original_snapshot,snapshot_digest,digest_version,client_idempotency_key,batch_digest,state,duplicate_decision,identity_status,closed_at,event_id,occurrence_id,recording_id,resolution_version)
+				VALUES(?,1,'listenbrainz:1',1,'listenbrainz','1',?,0,'single',0,'estimated','unknown',?,?,?,?,?,'duplicate','same','resolved',1,
 				(SELECT event_id FROM listens WHERE rowid=10),1,(SELECT recording_id FROM occurrences WHERE id=1),1)`,
 				version, version, legacy, oldItemDigest, version, version, oldBatchDigest)
 			batch := ingest.Batch{ProfileID: 1, Source: ingest.ShadowSourceListenBrainz, Operation: "single", ClientKey: version, ReceivedAt: time.Now(),

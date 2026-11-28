@@ -55,11 +55,8 @@ func (s *Sqlite) AdmitOccurrence(ctx context.Context, batch ingest.Batch) ([]ing
 		legacyBatchDigest = ingest.Digest(legacy)
 	}
 	var results []ingest.Result
+	// Every receipt is eligible for durable relay delivery, so admission reads no policy (ISSUE-203).
 	err := s.withIngestWriter(ctx, func(tx *sql.Conn) error {
-		var policy string
-		if err := tx.QueryRowContext(ctx, "SELECT policy FROM relay_delivery_gate WHERE id=1").Scan(&policy); err != nil {
-			return &ingest.ErrUnavailable{Cause: err}
-		}
 		if len(prepared) == 0 {
 			return nil
 		}
@@ -86,12 +83,9 @@ func (s *Sqlite) AdmitOccurrence(ctx context.Context, batch ingest.Batch) ([]ing
 		batchConflict := previousBatchDigest != "" && previousBatchDigest != comparableBatchDigest
 		for _, item := range prepared {
 			result, err := receiveActiveItem(ctx, tx, batch, item, source, batchID, batchDigest,
-				v2BatchDigest, legacyBatchDigest, batchConflict, policy)
+				v2BatchDigest, legacyBatchDigest, batchConflict)
 			if err != nil {
 				return err
-			}
-			if result.DeliveryPolicy != "" && result.DeliveryPolicy != policy {
-				return errors.New("receipt delivery policy did not match admission")
 			}
 			results = append(results, result)
 		}
@@ -141,7 +135,7 @@ const receiptColumns = `receipt_id, source_instance_id, coalesce(external_namesp
 func scanReceipt(row interface{ Scan(...any) error }) (r dedup.Receipt, err error) {
 	var instant sql.NullString
 	var snapshot string
-	fields := []any{&r.ID, &r.Source, &r.Namespace, &r.ExternalID, &r.Digest, &r.BatchDigest, &r.Precision, &instant, &snapshot, &r.State, &r.DigestVersion, &r.Mode, &r.Decision}
+	fields := []any{&r.ID, &r.Source, &r.Namespace, &r.ExternalID, &r.Digest, &r.BatchDigest, &r.Precision, &instant, &snapshot, &r.State, &r.DigestVersion, &r.Decision}
 	if err = row.Scan(fields...); err != nil {
 		return r, err
 	}
@@ -158,7 +152,7 @@ var errReceiptKeyConflict = errors.New("receipt keys resolve to different items"
 
 // findKey checks each applicable unique index under the same writer transaction.
 func findKey(ctx context.Context, tx *sql.Conn, b ingest.Batch, i ingest.Item, source string) (*dedup.Receipt, error) {
-	columns := receiptColumns + ",mode,coalesce(duplicate_decision,'')"
+	columns := receiptColumns + ",coalesce(duplicate_decision,'')"
 	base := `SELECT ` + columns + ` FROM ingest_events WHERE profile_id=? AND source_instance_id=? AND `
 	var found *dedup.Receipt
 	find := func(predicate string, args ...any) error {
@@ -169,14 +163,8 @@ func findKey(ctx context.Context, tx *sql.Conn, b ingest.Batch, i ingest.Item, s
 		if err != nil {
 			return err
 		}
+		// Keys that resolve to different receipts leave the item for review.
 		if found != nil && found.ID != r.ID {
-			// Prefer active ownership so a shadow retry never mutates another receipt.
-			if r.Mode != found.Mode {
-				if r.Mode == "active" {
-					found = &r
-				}
-				return nil
-			}
 			return errReceiptKeyConflict
 		}
 		found = &r
@@ -207,17 +195,13 @@ func replayIngest(r *dedup.Receipt) ingest.Result {
 }
 
 // receiveActiveItem replays existing keys or inserts a new receipt.
-func receiveActiveItem(ctx context.Context, tx *sql.Conn, b ingest.Batch, i preparedReceipt, source, batchID, batchDigest, v2BatchDigest, legacyBatchDigest string, batchConflict bool, policy string) (ingest.Result, error) {
+func receiveActiveItem(ctx context.Context, tx *sql.Conn, b ingest.Batch, i preparedReceipt, source, batchID, batchDigest, v2BatchDigest, legacyBatchDigest string, batchConflict bool) (ingest.Result, error) {
 	previous, err := findKey(ctx, tx, b, i.Item, source)
 	if errors.Is(err, errReceiptKeyConflict) {
 		return ingest.Result{Decision: "review", Pending: true}, nil
 	}
 	if err != nil {
 		return ingest.Result{}, err
-	}
-	// Schema 21 admits no unlinked shadow rows. Linked receipts retain ownership.
-	if previous != nil && previous.Mode == "shadow" {
-		return replayIngest(previous), nil
 	}
 	if previous != nil {
 		result := replayIngest(previous)
@@ -248,7 +232,7 @@ func receiveActiveItem(ctx context.Context, tx *sql.Conn, b ingest.Batch, i prep
 		// File replays keep their ordinal-based receipt semantics.
 		if b.FileDigest == "" &&
 			i.ExternalID != "" && previous.Digest == digest && (previous.State == "accepted" || previous.State == "duplicate") {
-			return reviewTrustedReplay(ctx, tx, b, i.Item, previous.ID, batchID, policy, result)
+			return reviewTrustedReplay(ctx, tx, b, i.Item, previous.ID, batchID, result)
 		}
 		return result, nil
 	}
@@ -264,16 +248,15 @@ func receiveActiveItem(ctx context.Context, tx *sql.Conn, b ingest.Batch, i prep
 	statement := `INSERT INTO ingest_events
 		(receipt_id,profile_id,source_instance_id,schema_version,source_type,adapter_version,batch_id,item_ordinal,operation,received_at,
 		external_namespace,external_event_id,external_id_trusted,client_idempotency_key,batch_digest,file_digest,file_format,format_version,
-		listened_at,original_time,time_precision,time_semantics,original_offset,original_snapshot,snapshot_digest,digest_version,mode,state,reason_codes,rule_version,resolver_variant,delivery_policy,api_key_id)
+		listened_at,original_time,time_precision,time_semantics,original_offset,original_snapshot,snapshot_digest,digest_version,state,reason_codes,rule_version,api_key_id)
 		VALUES(?,?,?,1,?,'1',?,?,?,?,nullif(?,''),nullif(?,''),?,nullif(?,''),nullif(?,''),nullif(?,''),nullif(?,''),CASE WHEN ?!='' THEN '1' END,
-		?,nullif(?,''),?,?,nullif(?,''),?,?,?,'active','received',?,?,'occurrence',?,CASE WHEN ?>0 THEN ? END)`
+		?,nullif(?,''),?,?,nullif(?,''),?,?,?,'received',?,?,CASE WHEN ?>0 THEN ? END)`
 	args := []any{
 		id, b.ProfileID, source, b.Source, batchID, i.Ordinal, b.Operation, b.ReceivedAt.Unix(), i.ExternalNamespace, i.ExternalID, i.ExternalID != "",
 		b.ClientKey, batchDigest, b.FileDigest, b.FileFormat, b.FileDigest, at.UTC().Format(receiptTime), i.OriginalTime(), precision, semantics, offset,
-		i.snapshot, i.digest, ingest.DigestVersion, reasons, activeRuleVersion, policy, b.APIKeyID, b.APIKeyID}
-	var confirmed string
-	err = tx.QueryRowContext(ctx, statement+" RETURNING delivery_policy", args...).Scan(&confirmed)
-	return ingest.Result{ReceiptID: id, Pending: true, DeliveryPolicy: confirmed}, err
+		i.snapshot, i.digest, ingest.DigestVersion, reasons, activeRuleVersion, b.APIKeyID, b.APIKeyID}
+	_, err = tx.ExecContext(ctx, statement, args...)
+	return ingest.Result{ReceiptID: id, Pending: true}, err
 }
 
 // ReadFileReceipts returns checkpoints in absolute ordinal order, independent of staging.

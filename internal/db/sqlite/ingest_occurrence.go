@@ -187,7 +187,7 @@ func (s *Sqlite) finishOccurrence(ctx context.Context, r claimedReceipt, proof o
 		}
 		err = tx.QueryRowContext(ctx, `SELECT e.time_precision,coalesce(json_extract(e.reason_codes,'$[0]'),'')
 			FROM ingest_events e JOIN listening_profiles p ON p.id=e.profile_id
-			WHERE e.receipt_id=? AND e.profile_id=? AND e.mode='active' AND e.resolver_variant='occurrence'
+			WHERE e.receipt_id=? AND e.profile_id=?
 			  AND e.closed_at IS NULL AND e.state IN ('received','retryable') AND e.resolution_version=?
 			  AND e.work_version=? AND e.lease_owner=? AND e.lease_until>?`,
 			r.id, r.profile, r.version, r.work, r.lease, s.ingestNow().Unix()).Scan(&precision, &admissionReason)
@@ -365,7 +365,7 @@ func writeOccurrenceDecision(ctx context.Context, tx *sql.Conn, r claimedReceipt
 	result, err := tx.ExecContext(ctx, `UPDATE ingest_events SET state=?,identity_status=?,duplicate_decision=?,reason_codes=?,evidence=?,
 		rule_version=?,resolution_version=resolution_version+1,resolved_at=?,event_id=nullif(?,''),occurrence_id=nullif(?,0),recording_id=nullif(?,0),
 		closed_at=?,next_attempt_at=NULL,lease_owner=NULL,lease_until=NULL
-		WHERE receipt_id=? AND profile_id=? AND resolver_variant='occurrence' AND resolution_version=? AND work_version=? AND lease_owner=?`,
+		WHERE receipt_id=? AND profile_id=? AND resolution_version=? AND work_version=? AND lease_owner=?`,
 		state, status, decision, reasons, string(evidence), occurrenceRuleVersion, now, event, match.id, match.recording, closed, r.id, r.profile, r.version, r.work, r.lease)
 	if err != nil {
 		return err

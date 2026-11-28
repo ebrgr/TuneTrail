@@ -85,44 +85,6 @@ func TestIngestConstraints(t *testing.T) {
 	require.NoError(t, checkIntegrity(s.db))
 }
 
-// TestIngestRetention protects open work, current evidence and snapshots at the exact cutoff.
-func TestIngestRetention(t *testing.T) {
-	for _, days := range []int{7, 90, 3650} {
-		t.Run(time.Duration(days).String(), func(t *testing.T) {
-			s := ingestFixture(t)
-			ctx := context.Background()
-			now := time.Unix(2000000000, 0)
-			cutoff := now.Unix() - int64(days)*86400
-			execSQL(t, s, `UPDATE integrations SET details_retention_days=? WHERE id='source'`, days)
-			execSQL(t, s, `UPDATE ingest_events SET state='invalid',identity_status='invalid',reason_codes='["invalid"]',rule_version='1',closed_at=1`)
-			execSQL(t, s, `INSERT INTO ingest_event_details(id,profile_id,receipt_id,resolution_version,kind,payload,closed_at,protected) VALUES
-    (1,1,'receipt',0,'error','{}',?,0),(2,1,'receipt',0,'error','{}',?,0),(3,1,'receipt',0,'evidence','{}',?,1),(4,1,'receipt',0,'open','{}',NULL,0)`, cutoff, cutoff+1, cutoff)
-			// Reopening and active leases prevent expiry; reading/retrying never resets detail time.
-			execSQL(t, s, `UPDATE ingest_events SET state='pending_identity',closed_at=NULL`)
-			count, err := s.PurgeClosedIngestDetails(ctx, now, 500)
-			require.NoError(t, err)
-			require.Zero(t, count)
-			execSQL(t, s, `UPDATE ingest_events SET state='invalid',closed_at=1,lease_owner='worker',lease_until=?`, now.Unix()+1)
-			count, err = s.PurgeClosedIngestDetails(ctx, now, 500)
-			require.NoError(t, err)
-			require.Zero(t, count)
-			execSQL(t, s, `UPDATE ingest_events SET lease_owner=NULL,lease_until=NULL`)
-			count, err = s.PurgeClosedIngestDetails(ctx, now, 1)
-			require.NoError(t, err)
-			require.EqualValues(t, 1, count)
-			require.Equal(t, 3, scalar(t, s, `SELECT COUNT(*) FROM ingest_event_details`))
-			require.Equal(t, 1, scalar(t, s, `SELECT COUNT(*) FROM ingest_events WHERE original_snapshot='{}' AND evidence='{}'`))
-			count, err = s.PurgeClosedIngestDetails(ctx, now, 500)
-			require.NoError(t, err)
-			require.Zero(t, count)
-			_, err = s.PurgeClosedIngestDetails(ctx, now, 0)
-			require.Error(t, err)
-			_, err = s.PurgeClosedIngestDetails(ctx, now, 501)
-			require.Error(t, err)
-		})
-	}
-}
-
 // TestV4MigrationRollback injects an actual SQL failure after the ledger was created.
 func TestV4MigrationRollback(t *testing.T) {
 	s, p, _ := migrationDB(t, 3)
@@ -199,7 +161,11 @@ func TestBootstrapV3WALRestore(t *testing.T) {
 
 // TestBootstrapIncompleteIngestSchema catches removed tables, constraints, queue indexes and guards.
 func TestBootstrapIncompleteIngestSchema(t *testing.T) {
-	for _, damage := range []string{`DROP TABLE outbox_details`, `DROP INDEX idx_ingest_external_key`, `DROP TRIGGER trg_outbox_active_insert`, `ALTER TABLE integrations ADD COLUMN unexpected TEXT`} {
+	for _, damage := range []string{`DROP TABLE ingest_observations`, `DROP INDEX idx_ingest_external_key`, `DROP TRIGGER trg_outbox_active_insert`, `ALTER TABLE integrations ADD COLUMN unexpected TEXT`,
+		// Structures removed by the receipt cleanup must not come back (ISSUE-203).
+		`CREATE TABLE relay_delivery_gate(id INTEGER PRIMARY KEY,policy TEXT)`, `CREATE TABLE relay_sent_archive(profile_id INTEGER)`,
+		`CREATE TABLE outbox_details(id INTEGER PRIMARY KEY)`, `CREATE TABLE ingest_event_details(id INTEGER PRIMARY KEY)`,
+		`ALTER TABLE ingest_events ADD COLUMN mode TEXT`, `ALTER TABLE listens ADD COLUMN review_distinct INTEGER`} {
 		t.Run(damage, func(t *testing.T) {
 			dir := t.TempDir()
 			path, err := bootstrap(dir, true)
@@ -210,7 +176,8 @@ func TestBootstrapIncompleteIngestSchema(t *testing.T) {
 			require.NoError(t, err)
 			require.NoError(t, conn.Close())
 			_, err = bootstrap(dir, true)
-			require.ErrorContains(t, err, fmt.Sprintf("incompatible v%d schema", currentSchemaVersion))
+			require.Error(t, err)
+			require.Regexp(t, fmt.Sprintf("incompatible (v%d|identity) schema", currentSchemaVersion), err.Error())
 		})
 	}
 	// An incomplete current v3 must be rejected before any backup is created.
@@ -257,39 +224,42 @@ func TestIngestConcurrentTrustedReceipt(t *testing.T) {
 	require.Equal(t, 1, scalar(t, s, `SELECT COUNT(*) FROM ingest_events`))
 }
 
-// TestOutboxDetailRetention exercises the future queue shape without enabling a
-// production writer: only this isolated fixture removes the outbox receipt guard.
-func TestOutboxDetailRetention(t *testing.T) {
-	s := ingestFixture(t)
-	now := time.Unix(2000000000, 0)
-	cutoff := now.Unix() - 90*86400
-	seedMusic(t, s)
-	execSQL(t, s, `INSERT INTO listens(profile_id,track_id,listened_at,event_id) VALUES(1,1,1,'e1'),(1,1,2,'e2')`)
-	execSQL(t, s, `DROP TRIGGER trg_outbox_active_insert`)
-	execSQL(t, s, `INSERT INTO outbox(id,profile_id,destination_id,event_id,operation,delivery_key,created_at,state,closed_at) VALUES
- ('sent',1,'source','e1','listen','k1',0,'sent',1),('open',1,'source','e2','listen','k2',0,'failed',NULL)`)
-	execSQL(t, s, `INSERT INTO outbox_details(id,profile_id,outbox_id,payload,closed_at,protected) VALUES
- (1,1,'sent','{}',?,0),(2,1,'open','{}',?,0),(3,1,'sent','{}',?,1)`, cutoff, cutoff, cutoff)
-	count, err := s.PurgeClosedIngestDetails(context.Background(), now, 500)
-	require.NoError(t, err)
-	require.EqualValues(t, 1, count)
-	require.Equal(t, 2, scalar(t, s, `SELECT COUNT(*) FROM outbox_details`))
-	require.Equal(t, 2, scalar(t, s, `SELECT COUNT(*) FROM outbox`))
-}
-
-// TestObservationRetention expires only closed variants not needed by the current decision.
+// TestObservationRetention expires only closed variants not needed by the current decision,
+// at the exact cutoff and never while the receipt is open or leased.
 func TestObservationRetention(t *testing.T) {
-	s := ingestFixture(t)
+	s, _, _ := migrationDB(t, currentSchemaVersion)
+	testfixtures.Profile(t, s, 1, "one", "One", 0)
+	execSQL(t, s, `INSERT INTO integrations(id,profile_id,source_type,created_at) VALUES('source',1,'test',0)`)
+	insertReceipt(t, s, "receipt")
+	ctx := context.Background()
 	now := time.Unix(2000000000, 0)
 	cutoff := now.Unix() - 90*86400
-	execSQL(t, s, `UPDATE ingest_events SET state='invalid',reason_codes='["invalid"]',rule_version='1',closed_at=1`)
+	execSQL(t, s, `UPDATE ingest_events SET state='invalid',identity_status='invalid',reason_codes='["invalid"]',rule_version='1',closed_at=1`)
 	execSQL(t, s, `INSERT INTO ingest_observations(id,profile_id,receipt_id,schema_version,snapshot_digest,digest_version,original_snapshot,received_at,closed_at,protected) VALUES
- ('expired',1,'receipt',1,'expired','1','{}',0,?,0),('protected',1,'receipt',1,'protected','1','{}',0,?,1),('open',1,'receipt',1,'open','1','{}',0,NULL,0)`, cutoff, cutoff)
-	count, err := s.PurgeClosedIngestDetails(context.Background(), now, 500)
-	require.NoError(t, err)
-	require.EqualValues(t, 1, count)
-	require.Equal(t, 2, scalar(t, s, `SELECT COUNT(*) FROM ingest_observations`))
-	require.Equal(t, 1, scalar(t, s, `SELECT COUNT(*) FROM ingest_events`))
+		('expired',1,'receipt',1,'expired','1','{}',0,?,0),('boundary',1,'receipt',1,'boundary','1','{}',0,?,0),('recent',1,'receipt',1,'recent','1','{}',0,?,0),
+		('protected',1,'receipt',1,'protected','1','{}',0,?,1),('open',1,'receipt',1,'open','1','{}',0,NULL,0)`, cutoff-1, cutoff, cutoff+1, cutoff)
+	purge := func(limit int) int64 {
+		t.Helper()
+		count, err := s.PurgeClosedIngestDetails(ctx, now, limit)
+		require.NoError(t, err)
+		return count
+	}
+	// Reopening and active leases prevent expiry.
+	execSQL(t, s, `UPDATE ingest_events SET state='pending_identity',closed_at=NULL`)
+	require.Zero(t, purge(500))
+	execSQL(t, s, `UPDATE ingest_events SET state='invalid',closed_at=1,lease_owner='worker',lease_until=?`, now.Unix()+1)
+	require.Zero(t, purge(500))
+	execSQL(t, s, `UPDATE ingest_events SET lease_owner=NULL,lease_until=NULL`)
+	require.EqualValues(t, 1, purge(1))
+	require.Zero(t, scalar(t, s, `SELECT count(*) FROM ingest_observations WHERE id='expired'`))
+	require.EqualValues(t, 1, purge(500))
+	require.Zero(t, purge(500))
+	require.Equal(t, 3, scalar(t, s, `SELECT count(*) FROM ingest_observations WHERE id IN ('recent','protected','open')`))
+	require.Equal(t, 1, scalar(t, s, `SELECT count(*) FROM ingest_events WHERE original_snapshot='{}' AND evidence='{}'`))
+	for _, limit := range []int{0, 501} {
+		_, err := s.PurgeClosedIngestDetails(ctx, now, limit)
+		require.Error(t, err, limit)
+	}
 }
 
 // TestBootstrapKoitoV2WithoutUpstreamIndexes converts a Koito v2 database created

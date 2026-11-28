@@ -107,17 +107,17 @@ func TestIngestDigestUpgrade(t *testing.T) {
 	legacySnapshot := `{"artist":"A","title":"T"}`
 	oldDigest := ingest.Digest([]byte(legacySnapshot))
 	batchDigest := ingest.Digest([]byte(fmt.Sprintf(`["%s"]`, oldDigest)))
+	execSQL(t, s, `DELETE FROM ingest_events WHERE mode='shadow' AND event_id IS NULL`)
+	_, err := provider.UpTo(ctx, currentSchemaVersion)
+	require.NoError(t, err)
 	execSQL(t, s, `INSERT INTO integrations(id,profile_id,source_type,created_at) VALUES('listenbrainz:1',1,'listenbrainz',0);
 		INSERT INTO ingest_events(receipt_id,profile_id,source_instance_id,schema_version,source_type,adapter_version,batch_id,item_ordinal,
-			operation,received_at,time_precision,time_semantics,original_snapshot,snapshot_digest,digest_version,client_idempotency_key,batch_digest,mode,state,duplicate_decision,identity_status,closed_at,event_id,occurrence_id,recording_id,resolution_version)
-		VALUES('v1',1,'listenbrainz:1',1,'listenbrainz','1','batch',0,'single',0,'estimated','unknown',?,?,'sha256-json-v1','key',?,'active','duplicate','same','resolved',1,(SELECT event_id FROM listens WHERE rowid=10),1,(SELECT recording_id FROM occurrences WHERE id=1),1)`,
+			operation,received_at,time_precision,time_semantics,original_snapshot,snapshot_digest,digest_version,client_idempotency_key,batch_digest,state,duplicate_decision,identity_status,closed_at,event_id,occurrence_id,recording_id,resolution_version)
+		VALUES('v1',1,'listenbrainz:1',1,'listenbrainz','1','batch',0,'single',0,'estimated','unknown',?,?,'sha256-json-v1','key',?,'duplicate','same','resolved',1,(SELECT event_id FROM listens WHERE rowid=10),1,(SELECT recording_id FROM occurrences WHERE id=1),1)`,
 		legacySnapshot, oldDigest, batchDigest)
 	batch := ingest.Batch{ProfileID: 1, Source: ingest.ShadowSourceListenBrainz, Operation: "single", ClientKey: "key", ReceivedAt: time.Now(),
 		Items: []ingest.Item{{Snapshot: ingest.Snapshot{Artist: "A", Title: "T",
 			ArtistMbidMappings: []ingest.ArtistMapping{{Name: "A", MBID: "12345678-1234-4321-abcd-000000000001"}}}}}}
-	execSQL(t, s, `DELETE FROM ingest_events WHERE mode='shadow' AND event_id IS NULL`)
-	_, err := provider.UpTo(ctx, currentSchemaVersion)
-	require.NoError(t, err)
 	retry, err := s.AdmitOccurrence(ctx, batch)
 	require.NoError(t, err)
 	require.Equal(t, "v1", retry[0].ReceiptID)

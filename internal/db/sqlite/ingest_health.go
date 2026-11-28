@@ -13,10 +13,10 @@ const healthDeliveryJoin = ` LEFT JOIN outbox o ON o.profile_id=e.profile_id AND
 	AND o.destination_id='relay:'||e.profile_id AND o.operation='listen' AND o.format_version>0
 	LEFT JOIN relay_destinations d ON d.profile_id=o.profile_id `
 
-// healthDeliverySQL projects relay state and delivery eligibility.
+// healthDeliverySQL projects relay state; only a listen without a receipt is untracked.
 func healthDeliverySQL() (state, join string) {
 	return `coalesce(` + relayProjectedState + `,
-		CASE WHEN e.delivery_policy='durable' THEN 'not_queued' ELSE 'untracked' END)`, healthDeliveryJoin
+		CASE WHEN e.receipt_id IS NOT NULL THEN 'not_queued' ELSE 'untracked' END)`, healthDeliveryJoin
 }
 
 // IngestHealth reads only typed diagnostics for a single, previously authorized profile.
@@ -123,7 +123,7 @@ func (s *Sqlite) healthSources(ctx context.Context, profile int32, offset int64)
 }
 
 // healthDecisionsSQL projects scalar evidence rather than exposing the evidence document.
-const healthDecisionsSQL = `SELECT e.mode,e.duplicate_decision,
+const healthDecisionsSQL = `SELECT e.duplicate_decision,
 		coalesce(json_extract(e.reason_codes,'$[0]'),''),coalesce(e.rule_version,''),e.time_precision,
 		CASE WHEN json_type(e.evidence,'$.candidates')='array' THEN json_array_length(e.evidence,'$.candidates')
 			WHEN json_type(e.evidence,'$.candidate_event_id')='text' THEN (json_extract(e.evidence,'$.candidate_event_id')<>'')
@@ -146,7 +146,7 @@ func (s *Sqlite) healthDecisions(ctx context.Context, profile int32) ([]db.Inges
 	for rows.Next() {
 		var item db.IngestDecision
 		var stamp int64
-		if err := rows.Scan(&item.Mode, &item.Value, &item.Reason, &item.Rule, &item.Precision, &item.CandidateCount, &item.DeltaSeconds, &item.RecordingMatch, &item.ReleaseDiffers, &item.TrustedExternalID, &stamp); err != nil {
+		if err := rows.Scan(&item.Value, &item.Reason, &item.Rule, &item.Precision, &item.CandidateCount, &item.DeltaSeconds, &item.RecordingMatch, &item.ReleaseDiffers, &item.TrustedExternalID, &stamp); err != nil {
 			return nil, err
 		}
 		item.At = time.Unix(stamp, 0).UTC()
@@ -185,11 +185,11 @@ func (s *Sqlite) ListenProvenance(ctx context.Context, profile, track int32, at 
 	if len(eventIDs) > 0 {
 		event = eventIDs[0]
 	}
+	// The origin guard keeps a receipted listen's origin equal to its source, so it is read as stored.
 	archiveJoin := `LEFT JOIN archive_events a ON (a.profile_id,a.event_id)=(l.profile_id,l.event_id)`
 	// Archived receipts are historical evidence and cannot enter the live processing queue.
-	// The v9 writer keeps the legacy origin enum even when a receipt identifies the source.
 	rows, err := s.db.QueryContext(ctx, `SELECT
-		CASE WHEN l.origin='legacy' AND e.receipt_id IS NOT NULL THEN coalesce(e.file_format,e.source_type) ELSE coalesce(a.origin,l.origin) END,
+		coalesce(a.origin,l.origin),
 		coalesce(e.received_at,CAST(json_extract(a.provenance,'$[0].received_at') AS INTEGER)),coalesce(e.time_precision,json_extract(a.provenance,'$[0].time_precision'),''),
 		`+delivery+`,coalesce(json_extract(e.reason_codes,'$[0]'),json_extract(a.provenance,'$[0].reason_codes[0]'),''),coalesce(e.rule_version,json_extract(a.provenance,'$[0].rule_version'),'')
 		FROM listens l LEFT JOIN ingest_events e ON e.profile_id=l.profile_id AND e.event_id=l.event_id AND e.state='accepted'

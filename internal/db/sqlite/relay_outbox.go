@@ -28,8 +28,9 @@ const relayDue = `format_version>0 AND state IN ('pending','retryable')`
 const relayCapacity = `format_version>0 AND state='failed' AND json_extract(result,'$.reason')='queue_capacity'`
 
 // insertRelayIntent runs after acceptance, under the same writer reservation.
+// Only ListenBrainz submissions are relayed; file imports never are.
 func insertRelayIntent(ctx context.Context, tx *sql.Conn, r claimedReceipt, event string, now int64) error {
-	if r.source != ingest.ShadowSourceListenBrainz || r.deliveryPolicy != "durable" {
+	if r.source != ingest.ShadowSourceListenBrainz {
 		return nil
 	}
 	// Only the approved generation captured at admission may receive this listen.
@@ -161,11 +162,8 @@ func (s *Sqlite) ExpireRelayWork(ctx context.Context, profile int32, now time.Ti
 		if err := invalidateStaleRelayItems(ctx, tx, profile, generation); err != nil {
 			return err
 		}
+		// Sent items leave with their events; only open and capacity-failed work expires here.
 		cutoff := now.Add(-relayMaxAge).Unix()
-		// Retention is evaluated at UTC day precision, matching the archived data.
-		if _, err := tx.ExecContext(ctx, "DELETE FROM relay_sent_archive WHERE profile_id=? AND sent_day<=?", profile, cutoff/86400); err != nil {
-			return err
-		}
 		for _, scope := range []string{relayDue, relayCapacity} {
 			result, err := tx.ExecContext(ctx, expireRelayWork+scope+" LIMIT 100)", profile, profile, generation, cutoff, now.Unix())
 			if err != nil {
@@ -306,7 +304,7 @@ func (s *Sqlite) RenewRelayBatch(ctx context.Context, batch relay.Batch, now tim
 				WHERE id=? AND profile_id=? AND destination_id='relay:'||? AND lease_owner=?
 				AND work_version=? AND relay_generation=? AND `+relayDue+`
 				AND EXISTS(SELECT 1 FROM ingest_events e WHERE e.profile_id=outbox.profile_id AND e.event_id=outbox.event_id
-					AND e.state='accepted' AND e.delivery_policy='durable'))`,
+					AND e.state='accepted'))`,
 				item.ID, batch.Profile, batch.Profile, batch.Owner, item.Version, batch.Generation).Scan(&valid); err != nil {
 				return err
 			}

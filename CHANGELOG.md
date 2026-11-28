@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Upgrading the database removes unused structures and discards ingestion receipts left by pre-release versions, keeping the listening history; it needs temporary free disk space and cannot be opened by earlier versions (ISSUE-203).
+
 ## [0.88] - 2026-11-28
 
 - The Health center lists the tracks, releases and artists whose enrichment sources answered without data, and can reconsult them to delete those answers and queue a new lookup (ISSUE-238).

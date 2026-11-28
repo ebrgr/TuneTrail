@@ -78,9 +78,6 @@ func (s *Sqlite) DeleteListen(ctx context.Context, trackId int32, listenedAt tim
 	if n > 1 {
 		return db.ErrConflict
 	}
-	if err := deleteListenReceipts(ctx, tx, profile, trackId, listenedAt); err != nil {
-		return err
-	}
 	return tx.Commit()
 }
 
@@ -90,28 +87,19 @@ func (s *Sqlite) DeleteListenEvent(ctx context.Context, event string) error {
 	if profile <= 0 || event == "" {
 		return db.ErrInvalidInput
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
+	// The event cascade removes its receipts and relay work in the same statement.
+	result, err := s.db.ExecContext(ctx, `DELETE FROM listens WHERE profile_id=? AND event_id=?`, profile, event)
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
-	var track int32
-	var at int64
-	var origin string
-	err = tx.QueryRowContext(ctx, `DELETE FROM listens WHERE profile_id=? AND event_id=?
-		RETURNING track_id,listened_at,origin`, profile, event).Scan(&track, &at, &origin)
-	if errors.Is(err, sql.ErrNoRows) {
+	n, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
 		return db.ErrNotFound
 	}
-	if err != nil {
-		return err
-	}
-	if origin == "legacy" {
-		if err := deleteListenReceipts(ctx, tx, profile, track, time.Unix(at, 0)); err != nil {
-			return err
-		}
-	}
-	return tx.Commit()
+	return nil
 }
 
 // listenRow is an intermediate scan target used to decouple the main rows

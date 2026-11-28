@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
@@ -288,7 +289,39 @@ func TestOccurrenceOriginGuard(t *testing.T) {
 		require.ErrorContains(t, err, "link origin conflicts")
 		execSQL(t, s, update, "duplicate", id)
 	}
-	require.Equal(t, 2, scalar(t, s, `SELECT count(*) FROM ingest_events WHERE resolver_variant='occurrence' AND state='duplicate'`))
+	require.Equal(t, 2, scalar(t, s, `SELECT count(*) FROM ingest_events WHERE state='duplicate'`))
+
+	// Each source and file format accepts only its own origin, on insert and on update.
+	formats := []struct{ source, format, origin string }{
+		{"listenbrainz", "", "listenbrainz_api"}, {"file", "listenbrainz", "listenbrainz_import"}, {"file", "koito", "native_import"},
+		{"file", "lastfm", "lastfm_import"}, {"file", "spotify", "spotify_import"}, {"file", "maloja", "maloja_import"},
+	}
+	execSQL(t, s, `INSERT INTO integrations(id,profile_id,source_type,created_at) VALUES('guard',1,'file',0)`)
+	const insert = `INSERT INTO ingest_events(receipt_id,profile_id,source_instance_id,schema_version,source_type,adapter_version,batch_id,item_ordinal,
+		operation,received_at,time_precision,time_semantics,original_snapshot,snapshot_digest,digest_version,file_format,format_version,file_digest,
+		state,identity_status,closed_at,resolution_version,event_id,occurrence_id,recording_id)
+		SELECT ?,1,'guard',1,?,'1',?,0,'import',0,'second','start','{}','digest','1',nullif(?,''),CASE WHEN ?<>'' THEN '1' END,
+			CASE WHEN ?<>'' THEN printf('%064d',?) END,'accepted','resolved',1,1,?,1,(SELECT recording_id FROM occurrences WHERE id=1)`
+	for i, own := range formats {
+		for j, listen := range formats {
+			id := fmt.Sprintf("guard-%d-%d", i, j)
+			execSQL(t, s, `INSERT INTO listens(profile_id,track_id,listened_at,event_id,origin) VALUES(1,1,?,?,?)`, 5000+i*10+j, id, listen.origin)
+			_, err := s.db.Exec(insert, id, own.source, id, own.format, own.format, own.format, i*10+j, id)
+			if own.origin != listen.origin {
+				require.ErrorContains(t, err, "link origin conflicts", id)
+				continue
+			}
+			require.NoError(t, err, id)
+			// Rewriting an accepted link keeps passing, and moving it to a foreign origin does not.
+			execSQL(t, s, `UPDATE ingest_events SET state=state,event_id=event_id WHERE receipt_id=?`, id)
+			_, err = s.db.Exec(`UPDATE ingest_events SET event_id='file-event',resolution_version=2 WHERE receipt_id=?`, id)
+			if own.origin != "lastfm_import" {
+				require.ErrorContains(t, err, "link origin conflicts", id)
+			} else {
+				require.NoError(t, err, id)
+			}
+		}
+	}
 }
 
 // TestOccurrenceCutRequiresClearedShadow checks both conversion paths against shadow replays.
@@ -520,29 +553,20 @@ func TestOccurrenceDiscardPending(t *testing.T) {
 	require.NotEqual(t, id, admitOccurrenceFixture(t, s, snapshot, 1900, "discard"))
 }
 
-// TestExpandedV9SnapshotReplay upgrades a pre-v10 key and records the enriched payload as an observation.
-func TestExpandedV9SnapshotReplay(t *testing.T) {
+// TestExpandedSnapshotReplay replays a retry that carries more fields than the stored observation.
+func TestExpandedSnapshotReplay(t *testing.T) {
 	ctx := context.Background()
-	s, provider, _ := migrationDB(t, 9)
-	seedIdentityHistory(t, s)
+	s := convertedOccurrenceFixture(t)
 	batch := ingest.Batch{ProfileID: 1, Source: ingest.ShadowSourceListenBrainz, Operation: "single", ClientKey: "stable", ReceivedAt: time.Now(),
 		Items: []ingest.Item{{ListenedAt: time.Unix(1780000000, 0), Snapshot: ingest.Snapshot{Title: "Song", Artist: "Artist", Release: "Album"}}}}
 	snapshot, digest := batch.Items[0].Encode()
 	execSQL(t, s, `INSERT INTO integrations(id,profile_id,source_type,created_at) VALUES('listenbrainz:1',1,'listenbrainz',0);
-		INSERT INTO profile_ingest_flags(profile_id,active) VALUES(1,1);
 		INSERT INTO ingest_events(receipt_id,profile_id,source_instance_id,schema_version,source_type,adapter_version,batch_id,
-			item_ordinal,operation,received_at,time_precision,time_semantics,original_snapshot,snapshot_digest,digest_version,mode,
-			client_idempotency_key,batch_digest)
-		VALUES('old',1,'listenbrainz:1',1,'listenbrainz','1','seed',0,'single',0,'second','unknown',?,?,?,'active','stable','old')`,
+			item_ordinal,operation,received_at,time_precision,time_semantics,original_snapshot,snapshot_digest,digest_version,
+			client_idempotency_key,batch_digest,state,identity_status,duplicate_decision,closed_at,resolution_version,occurrence_id,recording_id,event_id)
+		VALUES('old',1,'listenbrainz:1',1,'listenbrainz','1','seed',0,'single',0,'second','unknown',?,?,?,'stable','old',
+			'duplicate','resolved','same',1,1,1,(SELECT recording_id FROM occurrences WHERE id=1),(SELECT event_id FROM listens WHERE rowid=10))`,
 		string(snapshot), digest, ingest.DigestVersion)
-	_, err := provider.UpTo(ctx, 20)
-	require.NoError(t, err)
-	execSQL(t, s, `DELETE FROM ingest_events WHERE mode='shadow' AND event_id IS NULL;
-		UPDATE ingest_events SET state='duplicate',identity_status='resolved',duplicate_decision='same',
-			closed_at=1,resolution_version=1,occurrence_id=1,recording_id=(SELECT recording_id FROM occurrences WHERE id=1),
-			event_id=(SELECT event_id FROM listens WHERE rowid=10) WHERE receipt_id='old'`)
-	_, err = provider.UpTo(ctx, currentSchemaVersion)
-	require.NoError(t, err)
 	batch.Items[0].Snapshot.TrackNumber = 2
 	for range 2 {
 		results, err := s.AdmitOccurrence(ctx, batch)
@@ -551,7 +575,7 @@ func TestExpandedV9SnapshotReplay(t *testing.T) {
 		require.True(t, results[0].Replay)
 		require.Equal(t, "old", results[0].ReceiptID)
 	}
-	require.Equal(t, 1, scalar(t, s, `SELECT count(*) FROM ingest_events WHERE mode='active' AND resolver_variant='v9'`))
+	require.Equal(t, 1, scalar(t, s, `SELECT count(*) FROM ingest_events WHERE client_idempotency_key='stable'`))
 	require.Equal(t, 1, scalar(t, s, `SELECT count(*) FROM ingest_observations WHERE receipt_id='old' AND json_extract(original_snapshot,'$.track_number')=2`))
 }
 

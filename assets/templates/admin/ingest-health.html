@@ -263,7 +263,6 @@
       <details>
         <summary>
           {{template "admin/health-time" .At}} · <samp>{{.Value}}</samp> · {{template "admin/health-code" .Reason}}
-          {{- if eq .Mode "shadow"}} · {{tr "admin.health.shadow" "Shadow mode"}}{{end}}
         </summary>
         <dl>
           <dt>{{tr "admin.health.rule" "Rule version"}}</dt><dd>{{template "admin/health-code" .Rule}}</dd>

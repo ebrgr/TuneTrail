@@ -357,7 +357,7 @@ func migrateDatabaseToVersion(db *sql.DB, targetVersion int) error {
 	return goose.UpTo(db, ".", int64(targetVersion))
 }
 
-// ActivateRelayDelivery switches the durable writer on before the service accepts requests.
+// ActivateRelayDelivery lifts startup-dependent pauses before the service accepts requests.
 func (s *Sqlite) ActivateRelayDelivery(ctx context.Context) error {
 	httpAllowed, privateAllowed := cfg.RelayNetworkPolicy()
 	return s.activateRelayDelivery(ctx, httpAllowed, privateAllowed)
@@ -366,9 +366,6 @@ func (s *Sqlite) ActivateRelayDelivery(ctx context.Context) error {
 // activateRelayDelivery rechecks permissions-related pauses when a startup policy enables them.
 func (s *Sqlite) activateRelayDelivery(ctx context.Context, httpAllowed, privateAllowed bool) error {
 	return s.withIngestWriter(ctx, func(tx *sql.Conn) error {
-		if _, err := tx.ExecContext(ctx, "UPDATE relay_delivery_gate SET policy='durable' WHERE id=1 AND policy='legacy'"); err != nil {
-			return err
-		}
 		// Recover databases initialized by an earlier unpublished build.
 		if _, err := tx.ExecContext(ctx, "UPDATE relay_destinations SET pause_class='transient:dns_resolution_failed:',paused_until=unixepoch()+30 WHERE pause_class LIKE 'policy_blocked:dns_resolution_failed:%'"); err != nil {
 			return err

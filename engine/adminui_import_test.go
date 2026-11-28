@@ -84,7 +84,7 @@ func TestAdminUIImportExport(t *testing.T) {
 	out = upload(m[1])
 	require.Equal(t, http.StatusServiceUnavailable, out.Code, out.Body.String())
 	require.Equal(t, "1", out.Header().Get("Retry-After"))
-	n, err := a.store.Count(`SELECT count(*) FROM ingest_events WHERE profile_id=2 AND mode='active'`)
+	n, err := a.store.Count(`SELECT count(*) FROM ingest_events WHERE profile_id=2`)
 	require.NoError(t, err)
 	require.Zero(t, n)
 }
