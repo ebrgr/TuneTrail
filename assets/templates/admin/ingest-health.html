@@ -26,6 +26,9 @@
     <a href="#health-receipts"{{if .InboxMetadataIssues}} data-tone="warning"{{end}}>
       {{icon "TriangleAlert"}} <span>{{tr "admin.health.metadata_issues" "Missing or incomplete metadata"}}: {{.InboxMetadataIssues}}</span>
     </a>
+    <a href="#health-absences"{{if .Absences.Count}} data-tone="warning"{{end}}>
+      {{icon "Music2"}} <span>{{tr "admin.health.absence_nav" "No metadata answers"}}: {{.Absences.Count}}</span>
+    </a>
     <a href="#health-relay"{{if .Health.Open}} data-tone="warning"{{end}}>
       {{icon "RefreshCw"}} <span>{{tr "admin.health.relay_pending" "Pending Outbox deliveries"}}: {{.Health.Open}}</span>
     </a>
@@ -172,6 +175,56 @@
       </details>
     {{- else}}
       <p>{{tr "admin.health.no_failures" "No permanent failures."}}</p>
+    {{- end}}
+  </section>
+  <section class="card ingestion-diagnostics" aria-labelledby="health-absences">
+    <h3 id="health-absences">{{tr "admin.health.absence_title" "No metadata answers"}} <span>({{.Absences.Count}})</span></h3>
+    {{- if .Absences.Items}}
+      <form class="ingestion-reprocess" method="post" action="/admin/health/reconsult?profile={{.Profile.ID}}">
+        <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+        <p class="ingestion-discard-warning">{{tr "admin.health.absence_hint"
+          "Reconsulting deletes the recorded empty answers and queues one listen of each selected item."}}</p>
+        {{- range .Absences.Items}}
+          <div class="ingestion-absence-row">
+            <label class="ingestion-absence-item">
+              <input type="checkbox" name="absence-{{.Kind}}-{{.ID}}" value="1">
+              <span>
+                <span class="ingestion-absence-title">{{if .Title}}{{.Title}}{{else}}{{template "admin/health-unknown"}}{{end}}</span>
+                {{- if .Artist}} · <span class="ingestion-absence-artist">{{.Artist}}</span>{{end}}
+                <span class="ingestion-absence-kind">{{template "admin/health-absence-kind" .Kind}}</span>
+              </span>
+            </label>
+            <span class="ingestion-absence-sources">
+              {{- range .Sources}}
+                {{- if .Marked}}
+                  <span class="ingestion-absence-source" data-tone="marked">
+                    {{- trn "admin.health.absence_source_marked" "No data from {{.Source}}" "Source" .Name}}
+                  </span>
+                {{- else}}
+                  <span class="ingestion-absence-source" data-tone="available">
+                    {{- trn "admin.health.absence_source_available" "{{.Source}} available" "Source" .Name}}
+                  </span>
+                {{- end}}
+              {{- end}}
+            </span>
+          </div>
+        {{- end}}
+        <button type="submit">{{tr "admin.health.absence_reconsult" "Reconsult selected"}}</button>
+      </form>
+      {{- if or .Absences.More (gt .Absences.Page 1)}}
+        <nav class="admin-sections" aria-labelledby="health-absences">
+          {{- if gt .Absences.Page 1}}
+            <a href="/admin/health?profile={{.Profile.ID}}#health-absences">{{tr "admin.health.discard_first" "First page"}}</a>
+          {{- end}}
+          {{- if .Absences.More}}
+            <a href="/admin/health?profile={{.Profile.ID}}&amp;absence_page={{.Absences.Next}}#health-absences">
+              {{tr "admin.health.review_next" "Next page"}}
+            </a>
+          {{- end}}
+        </nav>
+      {{- end}}
+    {{- else}}
+      <p>{{tr "admin.health.absence_empty" "No items without metadata."}}</p>
     {{- end}}
   </section>
   {{- template "admin/health-discard" .}}
@@ -396,6 +449,13 @@
 {{define "admin/health-discard-confirm"}}
   {{- template "admin/health-discard-warning"}}
   <button type="submit" name="confirm" value="1">{{tr "admin.health.discard_confirm" "Confirm discard"}}</button>
+{{end}}
+
+{{define "admin/health-absence-kind"}}
+  {{- if eq . "track"}}{{tr "admin.health.absence_track" "Track"}}
+  {{- else if eq . "release"}}{{tr "admin.health.absence_release" "Release"}}
+  {{- else if eq . "artist"}}{{tr "admin.health.absence_artist" "Artist"}}
+  {{- else}}{{.}}{{end -}}
 {{end}}
 
 {{define "admin/health-discard-state" -}}

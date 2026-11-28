@@ -118,6 +118,7 @@ type view struct {
 	Status                              int
 	Problem                             bool
 	Health                              *db.IngestHealth
+	Absences                            *db.EnrichmentAbsencePage
 	Discard                             db.IngestDiscardPreview
 	DiscardTarget                       string
 	Inbox                               []db.IngestInboxGroup

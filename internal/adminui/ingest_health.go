@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/ebrgr/TuneTrail/internal/admin"
@@ -15,6 +16,9 @@ import (
 	"github.com/ebrgr/TuneTrail/internal/webassets"
 	"github.com/google/uuid"
 )
+
+// absenceReconsultLimit bounds one explicit reconsult batch, matching the review batches.
+const absenceReconsultLimit = 25
 
 // healthProfile resolves the explicit profile or defaults to the session owner's profile.
 func (h *Handler) healthProfile(r *http.Request, actor *models.User, profiles []models.ListeningProfile) (*models.ListeningProfile, error) {
@@ -89,6 +93,21 @@ func (h *Handler) healthPage(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, err)
 		return
 	}
+	// The absence listing has its own page so reconsulting never reshuffles the other sections.
+	absencePage := 1
+	if raw := r.URL.Query().Get("absence_page"); raw != "" {
+		requested, parseErr := strconv.ParseInt(raw, 10, 32)
+		if parseErr != nil || requested < 1 {
+			h.fail(w, db.ErrInvalidInput)
+			return
+		}
+		absencePage = int(requested)
+	}
+	absences, err := h.store.EnrichmentAbsences(r.Context(), profile.ID, absencePage)
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
 	// Apply the Inbox filters only after authorizing the selected profile.
 	days := 1
 	switch r.URL.Query().Get("days") {
@@ -147,7 +166,7 @@ func (h *Handler) healthPage(w http.ResponseWriter, r *http.Request) {
 		profiles = nil
 	}
 	h.render(w, http.StatusOK, view{
-		Nav: h.navigation(r, identity, profile, "health"), Health: &health,
+		Nav: h.navigation(r, identity, profile, "health"), Health: &health, Absences: &absences,
 		Profile: profile, Profiles: profiles, User: identity.User, CSRF: token,
 		Discard: discard, DiscardTarget: discardTarget,
 		Inbox: inbox, InboxKeys: keys, InboxDays: days, InboxKey: key, InboxMetadataIssues: metadataIssues,
@@ -225,6 +244,35 @@ func (h *Handler) mutateHealth(w http.ResponseWriter, r *http.Request, identity 
 		if requested == profile {
 			err = h.store.ReprocessAllIngest(r.Context(), profile, identity.User.ID)
 		}
+	case "/admin/health/reconsult":
+		// Each checked row submits one "absence-<kind>-<id>" field; the form parser rejects
+		// repeated names, so the entity identity rides in the name and keeps selection native.
+		var items []db.EnrichmentAbsenceRef
+		for name, values := range form.Values {
+			rest, ok := strings.CutPrefix(name, "absence-")
+			if !ok || len(values) != 1 || values[0] != "1" {
+				continue
+			}
+			kind, idText, ok := strings.Cut(rest, "-")
+			if !ok {
+				h.fail(w, db.ErrInvalidInput)
+				return
+			}
+			id, parseErr := strconv.ParseInt(idText, 10, 64)
+			ref := db.EnrichmentAbsenceRef{Kind: db.EnrichmentAbsenceKind(kind)}
+			if parseErr != nil || id <= 0 || !ref.Kind.Valid() || strconv.FormatInt(id, 10) != idText {
+				h.fail(w, db.ErrInvalidInput)
+				return
+			}
+			ref.ID = id
+			items = append(items, ref)
+		}
+		if len(items) == 0 || len(items) > absenceReconsultLimit {
+			h.fail(w, db.ErrInvalidInput)
+			return
+		}
+		anchor = "health-absences"
+		err = h.store.ReconsultEnrichmentAbsences(r.Context(), profile, items)
 	default:
 		w.WriteHeader(http.StatusMethodNotAllowed)
 		return

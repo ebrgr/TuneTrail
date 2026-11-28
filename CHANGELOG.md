@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- The Health center lists the tracks, releases and artists whose enrichment sources answered without data, and can reconsult them to delete those answers and queue a new lookup (ISSUE-238).
+
 ## [0.87] - 2026-11-28
 
 - Listens without an album now count for linked artists in rankings, statistics and history, and show unlinked artist names without links (ISSUE-241).

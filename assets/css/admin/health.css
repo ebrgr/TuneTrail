@@ -54,6 +54,24 @@
 .admin-main .ingestion-health .ingestion-discard-check input { flex:none; }
 .admin-main .ingestion-health .ingestion-review-setting { margin:0 0 var(--space-3); }
 .admin-main .ingestion-health .ingestion-review-unavailable { margin:0; padding:0 12px var(--space-3); }
+.admin-main .ingestion-health .ingestion-absence-row { display:flex; flex-direction:column; gap:var(--space-2); padding:0 12px var(--space-3); }
+.admin-main .ingestion-health .ingestion-absence-item {
+  flex-direction:row; flex-wrap:wrap; align-items:baseline; gap:6px var(--space-2);
+  flex-basis:auto; margin:0;
+}
+.admin-main .ingestion-health .ingestion-absence-item input { flex:none; margin-top:4px; }
+.admin-main .ingestion-health .ingestion-absence-kind {
+  font-size:.875rem; color:var(--color-fg-secondary); text-transform:uppercase;
+}
+.admin-main .ingestion-health .ingestion-absence-sources { display:flex; flex-wrap:wrap; gap:var(--space-2); }
+.admin-main .ingestion-health .ingestion-absence-source {
+  --badge-tone:var(--color-fg-secondary);
+  padding:2px 8px; border:1px solid var(--badge-tone); border-radius:var(--radius-md);
+  background:color-mix(in srgb,var(--badge-tone) 12%,var(--color-bg));
+  color:var(--color-fg); font-size:.875rem;
+}
+.admin-main .ingestion-health .ingestion-absence-source[data-tone="marked"] { --badge-tone:var(--color-warning); }
+.admin-main .ingestion-health .ingestion-absence-source[data-tone="available"] { --badge-tone:var(--color-success); }
 .admin-main .ingestion-health .card > h3 {
   margin:0 0 var(--space-3); font-size:18px; font-weight:400; text-transform:uppercase; color:var(--color-fg-secondary);
 }

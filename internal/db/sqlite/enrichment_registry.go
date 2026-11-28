@@ -21,18 +21,21 @@ type EnrichmentProvider struct {
 	Eligibility enrichment.Eligibility
 }
 
-// enrichmentProviderState pairs a descriptor with the process's availability for it.
+// enrichmentProviderState pairs a descriptor with the process's availability for it and, when the
+// provider exists, the instance its answers are scoped to. The instance feeds the health-center
+// "sem dado" computation, because a mark only covers the instance that answered.
 type enrichmentProviderState struct {
 	descriptor enrichment.Descriptor
 	available  bool
+	instance   string
 }
 
 // ConfigureEnrichment keeps the ISSUE-174 call: whether a Subsonic server is configured. The
 // ListenBrainz provider is always attached, and each receipt still needs an approved relay.
 func (s *Sqlite) ConfigureEnrichment(ctx context.Context, subsonicConfigured bool) error {
 	return s.configureEnrichment(ctx, []enrichmentProviderState{
-		{enrichment.SubsonicDescriptor, subsonicConfigured},
-		{enrichment.ListenBrainzDescriptor, true},
+		{enrichment.SubsonicDescriptor, subsonicConfigured, ""},
+		{enrichment.ListenBrainzDescriptor, true, enrichment.ListenBrainzBase},
 	})
 }
 
@@ -42,7 +45,11 @@ func (s *Sqlite) ConfigureEnrichment(ctx context.Context, subsonicConfigured boo
 func (s *Sqlite) ConfigureEnrichmentProviders(ctx context.Context, registry *enrichment.Registry) error {
 	var states []enrichmentProviderState
 	for _, descriptor := range registry.Descriptors() {
-		states = append(states, enrichmentProviderState{descriptor, registry.Available(descriptor.ID)})
+		instance := ""
+		if provider, ok := registry.Provider(descriptor.ID); ok {
+			instance = provider.Instance()
+		}
+		states = append(states, enrichmentProviderState{descriptor, registry.Available(descriptor.ID), instance})
 	}
 	return s.configureEnrichment(ctx, states)
 }
@@ -98,6 +105,19 @@ func (s *Sqlite) configureEnrichment(ctx context.Context, states []enrichmentPro
 	// Admission only uses the enrichment tables after engine startup has configured them.
 	if err == nil {
 		s.enrichmentReady.Store(true)
+		// Keep the source labels and instances of this process for the health-center "sem dado"
+		// computation. Availability can change at runtime through SetEnrichmentProvider, so the
+		// enabled and available flags stay in the registry rows and are read at query time.
+		labels := make(map[string]string, len(states))
+		instances := make(map[string]string, len(states))
+		for _, state := range states {
+			labels[state.descriptor.ID] = state.descriptor.Source
+			instances[state.descriptor.Source] = state.instance
+		}
+		s.enrichmentMu.Lock()
+		s.enrichmentSourceLabels = labels
+		s.enrichmentInstances = instances
+		s.enrichmentMu.Unlock()
 	}
 	return err
 }

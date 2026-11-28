@@ -18,6 +18,8 @@ type IngestHealthStore interface {
 	IngestDiscardPreview(context.Context, int32, string, int) (IngestDiscardPreview, error)
 	DiscardIngestPending(context.Context, int32, int32, string, string) error
 	ListenProvenance(context.Context, int32, int32, int64, ...string) ([]ListenProvenance, error)
+	EnrichmentAbsences(context.Context, int32, int) (EnrichmentAbsencePage, error)
+	ReconsultEnrichmentAbsences(context.Context, int32, []EnrichmentAbsenceRef) error
 }
 
 type IngestHealth struct {

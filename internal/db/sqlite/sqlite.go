@@ -28,6 +28,15 @@ type Sqlite struct {
 	ingestAlertMu        sync.Mutex
 	ingestAlerts         map[ingestAlertKey]time.Time
 	enrichmentReady      atomic.Bool
+	// enrichmentSourceLabels maps each provider id of this process to the source label it writes;
+	// enrichmentInstances holds the current instance per source label. Both are set when the
+	// enrichment registry is configured, so the health center can compute "sem dado" at read time.
+	enrichmentMu           sync.RWMutex
+	enrichmentSourceLabels map[string]string
+	enrichmentInstances    map[string]string
+	// absenceKinds lists, per source label, the entity kinds whose definitive empty answers this
+	// process records. Tests replace it with simulated sources.
+	absenceKinds map[string][]db.EnrichmentAbsenceKind
 }
 
 func New() (*Sqlite, error) {
@@ -56,7 +65,7 @@ func newDatabase(allowCreate bool) (*Sqlite, error) {
 		return nil, fmt.Errorf("sqlite.New: ping: %w", err)
 	}
 
-	return &Sqlite{db: db}, nil
+	return &Sqlite{db: db, absenceKinds: defaultAbsenceKinds}, nil
 }
 
 // NewInMemory opens an isolated in-memory SQLite database and runs migrations.
@@ -92,7 +101,7 @@ func NewInMemoryAtVersion(version int64) (*Sqlite, error) {
 		return nil, fmt.Errorf("sqlite.NewInMemory: goose: %w", err)
 	}
 
-	return &Sqlite{db: sqldb}, nil
+	return &Sqlite{db: sqldb, absenceKinds: defaultAbsenceKinds}, nil
 }
 
 // Not part of the DB interface this package implements. Only used for testing.
