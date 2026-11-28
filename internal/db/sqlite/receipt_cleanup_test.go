@@ -1,43 +1,349 @@
 package sqlite
 
 import (
-	"github.com/ebrgr/TuneTrail/internal/ingest"
-	"github.com/stretchr/testify/require"
+	"fmt"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
 	"testing"
+
+	"github.com/ebrgr/TuneTrail/internal/testfixtures"
+	"github.com/stretchr/testify/require"
 )
 
-// TestReceiptCleanupPreservesCurrentChildren exercises the rebuild with foreign keys enabled.
-func TestReceiptCleanupPreservesCurrentChildren(t *testing.T) {
-	s, p, _ := migrationDB(t, 20)
-	seedIdentityHistory(t, s)
-	execSQL(t, s, `DELETE FROM ingest_events WHERE mode='shadow' AND event_id IS NULL`)
-	_, err := p.UpTo(t.Context(), 27)
-	require.NoError(t, err)
-	require.NoError(t, s.ActivateRelayDelivery(t.Context()))
-	id := admitOccurrenceFixture(t, s, ingest.Snapshot{Title: "Cleanup", Artist: "Artist"}, 1700000100, "cleanup")
-	resolveOccurrenceFixture(t, s, nil)
-	execSQL(t, s, `INSERT INTO enrichment_received_artist_credits SELECT receipt_id,'Cleanup artist',profile_id,occurrence_id FROM ingest_events WHERE receipt_id=?`, id)
-	execSQL(t, s, `INSERT INTO ingest_observations(id,profile_id,receipt_id,schema_version,snapshot_digest,digest_version,original_snapshot,received_at) SELECT 'cleanup-observation',profile_id,receipt_id,1,'other','v1','{}',1 FROM ingest_events WHERE receipt_id=?`, id)
-	execSQL(t, s, `INSERT INTO enrichment_jobs(receipt_id) VALUES(?)`, id)
-	execSQL(t, s, `INSERT INTO enrichment_providers(id,enabled,available,priority,identity,metadata,eligibility) VALUES('cleanup',1,1,1,1,1,'configured')`)
-	execSQL(t, s, `INSERT INTO enrichment_provider_runs VALUES(?,'cleanup','identity','absent',NULL,1)`, id)
-	queries := []string{`SELECT * FROM listens ORDER BY profile_id,event_id`, `SELECT * FROM enrichment_jobs ORDER BY receipt_id`, `SELECT * FROM enrichment_provider_runs ORDER BY receipt_id,provider,chain`, `SELECT * FROM enrichment_received_artist_credits ORDER BY receipt_id,name`, `SELECT * FROM ingest_observations ORDER BY id`, `SELECT * FROM ingest_revisions ORDER BY profile_id,receipt_id,resolution_version`, `SELECT receipt_id,original_snapshot FROM ingest_events WHERE mode='active' AND resolver_variant='occurrence' AND delivery_policy='durable' ORDER BY receipt_id`}
-	// Listen columns lose only review_distinct, whose value is not part of the preserved listening history.
-	queries[0] = `SELECT profile_id,event_id,track_id,listened_at FROM listens ORDER BY profile_id,event_id`
-	before := make([][32]byte, len(queries))
-	for i, q := range queries {
-		before[i] = queryDigest(t, s.db, q)
+// Schema objects that migration 028 removes. Every other object must survive under the same name.
+var (
+	cleanupTables   = []string{"ingest_event_details", "outbox_details", "relay_delivery_gate", "relay_sent_archive"}
+	cleanupTriggers = []string{"trg_identity_listen_sync_v9", "trg_ingest_event_mode_update", "trg_ingest_event_shadow_insert",
+		"trg_ingest_resolver_variant_immutable", "trg_occurrence_receipt_admission", "trg_relay_active_policy",
+		"trg_relay_archive_sent", "trg_relay_policy_one_way"}
+	cleanupIndexes = []string{"idx_ingest_details_purge", "idx_ingest_details_receipt", "idx_ingest_queue",
+		"idx_outbox_details_parent", "idx_outbox_details_purge", "sqlite_autoindex_relay_sent_archive_1"}
+	cleanupColumns = map[string][]string{
+		"ingest_events": {"mode", "resolver_variant", "delivery_policy", "uncertainty_ms", "client_name", "client_version",
+			"normalized_snapshot", "normalizer_version"},
+		"listens":      {"review_distinct"},
+		"integrations": {"details_retention_days"},
 	}
-	tables := scalar(t, s, `SELECT count(*) FROM sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%'`)
-	triggers := scalar(t, s, `SELECT count(*) FROM sqlite_schema WHERE type='trigger'`)
-	_, err = p.UpTo(t.Context(), 28)
-	require.NoError(t, err)
-	queries[len(queries)-1] = `SELECT receipt_id,original_snapshot FROM ingest_events ORDER BY receipt_id`
-	for i, q := range queries {
-		require.Equal(t, before[i], queryDigest(t, s.db, q), q)
+)
+
+// cleanupReceipt describes one fixture receipt of the schema 27 database.
+type cleanupReceipt struct {
+	id, source, format, state, event string
+	profile                          int
+}
+
+// insertCleanupReceipt writes a receipt in the schema 27 layout; extra names the legacy columns.
+func insertCleanupReceipt(t *testing.T, s *Sqlite, r cleanupReceipt, legacy map[string]string) {
+	t.Helper()
+	columns := []string{"receipt_id", "profile_id", "source_instance_id", "schema_version", "source_type", "adapter_version", "batch_id",
+		"item_ordinal", "operation", "received_at", "listened_at", "time_precision", "time_semantics", "original_snapshot",
+		"snapshot_digest", "digest_version", "state"}
+	snapshot := fmt.Sprintf(`{"title":"Title %s","artist":"Artist %s","client":"player-%d","recording_mbid":"11111111-1111-1111-1111-111111111111"}`, r.id, r.id, r.profile)
+	args := []any{r.id, r.profile, fmt.Sprintf("source-%d", r.profile), 1, r.source, "1", "batch-" + r.id, 0, "submit", 86400 * (r.profile + 2),
+		"2026-01-01T00:00:00.000000000Z", "second", "start", snapshot, "digest-" + r.id, "1", r.state}
+	add := func(name string, value any) { columns, args = append(columns, name), append(args, value) }
+	if r.format != "" {
+		add("file_format", r.format)
+		add("format_version", "1")
+		add("file_digest", strings.Repeat("a", 64))
 	}
-	require.Equal(t, tables-4, scalar(t, s, `SELECT count(*) FROM sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%'`))
-	require.Equal(t, triggers-8, scalar(t, s, `SELECT count(*) FROM sqlite_schema WHERE type='trigger'`))
+	if r.event != "" {
+		var occurrence, recording int
+		require.NoError(t, s.db.QueryRow(`SELECT o.id,o.recording_id FROM listens l JOIN occurrences o ON o.id=l.track_id WHERE l.event_id=?`, r.event).Scan(&occurrence, &recording))
+		add("event_id", r.event)
+		add("occurrence_id", occurrence)
+		add("recording_id", recording)
+		add("identity_status", "resolved")
+		add("duplicate_decision", "different")
+		add("rule_version", "occurrence-v1")
+		add("resolution_version", 1)
+		add("closed_at", 100)
+	}
+	for name, value := range legacy {
+		add(name, value)
+	}
+	execSQL(t, s, fmt.Sprintf(`INSERT INTO ingest_events(%s) VALUES(%s)`, strings.Join(columns, ","),
+		strings.TrimSuffix(strings.Repeat("?,", len(columns)), ",")), args...)
+}
+
+// insertCleanupChildren gives a receipt one row in every table that references it.
+func insertCleanupChildren(t *testing.T, s *Sqlite, id string, details bool) {
+	t.Helper()
+	execSQL(t, s, `INSERT INTO ingest_observations(id,profile_id,receipt_id,schema_version,snapshot_digest,digest_version,original_snapshot,received_at)
+		SELECT ?,profile_id,receipt_id,1,'variant','1','{"title":"Variant"}',1 FROM ingest_events WHERE receipt_id=?`, id+"-observation", id)
+	execSQL(t, s, `INSERT INTO ingest_revisions SELECT profile_id,receipt_id,1,'automatic','different','["fixture"]','{}','v1',2
+		FROM ingest_events WHERE receipt_id=?`, id)
+	if details {
+		execSQL(t, s, `INSERT INTO ingest_event_details(profile_id,receipt_id,resolution_version,kind,payload)
+			SELECT profile_id,receipt_id,0,'diagnostic','{}' FROM ingest_events WHERE receipt_id=?`, id)
+	}
+}
+
+// seedCleanupHistory builds pre-release receipts at their historical versions and current data at 27.
+// Intermediate receipts and queue rows have identifiers starting with "old-".
+func seedCleanupHistory(t *testing.T) (*Sqlite, func(int64) error, string) {
+	t.Helper()
+	s, provider, filename := migrationDB(t, 20)
+	up := func(version int64) error {
+		_, err := provider.UpTo(t.Context(), version)
+		return err
+	}
+	testfixtures.Profile(t, s, 1, "one", "One", 0)
+	testfixtures.Profile(t, s, 2, "two", "Two", 0)
+	seedMusic(t, s)
+	execSQL(t, s, `INSERT INTO track_aliases VALUES(1,'Track','fixture',1); INSERT INTO artist_tracks VALUES(1,1,1);
+		INSERT INTO integrations(id,profile_id,source_type,created_at) VALUES('source-1',1,'listenbrainz',0),('source-2',2,'file',0),
+			('relay:1',1,'listenbrainz-relay',0);
+		INSERT INTO listens(profile_id,track_id,listened_at,client,event_id,origin) VALUES
+			(1,1,10,'a','legacy-v9','legacy'),(1,1,11,'a','legacy-policy','listenbrainz_api'),(1,1,12,'a','current-api','listenbrainz_api'),
+			(1,1,13,'a','current-koito','native_import'),(2,1,14,'b','current-lastfm','lastfm_import'),(2,1,15,'b','current-spotify','spotify_import'),
+			(2,1,16,'b','current-maloja','maloja_import'),(2,1,17,'b','current-lbz','listenbrainz_import'),(2,1,18,'b','current-unreceipted','legacy')`)
+	// Closed v9 receipts predate the occurrence writer; schema 21 already rejects every unlinked shadow row.
+	insertCleanupReceipt(t, s, cleanupReceipt{id: "old-v9", profile: 1, source: "listenbrainz", state: "accepted", event: "legacy-v9"},
+		map[string]string{"mode": "active"})
+	insertCleanupChildren(t, s, "old-v9", true)
+	require.NoError(t, up(27))
+	// The gate still reads legacy, as in a database whose server never activated durable delivery.
+	insertCleanupReceipt(t, s, cleanupReceipt{id: "old-policy", profile: 1, source: "listenbrainz", state: "accepted", event: "legacy-policy"},
+		map[string]string{"mode": "active", "resolver_variant": "occurrence", "delivery_policy": "legacy"})
+	insertCleanupChildren(t, s, "old-policy", true)
+	execSQL(t, s, `INSERT INTO enrichment_providers(id,enabled,available,priority,identity,metadata,eligibility) VALUES('fixture',1,1,1,1,1,'configured');
+		INSERT INTO enrichment_jobs(receipt_id) VALUES('old-policy');
+		INSERT INTO enrichment_provider_runs VALUES('old-policy','fixture','identity','absent',NULL,1);
+		INSERT INTO enrichment_received_artist_credits VALUES('old-policy','Old artist',1,1);
+		INSERT INTO outbox(id,profile_id,destination_id,event_id,operation,delivery_key,state,created_at)
+			VALUES('old-queue',1,'relay:1','legacy-policy','listen','old-queue','pending',1);
+		INSERT INTO outbox_details(profile_id,outbox_id,payload) VALUES(1,'old-queue','{}');
+		INSERT INTO relay_sent_archive VALUES(1,1,3);
+		UPDATE relay_delivery_gate SET policy='durable';
+		INSERT INTO profile_relays VALUES(1,'https://example.com/','fixture-token');
+		UPDATE relay_destinations SET awaiting_approval=0 WHERE profile_id=1`)
+	current := map[string]string{"mode": "active", "resolver_variant": "occurrence", "delivery_policy": "durable"}
+	for _, r := range []cleanupReceipt{
+		{id: "current-api", profile: 1, source: "listenbrainz", state: "accepted", event: "current-api"},
+		{id: "current-duplicate", profile: 1, source: "listenbrainz", state: "duplicate", event: "current-api"},
+		{id: "current-koito", profile: 1, source: "file", format: "koito", state: "accepted", event: "current-koito"},
+		{id: "current-lastfm", profile: 2, source: "file", format: "lastfm", state: "accepted", event: "current-lastfm"},
+		{id: "current-spotify", profile: 2, source: "file", format: "spotify", state: "accepted", event: "current-spotify"},
+		{id: "current-maloja", profile: 2, source: "file", format: "maloja", state: "accepted", event: "current-maloja"},
+		{id: "current-lbz", profile: 2, source: "file", format: "listenbrainz", state: "accepted", event: "current-lbz"},
+		{id: "current-received", profile: 1, source: "listenbrainz", state: "received"},
+		{id: "current-pending", profile: 1, source: "listenbrainz", state: "pending_duplicate"},
+	} {
+		insertCleanupReceipt(t, s, r, current)
+	}
+	insertCleanupReceipt(t, s, cleanupReceipt{id: "current-parked", profile: 1, source: "listenbrainz", state: "retryable"},
+		map[string]string{"mode": "active", "resolver_variant": "occurrence", "delivery_policy": "durable",
+			"parked_at": "50", "park_reason": "retry_exhausted", "attempt_count": "3"})
+	for _, id := range []string{"current-api", "current-duplicate", "current-lastfm", "current-pending"} {
+		insertCleanupChildren(t, s, id, false)
+	}
+	execSQL(t, s, `INSERT INTO enrichment_jobs(receipt_id,state,attempts) VALUES('current-api','found',2);
+		INSERT OR IGNORE INTO enrichment_jobs(receipt_id) VALUES('current-lastfm');
+		INSERT INTO enrichment_provider_runs VALUES('current-api','fixture','identity','found','https://example.com',3);
+		INSERT INTO enrichment_received_artist_credits VALUES('current-api','Current artist',1,1);
+		INSERT INTO outbox(id,profile_id,destination_id,event_id,operation,delivery_key,state,created_at,next_attempt_at,format_version,relay_generation)
+			SELECT 'current-queue',1,'relay:1','current-api','listen','current-queue','pending',2,2,1,generation FROM relay_destinations WHERE profile_id=1;
+		INSERT INTO ingest_discards(profile_id,receipt_id,actor_id,discarded_at,origin_state,reason_codes) VALUES(1,'discarded',1,1,'received','[]');
+		INSERT INTO metadata_sources(id,source,instance) VALUES(1,'fixture','https://example.com');
+		INSERT INTO descriptive_metadata(profile_id,occurrence_id,source_id,kind,value,observed_at) VALUES(1,1,1,'genre','Rock','2026-01-01');
+		INSERT INTO metadata_values(profile_id,release_id,event_id,kind,value,instance,source,observed_at)
+			VALUES(1,1,'current-api','genre','Rock','https://example.com','fixture','2026-01-01');
+		INSERT INTO enrichment_absences(profile_id,source_id,release_id) VALUES(1,1,1)`)
+	return s, up, filename
+}
+
+// tableColumns lists stored and generated columns in declaration order.
+func tableColumns(t *testing.T, s *Sqlite, table string) []string {
+	t.Helper()
+	rows, err := s.db.Query(`SELECT name FROM pragma_table_xinfo(?) ORDER BY cid`, table)
+	require.NoError(t, err)
+	defer rows.Close()
+	var columns []string
+	for rows.Next() {
+		var name string
+		require.NoError(t, rows.Scan(&name))
+		columns = append(columns, name)
+	}
+	require.NoError(t, rows.Err())
+	return columns
+}
+
+// schemaNames lists user tables, indexes or triggers.
+func schemaNames(t *testing.T, s *Sqlite, kind string) []string {
+	t.Helper()
+	rows, err := s.db.Query(`SELECT name FROM sqlite_schema WHERE type=? AND tbl_name<>'sqlite_sequence' ORDER BY name`, kind)
+	require.NoError(t, err)
+	defer rows.Close()
+	var names []string
+	for rows.Next() {
+		var name string
+		require.NoError(t, rows.Scan(&name))
+		names = append(names, name)
+	}
+	require.NoError(t, rows.Err())
+	return names
+}
+
+// TestReceiptCleanupPreservesCurrentData compares every surviving table, with foreign keys enabled,
+// and confirms that only pre-release receipts and the rows depending only on them are removed.
+func TestReceiptCleanupPreservesCurrentData(t *testing.T) {
+	s, up, _ := seedCleanupHistory(t)
+	tables := schemaNames(t, s, "table")
+	triggers := schemaNames(t, s, "trigger")
+	indexes := schemaNames(t, s, "index")
+	// Rows expected to disappear are named by prefix; derived summaries are checked separately.
+	filters := map[string]string{"outbox": "id", "ingest_events": "receipt_id", "ingest_observations": "receipt_id",
+		"ingest_revisions": "receipt_id", "enrichment_jobs": "receipt_id", "enrichment_provider_runs": "receipt_id",
+		"enrichment_received_artist_credits": "receipt_id"}
+	type expected struct {
+		query  string
+		digest [32]byte
+		rows   int
+	}
+	before := map[string]expected{}
+	for _, table := range tables {
+		if slices.Contains(cleanupTables, table) || table == "goose_db_version" ||
+			table == "ingest_source_summary" || table == "ingest_inbox_daily" {
+			continue
+		}
+		var columns []string
+		for _, column := range tableColumns(t, s, table) {
+			if !slices.Contains(cleanupColumns[table], column) {
+				columns = append(columns, `"`+column+`"`)
+			}
+		}
+		where := ""
+		if key := filters[table]; key != "" {
+			where = ` WHERE ` + key + ` NOT LIKE 'old-%'`
+			require.Positive(t, scalar(t, s, `SELECT count(*) FROM `+table+where), "current rows of %s", table)
+		}
+		list := strings.Join(columns, ",")
+		query := fmt.Sprintf(`SELECT %s FROM %s%%s ORDER BY %s`, list, table, list)
+		before[table] = expected{fmt.Sprintf(query, ""), queryDigest(t, s.db, fmt.Sprintf(query, where)),
+			scalar(t, s, `SELECT count(*) FROM `+table+where)}
+	}
+	for table, key := range filters {
+		require.Positive(t, scalar(t, s, `SELECT count(*) FROM `+table+` WHERE `+key+` LIKE 'old-%'`),
+			"the fixture needs intermediate rows in %s", table)
+	}
+	for _, table := range []string{"listens", "occurrences", "ingest_discards", "descriptive_metadata", "metadata_values",
+		"enrichment_absences", "relay_destinations", "listen_export_order"} {
+		require.Positive(t, before[table].rows, "the fixture needs rows in %s", table)
+	}
+
+	require.NoError(t, up(28))
+	for table, want := range before {
+		require.Equal(t, want.rows, scalar(t, s, `SELECT count(*) FROM `+table), "rows of %s", table)
+		require.Equal(t, want.digest, queryDigest(t, s.db, want.query), "content of %s", table)
+	}
+	// Summaries maintained by triggers must equal a fresh computation over the remaining receipts.
+	for summary, computed := range map[string]string{
+		`SELECT profile_id,day,key_id,client,state,metadata,total FROM ingest_inbox_daily ORDER BY 1,2,3,4,5,6`: `
+			SELECT profile_id,received_at/86400,inbox_key,health_client,state,inbox_metadata,count(*) FROM ingest_events
+			GROUP BY 1,2,3,4,5,6 ORDER BY 1,2,3,4,5,6`,
+		`SELECT profile_id,source_instance_id,source,client,received_at,receipt_id FROM ingest_source_summary ORDER BY 1,2,3,4`: `
+			SELECT profile_id,source_instance_id,health_source,health_client,received_at,receipt_id FROM (
+				SELECT *,row_number() OVER(PARTITION BY profile_id,source_instance_id,health_source,health_client
+					ORDER BY received_at DESC,receipt_id DESC) AS n FROM ingest_events) WHERE n=1 ORDER BY 1,2,3,4`,
+	} {
+		require.Equal(t, queryDigest(t, s.db, computed), queryDigest(t, s.db, summary), summary)
+	}
+
+	removed := func(names, gone []string) []string {
+		return slices.DeleteFunc(slices.Clone(names), func(name string) bool { return slices.Contains(gone, name) })
+	}
+	require.Equal(t, removed(tables, cleanupTables), schemaNames(t, s, "table"))
+	require.Len(t, schemaNames(t, s, "table"), len(tables)-4)
+	require.Equal(t, removed(triggers, cleanupTriggers), schemaNames(t, s, "trigger"))
+	require.Len(t, schemaNames(t, s, "trigger"), len(triggers)-8)
+	require.Equal(t, removed(indexes, cleanupIndexes), schemaNames(t, s, "index"))
+	for table, columns := range cleanupColumns {
+		for _, column := range columns {
+			require.NotContains(t, tableColumns(t, s, table), column, table)
+		}
+	}
+	obsolete := regexp.MustCompile(`(?i)\b(mode|resolver_variant|delivery_policy|relay_delivery_gate|relay_sent_archive)\b`)
+	for _, name := range []string{"table", "index", "trigger"} {
+		for _, object := range schemaNames(t, s, name) {
+			var sqlText string
+			require.NoError(t, s.db.QueryRow(`SELECT coalesce(sql,'') FROM sqlite_schema WHERE type=? AND name=?`, name, object).Scan(&sqlText))
+			require.NotRegexp(t, obsolete, sqlText, object)
+		}
+	}
 	require.Zero(t, scalar(t, s, `SELECT count(*) FROM pragma_foreign_key_check`))
 	require.Equal(t, 1, scalar(t, s, `PRAGMA foreign_keys`))
+	require.NoError(t, checkIntegrity(s.db))
+	require.Zero(t, scalar(t, s, `SELECT count(*) FROM sqlite_temp_schema`), "staging tables must not outlive the migration")
+	// The rewritten origin guard accepts every accepted receipt that survived, for every source.
+	execSQL(t, s, `UPDATE ingest_events SET state=state,event_id=event_id WHERE state='accepted'`)
+	require.Equal(t, 6, scalar(t, s, `SELECT changes()`))
+}
+
+// TestReceiptCleanupFailureKeepsSchema27 fails the last statement of the migration and retries.
+func TestReceiptCleanupFailureKeepsSchema27(t *testing.T) {
+	s, up, _ := seedCleanupHistory(t)
+	snapshot := func() map[string][32]byte {
+		state := map[string][32]byte{"schema": queryDigest(t, s.db, `SELECT type,name,sql FROM sqlite_schema ORDER BY type,name`)}
+		for _, table := range schemaNames(t, s, "table") {
+			columns := strings.Join(tableColumns(t, s, table), ",")
+			state[table] = queryDigest(t, s.db, fmt.Sprintf(`SELECT %s FROM %s ORDER BY %s`, columns, table, columns))
+		}
+		return state
+	}
+	before := snapshot()
+	// The final foreign key check cannot create its table while this one exists on the connection.
+	execSQL(t, s, `CREATE TEMP TABLE migration203_check(blocker)`)
+	require.ErrorContains(t, up(28), "migration203_check")
+	require.Equal(t, before, snapshot())
+	require.Equal(t, 27, scalar(t, s, `SELECT max(version_id) FROM goose_db_version`))
+	require.NoError(t, checkDatabase(s.db))
+	execSQL(t, s, `DROP TABLE temp.migration203_check`)
+	require.NoError(t, up(28))
+	require.Equal(t, 28, scalar(t, s, `SELECT max(version_id) FROM goose_db_version`))
+}
+
+// TestReceiptCleanupDowngradeRefused keeps the guard shared with the previous migrations.
+func TestReceiptCleanupDowngradeRefused(t *testing.T) {
+	s, provider, _ := migrationDB(t, 28)
+	_, err := provider.DownTo(t.Context(), 27)
+	require.ErrorContains(t, err, "restore_verified_backup")
+	require.Equal(t, 28, scalar(t, s, `SELECT max(version_id) FROM goose_db_version`))
+}
+
+// TestBootstrapV2KeepsListensPerProfile covers the whole jump from a Koito v2 database.
+func TestBootstrapV2KeepsListensPerProfile(t *testing.T) {
+	store, _, source := migrationDB(t, 2)
+	execSQL(t, store, `INSERT INTO users(id,username,role,password) VALUES(1,'first','admin',x'00'),(2,'second','user',x'00')`)
+	seedMusic(t, store)
+	for n := range 300 {
+		execSQL(t, store, `INSERT INTO listens(track_id,listened_at,user_id,client) VALUES(1,?,?,?)`,
+			1700000000+n, 1+n%3/2, fmt.Sprintf("player-%d", n%5))
+	}
+	perUser := func(query string, user int) (int, [32]byte) {
+		return scalar(t, store, `SELECT count(*) FROM listens WHERE user_id=?`, user),
+			queryDigest(t, store.db, fmt.Sprintf(query, user))
+	}
+	firstCount, first := perUser(`SELECT track_id,listened_at,client FROM listens WHERE user_id=%d ORDER BY listened_at`, 1)
+	secondCount, second := perUser(`SELECT track_id,listened_at,client FROM listens WHERE user_id=%d ORDER BY listened_at`, 2)
+	require.Equal(t, []int{200, 100}, []int{firstCount, secondCount})
+
+	path, err := bootstrap(filepath.Dir(source), false)
+	require.NoError(t, err)
+	db, err := openExisting(path)
+	require.NoError(t, err)
+	defer db.Close()
+	require.NoError(t, checkDatabase(db))
+	upgraded := &Sqlite{db: db}
+	for user, want := range map[int]struct {
+		count  int
+		digest [32]byte
+	}{1: {firstCount, first}, 2: {secondCount, second}} {
+		join := fmt.Sprintf(`FROM listens l JOIN listening_profiles p ON p.id=l.profile_id WHERE p.user_id=%d`, user)
+		require.Equal(t, want.count, scalar(t, upgraded, `SELECT count(*) `+join))
+		require.Equal(t, want.digest, queryDigest(t, db, `SELECT l.track_id,l.listened_at,l.client `+join+` ORDER BY l.listened_at`))
+	}
+	require.Zero(t, scalar(t, upgraded, `SELECT count(*) FROM ingest_events`))
 }

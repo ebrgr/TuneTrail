@@ -1,6 +1,18 @@
 -- +goose Up
--- Remove obsolete receipts before rebuilding their parent; current children are staged transactionally.
+-- ISSUE-203: remove unused structures and the receipt columns that only held pre-release values.
+-- Receipts written by pre-release versions are discarded (decision-014); listens, catalog and
+-- profiles are kept. This runs while every old trigger exists, so summaries and queue counters
+-- follow the deletions. Delivery rows leave only when no accepted receipt supports their event.
+CREATE TEMP TABLE stage203_dropped_events AS
+    SELECT DISTINCT profile_id,event_id FROM ingest_events
+    WHERE event_id IS NOT NULL AND (resolver_variant='v9' OR delivery_policy='legacy' OR mode<>'active');
 DELETE FROM ingest_events WHERE resolver_variant='v9' OR delivery_policy='legacy' OR mode<>'active';
+DELETE FROM outbox WHERE (profile_id,event_id) IN (SELECT profile_id,event_id FROM stage203_dropped_events)
+    AND NOT EXISTS (SELECT 1 FROM ingest_events e
+        WHERE e.profile_id=outbox.profile_id AND e.event_id=outbox.event_id AND e.state='accepted');
+DROP TABLE stage203_dropped_events;
+-- Every trigger is dropped and recreated in its original order, which keeps the firing order.
+-- The columns cannot be dropped while any trigger refers to them or to a removed table.
 DROP TRIGGER trg_delete_orphan_releases;
 DROP TRIGGER trg_profile_owner_required;
 DROP TRIGGER trg_profile_owner_immutable;
@@ -67,6 +79,7 @@ DROP TRIGGER trg_descriptive_scope_update;
 DROP TRIGGER trg_descriptive_listen_delete;
 DROP TRIGGER trg_descriptive_occurrence_delete;
 DROP TRIGGER trg_descriptive_track_delete;
+-- Dropping a parent table cascades to its children, so they are staged and dropped first.
 CREATE TEMP TABLE stage203_enrichment_provider_runs AS SELECT * FROM enrichment_provider_runs;
 CREATE TEMP TABLE stage203_enrichment_jobs AS SELECT * FROM enrichment_jobs;
 CREATE TEMP TABLE stage203_enrichment_received_artist_credits AS SELECT * FROM enrichment_received_artist_credits;
@@ -286,7 +299,6 @@ END;
 CREATE UNIQUE INDEX idx_ingest_external_key ON ingest_events(profile_id,source_instance_id,external_namespace,external_event_id) WHERE external_id_trusted=1;
 CREATE UNIQUE INDEX idx_ingest_client_key ON ingest_events(profile_id,source_instance_id,operation,client_idempotency_key,item_ordinal) WHERE client_idempotency_key IS NOT NULL;
 CREATE UNIQUE INDEX idx_ingest_file_key ON ingest_events(profile_id,source_instance_id,file_format,format_version,file_digest,item_ordinal) WHERE file_digest IS NOT NULL;
-CREATE INDEX idx_ingest_queue ON ingest_events(state,next_attempt_at,received_at) WHERE closed_at IS NULL;
 CREATE INDEX idx_ingest_event ON ingest_events(profile_id,event_id);
 CREATE INDEX idx_ingest_occurrence ON ingest_events(occurrence_id) WHERE occurrence_id IS NOT NULL;
 CREATE INDEX idx_ingest_recording ON ingest_events(recording_id) WHERE recording_id IS NOT NULL;
@@ -356,6 +368,7 @@ BEGIN
     SELECT RAISE(ABORT,'Event IDs are immutable');
 END;
 -- +goose StatementEnd
+-- Without the mode filter this index equals the former idx_ingest_queue, which is not recreated.
 CREATE INDEX idx_ingest_active_queue ON ingest_events(state,next_attempt_at,received_at)
     WHERE closed_at IS NULL;
 -- +goose StatementBegin
@@ -478,7 +491,7 @@ WHEN NEW.state='accepted' AND NOT EXISTS (
         WHEN NEW.source_type='file' AND NEW.file_format IN ('lastfm','spotify','maloja') THEN NEW.file_format||'_import'
       END)
 BEGIN
-    SELECT RAISE(ABORT,'Ingest link origin conflicts with its resolver variant');
+    SELECT RAISE(ABORT,'Ingest link origin conflicts with its receipt source');
 END;
 -- +goose StatementEnd
 -- +goose StatementBegin
@@ -492,7 +505,7 @@ WHEN NEW.state='accepted' AND NOT EXISTS (
         WHEN NEW.source_type='file' AND NEW.file_format IN ('lastfm','spotify','maloja') THEN NEW.file_format||'_import'
       END)
 BEGIN
-    SELECT RAISE(ABORT,'Ingest link origin conflicts with its resolver variant');
+    SELECT RAISE(ABORT,'Ingest link origin conflicts with its receipt source');
 END;
 -- +goose StatementEnd
 -- +goose StatementBegin
