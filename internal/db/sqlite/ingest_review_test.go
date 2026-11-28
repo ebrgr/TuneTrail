@@ -28,8 +28,8 @@ func TestIngestReviewDecisions(t *testing.T) {
 		resolveOccurrenceFixture(t, s, nil)
 	}
 	var event, foreign string
-	require.NoError(t, s.db.QueryRow(`SELECT event_id FROM listens WHERE rowid=10`).Scan(&event))
-	require.NoError(t, s.db.QueryRow(`SELECT event_id FROM listens WHERE rowid=30`).Scan(&foreign))
+	require.NoError(t, s.db.QueryRow(`SELECT event_id FROM listens WHERE profile_id=1 AND track_id=1 AND listened_at=42`).Scan(&event))
+	require.NoError(t, s.db.QueryRow(`SELECT event_id FROM listens WHERE profile_id=2 AND track_id=1 AND listened_at=42`).Scan(&foreign))
 	execSQL(t, s, `UPDATE ingest_events SET stored_evidence=json_object('candidate_event_id',?) WHERE receipt_id='foreign'`, foreign)
 
 	// Disabling the setting still allows decisions on existing receipts.
@@ -55,7 +55,7 @@ func TestIngestReviewDecisions(t *testing.T) {
 	fake := db.IngestReviewDecision{Receipt: "foreign", Version: 1, Value: "same", Candidate: foreign}
 	require.ErrorIs(t, s.ResolveIngestReview(ctx, 1, 1, fake), db.ErrNotFound)
 	unlisted := same
-	require.NoError(t, s.db.QueryRow(`SELECT event_id FROM listens WHERE rowid=20`).Scan(&unlisted.Candidate))
+	require.NoError(t, s.db.QueryRow(`SELECT event_id FROM listens WHERE profile_id=1 AND track_id=70 AND listened_at=42`).Scan(&unlisted.Candidate))
 	require.ErrorIs(t, s.ResolveIngestReview(ctx, 1, 1, unlisted), db.ErrNotFound)
 	require.NoError(t, s.ResolveIngestReview(ctx, 1, 1, same))
 	require.ErrorIs(t, s.ResolveIngestReview(ctx, 1, 1, same), db.ErrConflict)
@@ -86,7 +86,7 @@ func TestIngestReviewRace(t *testing.T) {
 	relayReceipt(t, s, 1, "race", time.Unix(42, 0))
 	resolveOccurrenceFixture(t, s, nil)
 	var candidate string
-	require.NoError(t, s.db.QueryRow(`SELECT event_id FROM listens WHERE rowid=10`).Scan(&candidate))
+	require.NoError(t, s.db.QueryRow(`SELECT event_id FROM listens WHERE profile_id=1 AND track_id=1 AND listened_at=42`).Scan(&candidate))
 	conn, err := openExisting(path)
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, conn.Close()) })

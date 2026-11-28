@@ -339,6 +339,29 @@ func upgradeRelaySchema(ctx context.Context, db *sql.DB, resolver relayResolver)
 	return nil
 }
 
+// listensRebuildVersion is the migration that rebuilds listens, the parent of receipts, deliveries,
+// restore data and metadata (ISSUE-206).
+const listensRebuildVersion = 31
+
+// upToWithoutForeignKeys applies the migrations up to version with enforcement off. DROP TABLE deletes the
+// rows first, which would cascade into every child, and the setting cannot change inside the migration
+// transaction. The pool must hold a single connection; the migration refuses to run otherwise, and checks
+// every foreign key before committing. Enforcement is restored even when the migration fails.
+func upToWithoutForeignKeys(db *sql.DB, version int64) (err error) {
+	var enforced int
+	if err := db.QueryRow(`PRAGMA foreign_keys`).Scan(&enforced); err != nil {
+		return err
+	}
+	if _, err := db.Exec(`PRAGMA foreign_keys=OFF`); err != nil {
+		return err
+	}
+	defer func() {
+		_, restoreErr := db.Exec(fmt.Sprintf(`PRAGMA foreign_keys=%d`, enforced))
+		err = errors.Join(err, restoreErr)
+	}()
+	return goose.UpTo(db, ".", version)
+}
+
 // migrateDatabaseToVersion retains the relay seed transaction for historical fixtures.
 func migrateDatabaseToVersion(db *sql.DB, targetVersion int) error {
 	// Preserve the custom relay seed transaction before applying later SQL migrations.
@@ -353,6 +376,15 @@ func migrateDatabaseToVersion(db *sql.DB, targetVersion int) error {
 	}
 	if err := upgradeRelaySchema(context.Background(), db, net.DefaultResolver); err != nil {
 		return err
+	}
+	// Only the rebuild itself runs without enforcement; the migrations around it keep it.
+	if version < listensRebuildVersion && targetVersion >= listensRebuildVersion {
+		if err := goose.UpTo(db, ".", listensRebuildVersion-1); err != nil {
+			return err
+		}
+		if err := upToWithoutForeignKeys(db, listensRebuildVersion); err != nil {
+			return err
+		}
 	}
 	return goose.UpTo(db, ".", int64(targetVersion))
 }

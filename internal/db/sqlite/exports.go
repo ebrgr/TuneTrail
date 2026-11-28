@@ -10,6 +10,8 @@ import (
 	"github.com/ebrgr/TuneTrail/internal/models"
 )
 
+// exportPageQuery seeks one profile's events in event_id order. The unary plus keeps the insertion
+// boundary a filter: without it SQLite may walk the whole table by export_sequence and sort (ISSUE-206).
 const exportPageQuery = `
 	SELECT l.event_id, COALESCE(a.source_event_id,l.event_id),
 	       COALESCE(a.namespace,n.namespace), n.namespace, COALESCE(a.origin,l.origin),
@@ -27,14 +29,13 @@ const exportPageQuery = `
 	       rec.musicbrainz_id, rec.mbid_source, COALESCE(t.duration,0), l.duration_played,
 	       COALESCE(o.release_id,0), r.musicbrainz_id, r.image_source, COALESCE(r.various_artists,0)
 	FROM listens l
-	JOIN listen_export_order x ON x.event_id=l.event_id
 	JOIN occurrences o ON l.track_id=o.id
 	JOIN recordings rec ON rec.id=o.recording_id
 	JOIN archive_identity n ON n.singleton=1
 	LEFT JOIN tracks t ON t.id=o.legacy_track_id
 	LEFT JOIN releases r ON r.id=o.release_id
 	LEFT JOIN archive_events a ON (a.profile_id,a.event_id)=(l.profile_id,l.event_id)
-	WHERE l.profile_id=? AND l.event_id>? AND x.sequence<=?
+	WHERE l.profile_id=? AND l.event_id>? AND +l.export_sequence<=?
 	ORDER BY l.event_id
 	LIMIT ?`
 
@@ -51,7 +52,7 @@ func (s *Sqlite) GetExportPage(ctx context.Context, opts db.GetExportPageOpts) (
 	// Freeze membership against inserts in the same read snapshot as the first page.
 	ceiling := opts.ThroughSequence
 	if ceiling == 0 {
-		if err := tx.QueryRowContext(ctx, `SELECT coalesce(max(sequence),0) FROM listen_export_order`).Scan(&ceiling); err != nil {
+		if err := tx.QueryRowContext(ctx, `SELECT coalesce(max(export_sequence),0) FROM listens`).Scan(&ceiling); err != nil {
 			return nil, fmt.Errorf("GetExportPage: read ceiling: %w", err)
 		}
 	}

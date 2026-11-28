@@ -33,8 +33,7 @@ func TestEnrichmentReceivedArtistProjection(t *testing.T) {
 			state,identity_status,duplicate_decision,closed_at,resolution_version,event_id,occurrence_id,recording_id)
 		VALUES(?,1,'listenbrainz:1',1,'listenbrainz','1','seed',0,'single',0,'second','start',?,?,?,'active','occurrence','durable',
 			'accepted','resolved','different',1,1,'projection-event',800,800)`, old, string(encoded), digest, ingest.DigestVersion)
-	_, err = migration.UpTo(t.Context(), currentSchemaVersion)
-	require.NoError(t, err)
+	upgradeToCurrent(t, s)
 	require.NoError(t, s.SetIngestReview(t.Context(), 1, false))
 	// Standalone credits without catalog IDs remain unlinked. Give this fixture two linked credits.
 	for i, name := range []string{"A", "B"} {

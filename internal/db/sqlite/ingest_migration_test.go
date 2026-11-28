@@ -337,8 +337,7 @@ func TestSchema021DevelopmentUpgrade(t *testing.T) {
 	// Exercise the v21 downgrade guard before running the current writer.
 	_, err = provider.Down(ctx)
 	require.ErrorContains(t, err, "restore_verified_backup")
-	_, err = provider.UpTo(ctx, currentSchemaVersion)
-	require.NoError(t, err)
+	upgradeToCurrent(t, s)
 	verifyOccurrenceUpgrade(t, s, 2)
 	testfixtures.Profile(t, s, 3, "new-profile", "New profile", 0)
 	enabled, err := ingestReviewEnabled(ctx, s.db, 3)

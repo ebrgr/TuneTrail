@@ -35,11 +35,10 @@ func (m occurrenceReleaseFixture) GetTrack(_ context.Context, id uuid.UUID) (*mb
 // convertedOccurrenceFixture carries a populated legacy history into the current schema.
 func convertedOccurrenceFixture(t *testing.T) *Sqlite {
 	t.Helper()
-	s, provider, _ := migrationDB(t, 20)
+	s, _, _ := migrationDB(t, 20)
 	seedIdentityHistory(t, s)
 	execSQL(t, s, `DELETE FROM ingest_events WHERE profile_id=1 AND mode='shadow' AND event_id IS NULL`)
-	_, err := provider.UpTo(t.Context(), currentSchemaVersion)
-	require.NoError(t, err)
+	upgradeToCurrent(t, s)
 	require.NoError(t, s.SetIngestReview(t.Context(), 1, false))
 	return s
 }
@@ -291,7 +290,7 @@ func TestOccurrenceOriginGuard(t *testing.T) {
 	s := convertedOccurrenceFixture(t)
 	execSQL(t, s, `INSERT INTO listens(profile_id,track_id,listened_at,event_id,origin) VALUES(1,1,1300,'file-event','lastfm_import')`)
 	item := ingest.Snapshot{Title: "Intro", Artist: "Artist", Release: "Album"}
-	for _, query := range []string{`SELECT event_id FROM listens WHERE rowid=10`, `SELECT event_id FROM listens WHERE event_id='file-event'`} {
+	for _, query := range []string{`SELECT event_id FROM listens WHERE profile_id=1 AND track_id=1 AND listened_at=42`, `SELECT event_id FROM listens WHERE event_id='file-event'`} {
 		id := admitOccurrenceFixture(t, s, item, 1301, uuid.NewString())
 		update := `UPDATE ingest_events SET state=?,identity_status='resolved',resolution_version=1,event_id=(` + query + `),
 			occurrence_id=1,recording_id=(SELECT recording_id FROM occurrences WHERE id=1),resolved_at=1 WHERE receipt_id=?`
@@ -576,7 +575,7 @@ func TestExpandedSnapshotReplay(t *testing.T) {
 			item_ordinal,operation,received_at,time_precision,time_semantics,original_snapshot,snapshot_digest,digest_version,
 			client_idempotency_key,batch_digest,state,identity_status,duplicate_decision,resolved_at,resolution_version,occurrence_id,recording_id,event_id)
 		VALUES('old',1,'listenbrainz:1',1,'listenbrainz','1','seed',0,'single',0,'second','unknown',?,?,?,'stable','old',
-			'duplicate','resolved','same',1,1,1,(SELECT recording_id FROM occurrences WHERE id=1),(SELECT event_id FROM listens WHERE rowid=10))`,
+			'duplicate','resolved','same',1,1,1,(SELECT recording_id FROM occurrences WHERE id=1),(SELECT event_id FROM listens WHERE profile_id=1 AND track_id=1 AND listened_at=42))`,
 		string(snapshot), digest, ingest.DigestVersion)
 	batch.Items[0].Snapshot.TrackNumber = 2
 	for range 2 {

@@ -38,6 +38,18 @@ func migrationDB(t *testing.T, version int64) (*Sqlite, *goose.Provider, string)
 	return &Sqlite{db: conn}, provider, filename
 }
 
+// upgradeToCurrent finishes a populated historical fixture the way bootstrap does: the rebuild of listens
+// runs with foreign keys off, which a goose provider cannot do (ISSUE-206).
+func upgradeToCurrent(t *testing.T, s *Sqlite) {
+	t.Helper()
+	// The goose settings are package globals, shared with the in-memory databases.
+	memoryMu.Lock()
+	defer memoryMu.Unlock()
+	goose.SetBaseFS(migrations.Files)
+	require.NoError(t, goose.SetDialect("sqlite3"))
+	require.NoError(t, migrateDatabaseToVersion(s.db, currentSchemaVersion))
+}
+
 func execSQL(t *testing.T, s *Sqlite, query string, args ...any) {
 	t.Helper()
 	_, err := s.db.Exec(query, args...)
@@ -401,8 +413,7 @@ func TestConsolidatedProfileMigrationRollsBackLateFailure(t *testing.T) {
 	require.Equal(t, 1, scalar(t, s, `SELECT COUNT(*) FROM listens WHERE user_id=1 AND listened_at=1700000000`))
 	// Retrying after removing the conflict applies the entire upgrade only once.
 	execSQL(t, s, `DROP TABLE profile_relays`)
-	_, err = p.Up(ctx)
-	require.NoError(t, err)
+	upgradeToCurrent(t, s)
 	version, err = p.GetDBVersion(ctx)
 	require.NoError(t, err)
 	require.EqualValues(t, currentSchemaVersion, version)

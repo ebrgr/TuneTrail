@@ -26,11 +26,7 @@ func (s *Sqlite) SaveManualListen(ctx context.Context, opts db.SaveListenOpts) (
 	}
 	var inserted bool
 	err := s.withIngestWriter(ctx, func(tx *sql.Conn) error {
-		// During the schema 20 transition, register provenance before the first manual write.
-		if _, err := tx.ExecContext(ctx, `INSERT INTO event_origins VALUES('manual','Manual listen')
-			ON CONFLICT(origin) DO NOTHING`); err != nil {
-			return err
-		}
+		// The CHECK on listens.origin accepts 'manual', so no registration precedes the write (ISSUE-206).
 		stamp := opts.Time.Unix()
 		result, err := tx.ExecContext(ctx, `INSERT INTO listens(profile_id,track_id,listened_at,client,origin)
 			SELECT ?,?,?,?,'manual' WHERE NOT EXISTS (

@@ -41,8 +41,7 @@ func TestEnrichmentUpgrade(t *testing.T) {
 	for i, query := range queries {
 		before[i] = queryDigest(t, s.db, query)
 	}
-	_, err = provider.UpTo(t.Context(), currentSchemaVersion)
-	require.NoError(t, err)
+	upgradeToCurrent(t, s)
 	for i, query := range queries {
 		require.Equal(t, before[i], queryDigest(t, s.db, query))
 	}

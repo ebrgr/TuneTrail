@@ -60,10 +60,10 @@ func TestIngestActivationUpgrade(t *testing.T) {
 	for _, tc := range []struct{ query, guard string }{
 		{`UPDATE profile_ingest_flags SET review=2`, "CHECK constraint failed: review IN (0,1)"},
 		{`UPDATE ingest_events SET mode='active' WHERE receipt_id='shadow'`, "Receipt mode is immutable"},
-		{`UPDATE ingest_events SET state='accepted',event_id=(SELECT event_id FROM listens WHERE rowid=10)`, "shadow receipts cannot materialize decisions"},
+		{`UPDATE ingest_events SET state='accepted',event_id=(SELECT event_id FROM listens WHERE profile_id=1 AND track_id=1 AND listened_at=42)`, "shadow receipts cannot materialize decisions"},
 		{`INSERT INTO ingest_revisions VALUES(1,'shadow',1,'fixture','review','["fixture"]','{}','1',0)`, "Receipt revision requires an active receipt"},
 		{`INSERT INTO outbox(id,profile_id,destination_id,event_id,operation,delivery_key,created_at)
-		  SELECT 'blocked',1,'source',event_id,'listen','blocked',0 FROM listens WHERE rowid=10`, "Outbox intent requires an accepted active receipt"},
+		  SELECT 'blocked',1,'source',event_id,'listen','blocked',0 FROM listens WHERE profile_id=1 AND track_id=1 AND listened_at=42`, "Outbox intent requires an accepted active receipt"},
 	} {
 		_, err := conn.Exec(tc.query)
 		require.ErrorContains(t, err, tc.guard, tc.query)
@@ -88,12 +88,12 @@ func TestIngestActivationUpgrade(t *testing.T) {
 
 	// Resolution and outbox writes succeed with admission still disabled.
 	execSQL(t, s, `UPDATE ingest_events SET state='accepted',identity_status='resolved',resolution_version=1,
-		event_id=(SELECT event_id FROM listens WHERE rowid=10),occurrence_id=(SELECT track_id FROM listens WHERE rowid=10),
-		recording_id=(SELECT o.recording_id FROM listens l JOIN occurrences o ON o.id=l.track_id WHERE l.rowid=10),
+		event_id=(SELECT event_id FROM listens WHERE profile_id=1 AND track_id=1 AND listened_at=42),occurrence_id=(SELECT track_id FROM listens WHERE profile_id=1 AND track_id=1 AND listened_at=42),
+		recording_id=(SELECT o.recording_id FROM listens l JOIN occurrences o ON o.id=l.track_id WHERE l.profile_id=1 AND l.track_id=1 AND l.listened_at=42),
 		closed_at=1 WHERE receipt_id='admitted';
 		INSERT INTO ingest_revisions VALUES(1,'admitted',1,'fixture','different','["fixture"]','{}','1',1);
 		INSERT INTO outbox(id,profile_id,destination_id,event_id,operation,delivery_key,created_at,state,closed_at,result)
-		SELECT 'o',1,'source',event_id,'listen','key',1,'discarded',1,'{"reason":"pre_082_best_effort"}' FROM listens WHERE rowid=10`)
+		SELECT 'o',1,'source',event_id,'listen','key',1,'discarded',1,'{"reason":"pre_082_best_effort"}' FROM listens WHERE profile_id=1 AND track_id=1 AND listened_at=42`)
 	require.Zero(t, scalar(t, s, `SELECT count(*) FROM (`+queue+`)`))
 	require.NoError(t, checkIntegrity(conn))
 }
@@ -101,19 +101,18 @@ func TestIngestActivationUpgrade(t *testing.T) {
 // TestIngestDigestUpgrade preserves v1 keyed retries while detecting changes to v1 fields.
 func TestIngestDigestUpgrade(t *testing.T) {
 	ctx := context.Background()
-	s, provider, _ := migrationDB(t, 20)
+	s, _, _ := migrationDB(t, 20)
 	seedIdentityHistory(t, s)
 	// Store the v1 bytes and batch digest exactly as the old adapter wrote them.
 	legacySnapshot := `{"artist":"A","title":"T"}`
 	oldDigest := ingest.Digest([]byte(legacySnapshot))
 	batchDigest := ingest.Digest([]byte(fmt.Sprintf(`["%s"]`, oldDigest)))
 	execSQL(t, s, `DELETE FROM ingest_events WHERE mode='shadow' AND event_id IS NULL`)
-	_, err := provider.UpTo(ctx, currentSchemaVersion)
-	require.NoError(t, err)
+	upgradeToCurrent(t, s)
 	execSQL(t, s, `INSERT INTO integrations(id,profile_id,source_type,created_at) VALUES('listenbrainz:1',1,'listenbrainz',0);
 		INSERT INTO ingest_events(receipt_id,profile_id,source_instance_id,schema_version,source_type,adapter_version,batch_id,item_ordinal,
 			operation,received_at,time_precision,time_semantics,original_snapshot,snapshot_digest,digest_version,client_idempotency_key,batch_digest,state,duplicate_decision,identity_status,resolved_at,event_id,occurrence_id,recording_id,resolution_version)
-		VALUES('v1',1,'listenbrainz:1',1,'listenbrainz','1','batch',0,'single',0,'estimated','unknown',?,?,'sha256-json-v1','key',?,'duplicate','same','resolved',1,(SELECT event_id FROM listens WHERE rowid=10),1,(SELECT recording_id FROM occurrences WHERE id=1),1)`,
+		VALUES('v1',1,'listenbrainz:1',1,'listenbrainz','1','batch',0,'single',0,'estimated','unknown',?,?,'sha256-json-v1','key',?,'duplicate','same','resolved',1,(SELECT event_id FROM listens WHERE profile_id=1 AND track_id=1 AND listened_at=42),1,(SELECT recording_id FROM occurrences WHERE id=1),1)`,
 		legacySnapshot, oldDigest, batchDigest)
 	batch := ingest.Batch{ProfileID: 1, Source: ingest.ShadowSourceListenBrainz, Operation: "single", ClientKey: "key", ReceivedAt: time.Now(),
 		Items: []ingest.Item{{Snapshot: ingest.Snapshot{Artist: "A", Title: "T",
@@ -135,11 +134,10 @@ func TestIngestDigestUpgrade(t *testing.T) {
 // TestExpiredIngestLeaseCanBeReclaimed checks CAS while the new claim is still open.
 func TestExpiredIngestLeaseCanBeReclaimed(t *testing.T) {
 	ctx := context.Background()
-	s, provider, path := migrationDB(t, 20)
+	s, _, path := migrationDB(t, 20)
 	seedIdentityHistory(t, s)
 	execSQL(t, s, `DELETE FROM ingest_events WHERE mode='shadow'`)
-	_, err := provider.UpTo(ctx, currentSchemaVersion)
-	require.NoError(t, err)
+	upgradeToCurrent(t, s)
 	item := ingest.Snapshot{Artist: "Artist", Title: "Lease Track", Release: "Lease Album"}
 	id := admitOccurrenceFixture(t, s, item, 100, "lease")
 	first, _, _, err := s.claimNextIngest(ctx)

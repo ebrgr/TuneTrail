@@ -400,13 +400,18 @@ func seedRelayQueue(t *testing.T, s *Sqlite) {
 	// resolver reads the relay only for receipts admitted under one.
 	execSQL(t, s, `DELETE FROM profile_relays`)
 	if scalar(t, s, `SELECT count(*) FROM ingest_events WHERE profile_id=1 AND state='accepted'`) < 2 {
-		require.NoError(t, s.SetIngestReview(t.Context(), 1, false))
+		// Schema 29 keeps the review setting in its own table, while the current resolver reads the profile
+		// column (ISSUE-206). The column exists only while the fixture resolves; the upgrade validates the layout.
+		execSQL(t, s, `INSERT INTO profile_ingest_review(profile_id,review) VALUES(1,0)
+			ON CONFLICT(profile_id) DO UPDATE SET review=0;
+			ALTER TABLE listening_profiles ADD COLUMN ingest_review INTEGER NOT NULL DEFAULT 0`)
 		for i, id := range []string{"queue-first", "queue-second"} {
 			relayReceipt(t, s, 1, id, time.Unix(int64(1600000000+3600*i), 0))
 		}
 		resolveOccurrenceFixture(t, s, nil)
 		resolveOccurrenceFixture(t, s, nil)
 		require.Equal(t, 2, scalar(t, s, `SELECT count(*) FROM ingest_events WHERE profile_id=1 AND state='accepted'`))
+		execSQL(t, s, `ALTER TABLE listening_profiles DROP COLUMN ingest_review`)
 	}
 	// The delete trigger keeps a destination row, so both tables are emptied in this order.
 	execSQL(t, s, `DELETE FROM profile_relays`)

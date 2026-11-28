@@ -21,14 +21,14 @@ func TestIngestReviewBatch(t *testing.T) {
 		resolveOccurrenceFixture(t, s, nil)
 	}
 	execSQL(t, s, `UPDATE ingest_events SET stored_evidence=json_object('candidates',json_array(
-		'event:'||(SELECT event_id FROM listens WHERE rowid=10),'event:'||(SELECT event_id FROM listens WHERE rowid=20)))
+		'event:'||(SELECT event_id FROM listens WHERE profile_id=1 AND track_id=1 AND listened_at=42),'event:'||(SELECT event_id FROM listens WHERE profile_id=1 AND track_id=70 AND listened_at=42)))
 		WHERE receipt_id='ambiguous';
-		UPDATE ingest_events SET stored_evidence=json_object('candidate_event_id',(SELECT event_id FROM listens WHERE rowid=30))
+		UPDATE ingest_events SET stored_evidence=json_object('candidate_event_id',(SELECT event_id FROM listens WHERE profile_id=2 AND track_id=1 AND listened_at=42))
 		WHERE receipt_id='foreign';
 		UPDATE ingest_events SET stored_evidence='{}',listened_at=NULL WHERE receipt_id='invalid-time';
 		UPDATE ingest_events SET stored_evidence='{}',occurrence_id=NULL WHERE receipt_id='missing-occurrence';
 		UPDATE ingest_events SET stored_evidence=json_object('truncated',json('true'),'candidates',
-			json_array('event:'||(SELECT event_id FROM listens WHERE rowid=10))) WHERE receipt_id='truncated'`)
+			json_array('event:'||(SELECT event_id FROM listens WHERE profile_id=1 AND track_id=1 AND listened_at=42))) WHERE receipt_id='truncated'`)
 	for i := range ingestReviewBatchSize + 1 {
 		relayReceipt(t, s, 1, fmt.Sprintf("single-%02d", i), stamp)
 		resolveOccurrenceFixture(t, s, nil)

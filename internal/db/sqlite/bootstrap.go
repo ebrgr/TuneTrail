@@ -19,8 +19,9 @@ import (
 )
 
 // currentSchemaVersion is the latest embedded migration understood by bootstrap.
-// Version 29 slims the accepted receipt (ISSUE-204); 30 keeps each relay in one table (ISSUE-205).
-const currentSchemaVersion = 30
+// Version 29 slims the accepted receipt (ISSUE-204); 30 keeps each relay in one table (ISSUE-205);
+// 31 drops three small tables and makes the export sequence the row key of listens (ISSUE-206).
+const currentSchemaVersion = 31
 
 const enrichmentPreviewRecovery = "preserve the database and its sidecars, then use a backup or an export from the matching development revision"
 

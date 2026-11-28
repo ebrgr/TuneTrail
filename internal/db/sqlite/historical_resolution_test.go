@@ -24,7 +24,7 @@ func relayReceipt(t *testing.T, s *Sqlite, profile int32, id string, instant tim
 // relayStoreFixture supplies catalog rows and profiles for the two independent writers.
 func relayStoreFixture(t *testing.T) (*Sqlite, string) {
 	t.Helper()
-	s, provider, path := migrationDB(t, 20)
+	s, _, path := migrationDB(t, 20)
 	seedIdentityHistory(t, s)
 	execSQL(t, s, `DELETE FROM ingest_events WHERE mode='shadow';
 		UPDATE artist_aliases SET alias='Artist & Co' WHERE artist_id=1;
@@ -34,8 +34,7 @@ func relayStoreFixture(t *testing.T) (*Sqlite, string) {
 	require.NoError(t, saveRelayBefore30(t, s, 1, "https://relay.test/prefix", "relay-fixture"))
 	require.NoError(t, saveRelayBefore30(t, s, 2, "https://else.test", "relay-fixture-two"))
 	// Pre-existing relays stay approved on upgrade. New configurations start as drafts.
-	_, err := provider.UpTo(t.Context(), currentSchemaVersion)
-	require.NoError(t, err)
+	upgradeToCurrent(t, s)
 	require.NoError(t, s.SetIngestReview(t.Context(), 1, false))
 	require.NoError(t, s.SetIngestReview(t.Context(), 2, false))
 	return s, path

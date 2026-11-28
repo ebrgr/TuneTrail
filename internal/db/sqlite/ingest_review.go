@@ -29,10 +29,11 @@ type ingestReviewReader interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }
 
-// ingestReviewEnabled reads the default and explicit overrides.
+// ingestReviewEnabled reads the profile setting. A profile that does not exist reads as the default,
+// which is enabled (ISSUE-206).
 func ingestReviewEnabled(ctx context.Context, tx ingestReviewReader, profile int32) (bool, error) {
 	var review bool
-	err := tx.QueryRowContext(ctx, `SELECT coalesce((SELECT review FROM profile_ingest_review WHERE profile_id=?),1)`, profile).Scan(&review)
+	err := tx.QueryRowContext(ctx, `SELECT coalesce((SELECT ingest_review FROM listening_profiles WHERE id=?),1)`, profile).Scan(&review)
 	return review, err
 }
 
@@ -142,8 +143,15 @@ const reviewCandidateRows = `SELECT DISTINCT l.event_id,l.listened_at,o.id AS oc
 // SetIngestReview changes future candidate handling while preserving existing pending decisions.
 func (s *Sqlite) SetIngestReview(ctx context.Context, profile int32, enabled bool) error {
 	return s.withIngestWriter(ctx, func(tx *sql.Conn) error {
-		_, err := tx.ExecContext(ctx, `INSERT INTO profile_ingest_review(profile_id,review) VALUES(?,?)
-			ON CONFLICT(profile_id) DO UPDATE SET review=excluded.review`, profile, enabled)
+		// The setting is a profile column, so an unknown profile changes no row and must not pass silently (ISSUE-206).
+		result, err := tx.ExecContext(ctx, `UPDATE listening_profiles SET ingest_review=? WHERE id=?`, enabled, profile)
+		if err != nil {
+			return err
+		}
+		count, err := result.RowsAffected()
+		if err == nil && count == 0 {
+			err = db.ErrNotFound
+		}
 		return err
 	})
 }
