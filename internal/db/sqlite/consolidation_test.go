@@ -50,6 +50,7 @@ var volatileColumns = map[string]*regexp.Regexp{
 type databaseShape struct {
 	objects   map[string]string   // "type name" to "table: normalized text"
 	order     map[string][]string // per table, indexes and triggers in creation order
+	tables    []string            // tables and views in creation order, which orders the cascades of a parent
 	structure map[string][]string // per table, columns, indexes and foreign keys as SQLite reports them
 	rows      map[string][]string // per table, every row with its rowid, in rowid order
 	volatile  map[string][]string // values of the volatile columns
@@ -109,6 +110,9 @@ func shapeOf(t testing.TB, path string) databaseShape {
 			shape.order[table] = append(shape.order[table], kind+" "+name)
 		case "table":
 			tables = append(tables, name)
+			shape.tables = append(shape.tables, name)
+		case "view":
+			shape.tables = append(shape.tables, name)
 		}
 	}
 	for _, table := range tables {
@@ -195,6 +199,7 @@ func requireEquivalent(t *testing.T, chainPath, builtPath string) {
 		require.Equal(t, want[name], built.objects[name], name)
 	}
 	require.Equal(t, chain.order, built.order, "order of indexes and triggers per table")
+	require.Equal(t, chain.tables, built.tables, "creation order of tables and views")
 	require.Equal(t, chain.structure, built.structure)
 	require.Equal(t, chain.rows, built.rows)
 	// Random values must be drawn again, never copied from a fixed text.
