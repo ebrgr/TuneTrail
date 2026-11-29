@@ -28,6 +28,8 @@ No VS Code, instale a extensão Go e use **TuneTrail: Desenvolvimento Go (localh
 
 `cmd/api` contém a entrada; `engine` concentra rotas e handlers; `internal/webui` e `internal/adminui` implementam as páginas públicas e administrativas; `internal/db/sqlite` e `db/migrations_sqlite` contêm persistência e migrações. `internal/importer`, `internal/relay`, `internal/catalog` e `queue` cuidam das demais operações. A documentação Astro fica em `docs`; `make docs.dev` exige suas dependências próprias.
 
+O esquema é montado por `001`, `002` (do Koito) e `003_consolidated_schema.sql`, que leva um Koito v2 ao esquema do TuneTrail num único passo (`DB_ALTERATIONS.md`). Uma mudança de esquema é um arquivo novo (`004_…`); a `003` não é editada depois de publicada. As migrações de desenvolvimento 003 a 033 ficam como dado de teste em `internal/db/sqlite/testdata/chain/`, referência dos testes de equivalência; bancos criados por elas são recusados, distinguidos pelo `PRAGMA application_id`. A primeira migração `004` precisa ajustar o teste de equivalência, que hoje compara a versão atual com essa cadeia.
+
 `make e2e` roda as jornadas de `scripts/e2e.py` (administração, páginas públicas, permissões, isolamento, migração, encerramento) contra o binário real, com bancos novos e migrados criados em diretórios descartáveis, sem acessar o banco configurado em `.env`; o que cada jornada cobre está em `scripts/README.md`. Para validar uma cópia de banco de exemplo, use `python3 scripts/validate_multiuser.py --binary ./tunetrail --example-db /caminho/koito.db`; o original é aberto somente para leitura. A prévia fictícia isolada é iniciada por `make ui.preview`.
 
 ### Camadas e imports

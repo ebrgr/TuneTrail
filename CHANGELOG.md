@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Changed
+
+- A Koito database (schema 2) now upgrades to the current schema in a single step, in about half the time and with less temporary disk space (ISSUE-195).
+
+### Removed
+
+- Databases written by TuneTrail 0.105 or earlier (schema 3 to 33) no longer open: the server leaves them unchanged and asks you to export each profile as JSON with the earlier version and import it into a new database (ISSUE-195).
+
 ## [0.106] - 2026-11-29
 
 ### Fixed

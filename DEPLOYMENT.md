@@ -78,8 +78,8 @@ On first startup, the application:
 
 1. Creates a consistent SQLite backup, including committed WAL, named
    `koito.db.pre-tunetrail-*.bak` in the data directory (permissions 0600).
-2. Migrates a copy of the backup from schema 2 through the current schema (23) before
-   publishing it as `tunetrail.db`.
+2. Upgrades a copy of the backup from schema 2 to the current schema in one
+   step before publishing it as `tunetrail.db`.
 3. Preserves administrator credentials, existing tokens, listens, and catalog.
 4. Assigns a single legacy user's history/keys to `/default`; multiple legacy
    users receive separate profiles.
@@ -90,11 +90,18 @@ checkpoint, causes a conservative refusal. Stop all instances and reconcile
 the files manually rather than deleting or overwriting them. New installations
 create `tunetrail.db` directly.
 
-The migration includes profiles, associations, indexes, per-profile relays, and
-protection against transferring a key. If backup or migration fails, startup
-fails; review logs before retrying. Old experimental SUM databases that already
-used the earlier v3/v4 layout need a v2 backup restored before this consolidated
-migration. Do not relabel their entries in `goose_db_version`.
+The upgrade runs in a single transaction and includes profiles, associations,
+indexes, per-profile relays and protection against transferring a key. If the
+backup or the upgrade fails, startup fails and the next start repeats it; review
+logs before retrying. Plan free disk space of about six times the size of
+`koito.db`. Do not relabel entries in `goose_db_version`.
+
+Only a Koito database at schema 2 can be upgraded. A database written by a
+TuneTrail version up to 0.105 (schema 3 to 33) is refused with `unsupported
+schema version` and left unchanged. Export every profile as JSON with the
+version that last opened it, move `tunetrail.db`, `koito.db` and their sidecar
+files out of the data directory, start the new version and import each export.
+See [Multiuser operations](docs/src/content/docs/guides/multiuser-operations.md).
 
 Automatic directory import is disabled in the supplied Compose file. Import
 history through the Administration tab with an explicit destination profile.
@@ -149,22 +156,6 @@ docker compose --env-file deploy/.env -f deploy/compose.yaml stop
 The image includes a healthcheck. Compose gives the application up to 30 seconds
 to shut down gracefully. `stop` and `down` preserve the host data directory.
 
-## Historical schema v11 migration (ISSUE-134)
-
-Stop the service in a maintenance window before upgrading from a v9 database
-(TuneTrail 0.44). Keep free disk space of at least three times the
-database size in the data directory and in the SQLite temporary directory
-(`TMPDIR`). On first start TuneTrail writes a verified
-`.pre-occurrence-ingest-*.bak` backup next to the database, then migrates it to
-v11. On the test hardware a database with 300,000 receipts needed about 21
-seconds before the health endpoint answered and a backup of about 260 MB.
-
-Current releases apply this migration on the way to the current schema. Occurrence
-ingestion is active for every profile since TuneTrail 0.65. Versions 0.46 and
-earlier refuse a v11 database. To go back, stop the service and restore the backup; writes made
-after the upgrade are lost, and relay deliveries already made stay at the
-destination (ISSUE-134).
-
 ### Physical database backups
 
 Plan for longer downtime and more free disk space as the database grows.
@@ -176,8 +167,7 @@ Treat every physical backup or full database copy as sensitive as the live
 database. It preserves the data present in the source schema, including
 password hashes, API keys, and any configured relay token in plaintext.
 TuneTrail creates automatic upgrade backups alongside the database with
-owner-only permissions (`0600`), including `.pre-relay-delivery-*.bak`,
-`.pre-occurrence-ingest-*.bak`, and `koito.db.pre-tunetrail-*.bak`.
+owner-only permissions (`0600`), including `koito.db.pre-tunetrail-*.bak`.
 Preserve those permissions on copies. Keep the backups out of shared
 locations and do not send them to third parties. Protect them and delete
 obsolete copies using the same procedures as for the database itself.
@@ -185,7 +175,8 @@ History exports and the administrative relay GET omit the token.
 
 ## Rollback
 
-The migration intentionally does not offer a destructive SQL downgrade.
+The migration intentionally does not offer a destructive SQL downgrade, and
+earlier TuneTrail versions refuse the upgraded `tunetrail.db`.
 Versions up to 0.5 read `koito.db`; later versions read `tunetrail.db`. A
 rollback to such a version shows the history as it was before the upgrade:
 listens, keys and settings recorded afterwards exist only in `tunetrail.db`.

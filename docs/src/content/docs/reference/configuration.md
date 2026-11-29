@@ -149,21 +149,12 @@ restores environment/default behavior; it does not reset or delete the database.
 Fix invalid environment or `_FILE` values as well. Preserve the original file for
 inspection and verify the active values in Administration after recovery.
 
-### Databases from ISSUE-174 development builds
+### Databases from development versions
 
-The consolidated migrations upgrade schema 23 to schema 25: version 24 adds
-metadata enrichment and version 25 its provider registry. Earlier development
-builds of ISSUE-174 used different layouts under versions 24 through 28.
-Startup rejects those layouts. Keep the original database and
-its WAL and SHM files together, with writers stopped, or make a consistent
-SQLite backup. Keep that backup before attempting recovery and leave the Goose
-version entries intact.
-
-For data created in a preview, open a working copy with the matching development
-revision and export a v2 archive where available. Restore a schema 23 backup or
-initialize a fresh database in a separate directory with the consolidated build,
-then import and verify the archive before switching directories. Preview data
-that the archive cannot represent remains in the preserved copy.
+A database written by a TuneTrail version up to 0.105 (schema 3 to 33) is
+refused at startup and left unchanged. See
+[Multiuser operations](/guides/multiuser-operations) for how to move its history
+into a new database through a JSON export.
 
 ### Interface language files
 

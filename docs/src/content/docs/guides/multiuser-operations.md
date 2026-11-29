@@ -70,22 +70,48 @@ destination.
    or image. Allow disk space for the old database, the backup, the new database
    and SQLite working files.
 2. Rehearse the upgrade with a second copy in its own data directory. Use
-   the release you intend to deploy (the current one is schema 23). For a
-   standalone binary, point `TUNETRAIL_CONFIG_DIR` at the copy. For Compose,
+   the release you intend to deploy. For a standalone binary, point `TUNETRAIL_CONFIG_DIR` at the copy. For Compose,
    point `KOITO_DATA_DIR` in your deployment environment at the copy and select
    the image tag with `KOITO_IMAGE_TAG`. Use a separate port and isolate the
    rehearsal from external relay destinations.
 3. On first startup TuneTrail makes a consistent
    `koito.db.pre-tunetrail-*.bak` snapshot, including committed WAL data, and
-   migrates the copy it publishes as `tunetrail.db`. It retains the original
-   `koito.db`. Existing credentials, listens and player keys carry over. A
-   single legacy user's profile is `/default`. Multiple legacy users receive
-   separate profiles. Profiles without an existing account get a pending
-   account and can be activated by an administrator.
+   upgrades a copy from schema 2 to the current schema in one step, which it
+   publishes as `tunetrail.db`. It retains the original `koito.db`. Existing
+   credentials, listens and player keys carry over. A single legacy user's
+   profile is `/default`. Multiple legacy users receive separate profiles. If
+   the upgrade fails or is interrupted, nothing partial is published and the
+   next start repeats it.
 4. Confirm that the server starts, sign in again, check listening counts and
    player key assignments, and review profile visibility and relay settings
    before reopening access. Repeat the same upgrade using the production
    directory. Keep the original backup until the upgrade is accepted.
+
+## Databases from TuneTrail development versions
+
+Only a Koito database at schema 2 can be upgraded. A database written by a
+TuneTrail version up to 0.105 (schema 3 to 33) is refused at startup with
+`unsupported schema version`, and its files are left unchanged.
+
+To keep that history:
+
+1. Start the TuneTrail version that last opened the database (0.105 or
+   earlier) and export every profile as JSON from the Administration tab. Keep
+   the exports private.
+2. Stop it and move every database file out of the data directory:
+   `tunetrail.db`, `koito.db` and their `-wal`, `-shm` and `-journal` files.
+   Keep them as your backup. A `koito.db` left behind would be upgraded again.
+3. Start the new version, create the profiles and import each export into its
+   profile. Importing the same file twice adds nothing.
+
+Exports carry the listening history and its catalog. Accounts, passwords,
+player keys, relay settings, metadata rules and enrichment settings stored in
+the database are configured again.
+
+The server recognizes its own databases by a mark in the file header
+(`PRAGMA application_id`). A database rebuilt from a text dump (`sqlite3 .dump`
+or `.recover`) loses the mark and is refused in the same way. Recover from a
+file copy or from an automatic backup.
 
 ## Restore or roll back
 
