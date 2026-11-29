@@ -96,7 +96,7 @@ func TestTriggerIndexedByNamesTrackSchemaAndGoQueries(t *testing.T) {
 
 	// Production Go queries that cite INDEXED BY must match the live schema too.
 	root := moduleRoot(t)
-	files, err := productionSQLStrings(root)
+	files, err := productionSQLStrings(root, "INDEXED BY")
 	require.NoError(t, err)
 	for _, lit := range files {
 		for _, ref := range indexedByReferences(lit.text) {
@@ -229,14 +229,14 @@ func reservedSQLWord(word string) bool {
 }
 
 // productionSQLStrings collects the string literals of every non-test Go file of the
-// module that mention INDEXED BY, with the file and line of each literal.
+// module that contain marker, with the file and line of each literal.
 type goSQLString struct {
 	text string
 	file string
 	line int
 }
 
-func productionSQLStrings(root string) ([]goSQLString, error) {
+func productionSQLStrings(root, marker string) ([]goSQLString, error) {
 	var result []goSQLString
 	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
@@ -270,7 +270,7 @@ func productionSQLStrings(root string) ([]goSQLString, error) {
 				return true
 			}
 			text, err := strconv.Unquote(lit.Value)
-			if err != nil || !strings.Contains(text, "INDEXED BY") {
+			if err != nil || !strings.Contains(text, marker) {
 				return true
 			}
 			result = append(result, goSQLString{

@@ -50,6 +50,9 @@ func memorySnapshot(t *testing.T, db *sql.DB) (schema []string, values map[strin
 			tables = append(tables, strings.TrimPrefix(object[1], "string:"))
 		}
 	}
+	// The header mark tells the consolidated schema from the development versions (ISSUE-195).
+	_, mark := read(`PRAGMA application_id`)
+	schema = append(schema, "application_id|"+strings.Join(mark[0], "|"))
 	values = map[string][]string{}
 	for _, table := range tables {
 		columns, rows := read(fmt.Sprintf(`SELECT * FROM "%s"`, table))
@@ -97,6 +100,7 @@ func TestMemoryCopyMatchesMigrations(t *testing.T) {
 		return s.db
 	}
 	firstSchema, first := memorySnapshot(t, migrated())
+	require.Contains(t, firstSchema, fmt.Sprintf("application_id|int64:%d", consolidatedApplicationID))
 	_, second := memorySnapshot(t, migrated())
 	// Two real migrations differ only where a value is drawn per database.
 	require.Equal(t, perDatabaseColumns, differingColumns(first, second))
