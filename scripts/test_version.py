@@ -5,7 +5,28 @@ import unittest
 from pathlib import Path
 
 SCRIPT = Path(__file__).with_name("version.py")
-FILES = ["Dockerfile", "deploy/compose.yaml", "deploy/.env.example", "README.md", "DEPLOYMENT.md"]
+# The lines of each synchronized file that state the current version, written as the real files do.
+CURRENT = {
+    "Dockerfile": ["ARG TUNETRAIL_VERSION={v}"],
+    "deploy/compose.yaml": ["    image: ghcr.io/ebrgr/tunetrail:${{KOITO_IMAGE_TAG:-{v}}}"],
+    "deploy/.env.example": ["KOITO_IMAGE_TAG={v}"],
+    "README.md": [
+        "Setup and upgrades. The target image is `ghcr.io/ebrgr/tunetrail:{v}`, for Linux.",
+        "The current source version is **TuneTrail {v}**; the 0.x version advances.",
+    ],
+    "DEPLOYMENT.md": [
+        "**TuneTrail {v}**, a prerelease intended for testing.",
+        "The target image is `ghcr.io/ebrgr/tunetrail:{v}`, built for Linux amd64",
+        "Current source: **TuneTrail {v}**. A matching image must be published.",
+    ],
+}
+# Sentences about the past. Their numbers stay even when they equal the current version (ISSUE-250).
+HISTORY = (
+    "Since {v} the compose project and service are named `tunetrail`.\n"
+    "These paths were exercised with TuneTrail 0.5 and {v} on fictional data.\n"
+    "Versions advance once per task ({v} becomes 0.10). TuneTrail {v} was released.\n"
+    "historical Koito 0.3.2-SUM-RC3 and v0.3.2, image ghcr.io/ebrgr/tunetrail:{v}\n"
+)
 
 
 class VersionTests(unittest.TestCase):
@@ -25,13 +46,17 @@ class VersionTests(unittest.TestCase):
         # Git history is confined to the temporary test directory.
         return subprocess.run(["git", *args], cwd=self.root, check=True, capture_output=True, text=True)
 
+    def content(self, name, version, history):
+        # Current places followed by sentences that mention a version as history.
+        return "".join(line.format(v=version) + "\n" for line in CURRENT[name]) + HISTORY.format(v=history)
+
     def files(self, version):
-        # Include an upstream version to detect accidental partial replacements.
+        # The history repeats the current number, which is how real sentences were once rewritten.
         (self.root / "internal/version/VERSION").write_text(version + "\n")
-        for name in FILES:
+        for name in CURRENT:
             p = self.root / name
             p.parent.mkdir(parents=True, exist_ok=True)
-            p.write_text(f"current {version}; historical Koito 0.3.2-SUM-RC3 and v0.3.2\n")
+            p.write_text(self.content(name, version, version))
 
     def run_version(self, *args):
         # Inspect both successful and rejected invocations.
@@ -49,10 +74,34 @@ class VersionTests(unittest.TestCase):
                 result = self.run_version("--bump")
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual((self.root / "internal/version/VERSION").read_text().strip(), expected)
-                for name in FILES:
-                    text = (self.root / name).read_text()
-                    self.assertIn(f"current {expected}", text)
-                    self.assertIn("Koito 0.3.2-SUM-RC3 and v0.3.2", text)
+                for name in CURRENT:
+                    self.assertEqual((self.root / name).read_text(), self.content(name, expected, current))
+
+    def test_history_survives_later_bumps(self):
+        self.files("0.9")
+        for _ in range(3):
+            result = self.run_version("--bump")
+            self.assertEqual(result.returncode, 0, result.stderr)
+        for name in CURRENT:
+            self.assertEqual((self.root / name).read_text(), self.content(name, "0.12", "0.9"))
+
+    def test_missing_or_stale_place_rejected(self):
+        # A place that is gone, outdated or malformed fails the check, and the bump writes nothing.
+        for name, lines in CURRENT.items():
+            for line in lines:
+                for broken in ["removed", line.format(v="0.6"), line.format(v="0.7-rc1"),
+                               line.format(v="0.7") + "\n" + line.format(v="0.6")]:
+                    with self.subTest(name=name, broken=broken):
+                        self.files("0.7")
+                        p = self.root / name
+                        p.write_text(p.read_text().replace(line.format(v="0.7") + "\n", broken + "\n", 1))
+                        before = {n: (self.root / n).read_text() for n in CURRENT}
+                        for args in [(), ("--bump",)]:
+                            result = self.run_version(*args)
+                            self.assertNotEqual(result.returncode, 0)
+                            self.assertIn(f"Version out of sync: {name}", result.stderr)
+                        self.assertEqual({n: (self.root / n).read_text() for n in CURRENT}, before)
+                        self.assertEqual((self.root / "internal/version/VERSION").read_text(), "0.7\n")
 
     def test_parent_migration_and_numeric_order(self):
         self.files("0.3.2-SUM-RC3")

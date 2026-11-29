@@ -8,7 +8,6 @@ import unittest
 from pathlib import Path
 
 HERE = Path(__file__).parent
-FILES = ["Dockerfile", "deploy/compose.yaml", "deploy/.env.example", "README.md", "DEPLOYMENT.md"]
 # The fake Backlog.md appends comments and status changes straight to the task file.
 FAKE_BACKLOG = r'''#!/usr/bin/env python3
 import sys, glob, re
@@ -26,6 +25,9 @@ open(path, "w").write(text)
 spec = importlib.util.spec_from_file_location("issue", HERE / "issue.py")
 issue = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(issue)
+spec = importlib.util.spec_from_file_location("version", HERE / "version.py")
+version = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(version)
 
 
 class ChangelogTests(unittest.TestCase):
@@ -78,10 +80,11 @@ class PublishTests(unittest.TestCase):
         self.git("config", "user.email", "issue-test@example.invalid")
         (self.root / "internal/version").mkdir(parents=True)
         (self.root / "internal/version/VERSION").write_text("0.7\n")
-        for name in FILES:
+        # Each synchronized file holds the places that scripts/version.py declares (ISSUE-250).
+        for name, places in version.PLACES.items():
             p = self.root / name
             p.parent.mkdir(parents=True, exist_ok=True)
-            p.write_text("current 0.7\n")
+            p.write_text("".join(place.replace("@", "0.7").rstrip("\n") + "\n" for place in places))
         (self.root / "CHANGELOG.md").write_text("# Changelog\n\n## [Unreleased]\n\n- Visible fix (ISSUE-001).\n")
         (self.root / "backlog").mkdir()
         (self.root / "backlog/config.yml").write_text(f'task_prefix: "{self.prefix}"\n')

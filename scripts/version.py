@@ -7,14 +7,46 @@ import subprocess
 
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE = ROOT / "internal/version/VERSION"
-FILES = ["Dockerfile", "deploy/compose.yaml", "deploy/.env.example", "README.md", "DEPLOYMENT.md"]
+# Only these places state the current version; "@" marks where it appears. Any other mention of a version,
+# such as "since 0.10", is history and is never rewritten (ISSUE-250). Each place sits on a single line.
+PLACES = {
+    "Dockerfile": ["ARG TUNETRAIL_VERSION=@\n"],
+    "deploy/compose.yaml": ["${KOITO_IMAGE_TAG:-@}"],
+    "deploy/.env.example": ["KOITO_IMAGE_TAG=@\n"],
+    "README.md": [
+        "The target image is `ghcr.io/ebrgr/tunetrail:@`",
+        "current source version is **TuneTrail @**",
+    ],
+    "DEPLOYMENT.md": [
+        "**TuneTrail @**, a prerelease",
+        "The target image is `ghcr.io/ebrgr/tunetrail:@`",
+        "Current source: **TuneTrail @**",
+    ],
+}
 PATTERN = r"0\.(0|[1-9]\d*)"
 LEGACY_PATTERN = r"\d+\.\d+\.\d+-SUM-RC[1-9]\d*"
 
 
-def version_pattern(value):
-    # Match whole versions without touching historical values such as 0.3.2.
-    return re.compile(r"(?<![\d.])" + re.escape(value) + r"(?![\d.])")
+def place_pattern(place):
+    # Match a declared place holding any well-formed version, with the text around it kept in two groups.
+    before, after = place.split("@")
+    return re.compile("(" + re.escape(before) + r")0\.(?:0|[1-9]\d*)(" + re.escape(after) + ")")
+
+
+def synchronized(contents, current, replacement):
+    # Check that every declared place exists and states the current version, then return the files with
+    # the replacement in those places only. Nothing is written here.
+    result = {}
+    for name, text in contents.items():
+        for place in PLACES[name]:
+            pattern = place_pattern(place)
+            found = [m[0] for m in pattern.finditer(text)]
+            expected = place.replace("@", current)
+            if not found or any(value != expected for value in found):
+                raise SystemExit(f"Version out of sync: {name}: expected {expected.strip()!r}")
+            text = pattern.sub(lambda m: m[1] + replacement + m[2], text)
+        result[name] = text
+    return result
 
 
 def main():
@@ -28,11 +60,9 @@ def main():
     match = re.fullmatch(PATTERN, current)
     if not match:
         raise SystemExit("Invalid TuneTrail 0.x version: " + current)
-    pattern = version_pattern(current)
-    contents = {name: (ROOT / name).read_text() for name in FILES}
-    for name, text in contents.items():
-        if not pattern.search(text):
-            raise SystemExit(f"Version out of sync: {name}")
+    next_version = f"0.{int(match[1]) + 1}"
+    contents = {name: (ROOT / name).read_text() for name in PLACES}
+    bumped = synchronized(contents, current, next_version)
     if args.check_parent or args.check_not_lower:
         parent = subprocess.run(["git", "show", "HEAD^:internal/version/VERSION"], cwd=ROOT, capture_output=True, text=True)
         if parent.returncode == 0:
@@ -46,9 +76,8 @@ def main():
             if not previous and not (re.fullmatch(LEGACY_PATTERN, parent_version) and int(match[1]) >= 3):
                 raise SystemExit("Unsupported previous version or invalid SUM migration: " + parent_version)
     if args.bump:
-        next_version = f"0.{int(match[1]) + 1}"
-        for name, text in contents.items():
-            (ROOT / name).write_text(pattern.sub(next_version, text))
+        for name, text in bumped.items():
+            (ROOT / name).write_text(text)
         # Preserve historical release notes; new releases need their own notes.
         SOURCE.write_text(next_version + "\n")
         print(f"TuneTrail {next_version}: review synchronized files before committing")

@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Three historical notes in the deployment guide show their original version numbers again, and publishing a release no longer rewrites them (ISSUE-250).
+
 ## [0.107] - 2026-11-29
 
 ### Changed

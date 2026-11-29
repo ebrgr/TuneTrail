@@ -41,7 +41,7 @@ interfaces, independently of this host setting.
 
 ## Upgrade from the `koito-sum` compose project
 
-Since 0.107 the compose project and service are named `tunetrail`, the data is
+Since 0.10 the compose project and service are named `tunetrail`, the data is
 mounted at `/etc/tunetrail` and variables use the `TUNETRAIL_` prefix. Keep your
 `deploy/.env`: its `KOITO_*` names are unchanged, so it still points at the same
 host data directory.
@@ -192,7 +192,7 @@ them, and import them again after upgrading.
    migration"; follow step 5 of the recovery procedure, or upgrade from a new
    directory restored from the backup.
 
-These paths were exercised with TuneTrail 0.5 and 0.107 on fictional data
+These paths were exercised with TuneTrail 0.5 and 0.8 on fictional data
 (`scripts/validate_rollback.py`).
 
 ## Container registry access
@@ -220,7 +220,7 @@ timezone data and curl for the healthcheck.
 
 For local development and validation, see [DEVELOPMENT.md](DEVELOPMENT.md).
 
-Current source: **TuneTrail 0.107**. A matching image must be published before pulling this tag. For an unpublished version, use the local build instructions above. Version numbers advance once per accepted task published with `make issue.publish` (0.107 becomes 0.107); pushing its `v0.x` tag builds and publishes the matching image; 1.0 is reserved for a later decision. Historical SUM tags remain unchanged.
+Current source: **TuneTrail 0.107**. A matching image must be published before pulling this tag. For an unpublished version, use the local build instructions above. Version numbers advance once per accepted task published with `make issue.publish` (0.9 becomes 0.10); pushing its `v0.x` tag builds and publishes the matching image; 1.0 is reserved for a later decision. Historical SUM tags remain unchanged.
 
 ## External web assets (ISSUE-066)
 
