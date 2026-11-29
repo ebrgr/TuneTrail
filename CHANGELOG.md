@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.108] - 2026-11-29
+
 ### Fixed
 
 - Restoring a TuneTrail archive over a profile that already has some of its listens no longer saves them again: listens at the same time with the same track and artists are counted as duplicates, and matching tracks, albums and artists are reused (ISSUE-252).
