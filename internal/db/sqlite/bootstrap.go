@@ -33,8 +33,8 @@ const consolidatedApplicationID = 0x54545331
 // errDevelopmentSchema refuses a database of a development version, which has no upgrade path.
 var errDevelopmentSchema = errors.New("this database comes from a TuneTrail development version (schema 3 to 33), " +
 	"which cannot be upgraded; it was left unchanged. To keep its history, export every profile as JSON with " +
-	"TuneTrail 0.105 or earlier, move all database files out of the data directory and import the exports into " +
-	"the new database. A Koito database at schema 2 upgrades directly")
+	"the TuneTrail version that last opened it, move all database files out of the data directory and import " +
+	"the exports into the new database. A Koito database at schema 2 upgrades directly")
 
 // migrationFiles is the source of the migrations that change databases. Recovery tests replace it to make a
 // statement fail in the middle of an upgrade.

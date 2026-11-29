@@ -96,10 +96,10 @@ backup or the upgrade fails, startup fails and the next start repeats it; review
 logs before retrying. Plan free disk space of about six times the size of
 `koito.db`. Do not relabel entries in `goose_db_version`.
 
-Only a Koito database at schema 2 can be upgraded. A database written by a
-TuneTrail version up to 0.105 (schema 3 to 33) is refused with `unsupported
-schema version` and left unchanged. Export every profile as JSON with the
-version that last opened it, move `tunetrail.db`, `koito.db` and their sidecar
+Only a Koito database at schema 2 can be upgraded. A database written by an
+earlier TuneTrail version (schema 3 to 33) is refused with `unsupported schema
+version` and left unchanged. Export every profile as JSON with the version that
+last opened it, move `tunetrail.db`, `koito.db` and their sidecar
 files out of the data directory, start the new version and import each export.
 See [Multiuser operations](docs/src/content/docs/guides/multiuser-operations.md).
 

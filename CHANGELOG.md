@@ -8,7 +8,7 @@
 
 ### Removed
 
-- Databases written by TuneTrail 0.105 or earlier (schema 3 to 33) no longer open: the server leaves them unchanged and asks you to export each profile as JSON with the earlier version and import it into a new database (ISSUE-195).
+- Databases written by earlier TuneTrail versions (schema 3 to 33) no longer open: the server leaves them unchanged and asks you to export each profile as JSON with the version you used before and import it into a new database (ISSUE-195).
 
 ## [0.106] - 2026-11-29
 

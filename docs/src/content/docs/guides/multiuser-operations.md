@@ -89,15 +89,14 @@ destination.
 
 ## Databases from TuneTrail development versions
 
-Only a Koito database at schema 2 can be upgraded. A database written by a
-TuneTrail version up to 0.105 (schema 3 to 33) is refused at startup with
+Only a Koito database at schema 2 can be upgraded. A database written by an
+earlier TuneTrail version (schema 3 to 33) is refused at startup with
 `unsupported schema version`, and its files are left unchanged.
 
 To keep that history:
 
-1. Start the TuneTrail version that last opened the database (0.105 or
-   earlier) and export every profile as JSON from the Administration tab. Keep
-   the exports private.
+1. Start the TuneTrail version that last opened the database and export every
+   profile as JSON from the Administration tab. Keep the exports private.
 2. Stop it and move every database file out of the data directory:
    `tunetrail.db`, `koito.db` and their `-wal`, `-shm` and `-journal` files.
    Keep them as your backup. A `koito.db` left behind would be upgraded again.

@@ -52,7 +52,8 @@ def main():
             assert listens(new) == 1
             # A listen recorded after the upgrade exists only in tunetrail.db.
             new.request('POST', LBZ + '/submit-listens', {'listen_type': 'single', 'payload': [{'listened_at': int(time.time()) - 60, 'track_metadata': {'artist_name': 'After upgrade', 'track_name': 'Only in tunetrail.db'}}]}, token=TOKEN)
-            assert listens(new) == 2
+            # A submitted listen is resolved in the background.
+            new.wait_listens(WEB + '/profiles/default', 2)
         backups = sorted(legacy_dir.glob('koito.db.pre-tunetrail-*.bak'))
         assert len(backups) == 1, backups
         backup = backups[0]

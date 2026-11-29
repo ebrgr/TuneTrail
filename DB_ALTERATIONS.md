@@ -16,7 +16,7 @@ The schema is built by three files in `db/migrations_sqlite/`, run with goose: `
 
 The development versions used the numbers 3 to 33 with other layouts, and an old database stopped at version 3 has the same version history as the final schema. They are told apart by `PRAGMA application_id`, which `003_consolidated_schema.sql` sets to `0x54545331`. Future migrations (004 onwards) keep the mark, so an old database is still refused when its number repeats a new one. A database rebuilt from a text dump (`sqlite3 .dump` or `.recover`) loses the mark and is refused too; restore a file copy or a `VACUUM INTO` backup instead.
 
-There is no upgrade path from a development version. To keep its history, export every profile as JSON with TuneTrail 0.105 or earlier, move all database files (`tunetrail.db`, `koito.db` and their sidecar files) out of the data directory, start the new version and import each export into its profile.
+There is no upgrade path from a development version. To keep its history, export every profile as JSON with the TuneTrail version that last opened it, move all database files (`tunetrail.db`, `koito.db` and their sidecar files) out of the data directory, start the new version and import each export into its profile.
 
 ## How the upgrade runs
 

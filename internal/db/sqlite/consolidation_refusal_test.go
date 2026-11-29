@@ -75,7 +75,7 @@ func TestBootstrapRefusesDevelopmentSchemas(t *testing.T) {
 					require.ErrorIs(t, err, errDevelopmentSchema)
 					require.ErrorContains(t, err, fmt.Sprintf("unsupported schema version %d:", version))
 					require.ErrorContains(t, err, filepath.Join(dir, name))
-					for _, advice := range []string{"left unchanged", "export every profile as JSON", "TuneTrail 0.105",
+					for _, advice := range []string{"left unchanged", "export every profile as JSON", "TuneTrail version that last opened it",
 						"move all database files out of the data directory", "import", "schema 2 upgrades directly"} {
 						require.ErrorContains(t, err, advice)
 					}

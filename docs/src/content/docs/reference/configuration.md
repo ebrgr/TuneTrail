@@ -151,8 +151,8 @@ inspection and verify the active values in Administration after recovery.
 
 ### Databases from development versions
 
-A database written by a TuneTrail version up to 0.105 (schema 3 to 33) is
-refused at startup and left unchanged. See
+A database written by an earlier TuneTrail version (schema 3 to 33) is refused
+at startup and left unchanged. See
 [Multiuser operations](/guides/multiuser-operations) for how to move its history
 into a new database through a JSON export.
 
