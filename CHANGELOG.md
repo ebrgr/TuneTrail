@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.107] - 2026-11-29
+
 ### Changed
 
 - A Koito database (schema 2) now upgrades to the current schema in a single step, in about half the time and with less temporary disk space (ISSUE-195).
