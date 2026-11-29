@@ -54,6 +54,22 @@ splitting the file. Existing catalog entries can be reused and are not overwritt
 Profile owners' uploads preserve presentation under the existing catalog policy.
 Assigning canonical MusicBrainz IDs requires an administrator.
 
+Use `?version=1` on the HTTP export endpoint for a Koito-compatible download.
+TuneTrail continues to import v1. The v1 format omits release-less listens
+and lacks stable event identities.
+
+Export reads pages in event ID order and fixes the insertion boundary with
+the first page. Events added later appear in a subsequent export. Deletions
+and changes to catalog metadata can still affect pages that have yet to be
+read. Use a SQLite backup for a full point-in-time copy. An archive restores accepted listens in
+one transaction. Pending receipts, relay queues and raw ingest logs are
+part of the database backup.
+
+Upgrading from SQLite schema v13 saves a `.pre-occurrence-archive-*.bak`
+backup next to the database. Upgrading from v14 saves a
+`.pre-archive-export-boundary-*.bak` backup and initializes a 30-day undo
+window for existing track merges. Older binaries require the corresponding backup.
+
 ### Restoring over an existing history
 
 Restoring a version 2 archive does not count a listen twice. A listen in the file
@@ -92,22 +108,6 @@ match, when the file keeps apart two items that look the same, or when
 MusicBrainz IDs conflict, new entries are created instead of joining them. Reused
 entries are not changed. Artists that share a name and have no MusicBrainz ID
 cannot be told apart.
-
-Use `?version=1` on the HTTP export endpoint for a Koito-compatible download.
-TuneTrail continues to import v1. The v1 format omits release-less listens
-and lacks stable event identities.
-
-Export reads pages in event ID order and fixes the insertion boundary with
-the first page. Events added later appear in a subsequent export. Deletions
-and changes to catalog metadata can still affect pages that have yet to be
-read. Use a SQLite backup for a full point-in-time copy. An archive restores accepted listens in
-one transaction. Pending receipts, relay queues and raw ingest logs are
-part of the database backup.
-
-Upgrading from SQLite schema v13 saves a `.pre-occurrence-archive-*.bak`
-backup next to the database. Upgrading from v14 saves a
-`.pre-archive-export-boundary-*.bak` backup and initializes a 30-day undo
-window for existing track merges. Older binaries require the corresponding backup.
 
 ## Spotify
 
