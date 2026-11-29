@@ -159,6 +159,9 @@ The submission acknowledgement means the local receipts are committed. Only
 eligible ListenBrainz API listens received after a relay destination is approved
 can create delivery intents. Pending, invalid and duplicate decisions, file
 imports, integrated sources, and playing-now updates do not create relay work.
+Playing-now notices are forwarded separately, once and without waiting for a
+response, only while the approved destination is available under the same network
+policy.
 
 The worker sends up to 100 events at a time. A destination that is unavailable
 or rate-limited pauses independently. Shutdown preserves queued work for the

@@ -32,6 +32,19 @@ func (s *Sqlite) RelayTarget(ctx context.Context, batch relay.Batch) (string, st
 	return endpoint, token, policy, err
 }
 
+// NowPlayingRelayTarget selects only an approved destination whose pause has elapsed.
+func (s *Sqlite) NowPlayingRelayTarget(ctx context.Context, profile int32) (string, string, relay.NetworkPolicy, error) {
+	var endpoint, token string
+	err := s.db.QueryRowContext(ctx, `SELECT url,token FROM relay_destinations
+  WHERE profile_id=? AND url<>'' AND token<>'' AND awaiting_approval=0
+  AND (pause_class IS NULL OR paused_until<=unixepoch())`, profile).Scan(&endpoint, &token)
+	if err != nil {
+		return "", "", relay.NetworkPolicy{}, err
+	}
+	policy, err := s.RelayNetworkPolicyForProfile(ctx, profile)
+	return endpoint, token, policy, err
+}
+
 // RelayNetworkPolicyForProfile snapshots the startup flags and scoped exceptions.
 func (s *Sqlite) RelayNetworkPolicyForProfile(ctx context.Context, profile int32) (relay.NetworkPolicy, error) {
 	httpAllowed, privateAllowed := cfg.RelayNetworkPolicy()

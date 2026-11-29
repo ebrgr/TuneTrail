@@ -341,21 +341,35 @@ func writeListenOK(w http.ResponseWriter) {
 	w.Write([]byte("{\"status\": \"ok\"}"))
 }
 
-// relayListenRequest reads the current profile destination and dispatches the raw payload.
-func relayListenRequest(ctx context.Context, store submitListenHandlerStore, profile int32, body []byte, l *zerolog.Logger) {
-	if relayStore, ok := store.(db.ProfileStore); ok {
-		url, token, err := relayStore.GetProfileRelay(ctx, profile)
-		if err == nil && url != "" && token != "" {
-			go doLbzRelay(body, l, url, token)
-		}
-	}
-}
+// nowPlayingRelaySlots bounds best-effort work without delaying the player.
+var nowPlayingRelaySlots = make(chan struct{}, 4)
 
-// doLbzRelay uses the same bounded transport policy as the administrator's relay test.
-func doLbzRelay(requestBytes []byte, l *zerolog.Logger, relayURL, relayToken string) {
-	if err := (relay.Sender{}).Send(context.Background(), relayURL, relayToken, requestBytes); err != nil {
-		l.Warn().Msg("ListenBrainz relay submission failed")
+// relayListenRequest schedules a single policy-checked attempt when capacity is available.
+func relayListenRequest(ctx context.Context, store submitListenHandlerStore, profile int32, body []byte, l *zerolog.Logger) {
+	target, ok := store.(interface {
+		NowPlayingRelayTarget(context.Context, int32) (string, string, relay.NetworkPolicy, error)
+	})
+	if !ok {
+		return
 	}
+	select {
+	case nowPlayingRelaySlots <- struct{}{}:
+	default:
+		return
+	}
+	go func() {
+		defer func() { <-nowPlayingRelaySlots }()
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		defer cancel()
+		base, token, policy, err := target.NowPlayingRelayTarget(ctx, profile)
+		if err != nil || base == "" || token == "" {
+			return
+		}
+		result := relay.NewDeliverer(policy, nil).Deliver(ctx, base+"/submit-listens", token, body)
+		if result.Class != relay.Success {
+			l.Warn().Msg("ListenBrainz relay submission failed")
+		}
+	}()
 }
 
 // listenIngestBatch supplies the legacy prefix and the validation result for active admission.

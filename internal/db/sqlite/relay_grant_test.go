@@ -157,3 +157,32 @@ func TestRelayDraftApproval(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, batch.Items, 1)
 }
+
+// TestNowPlayingRelayTarget checks the same approval and pause gates as delivery.
+func TestNowPlayingRelayTarget(t *testing.T) {
+	s, _, _ := migrationDB(t, currentSchemaVersion)
+	ctx := t.Context()
+	testfixtures.Profile(t, s, 1, "one", "One", 0)
+	_, _, _, err := s.NowPlayingRelayTarget(ctx, 1)
+	require.Error(t, err)
+	require.NoError(t, s.SetProfileRelay(ctx, 1, "http://127.0.0.1:9078", "fictional"))
+	_, _, _, err = s.NowPlayingRelayTarget(ctx, 1)
+	require.Error(t, err)
+	execSQL(t, s, "UPDATE relay_destinations SET awaiting_approval=0 WHERE profile_id=1")
+	base, token, _, err := s.NowPlayingRelayTarget(ctx, 1)
+	require.NoError(t, err)
+	require.Equal(t, "http://127.0.0.1:9078", base)
+	require.Equal(t, "fictional", token)
+	execSQL(t, s, "UPDATE relay_destinations SET pause_class='auth',paused_until=NULL WHERE profile_id=1")
+	_, _, _, err = s.NowPlayingRelayTarget(ctx, 1)
+	require.Error(t, err)
+	execSQL(t, s, "UPDATE relay_destinations SET pause_class='transient',paused_until=unixepoch()+60 WHERE profile_id=1")
+	_, _, _, err = s.NowPlayingRelayTarget(ctx, 1)
+	require.Error(t, err)
+	execSQL(t, s, "UPDATE relay_destinations SET paused_until=unixepoch()-1 WHERE profile_id=1")
+	_, _, _, err = s.NowPlayingRelayTarget(ctx, 1)
+	require.NoError(t, err)
+	require.NoError(t, s.SetProfileRelay(ctx, 1, "", ""))
+	_, _, _, err = s.NowPlayingRelayTarget(ctx, 1)
+	require.Error(t, err)
+}

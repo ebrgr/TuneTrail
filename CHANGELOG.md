@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Playing-now forwarding now respects relay approval, pauses, and network permissions (ISSUE-256).
+
 ## [0.109] - 2026-11-29
 
 ### Removed

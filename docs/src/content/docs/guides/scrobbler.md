@@ -45,8 +45,9 @@ to the same external account. Do not configure a loop between Koito instances.
 
 To stop forwarding, uncheck the option and save. This removes the saved URL/token
 and preserves local history. Enabling again requires entering the credentials.
-Forwarding is asynchronous and has no persistent delivery queue; historical
-imports, edits and deletions are not synchronized to the destination.
+Forwarding is asynchronous. Eligible listens use a persistent delivery queue;
+playing-now notices are sent once on a best-effort basis. Historical imports,
+edits and deletions are not synchronized to the destination.
 
 Relays are configured only in the administration, one destination per profile. The
 two network policies for all destinations are in the `[relay]` section of `conf.toml`;
