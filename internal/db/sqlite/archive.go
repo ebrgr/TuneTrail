@@ -14,62 +14,70 @@ import (
 	"github.com/google/uuid"
 )
 
-// RestoreArchive commits the catalog mappings and accepted events together.
+// RestoreArchive commits the catalog mappings and accepted events together. A listen the profile
+// already has, by event identity or by content, is not written again (ISSUE-252); the result counts
+// only the listens saved.
 func (s *Sqlite) RestoreArchive(ctx context.Context, profile int32, items []*db.ExportItem) (int, error) {
 	if profile <= 0 || (db.ImportedCatalogProfile(ctx) != 0 && db.ImportedCatalogProfile(ctx) != profile) {
 		return 0, db.ErrInvalidInput
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
+	count := 0
+	// The write lock is taken first, so nothing is added between the comparison and the inserts.
+	err := s.withIngestWriter(ctx, func(tx *sql.Conn) error {
+		var namespace string
+		if err := tx.QueryRowContext(ctx, `SELECT namespace FROM archive_identity`).Scan(&namespace); err != nil {
+			return err
+		}
+		known, err := matchArchive(ctx, tx, profile, namespace, items)
+		if err != nil {
+			return err
+		}
+		for i, item := range items {
+			if known[i] {
+				continue
+			}
+			c := archiveCatalog{tx: tx, profile: profile, namespace: item.CatalogNamespace, localNamespace: namespace}
+			occurrence, err := c.mapID(ctx, "occurrences", int64(item.TrackID), func() (int64, error) {
+				return c.createOccurrence(ctx, item)
+			})
+			if err != nil {
+				return err
+			}
+			// Reuse a local event ID when available and apply the destination catalog limit.
+			var eventID string
+			if err := tx.QueryRowContext(ctx, `INSERT INTO listens(profile_id,track_id,listened_at,client,origin,event_id,duration_played)
+				VALUES(?,?,?,coalesce(?,''),'archive_restore',CASE
+					WHEN ?=? AND NOT EXISTS (SELECT 1 FROM listens WHERE event_id=?) THEN ?
+					ELSE lower(hex(randomblob(16))) END,`+boundedPlayedSeconds+`) RETURNING event_id`,
+				profile, occurrence, item.ListenedAt.Unix(), item.Client, item.EventNamespace, namespace, item.EventID, item.EventID, item.DurationPlayed, occurrence).Scan(&eventID); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, `INSERT INTO archive_events VALUES(?,?,?,?,?,?)`, profile,
+				item.EventNamespace, item.EventID, eventID, item.Origin, string(item.Provenance)); err != nil {
+				return err
+			}
+			if err := c.restoreDeclarations(ctx, occurrence, eventID, item); err != nil {
+				return err
+			}
+			count++
+		}
+		return nil
+	})
 	if err != nil {
 		return 0, err
 	}
-	defer tx.Rollback()
-	var namespace string
-	if err := tx.QueryRowContext(ctx, `SELECT namespace FROM archive_identity`).Scan(&namespace); err != nil {
-		return 0, err
-	}
-	count := 0
-	for _, item := range items {
-		var exists bool
-		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(
-			SELECT 1 FROM archive_events WHERE profile_id=? AND namespace=? AND source_event_id=?
-			UNION ALL SELECT 1 FROM listens WHERE profile_id=? AND event_id=? AND ?=?)`,
-			profile, item.EventNamespace, item.EventID, profile, item.EventID, item.EventNamespace, namespace).Scan(&exists); err != nil {
-			return 0, err
-		}
-		if exists {
-			continue
-		}
-		c := archiveCatalog{tx: tx, profile: profile, namespace: item.CatalogNamespace, localNamespace: namespace}
-		occurrence, err := c.mapID(ctx, "occurrences", int64(item.TrackID), func() (int64, error) {
-			return c.createOccurrence(ctx, item)
-		})
-		if err != nil {
-			return 0, err
-		}
-		// Reuse a local event ID when available and apply the destination catalog limit.
-		var eventID string
-		if err := tx.QueryRowContext(ctx, `INSERT INTO listens(profile_id,track_id,listened_at,client,origin,event_id,duration_played)
-			VALUES(?,?,?,coalesce(?,''),'archive_restore',CASE
-				WHEN ?=? AND NOT EXISTS (SELECT 1 FROM listens WHERE event_id=?) THEN ?
-				ELSE lower(hex(randomblob(16))) END,`+boundedPlayedSeconds+`) RETURNING event_id`,
-			profile, occurrence, item.ListenedAt.Unix(), item.Client, item.EventNamespace, namespace, item.EventID, item.EventID, item.DurationPlayed, occurrence).Scan(&eventID); err != nil {
-			return 0, err
-		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO archive_events VALUES(?,?,?,?,?,?)`, profile,
-			item.EventNamespace, item.EventID, eventID, item.Origin, string(item.Provenance)); err != nil {
-			return 0, err
-		}
-		if err := c.restoreDeclarations(ctx, occurrence, eventID, item); err != nil {
-			return 0, err
-		}
-		count++
-	}
-	return count, tx.Commit()
+	return count, nil
+}
+
+// archiveTx is the single connection a restore reads and writes through.
+type archiveTx interface {
+	bridgedTrackWriter
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+	PrepareContext(context.Context, string) (*sql.Stmt, error)
 }
 
 type archiveCatalog struct {
-	tx             *sql.Tx
+	tx             archiveTx
 	profile        int32
 	namespace      string
 	localNamespace string
@@ -77,10 +85,7 @@ type archiveCatalog struct {
 
 // mapID resolves source IDs without assuming numeric IDs or names are portable.
 func (c archiveCatalog) mapID(ctx context.Context, table string, source int64, create func() (int64, error)) (int64, error) {
-	var local int64
-	err := c.tx.QueryRowContext(ctx, `SELECT m.local_id FROM archive_catalog m JOIN `+table+` t ON t.id=m.local_id
-		WHERE m.profile_id=? AND m.namespace=? AND m.kind=? AND m.source_id=?`,
-		c.profile, c.namespace, table, source).Scan(&local)
+	local, err := c.ownMapping(ctx, table, source)
 	if !errors.Is(err, sql.ErrNoRows) {
 		return local, err
 	}
@@ -116,6 +121,15 @@ func (c archiveCatalog) mapID(ctx context.Context, table string, source int64, c
 		return 0, err
 	}
 	return local, c.saveMapping(ctx, table, source, local, trusted)
+}
+
+// ownMapping returns the destination's mapping of a source item while its local item exists.
+func (c archiveCatalog) ownMapping(ctx context.Context, table string, source int64) (int64, error) {
+	var local int64
+	err := c.tx.QueryRowContext(ctx, `SELECT m.local_id FROM archive_catalog m JOIN `+table+` t ON t.id=m.local_id
+		WHERE m.profile_id=? AND m.namespace=? AND m.kind=? AND m.source_id=?`,
+		c.profile, c.namespace, table, source).Scan(&local)
+	return local, err
 }
 
 // saveMapping pins a restored catalog identity to its destination and namespace.
@@ -221,8 +235,11 @@ func (c archiveCatalog) createOccurrence(ctx context.Context, item *db.ExportIte
 			}
 		}
 	}
-	_, err = c.tx.ExecContext(ctx, `UPDATE occurrences SET track_mbid=nullif(?,''),disc_number=nullif(?,0),track_number=nullif(?,0) WHERE id=?`,
-		ref, item.DiscNumber, item.TrackNumber, occurrence)
+	// A release-track MBID another occurrence holds is left out: it is unique, and an occurrence kept
+	// apart must not fail the whole restore (ISSUE-252).
+	_, err = c.tx.ExecContext(ctx, `UPDATE occurrences SET track_mbid=CASE WHEN NOT EXISTS(SELECT 1 FROM occurrences WHERE track_mbid=?)
+		THEN nullif(?,'') END,disc_number=nullif(?,0),track_number=nullif(?,0) WHERE id=?`,
+		ref, ref, item.DiscNumber, item.TrackNumber, occurrence)
 	return occurrence, err
 }
 

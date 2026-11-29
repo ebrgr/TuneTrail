@@ -10,6 +10,7 @@ import (
 	"github.com/ebrgr/TuneTrail/internal/export"
 	"github.com/ebrgr/TuneTrail/internal/imagefetch"
 	"github.com/ebrgr/TuneTrail/internal/ingest"
+	"github.com/ebrgr/TuneTrail/internal/logger"
 	"github.com/ebrgr/TuneTrail/internal/models"
 	"github.com/google/uuid"
 )
@@ -18,7 +19,7 @@ type archiveRestorer interface {
 	RestoreArchive(context.Context, int32, []*db.ExportItem) (int, error)
 }
 
-// importArchive restores accepted history by event identity, independently of ingestion flags.
+// importArchive restores accepted history, independently of ingestion flags.
 func importArchive(ctx context.Context, store importStore, profileID int32, data *export.KoitoExport, filename string) error {
 	restorer, ok := store.(archiveRestorer)
 	if !ok {
@@ -85,6 +86,8 @@ func importArchive(ctx context.Context, store importStore, profileID int32, data
 	if err != nil {
 		return fmt.Errorf("restore TuneTrail archive: %w", err)
 	}
+	// Folder and API imports have no result screen: the log reports what was recognized (ISSUE-252).
+	logger.FromContext(ctx).Info().Int("saved", count).Int("already_present", len(items)-count).Msg("TuneTrail archive restored")
 	return finishImport(ctx, filename, count)
 }
 

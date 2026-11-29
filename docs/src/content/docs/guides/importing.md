@@ -54,6 +54,45 @@ splitting the file. Existing catalog entries can be reused and are not overwritt
 Profile owners' uploads preserve presentation under the existing catalog policy.
 Assigning canonical MusicBrainz IDs requires an administrator.
 
+### Restoring over an existing history
+
+Restoring a version 2 archive does not count a listen twice. A listen in the file
+is already present, and is not saved again, when the destination profile has:
+
+- the same event, as above; or
+- a listen at the same second, with the same track title and the same artists.
+
+This is automatic, with no option to force those listens in. The upload result
+counts them under **Duplicates**. Imports from the folder or through the HTTP API
+write the counts to the server log (`saved` and `already_present`).
+
+- Matching is one to one. If the profile has one such listen and the file has
+  three, two are saved. A profile without that history receives every repetition.
+- The same track heard at any other time is imported.
+- Titles and artist names ignore Unicode composition and repeated or surrounding
+  spaces. Capitals, accents, punctuation and text such as "feat." must be equal.
+  Alternative names already known in the destination count; names that another
+  profile imported are never used.
+- The number of artists must be the same. Different MusicBrainz recording or
+  artist IDs make two different listens.
+- The album is not compared when recognizing a listen.
+- Two different events from the same installation are never treated as one, so a
+  listen deleted and recorded again there can appear twice after a new restore.
+- A recognized listen keeps its own client, played time and provenance; nothing
+  from the file is merged into it.
+
+A listen renamed on either side, or spelled differently, can therefore still be
+imported next to the existing one.
+
+For the listens that are saved, the restore reuses the tracks, albums and artists
+that the destination profile has already listened to. An administrator's restore
+also reuses album tracks that nobody has listened to. A track is reused only on
+the same album, and an album only when its artists agree. When two entries could
+match, when the file keeps apart two items that look the same, or when
+MusicBrainz IDs conflict, new entries are created instead of joining them. Reused
+entries are not changed. Artists that share a name and have no MusicBrainz ID
+cannot be told apart.
+
 Use `?version=1` on the HTTP export endpoint for a Koito-compatible download.
 TuneTrail continues to import v1. The v1 format omits release-less listens
 and lacks stable event identities.

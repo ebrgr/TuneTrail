@@ -4,6 +4,8 @@
 
 ### Fixed
 
+- Restoring a TuneTrail archive over a profile that already has some of its listens no longer saves them again: listens at the same time with the same track and artists are counted as duplicates, and matching tracks, albums and artists are reused (ISSUE-252).
+- A TuneTrail archive restore no longer fails when a new track carries a MusicBrainz track ID that another track already uses (ISSUE-252).
 - Three historical notes in the deployment guide show their original version numbers again, and publishing a release no longer rewrites them (ISSUE-250).
 
 ## [0.107] - 2026-11-29
