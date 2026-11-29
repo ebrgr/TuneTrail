@@ -54,21 +54,3 @@ func TestRecordingUndoRetention(t *testing.T) {
 	require.Equal(t, 1, scalar(t, s, `SELECT count(DISTINCT recording_id) FROM occurrences`))
 	require.Equal(t, 4, scalar(t, s, `SELECT count(*) FROM listens`))
 }
-
-// TestArchiveBoundaryUpgrade checks existing v14 history and undo entries through v15.
-func TestArchiveBoundaryUpgrade(t *testing.T) {
-	s, provider, _ := migrationDB(t, 14)
-	seedIdentityHistory(t, s)
-	execSQL(t, s, `INSERT INTO recording_moves(source_track,destination_track,occurrence_id,original_recording,merged_recording,stage)
-		SELECT 70,1,70,(SELECT recording_id FROM occurrences WHERE id=70),
-			(SELECT recording_id FROM occurrences WHERE id=1),1;
-		UPDATE occurrences SET recording_id=(SELECT recording_id FROM occurrences WHERE id=1) WHERE id=70`)
-	start := time.Now().Unix()
-	_, err := provider.UpTo(t.Context(), 20)
-	require.NoError(t, err)
-	require.Equal(t, 3, scalar(t, s, `SELECT count(*) FROM listen_export_order JOIN listens USING(event_id)`))
-	require.Equal(t, 1, scalar(t, s, `SELECT count(*) FROM recording_moves WHERE stage=1 AND expires_at>=?`, start+recordingUndoSeconds))
-	require.NoError(t, s.UndoTrackMerge(t.Context(), 70, 1))
-	require.Equal(t, 2, scalar(t, s, `SELECT count(DISTINCT recording_id) FROM occurrences`))
-	assertForeignKeys(t, s)
-}

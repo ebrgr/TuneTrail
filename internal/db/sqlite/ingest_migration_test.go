@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -14,47 +13,31 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// ingestFixture creates two unrelated profiles and an inactive receipt.
-func ingestFixture(t *testing.T) *Sqlite {
-	t.Helper()
-	s, err := NewInMemoryAtVersion(20)
-	require.NoError(t, err)
-	t.Cleanup(func() { require.NoError(t, s.db.Close()) })
-	testfixtures.Profile(t, s, 1, "one", "One", 0)
-	testfixtures.Profile(t, s, 2, "two", "Two", 0)
-	execSQL(t, s, `INSERT INTO integrations(id,profile_id,source_type,created_at) VALUES('source',1,'test',0),('other',2,'test',0)`)
-	insertReceipt(t, s, "receipt")
-	return s
-}
-
 // insertReceipt keeps every test envelope independent of musical identities.
 func insertReceipt(t *testing.T, s *Sqlite, id string) {
 	t.Helper()
 	execSQL(t, s, `INSERT INTO ingest_events(receipt_id,profile_id,source_instance_id,schema_version,source_type,adapter_version,batch_id,item_ordinal,operation,received_at,time_precision,time_semantics,original_snapshot,snapshot_digest,digest_version) VALUES(?,1,'source',1,'test','1','batch',0,'submit',0,'second','start','{}','digest','1')`, id)
 }
 
-// TestIngestConstraints exercises trusted keys, scope, immutable observations and activation guards.
+// TestIngestConstraints exercises trusted keys, scope, immutable observations and the link guards.
 func TestIngestConstraints(t *testing.T) {
-	s, _, _ := migrationDB(t, 7)
+	s, _, _ := migrationDB(t, currentSchemaVersion)
 	testfixtures.Profile(t, s, 1, "one", "One", 0)
 	testfixtures.Profile(t, s, 2, "two", "Two", 0)
 	execSQL(t, s, `INSERT INTO integrations(id,profile_id,source_type,created_at) VALUES('source',1,'test',0),('other',2,'test',0)`)
 	insertReceipt(t, s, "receipt")
-	require.Equal(t, 90, scalar(t, s, `SELECT details_retention_days FROM integrations WHERE id='source'`))
 	require.Zero(t, scalar(t, s, `SELECT diagnostic_enabled FROM integrations WHERE id='source'`))
 	for _, q := range []string{
-		`UPDATE integrations SET details_retention_days=6`, `UPDATE integrations SET details_retention_days=3651`,
 		`UPDATE ingest_events SET source_instance_id='other'`,
 		`UPDATE ingest_events SET external_id_trusted=1`,
 		`UPDATE ingest_events SET client_idempotency_key='key'`,
 		`UPDATE ingest_events SET file_digest='bad'`,
 		`UPDATE ingest_events SET event_id='track-1-at-second-1'`,
 		`UPDATE ingest_events SET occurrence_id=1`, `UPDATE ingest_events SET recording_id=1`,
-		`UPDATE ingest_events SET resolution_version=1`, `UPDATE ingest_events SET state='accepted'`,
+		`UPDATE ingest_events SET state='accepted'`,
 		`UPDATE ingest_events SET original_snapshot='{"title":"changed"}'`,
-		`INSERT INTO ingest_event_details(profile_id,receipt_id,resolution_version,kind,payload) VALUES(2,'receipt',0,'error','{}')`,
 		`INSERT INTO outbox(id,profile_id,destination_id,event_id,operation,delivery_key,created_at) VALUES('o',1,'source','future','listen','key',0)`,
-		`INSERT INTO ingest_revisions VALUES(1,'receipt',1,'user','review','["conflict"]','{}','1',0)`,
+		`INSERT INTO ingest_revisions VALUES(2,'receipt',1,'user','review','["conflict"]','{}','1',0)`,
 	} {
 		_, err := s.db.Exec(q)
 		require.Error(t, err, q)
@@ -85,87 +68,14 @@ func TestIngestConstraints(t *testing.T) {
 	require.NoError(t, checkIntegrity(s.db))
 }
 
-// TestV4MigrationRollback injects an actual SQL failure after the ledger was created.
-func TestV4MigrationRollback(t *testing.T) {
-	s, p, _ := migrationDB(t, 3)
-	before := legacyDigests(t, s.db)
-	execSQL(t, s, `CREATE TABLE ingest_observations(conflict TEXT)`)
-	_, err := p.Up(context.Background())
-	require.Error(t, err)
-	require.Equal(t, 3, scalar(t, s, `SELECT MAX(version_id) FROM goose_db_version WHERE is_applied=1`))
-	require.Zero(t, scalar(t, s, `SELECT COUNT(*) FROM sqlite_master WHERE name IN ('integrations','ingest_events','ingest_event_details')`))
-	for name, want := range before {
-		if name == "legacy_user_profiles" {
-			continue
-		}
-		require.Equal(t, want, digestTable(t, s.db, name, want.columns))
-	}
-	execSQL(t, s, `DROP TABLE ingest_observations`)
-	_, err = p.Up(context.Background())
-	require.NoError(t, err)
-	require.NoError(t, checkDatabase(s.db))
-	_, err = p.Down(context.Background())
-	require.Error(t, err)
-	require.NoError(t, checkDatabase(s.db))
-}
-
-// TestBootstrapV3WALRestore verifies backup-before-mutation and independent restore.
-func TestBootstrapV3WALRestore(t *testing.T) {
-	s, _, source := migrationDB(t, 3)
-	seedMusic(t, s)
-	execSQL(t, s, `INSERT INTO users(id,username,password,role) VALUES(1,'test',x'00','admin')`)
-	execSQL(t, s, `INSERT INTO listens(profile_id,track_id,listened_at,client) VALUES(1,1,42,'test')`)
-	target := filepath.Join(t.TempDir(), "tunetrail.db")
-	require.NoError(t, copyDatabase(source, target))
-	conn, err := openExisting(target)
-	require.NoError(t, err)
-	_, err = conn.Exec(`PRAGMA journal_mode=WAL; INSERT INTO listens(profile_id,track_id,listened_at,client) VALUES(1,1,43,'wal')`)
-	require.NoError(t, err)
-	defer conn.Close()
-	before := legacyDigests(t, conn)
-	old := bootstrapPhase
-	t.Cleanup(func() { bootstrapPhase = old })
-	bootstrapPhase = func(phase string) error {
-		if phase == "inplace-backup-synced" {
-			v, e := schemaVersion(conn)
-			require.NoError(t, e)
-			require.Equal(t, 3, v)
-		}
-		return nil
-	}
-	_, err = bootstrap(filepath.Dir(target), true)
-	require.NoError(t, err)
-	for name, want := range before {
-		if name == "legacy_user_profiles" {
-			continue
-		}
-		require.Equal(t, want, digestTable(t, conn, name, want.columns))
-	}
-	backups, err := filepath.Glob(target + ".pre-ingest-*.bak")
-	require.NoError(t, err)
-	require.Len(t, backups, 1)
-	bootstrapPhase = old
-	restoreDir := t.TempDir()
-	restored := filepath.Join(restoreDir, "tunetrail.db")
-	require.NoError(t, copyDatabase(backups[0], restored))
-	saved, err := openExisting(restored)
-	require.NoError(t, err)
-	v, err := schemaVersion(saved)
-	require.NoError(t, err)
-	require.Equal(t, 3, v)
-	require.NoError(t, checkIntegrity(saved))
-	require.NoError(t, saved.Close())
-	_, err = bootstrap(restoreDir, true)
-	require.NoError(t, err)
-}
-
 // TestBootstrapIncompleteIngestSchema catches removed tables, constraints, queue indexes and guards.
 func TestBootstrapIncompleteIngestSchema(t *testing.T) {
 	for _, damage := range []string{`DROP TABLE ingest_observations`, `DROP INDEX idx_ingest_external_key`, `DROP TRIGGER trg_outbox_active_insert`, `ALTER TABLE integrations ADD COLUMN unexpected TEXT`,
 		// Structures removed by the receipt cleanup must not come back (ISSUE-203).
 		`CREATE TABLE relay_delivery_gate(id INTEGER PRIMARY KEY,policy TEXT)`, `CREATE TABLE relay_sent_archive(profile_id INTEGER)`,
 		`CREATE TABLE outbox_details(id INTEGER PRIMARY KEY)`, `CREATE TABLE ingest_event_details(id INTEGER PRIMARY KEY)`,
-		`ALTER TABLE ingest_events ADD COLUMN mode TEXT`, `ALTER TABLE listens ADD COLUMN review_distinct INTEGER`} {
+		`ALTER TABLE ingest_events ADD COLUMN mode TEXT`, `ALTER TABLE listens ADD COLUMN review_distinct INTEGER`,
+		`DROP TABLE account_tokens`} {
 		t.Run(damage, func(t *testing.T) {
 			dir := t.TempDir()
 			path, err := bootstrap(dir, true)
@@ -180,23 +90,12 @@ func TestBootstrapIncompleteIngestSchema(t *testing.T) {
 			require.Regexp(t, fmt.Sprintf("incompatible (v%d|identity) schema", currentSchemaVersion), err.Error())
 		})
 	}
-	// An incomplete current v3 must be rejected before any backup is created.
-	s, _, source := migrationDB(t, 3)
-	execSQL(t, s, `DROP TRIGGER trg_api_key_profile_immutable`)
-	require.NoError(t, s.db.Close())
-	target := filepath.Join(filepath.Dir(source), "tunetrail.db")
-	require.NoError(t, os.Rename(source, target))
-	_, err := bootstrap(filepath.Dir(target), true)
-	require.ErrorContains(t, err, "required trigger")
-	files, err := filepath.Glob(target + ".pre-ingest-*")
-	require.NoError(t, err)
-	require.Empty(t, files)
 }
 
 // TestIngestConcurrentTrustedReceipt relies on SQLite constraints across connections,
 // not a process-local mutex, to admit exactly one live trusted receipt key.
 func TestIngestConcurrentTrustedReceipt(t *testing.T) {
-	s, _, path := migrationDB(t, 5)
+	s, _, path := migrationDB(t, currentSchemaVersion)
 	execSQL(t, s, `PRAGMA busy_timeout=5000`)
 	testfixtures.Profile(t, s, 1, "one", "One", 0)
 	execSQL(t, s, `INSERT INTO integrations(id,profile_id,source_type,created_at) VALUES('source',1,'test',0)`)
@@ -314,33 +213,4 @@ func verifyOccurrenceUpgrade(t *testing.T, store *Sqlite, before int) {
 	require.NoError(t, err)
 	require.True(t, found)
 	require.Equal(t, before+1, scalar(t, store, `SELECT count(*) FROM listens WHERE profile_id=1`))
-}
-
-// TestSchema021DevelopmentUpgrade verifies the upgrade guard and preservation on retry.
-func TestSchema021DevelopmentUpgrade(t *testing.T) {
-	s, provider, _ := migrationDB(t, 20)
-	ctx := t.Context()
-	seedIdentityHistory(t, s)
-	execSQL(t, s, `INSERT INTO profile_ingest_flags(profile_id,active,review) VALUES(1,1,0)`)
-	baseline := digestTable(t, s.db, "listens", []string{"profile_id", "track_id", "listened_at", "client", "event_id", "origin"})
-	_, err := provider.Up(ctx)
-	require.ErrorContains(t, err, "clearing unlinked shadow receipts")
-	require.Equal(t, 20, scalar(t, s, `SELECT max(version_id) FROM goose_db_version WHERE is_applied=1`))
-	require.Equal(t, baseline, digestTable(t, s.db, "listens", baseline.columns))
-
-	// This development fixture owns the unlinked shadow rows and can discard them explicitly.
-	execSQL(t, s, `DELETE FROM ingest_events WHERE mode='shadow' AND event_id IS NULL`)
-	_, err = provider.UpTo(ctx, 21)
-	require.NoError(t, err)
-	require.Equal(t, baseline, digestTable(t, s.db, "listens", baseline.columns))
-	require.Zero(t, scalar(t, s, `SELECT count(*) FROM sqlite_master WHERE name IN ('profile_ingest_flags','idx_listens_legacy_identity')`))
-	// Exercise the v21 downgrade guard before running the current writer.
-	_, err = provider.Down(ctx)
-	require.ErrorContains(t, err, "restore_verified_backup")
-	upgradeToCurrent(t, s)
-	verifyOccurrenceUpgrade(t, s, 2)
-	testfixtures.Profile(t, s, 3, "new-profile", "New profile", 0)
-	enabled, err := ingestReviewEnabled(ctx, s.db, 3)
-	require.NoError(t, err)
-	require.True(t, enabled)
 }

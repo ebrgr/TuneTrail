@@ -21,8 +21,14 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// migrationDB opens a database file at Koito v2 or at the current schema. The development versions between
+// them no longer exist (ISSUE-195), so asking for any other one fails the test instead of silently
+// building the current schema.
 func migrationDB(t *testing.T, version int64) (*Sqlite, *goose.Provider, string) {
 	t.Helper()
+	if version != 2 && version != currentSchemaVersion {
+		t.Fatalf("schema %d is neither Koito v2 nor the current schema", version)
+	}
 	filename := filepath.Join(t.TempDir(), "koito.db")
 	// Match the production DSN (sqlite.go): without busy_timeout a second connection fails
 	// BEGIN IMMEDIATE at once with SQLITE_BUSY instead of waiting, which made tests that run
@@ -38,16 +44,13 @@ func migrationDB(t *testing.T, version int64) (*Sqlite, *goose.Provider, string)
 	return &Sqlite{db: conn}, provider, filename
 }
 
-// upgradeToCurrent finishes a populated historical fixture the way bootstrap does: the rebuild of listens
-// runs with foreign keys off, which a goose provider cannot do (ISSUE-206).
+// upgradeToCurrent finishes a populated Koito v2 fixture the way bootstrap does.
 func upgradeToCurrent(t *testing.T, s *Sqlite) {
 	t.Helper()
 	// The goose settings are package globals, shared with the in-memory databases.
 	memoryMu.Lock()
 	defer memoryMu.Unlock()
-	goose.SetBaseFS(migrations.Files)
-	require.NoError(t, goose.SetDialect("sqlite3"))
-	require.NoError(t, migrateDatabaseToVersion(s.db, currentSchemaVersion))
+	require.NoError(t, migrateDatabase(s.db))
 }
 
 func execSQL(t *testing.T, s *Sqlite, query string, args ...any) {
@@ -95,28 +98,27 @@ func TestProfileMigrationPreservesLegacyDataAndBackup(t *testing.T) {
 	require.NoError(t, snapshot.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE name='listening_profiles'`).Scan(&count))
 	require.Zero(t, count)
 
-	_, err = p.UpTo(ctx, 3)
-	require.NoError(t, err)
-	require.Equal(t, 1, scalar(t, s, `SELECT COUNT(*) FROM listening_profiles WHERE id=7 AND slug='default' AND display_name='everton' AND created_at>0`))
+	upgradeToCurrent(t, s)
+	require.Equal(t, 1, scalar(t, s, `SELECT COUNT(*) FROM listening_profiles WHERE id=7 AND slug='default' AND display_name='everton' AND created_at>0 AND user_id=7`))
 	require.Equal(t, 1, scalar(t, s, `SELECT COUNT(*) FROM api_keys WHERE id=11 AND key='preserved-token' AND user_id=7 AND profile_id=7 AND created_at=123 AND label='Navidrome'`))
 	require.Equal(t, 1, scalar(t, s, `SELECT COUNT(*) FROM listens WHERE profile_id=7 AND track_id=1 AND listened_at=1700000000 AND user_id=7 AND client='client'`))
-	require.Equal(t, 1, scalar(t, s, `SELECT COUNT(*) FROM users WHERE id=7 AND username='everton' AND password=X'1234' AND role='admin'`))
+	require.Equal(t, 1, scalar(t, s, `SELECT COUNT(*) FROM users WHERE id=7 AND username='everton' AND password=X'1234' AND role='admin' AND status='active'`))
 	require.Equal(t, 1, scalar(t, s, `SELECT COUNT(*) FROM sessions WHERE id='session' AND user_id=7 AND persistent=1`))
 	assertForeignKeys(t, s)
 	backup, err = backupBeforeProfiles(ctx, s.db, filename)
 	require.NoError(t, err)
 	require.Empty(t, backup)
-	_, err = p.UpTo(ctx, 3)
-	require.NoError(t, err)
+	upgradeToCurrent(t, s)
 	require.Equal(t, 1, scalar(t, s, `SELECT COUNT(*) FROM listening_profiles`))
 	_, err = p.Down(ctx)
-	require.Error(t, err, "downgrade must not silently discard cross-profile listens")
-	require.Contains(t, err.Error(), "restore the pre-profiles backup")
+	require.Error(t, err, "downgrade must not silently discard data")
+	require.Contains(t, err.Error(), "restore_verified_backup")
 	require.Equal(t, 1, scalar(t, s, `SELECT COUNT(*) FROM listens`))
+	require.Equal(t, currentSchemaVersion, scalar(t, s, `SELECT max(version_id) FROM goose_db_version`))
 }
 
 func TestProfileMigrationMultipleUsers(t *testing.T) {
-	s, p, _ := migrationDB(t, 2)
+	s, _, _ := migrationDB(t, 2)
 	seedMusic(t, s)
 	for i, name := range []string{"admin", "a_b", "a.b", "user-1"} {
 		id := i + 1
@@ -124,18 +126,17 @@ func TestProfileMigrationMultipleUsers(t *testing.T) {
 		execSQL(t, s, `INSERT INTO listens VALUES (1,?,?,'legacy')`, 1700000000+id, id)
 		execSQL(t, s, `INSERT INTO api_keys (key,user_id,created_at) VALUES (?,?,123)`, name, id)
 	}
-	_, err := p.UpTo(context.Background(), 3)
-	require.NoError(t, err)
+	upgradeToCurrent(t, s)
 	require.Equal(t, 4, scalar(t, s, `SELECT COUNT(*) FROM listening_profiles`))
-	require.Equal(t, 4, scalar(t, s, `SELECT COUNT(*) FROM listening_profiles WHERE slug='user-' || id`))
-	require.Equal(t, 4, scalar(t, s, `SELECT COUNT(*) FROM listens l JOIN legacy_user_profiles m ON m.user_id=l.user_id AND m.profile_id=l.profile_id`))
-	require.Equal(t, 4, scalar(t, s, `SELECT COUNT(*) FROM api_keys k JOIN legacy_user_profiles m ON m.user_id=k.user_id AND m.profile_id=k.profile_id`))
+	require.Equal(t, 4, scalar(t, s, `SELECT COUNT(*) FROM listening_profiles WHERE slug='user-' || id AND user_id=id`))
+	require.Equal(t, 4, scalar(t, s, `SELECT COUNT(*) FROM listens l JOIN listening_profiles p ON p.user_id=l.user_id AND p.id=l.profile_id`))
+	require.Equal(t, 4, scalar(t, s, `SELECT COUNT(*) FROM api_keys k JOIN listening_profiles p ON p.user_id=k.user_id AND p.id=k.profile_id`))
 	assertForeignKeys(t, s)
 }
 
 func TestProfilesFreshDatabaseAndWriteCompatibility(t *testing.T) {
 	ctx := context.Background()
-	s, _, filename := migrationDB(t, 5)
+	s, _, filename := migrationDB(t, currentSchemaVersion)
 	require.Zero(t, scalar(t, s, `SELECT COUNT(*) FROM listening_profiles`))
 	_, err := s.SaveUser(ctx, db.SaveUserOpts{Username: "admin", Password: "testpassword"})
 	require.NoError(t, err)
@@ -145,8 +146,6 @@ func TestProfilesFreshDatabaseAndWriteCompatibility(t *testing.T) {
 	seedMusic(t, s)
 	ts := time.Unix(1700000000, 0)
 	for _, userID := range []int32{1, 2} {
-		execSQL(t, s, `INSERT INTO listens(track_id,user_id,profile_id,listened_at)
-			SELECT 1,?,id,? FROM listening_profiles WHERE user_id=? ON CONFLICT DO NOTHING`, userID, ts.Unix(), userID)
 		execSQL(t, s, `INSERT INTO listens(track_id,user_id,profile_id,listened_at)
 			SELECT 1,?,id,? FROM listening_profiles WHERE user_id=? ON CONFLICT DO NOTHING`, userID, ts.Unix(), userID)
 	}
@@ -197,19 +196,21 @@ func TestProfilesFreshDatabaseAndWriteCompatibility(t *testing.T) {
 }
 
 func TestProfileSchemaRejectsInvalidSlugsAndUnscopedWrites(t *testing.T) {
-	s, _, _ := migrationDB(t, 3)
+	s, _, _ := migrationDB(t, currentSchemaVersion)
+	execSQL(t, s, `INSERT INTO users(id,username,password,status) VALUES(1,'one',X'','pending'),(2,'two',X'','pending')`)
+	const insert = `INSERT INTO listening_profiles (user_id,slug,display_name,created_at) VALUES (1,?,'Name',123)`
 	for _, slug := range []string{"", "admin", "apis", "image", "public", "rewind", "A", "a_b", "a.b", "-name", "name-"} {
-		_, err := s.db.Exec(`INSERT INTO listening_profiles (slug,display_name,created_at) VALUES (?,'Name',123)`, slug)
-		require.Error(t, err, "invalid or reserved slug: %q", slug)
+		_, err := s.db.Exec(insert, slug)
+		require.ErrorContains(t, err, "CHECK constraint failed", "invalid or reserved slug: %q", slug)
 	}
-	execSQL(t, s, `INSERT INTO listening_profiles (slug,display_name,created_at) VALUES ('everton-berger','Éverton Berger',123)`)
-	_, err := s.db.Exec(`INSERT INTO listening_profiles (slug,display_name,created_at) VALUES ('everton-berger','Duplicate',123)`)
-	require.Error(t, err)
+	execSQL(t, s, insert, "everton-berger")
+	_, err := s.db.Exec(`INSERT INTO listening_profiles (user_id,slug,display_name,created_at) VALUES (2,'everton-berger','Duplicate',123)`)
+	require.ErrorContains(t, err, "UNIQUE constraint failed")
 	_, err = s.db.Exec(`INSERT INTO api_keys (key,created_at) VALUES ('unscoped',123)`)
-	require.Error(t, err)
+	require.ErrorContains(t, err, "NOT NULL constraint failed")
 	seedMusic(t, s)
 	_, err = s.db.Exec(`INSERT INTO listens (track_id,listened_at) VALUES (1,123)`)
-	require.Error(t, err)
+	require.ErrorContains(t, err, "NOT NULL constraint failed")
 }
 
 func TestBackupFailureLeavesVersionTwoUntouched(t *testing.T) {
@@ -223,17 +224,26 @@ func TestBackupFailureLeavesVersionTwoUntouched(t *testing.T) {
 }
 
 func TestProfileMigrationRollsBackInvalidLegacyData(t *testing.T) {
-	s, p, _ := migrationDB(t, 2)
-	execSQL(t, s, `PRAGMA foreign_keys=OFF`)
-	execSQL(t, s, `INSERT INTO api_keys (key,user_id,created_at) VALUES ('orphan',999,123)`)
-	execSQL(t, s, `PRAGMA foreign_keys=ON`)
-	_, err := p.UpTo(context.Background(), 3)
-	require.Error(t, err)
-	require.Equal(t, 1, scalar(t, s, `SELECT COUNT(*) FROM api_keys WHERE key='orphan'`))
-	require.Zero(t, scalar(t, s, `SELECT COUNT(*) FROM sqlite_master WHERE name='listening_profiles'`))
-	version, err := p.GetDBVersion(context.Background())
-	require.NoError(t, err)
-	require.EqualValues(t, 2, version)
+	for _, orphan := range []string{
+		`INSERT INTO api_keys (key,user_id,created_at) VALUES ('orphan',999,123)`,
+		`INSERT INTO listens (track_id,listened_at,user_id) VALUES (1,123,999)`,
+	} {
+		s, p, _ := migrationDB(t, 2)
+		seedMusic(t, s)
+		execSQL(t, s, `PRAGMA foreign_keys=OFF`)
+		execSQL(t, s, orphan)
+		execSQL(t, s, `PRAGMA foreign_keys=ON`)
+		schema := `SELECT type,name,sql FROM sqlite_schema ORDER BY type,name`
+		before := queryDigest(t, s.db, schema)
+		_, err := p.Up(context.Background())
+		require.ErrorContains(t, err, "NOT NULL constraint failed", orphan)
+		require.Equal(t, 1, scalar(t, s, `SELECT (SELECT COUNT(*) FROM api_keys)+(SELECT COUNT(*) FROM listens)`))
+		require.Equal(t, before, queryDigest(t, s.db, schema))
+		require.Zero(t, scalar(t, s, `PRAGMA application_id`))
+		version, err := p.GetDBVersion(context.Background())
+		require.NoError(t, err)
+		require.EqualValues(t, 2, version)
+	}
 }
 
 func assertForeignKeys(t *testing.T, s *Sqlite) {
@@ -278,23 +288,16 @@ func TestProfileMigrationExampleCopy(t *testing.T) {
 	versionBefore := scalar(t, s, `SELECT MAX(version_id) FROM goose_db_version WHERE is_applied=1`)
 	backup, err := backupBeforeProfiles(context.Background(), copyDB, copyPath)
 	require.NoError(t, err)
-	if versionBefore < 3 {
-		require.NotEmpty(t, backup)
-	} else {
-		require.Empty(t, backup)
-	}
-	p, err := goose.NewProvider(goose.DialectSQLite3, copyDB, migrations.Files)
-	require.NoError(t, err)
-	_, err = p.Up(context.Background())
-	require.NoError(t, err)
+	require.Equal(t, 2, versionBefore, "only a Koito v2 database upgrades")
+	require.NotEmpty(t, backup)
+	upgradeToCurrent(t, s)
 	for i, query := range queries {
 		require.Equal(t, digests[i], queryDigest(t, copyDB, query), "legacy data changed: %s", query)
 	}
 	assertForeignKeys(t, s)
 	require.Zero(t, scalar(t, s, `SELECT COUNT(*) FROM listens l LEFT JOIN listening_profiles p ON p.id=l.profile_id WHERE p.id IS NULL`))
 	require.Zero(t, scalar(t, s, `SELECT COUNT(*) FROM api_keys k LEFT JOIN listening_profiles p ON p.id=k.profile_id WHERE p.id IS NULL`))
-	versionAfter, err := p.GetDBVersion(context.Background())
-	require.NoError(t, err)
+	versionAfter := scalar(t, s, `SELECT MAX(version_id) FROM goose_db_version WHERE is_applied=1`)
 	t.Logf("Snapshot migrated to v%d: %d profiles, %d listens, %d keys; legacy data digests unchanged", versionAfter, scalar(t, s, `SELECT COUNT(*) FROM listening_profiles`), scalar(t, s, `SELECT COUNT(*) FROM listens`), scalar(t, s, `SELECT COUNT(*) FROM api_keys`))
 }
 
@@ -401,18 +404,18 @@ func TestConsolidatedProfileMigrationRollsBackLateFailure(t *testing.T) {
 	seedMusic(t, s)
 	execSQL(t, s, `INSERT INTO api_keys(key,user_id,created_at) VALUES('legacy-token',1,123)`)
 	execSQL(t, s, `INSERT INTO listens(track_id,listened_at,user_id) VALUES(1,1700000000,1)`)
-	// A failure in the relay section must roll back the earlier profile rebuilds.
-	execSQL(t, s, `CREATE TABLE profile_relays(conflict TEXT)`)
+	// A conflict with the last table of the migration must roll back every rebuild before it.
+	execSQL(t, s, `CREATE TABLE identity_absences(conflict TEXT)`)
 	_, err := p.Up(ctx)
-	require.Error(t, err)
+	require.ErrorContains(t, err, "identity_absences")
 	version, err := p.GetDBVersion(ctx)
 	require.NoError(t, err)
 	require.EqualValues(t, 2, version)
-	require.Zero(t, scalar(t, s, `SELECT COUNT(*) FROM sqlite_master WHERE name='listening_profiles'`))
+	require.Zero(t, scalar(t, s, `SELECT COUNT(*) FROM sqlite_master WHERE name IN ('listening_profiles','api_keys_v2','listens_v2')`))
 	require.Equal(t, 1, scalar(t, s, `SELECT COUNT(*) FROM api_keys WHERE key='legacy-token' AND user_id=1`))
 	require.Equal(t, 1, scalar(t, s, `SELECT COUNT(*) FROM listens WHERE user_id=1 AND listened_at=1700000000`))
 	// Retrying after removing the conflict applies the entire upgrade only once.
-	execSQL(t, s, `DROP TABLE profile_relays`)
+	execSQL(t, s, `DROP TABLE identity_absences`)
 	upgradeToCurrent(t, s)
 	version, err = p.GetDBVersion(ctx)
 	require.NoError(t, err)

@@ -2,73 +2,29 @@ package sqlite
 
 import (
 	"encoding/json"
-	"path/filepath"
 	"testing"
 	"time"
 
-	migrations "github.com/ebrgr/TuneTrail/db/migrations_sqlite"
 	"github.com/ebrgr/TuneTrail/internal/db"
 	"github.com/ebrgr/TuneTrail/internal/ingest"
 	"github.com/ebrgr/TuneTrail/internal/listenbrainz"
 	"github.com/ebrgr/TuneTrail/internal/summary"
 	"github.com/ebrgr/TuneTrail/internal/testfixtures"
-	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/require"
 )
 
-func TestDurationPlayedMigration(t *testing.T) {
-	s, _, source := migrationDB(t, 22)
+// TestDurationPlayedConstraint accepts only an unknown or whole non-negative time played.
+func TestDurationPlayedConstraint(t *testing.T) {
+	s, _, _ := migrationDB(t, currentSchemaVersion)
 	testfixtures.Profile(t, s, 1, "one", "One", 0)
 	seedMusic(t, s)
 	execSQL(t, s, `INSERT INTO listens(profile_id,track_id,listened_at) VALUES(1,1,42)`)
-	dir := t.TempDir()
-	target := filepath.Join(dir, "tunetrail.db")
-	require.NoError(t, copyDatabase(source, target))
-	_, err := bootstrapAtVersion(dir, false, 23)
-	require.NoError(t, err)
-
-	backups, err := filepath.Glob(target + ".pre-ingest-*.bak")
-	require.NoError(t, err)
-	require.Len(t, backups, 1)
-	backup, err := openExisting(backups[0])
-	require.NoError(t, err)
-	t.Cleanup(func() { require.NoError(t, backup.Close()) })
-	version, err := schemaVersion(backup)
-	require.NoError(t, err)
-	require.Equal(t, 22, version)
-	require.NoError(t, checkDatabase(backup))
-	_, err = backup.Exec(`UPDATE listens SET duration_played=0`)
-	require.ErrorContains(t, err, "no such column")
-
-	conn, err := openExisting(target)
-	require.NoError(t, err)
-	t.Cleanup(func() { require.NoError(t, conn.Close()) })
-	version, err = schemaVersion(conn)
-	require.NoError(t, err)
-	require.Equal(t, 23, version)
-	store := &Sqlite{db: conn}
-	provider, err := goose.NewProvider(goose.DialectSQLite3, conn, migrations.Files)
-	require.NoError(t, err)
-	_, err = provider.Down(t.Context())
-	require.ErrorContains(t, err, "restore_verified_backup")
-	require.Equal(t, scalar(t, s, `SELECT COUNT(*) FROM listens`),
-		scalar(t, store, `SELECT COUNT(*) FROM listens WHERE duration_played IS NULL`))
-	_, err = conn.Exec(`UPDATE listens SET duration_played=-1`)
-	require.ErrorContains(t, err, "CHECK constraint failed")
-	_, err = conn.Exec(`UPDATE listens SET duration_played=1.5`)
-	require.ErrorContains(t, err, "CHECK constraint failed")
-	_, err = conn.Exec(`UPDATE listens SET duration_played=0`)
-	require.NoError(t, err)
-
-	restored := filepath.Join(t.TempDir(), "tunetrail.db")
-	require.NoError(t, copyDatabase(backups[0], restored))
-	_, err = bootstrapAtVersion(filepath.Dir(restored), false, 23)
-	require.NoError(t, err)
-	roundTrip, err := openExisting(restored)
-	require.NoError(t, err)
-	t.Cleanup(func() { require.NoError(t, roundTrip.Close()) })
-	require.Equal(t, scalar(t, s, `SELECT COUNT(*) FROM listens`),
-		scalar(t, &Sqlite{db: roundTrip}, `SELECT COUNT(*) FROM listens WHERE duration_played IS NULL`))
+	require.Equal(t, 1, scalar(t, s, `SELECT count(*) FROM listens WHERE duration_played IS NULL`))
+	for _, value := range []string{`-1`, `1.5`, `'text'`} {
+		_, err := s.db.Exec(`UPDATE listens SET duration_played=` + value)
+		require.ErrorContains(t, err, "CHECK constraint failed", value)
+	}
+	execSQL(t, s, `UPDATE listens SET duration_played=0`)
 }
 
 func TestDurationPlayedIngestionAndTotals(t *testing.T) {

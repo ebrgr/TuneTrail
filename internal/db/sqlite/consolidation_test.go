@@ -22,11 +22,21 @@ import (
 // the chain produces and the consolidated text has new in its place.
 type textChange struct{ old, new string }
 
-// approvedChanges lists the schema objects that differ from the chain, by "type name".
-var approvedChanges = map[string][]textChange{}
-
-// consolidatedApplicationID is the header mark that the consolidated migration writes; the chain leaves 0.
-const consolidatedApplicationID = 0
+// approvedChanges lists the schema objects that differ from the chain, by "type name". Both come from
+// decision-015: content may be cleared once, and the inbox classification of cleared content is stored in it.
+var approvedChanges = map[string][]textChange{
+	"table ingest_events": {{
+		old: `WHEN NOT json_valid(original_snapshot) THEN 1 `,
+		new: `WHEN NOT json_valid(original_snapshot) THEN 1 WHEN json_type(original_snapshot,'$.cleared') IS 'integer' THEN json_extract(original_snapshot,'$.cleared') `,
+	}},
+	"trigger trg_ingest_snapshot_immutable": {{
+		old: `OR NEW.source_instance_id IS NOT OLD.source_instance_id OR NEW.original_snapshot IS NOT OLD.original_snapshot `,
+		new: `OR NEW.source_instance_id IS NOT OLD.source_instance_id `,
+	}, {
+		old: `OR NEW.digest_version IS NOT OLD.digest_version BEGIN`,
+		new: `OR NEW.digest_version IS NOT OLD.digest_version OR (NEW.original_snapshot IS NOT OLD.original_snapshot AND NOT ( OLD.state IN ('accepted','duplicate') AND NEW.state IS OLD.state AND json_type(OLD.original_snapshot,'$.cleared') IS NULL AND json_type(NEW.original_snapshot,'$.cleared') IS 'integer')) BEGIN`,
+	}},
+}
 
 // volatileColumns hold values that two upgrades of the same database cannot share. Each one is checked
 // for its shape and then ignored.
@@ -219,8 +229,7 @@ func migrateWithEmbedded(t testing.TB, conn *sql.DB) {
 	t.Helper()
 	memoryMu.Lock()
 	defer memoryMu.Unlock()
-	require.NoError(t, useEmbeddedMigrations())
-	require.NoError(t, migrateDatabaseToVersion(conn, currentSchemaVersion))
+	require.NoError(t, migrateDatabase(conn))
 }
 
 // TestConsolidatedSchemaMatchesChain compares both paths from an empty database and from Koito v2.

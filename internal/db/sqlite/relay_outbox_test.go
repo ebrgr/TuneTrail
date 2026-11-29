@@ -8,7 +8,6 @@ import (
 	"net/netip"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -52,124 +51,39 @@ func TestRelaySeedSlowFirstHost(t *testing.T) {
 	require.EqualValues(t, 1, resolver.fast.Load())
 }
 
-// TestRelayUpgrade preserves the v11 data and seeds only narrowly scoped exceptions.
-func TestRelayUpgrade(t *testing.T) {
-	s, _, path := migrationDB(t, 11)
-	for i, u := range []string{"HTTPS://PUBLIC.TEST:443/base", "http://clear.test:80", "https://private.test", "https://mixed.test", "https://unknown.test", "http://clear.test", "https://private.test"} {
-		id := int32(i + 1)
-		testfixtures.Profile(t, s, int(id), fmt.Sprintf("profile%d", id), fmt.Sprintf("Profile %d", id), 0)
-		if id <= 5 {
-			execSQL(t, s, "UPDATE users SET role='admin' WHERE id=?", id)
-		}
-		execSQL(t, s, "INSERT INTO profile_relays VALUES(?,?,?)", id, u, "relay-secret-fixture")
+// TestRelaySeedClassification seeds only narrowly scoped exceptions from configured endpoints: a public
+// address, clear HTTP, private and forbidden answers and a DNS failure, for administrators and others.
+func TestRelaySeedClassification(t *testing.T) {
+	s, _, _ := migrationDB(t, currentSchemaVersion)
+	urls := []string{"HTTPS://PUBLIC.TEST:443/base", "http://clear.test:80", "https://private.test", "https://mixed.test", "https://unknown.test", "http://clear.test", "https://private.test"}
+	var seeds []relaySeed
+	for i, u := range urls {
+		id := i + 1
+		testfixtures.Profile(t, s, id, fmt.Sprintf("profile%d", id), fmt.Sprintf("Profile %d", id), 0)
+		canonical, _, err := canonicalRelay(u)
+		require.NoError(t, err)
+		execSQL(t, s, "INSERT INTO relay_destinations(profile_id,url,token) VALUES(?,?,?)", id, canonical, "relay-secret-fixture")
+		seeds = append(seeds, relaySeed{profile: int32(id), raw: u, admin: id <= 5})
 	}
-	execSQL(t, s, "INSERT INTO integrations(id,profile_id,source_type,created_at) VALUES('source',1,'test',0)")
-	insertReceipt(t, s, "upgrade-shadow")
-	dns := lookupFixture{
+	resolveRelaySeeds(t.Context(), seeds, lookupFixture{
 		"public.test":  {netip.MustParseAddr("8.8.8.8")},
 		"clear.test":   {netip.MustParseAddr("8.8.4.4")},
 		"private.test": {netip.MustParseAddr("10.1.2.3")},
 		"mixed.test":   {netip.MustParseAddr("8.8.8.8"), netip.MustParseAddr("169.254.170.2")},
-	}
-	originalHook := bootstrapPhase
-	t.Cleanup(func() { bootstrapPhase = originalHook })
-	for _, phase := range []string{"relay-before-ddl", "relay-after-ddl", "relay-after-seed", "relay-before-commit"} {
-		bootstrapPhase = func(where string) error {
-			if where == phase {
-				return errors.New("fixture rollback")
-			}
-			return nil
-		}
-		require.ErrorContains(t, upgradeRelaySchema(t.Context(), s.db, dns), "fixture rollback")
-		require.Equal(t, 11, scalar(t, s, "SELECT max(version_id) FROM goose_db_version"))
-		require.Zero(t, scalar(t, s, "SELECT count(*) FROM sqlite_master WHERE name='relay_destinations'"))
-		require.Equal(t, 1, scalar(t, s, "SELECT count(*) FROM profile_relays WHERE url='HTTPS://PUBLIC.TEST:443/base'"))
-	}
-	bootstrapPhase = originalHook
-	require.NoError(t, upgradeRelaySchema(t.Context(), s.db, dns))
-	reopened, err := openExisting(path)
+	})
+	tx, err := s.db.Begin()
 	require.NoError(t, err)
-	defer reopened.Close()
-	require.NoError(t, upgradeRelaySchema(t.Context(), reopened, dns))
-	require.NoError(t, checkDatabase(reopened))
-	require.NoError(t, checkDatabase(s.db))
-	require.Equal(t, 1, scalar(t, s, "SELECT count(*) FROM ingest_events WHERE receipt_id='upgrade-shadow' AND delivery_policy='legacy'"))
-	require.Equal(t, 1, scalar(t, s, "SELECT count(*) FROM profile_relays WHERE url='https://public.test/base'"))
+	for _, seed := range seeds {
+		require.NoError(t, applyRelaySeed(t.Context(), tx, seed))
+	}
+	require.NoError(t, tx.Commit())
+	require.Equal(t, 1, scalar(t, s, "SELECT count(*) FROM relay_destinations WHERE url='https://public.test/base' AND pause_class IS NULL"))
 	require.Equal(t, 2, scalar(t, s, "SELECT count(*) FROM relay_allowlist WHERE origin='seeded'"))
 	require.Equal(t, 1, scalar(t, s, "SELECT count(*) FROM relay_allowlist WHERE profile_id=2 AND host_port='clear.test:80' AND allow_http=1 AND allow_private=0"))
 	require.Equal(t, 1, scalar(t, s, "SELECT count(*) FROM relay_allowlist WHERE profile_id=3 AND cidr='10.1.2.3/32' AND allow_private=1 AND allow_http=0"))
 	require.Equal(t, 3, scalar(t, s, "SELECT count(*) FROM relay_destinations WHERE profile_id IN (4,6,7) AND pause_class LIKE 'policy_blocked:%'"))
 	require.Equal(t, 1, scalar(t, s, "SELECT count(*) FROM relay_destinations WHERE profile_id=5 AND pause_class='transient:dns_resolution_failed:' AND paused_until BETWEEN unixepoch()+25 AND unixepoch()+30"))
-	for _, table := range []string{"relay_destinations", "relay_allowlist", "outbox", "ingest_events", "integrations"} {
-		rows, err := s.db.Query("SELECT * FROM " + table)
-		require.NoError(t, err)
-		cols, err := rows.Columns()
-		require.NoError(t, err)
-		for rows.Next() {
-			values, pointers := make([]any, len(cols)), make([]any, len(cols))
-			for i := range values {
-				pointers[i] = &values[i]
-			}
-			require.NoError(t, rows.Scan(pointers...))
-			require.NotContains(t, fmt.Sprint(values), "relay-secret-fixture")
-		}
-		require.NoError(t, rows.Err())
-		require.NoError(t, rows.Close())
-	}
-	_, err = s.db.Exec("UPDATE ingest_events SET delivery_policy='durable'")
-	require.Error(t, err)
-	execSQL(t, s, "DROP TRIGGER trg_occurrence_relay_update; CREATE TRIGGER trg_occurrence_relay_update AFTER UPDATE ON profile_relays BEGIN SELECT 1; END")
-	require.ErrorContains(t, checkDatabase(s.db), "altered trigger trg_occurrence_relay_update")
-}
-
-// TestRelayBootstrapWAL proves the v11 backup captures committed WAL data before upgrading.
-func TestRelayBootstrapWAL(t *testing.T) {
-	s, _, source := migrationDB(t, 11)
-	testfixtures.Profile(t, s, 1, "one", "One", 0)
-	execSQL(t, s, "INSERT INTO integrations(id,profile_id,source_type,created_at) VALUES('source',1,'test',0)")
-	insertReceipt(t, s, "wal-only")
-	dir := t.TempDir()
-	target := filepath.Join(dir, "tunetrail.db")
-	for _, suffix := range []string{"", "-wal"} {
-		data, err := os.ReadFile(source + suffix)
-		require.NoError(t, err)
-		require.NoError(t, os.WriteFile(target+suffix, data, 0600))
-	}
-	file, err := bootstrapAtVersion(dir, false, 20)
-	require.NoError(t, err)
-	require.Equal(t, target, file)
-	matches, err := filepath.Glob(target + ".pre-relay-delivery-*.bak")
-	require.NoError(t, err)
-	require.Len(t, matches, 1)
-	backup, err := openExisting(matches[0])
-	require.NoError(t, err)
-	defer backup.Close()
-	require.Equal(t, 11, scalar(t, &Sqlite{db: backup}, "SELECT max(version_id) FROM goose_db_version"))
-	require.Equal(t, 1, scalar(t, &Sqlite{db: backup}, "SELECT count(*) FROM ingest_events WHERE receipt_id='wal-only'"))
-	_, err = bootstrapAtVersion(dir, false, 20)
-	require.NoError(t, err)
-	second, err := filepath.Glob(target + ".pre-relay-delivery-*.bak")
-	require.NoError(t, err)
-	require.Equal(t, matches, second)
-}
-
-// TestRelayD4KeepsTheLegacyCut exercises both D4 directions before policy activation.
-func TestRelayD4KeepsTheLegacyCut(t *testing.T) {
-	s, _, _ := migrationDB(t, 12)
-	testfixtures.Profile(t, s, 1, "one", "One", 0)
-	testfixtures.Profile(t, s, 2, "two", "Two", 0)
-	require.NoError(t, saveRelayBefore30(t, s, 1, "https://relay.test", "fixture"))
-	_, err := s.db.Exec("INSERT INTO profile_ingest_flags(profile_id,active,occurrence_write) VALUES(1,1,1)")
-	require.ErrorContains(t, err, "no relay")
-	execSQL(t, s, "INSERT INTO profile_ingest_flags(profile_id,active,occurrence_write) VALUES(1,1,0),(2,1,1)")
-	_, err = s.db.Exec("UPDATE profile_ingest_flags SET occurrence_write=1 WHERE profile_id=1")
-	require.ErrorContains(t, err, "no relay")
-	require.Error(t, saveRelayBefore30(t, s, 2, "https://relay.test", "fixture"))
-	execSQL(t, s, "UPDATE relay_delivery_gate SET policy='durable'")
-	execSQL(t, s, "UPDATE profile_ingest_flags SET occurrence_write=1 WHERE profile_id=1")
-	require.NoError(t, saveRelayBefore30(t, s, 2, "http://127.0.0.1:1", "fixture"))
-	_, err = s.db.Exec("UPDATE relay_delivery_gate SET policy='legacy'")
-	require.ErrorContains(t, err, "cannot be reversed")
+	require.Zero(t, scalar(t, s, "SELECT count(*) FROM relay_allowlist WHERE host_port LIKE '%secret%' OR cidr LIKE '%secret%'"))
 }
 
 // TestRelayOutboxClaims exercises accepted/duplicate decisions, fencing, ordering and both formats.
@@ -678,134 +592,6 @@ func TestRelayCapacity(t *testing.T) {
 	require.Equal(t, scalar(t, s, "SELECT count(*) FROM outbox WHERE state IN ('pending','retryable')"), scalar(t, s, "SELECT open_count FROM relay_destinations WHERE profile_id=1"))
 }
 
-// TestRelayMigrationMeasurements reports an opt-in 300,000 receipt rehearsal.
-func TestRelayMigrationMeasurements(t *testing.T) {
-	if os.Getenv("TUNETRAIL_RELAY_MEASURE") != "1" {
-		t.Skip("opt-in rehearsal")
-	}
-	s, _, path := migrationDB(t, 11)
-	testfixtures.Profile(t, s, 1, "one", "One", 0)
-	execSQL(t, s, "INSERT INTO integrations(id,profile_id,source_type,created_at) VALUES('source',1,'test',0)")
-	execSQL(t, s, `WITH RECURSIVE n(x) AS (VALUES(1) UNION ALL SELECT x+1 FROM n WHERE x<300000)
-	INSERT INTO ingest_events(receipt_id,profile_id,source_instance_id,schema_version,source_type,adapter_version,batch_id,item_ordinal,operation,
-	received_at,time_precision,time_semantics,original_snapshot,snapshot_digest,digest_version)
-	SELECT printf('receipt-%06d',x),1,'source',1,'test','1','batch',x,'single',x,'second','start',
-	'{"artist":"Fixture Artist","title":"Fixture Title","release":"Fixture Album"}','fixture','1' FROM n`)
-	execSQL(t, s, "PRAGMA wal_checkpoint(TRUNCATE)")
-	before, err := os.Stat(path)
-	require.NoError(t, err)
-	start := time.Now()
-	backup, err := backupBeforeUpgrade(t.Context(), s.db, path, 11)
-	require.NoError(t, err)
-	backupTime := time.Since(start)
-	start = time.Now()
-	require.NoError(t, upgradeRelaySchema(t.Context(), s.db, lookupFixture{}))
-	migrationTime := time.Since(start)
-	wal, err := os.Stat(path + "-wal")
-	require.NoError(t, err)
-	saved, err := os.Stat(backup)
-	require.NoError(t, err)
-	t.Logf("recibos=300000 banco=%d backup=%d tempo_backup=%s tempo_012=%s wal_012=%d", before.Size(), saved.Size(), backupTime, migrationTime, wal.Size())
-	require.True(t, strings.Contains(filepath.Base(backup), ".pre-relay-delivery-"))
-	// Measure the CHECK scan alone on the disposable v11 backup after recording its size.
-	v11, err := openExisting(backup)
-	require.NoError(t, err)
-	defer v11.Close()
-	require.Equal(t, 11, scalar(t, &Sqlite{db: v11}, "SELECT max(version_id) FROM goose_db_version"))
-	require.Equal(t, 300000, scalar(t, &Sqlite{db: v11}, "SELECT count(*) FROM ingest_events"))
-	_, err = v11.Exec("PRAGMA journal_mode=WAL; PRAGMA wal_checkpoint(TRUNCATE)")
-	require.NoError(t, err)
-	start = time.Now()
-	_, err = v11.Exec("ALTER TABLE ingest_events ADD COLUMN delivery_policy TEXT NOT NULL DEFAULT 'legacy' CHECK(delivery_policy IN ('legacy','durable'))")
-	require.NoError(t, err)
-	checkTime := time.Since(start)
-	checkWAL, err := os.Stat(backup + "-wal")
-	require.NoError(t, err)
-	t.Logf("check_isolado=%s wal_check_isolado=%d", checkTime, checkWAL.Size())
-
-	current, _, _ := migrationDB(t, currentSchemaVersion)
-	for _, query := range []struct {
-		sql  string
-		args []any
-	}{
-		{relayCandidate, []any{1, 1, 1}},
-		{`SELECT id FROM outbox WHERE profile_id=? AND destination_id='relay:'||? AND relay_generation=? AND ` + relayDue + ` AND next_attempt_at<=? AND coalesce(lease_until,0)<=? AND created_at>? ORDER BY next_attempt_at,id LIMIT 100`, []any{1, 1, 1, 1, 1, 0}},
-	} {
-		// The plans belong to the current queries, so they are read on the current schema (ISSUE-205).
-		rows, err := current.db.Query("EXPLAIN QUERY PLAN "+query.sql, query.args...)
-		require.NoError(t, err)
-		for rows.Next() {
-			var a, b, c int
-			var description string
-			require.NoError(t, rows.Scan(&a, &b, &c, &description))
-			t.Log(description)
-		}
-		require.NoError(t, rows.Err())
-		require.NoError(t, rows.Close())
-	}
-	require.NoError(t, checkDatabase(s.db))
-}
-
-// TestRelayMarkerMeasurements isolates schema costs on a populated legacy outbox.
-func TestRelayMarkerMeasurements(t *testing.T) {
-	if os.Getenv("TUNETRAIL_RELAY_MEASURE") != "1" {
-		t.Skip("opt-in rehearsal")
-	}
-	s, _, path := migrationDB(t, 11)
-	seedIdentityHistory(t, s)
-	execSQL(t, s, `WITH RECURSIVE n(x) AS (VALUES(1) UNION ALL SELECT x+1 FROM n WHERE x<300000)
-		INSERT INTO listens(profile_id,track_id,listened_at,event_id)
-		SELECT 1,1,x+1000000,printf('marker-%06d',x) FROM n`)
-	execSQL(t, s, `INSERT INTO ingest_events(receipt_id,profile_id,source_instance_id,schema_version,source_type,adapter_version,batch_id,item_ordinal,operation,
-		received_at,listened_at,time_precision,time_semantics,original_snapshot,snapshot_digest,digest_version,state,identity_status,event_id,occurrence_id,recording_id,mode,closed_at)
-		SELECT l.event_id,1,'source',1,'listenbrainz','1',l.event_id,0,'single',1,?,'second','start',
-		'{"artist":"Fixture","title":"Queue"}','fixture','1','accepted','resolved',l.event_id,1,o.recording_id,'active',1
-		FROM listens l JOIN occurrences o ON o.id=l.track_id WHERE l.profile_id=1 AND l.event_id LIKE 'marker-%'`, time.Unix(1, 0).UTC().Format(receiptTime))
-	execSQL(t, s, `INSERT INTO integrations(id,profile_id,source_type,created_at) VALUES('relay:1',1,'listenbrainz-relay',0);
-		INSERT INTO outbox(id,profile_id,destination_id,event_id,operation,delivery_key,state,created_at,closed_at,result)
-		SELECT event_id,1,'relay:1',event_id,'listen',event_id,'discarded',1,1,'{"reason":"pre_082_best_effort"}'
-		FROM ingest_events WHERE receipt_id LIKE 'marker-%'`)
-	execSQL(t, s, "PRAGMA wal_checkpoint(TRUNCATE)")
-	start := time.Now()
-	backup, err := backupBeforeUpgrade(t.Context(), s.db, path, 11)
-	require.NoError(t, err)
-	backupElapsed := time.Since(start)
-	size, err := os.Stat(backup)
-	require.NoError(t, err)
-	start = time.Now()
-	require.NoError(t, upgradeRelaySchema(t.Context(), s.db, lookupFixture{}))
-	upgradeElapsed := time.Since(start)
-	wal, err := os.Stat(path + "-wal")
-	require.NoError(t, err)
-	require.Equal(t, 300000, scalar(t, s, `SELECT count(*) FROM outbox WHERE format_version=0 AND state='discarded' AND json_extract(result,'$.reason')='pre_082_best_effort'`))
-	t.Logf("marcadores=300000 backup=%s backup_bytes=%d upgrade=%s wal_012=%d", backupElapsed, size.Size(), upgradeElapsed, wal.Size())
-
-	copyDB, err := openExisting(backup)
-	require.NoError(t, err)
-	defer copyDB.Close()
-	_, err = copyDB.Exec("PRAGMA journal_mode=WAL; PRAGMA wal_checkpoint(TRUNCATE)")
-	require.NoError(t, err)
-	start = time.Now()
-	_, err = copyDB.Exec("ALTER TABLE outbox ADD COLUMN format_version INTEGER NOT NULL DEFAULT 0 CHECK(format_version>=0)")
-	require.NoError(t, err)
-	formatElapsed := time.Since(start)
-	formatWAL, err := os.Stat(backup + "-wal")
-	require.NoError(t, err)
-	t.Logf("check_format=%s wal_format=%d", formatElapsed, formatWAL.Size())
-	_, err = copyDB.Exec("ALTER TABLE outbox ADD COLUMN relay_generation INTEGER NOT NULL DEFAULT 1 CHECK(relay_generation>0); PRAGMA wal_checkpoint(TRUNCATE)")
-	require.NoError(t, err)
-	start = time.Now()
-	_, err = copyDB.Exec(`CREATE INDEX idx_outbox_relay_due ON outbox(profile_id,destination_id,relay_generation,next_attempt_at,id)
-		WHERE format_version>0 AND state IN ('pending','retryable');
-		CREATE INDEX idx_outbox_relay_capacity ON outbox(profile_id,destination_id,relay_generation,created_at,id)
-		WHERE format_version>0 AND state='failed' AND json_extract(result,'$.reason')='queue_capacity'`)
-	require.NoError(t, err)
-	indexElapsed := time.Since(start)
-	indexWAL, err := os.Stat(backup + "-wal")
-	require.NoError(t, err)
-	t.Logf("indices_parciais=%s wal_indices=%d", indexElapsed, indexWAL.Size())
-}
-
 // TestRelayFullCompletionKeepsClaim proves an accepted HTTP response cannot hide a failed CAS.
 func TestRelayFullCompletionKeepsClaim(t *testing.T) {
 	s, _ := relayStoreFixture(t)
@@ -943,31 +729,6 @@ func TestRelayQueueStatusAbsent(t *testing.T) {
 	require.Empty(t, reason)
 }
 
-// TestRelayObsoleteArchiveLayout rejects pre-D1(a) v12 even without its obsolete index.
-func TestRelayObsoleteArchiveLayout(t *testing.T) {
-	s, _, _ := migrationDB(t, 12)
-	execSQL(t, s, `DROP TRIGGER trg_relay_archive_sent;
-		DROP TABLE relay_sent_archive;
-		CREATE TABLE relay_sent_archive (
-			id TEXT PRIMARY KEY NOT NULL,
-			profile_id INTEGER NOT NULL REFERENCES listening_profiles(id) ON DELETE CASCADE,
-			destination_id TEXT NOT NULL,
-			sent_at INTEGER NOT NULL,
-			attempt_count INTEGER NOT NULL,
-			http_status INTEGER
-		);
-		CREATE TRIGGER trg_relay_archive_sent BEFORE DELETE ON outbox
-		WHEN OLD.state='sent' AND OLD.format_version>0 AND OLD.destination_id='relay:'||OLD.profile_id
-		AND EXISTS (SELECT 1 FROM listening_profiles WHERE id=OLD.profile_id)
-		BEGIN
-			INSERT INTO relay_sent_archive
-			VALUES(OLD.id,OLD.profile_id,OLD.destination_id,OLD.closed_at,OLD.attempt_count,json_extract(OLD.result,'$.status'));
-		END;`)
-	require.Equal(t, 12, scalar(t, s, "SELECT max(version_id) FROM goose_db_version"))
-	require.Zero(t, scalar(t, s, "SELECT count(*) FROM sqlite_master WHERE name='idx_relay_sent_archive_profile'"))
-	require.Regexp(t, "incompatible v12 schema: altered (table relay_sent_archive|trigger trg_relay_archive_sent)", checkDatabase(s.db).Error())
-}
-
 // TestRelayLegacyDNSFailureKeepsRetryScheduled covers a blank install before DNS is available.
 func TestRelayLegacyDNSFailureKeepsRetryScheduled(t *testing.T) {
 	s, _, _ := migrationDB(t, currentSchemaVersion)
@@ -990,8 +751,8 @@ func TestRelayIDNAExceptionAuthority(t *testing.T) {
 	require.Equal(t, "https://xn--bcher-kva.example/prefix", url)
 }
 
-// TestRelayComposeHostnameUpgrade covers canonicalization and exception seeding for service aliases.
-func TestRelayComposeHostnameUpgrade(t *testing.T) {
+// TestRelayComposeHostnameSeed covers canonicalization and exception seeding for service aliases.
+func TestRelayComposeHostnameSeed(t *testing.T) {
 	ctx := t.Context()
 	raw, authority := "http://multi_scrobbler:9078/x", "multi_scrobbler:9078"
 	canonical, key, err := canonicalRelay(raw)
@@ -1002,19 +763,17 @@ func TestRelayComposeHostnameUpgrade(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, authority, key)
 
-	s, _, _ := migrationDB(t, 11)
+	s, _, _ := migrationDB(t, currentSchemaVersion)
 	testfixtures.Profile(t, s, 1, "one", "One", 0)
-	execSQL(t, s, "UPDATE users SET role='admin' WHERE id=1")
-	execSQL(t, s, "INSERT INTO profile_relays VALUES(?,?,?)", 1, raw, "fictional")
-	dns := lookupFixture{"multi_scrobbler": {netip.MustParseAddr("10.1.2.3")}}
-	require.NoError(t, upgradeRelaySchema(ctx, s.db, dns))
+	execSQL(t, s, "UPDATE users SET role='admin',status='active',password=X'01' WHERE id=1")
+	require.NoError(t, s.initializeLegacyRelay(ctx, raw, "fictional", lookupFixture{"multi_scrobbler": {netip.MustParseAddr("10.1.2.3")}}))
 	require.Equal(t, 1, scalar(t, s, "SELECT count(*) FROM relay_destinations WHERE profile_id=1 AND pause_class IS NULL"))
 	require.Equal(t, 2, scalar(t, s, "SELECT count(*) FROM relay_allowlist WHERE host_port='multi_scrobbler:9078' AND origin='seeded'"))
 }
 
 // TestRelayStartupKeepsLocalPauses verifies that global access only clears matching denials.
 func TestRelayStartupKeepsLocalPauses(t *testing.T) {
-	s, _, _ := migrationDB(t, 12)
+	s, _, _ := migrationDB(t, currentSchemaVersion)
 	cases := []struct {
 		pause string
 		keep  bool

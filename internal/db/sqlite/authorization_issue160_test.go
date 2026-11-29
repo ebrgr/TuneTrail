@@ -8,7 +8,6 @@ import (
 	"github.com/ebrgr/TuneTrail/internal/models"
 	"github.com/ebrgr/TuneTrail/internal/testfixtures"
 	"github.com/stretchr/testify/require"
-	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -126,56 +125,18 @@ func TestAccessChangesUseCurrentSession160(t *testing.T) {
 	require.ErrorIs(t, s.UpdateAccountAccess(ctx, userSession.ID, root.ID, models.UserRoleAdmin, "active"), db.ErrConflict)
 }
 
-// TestActiveGuardUpgrade160 verifies the v5 upgrade, backup and restart without
-// rewriting previous migration SQL or relying on the service's count check.
-func TestActiveGuardUpgrade160(t *testing.T) {
+// TestActiveGuard160 verifies that only administrators able to sign in count towards the last-administrator
+// guard of the database, without relying on the service's count check.
+func TestActiveGuard160(t *testing.T) {
 	ctx := context.Background()
-	s, p, _ := migrationDB(t, 5)
+	s, _, _ := migrationDB(t, currentSchemaVersion)
 	root, err := s.SaveUser(ctx, db.SaveUserOpts{Username: "root", Password: "test-password", Role: models.UserRoleAdmin})
 	require.NoError(t, err)
-	// At schema 5 the store would query columns added later, so the pending account and profile are written directly.
+	// A pending account holding the administrator role cannot sign in, so it does not protect anyone.
 	testfixtures.Profile(t, s, 50, "pending", "Pending", 0)
 	require.NoError(t, s.Exec(`UPDATE users SET role='admin' WHERE id=?`, 50))
-	_, err = p.Up(ctx)
-	require.NoError(t, err)
-	require.Error(t, s.Exec(`UPDATE users SET role='user' WHERE id=?`, root.ID))
-	require.Error(t, s.Exec(`UPDATE users SET status='pending',password=X'' WHERE id=?`, root.ID))
-	require.Error(t, s.Exec(`DELETE FROM users WHERE id=?`, root.ID))
+	require.ErrorContains(t, s.Exec(`UPDATE users SET role='user' WHERE id=?`, root.ID), "Last administrator")
+	require.ErrorContains(t, s.Exec(`UPDATE users SET status='pending',password=X'' WHERE id=?`, root.ID), "Last administrator")
+	require.ErrorContains(t, s.Exec(`DELETE FROM users WHERE id=?`, root.ID), "Last administrator")
 	require.NoError(t, checkDatabase(s.db))
-}
-
-// TestAuthorizationBackup160 validates a v5 snapshot and migration restart on a restored copy.
-func TestAuthorizationBackup160(t *testing.T) {
-	ctx := context.Background()
-	s, _, source := migrationDB(t, 5)
-	root, err := s.SaveUser(ctx, db.SaveUserOpts{Username: "root", Password: "test-password", Role: models.UserRoleAdmin})
-	require.NoError(t, err)
-	dir := t.TempDir()
-	target := filepath.Join(dir, "tunetrail.db")
-	require.NoError(t, copyDatabase(source, target))
-	_, err = bootstrap(dir, true)
-	require.NoError(t, err)
-	copies, err := filepath.Glob(target + ".pre-authorization-*.bak")
-	require.NoError(t, err)
-	require.Len(t, copies, 1)
-	saved, err := openExisting(copies[0])
-	require.NoError(t, err)
-	version, err := schemaVersion(saved)
-	require.NoError(t, err)
-	require.Equal(t, 5, version)
-	require.NoError(t, checkDatabase(saved))
-	require.NoError(t, saved.Close())
-	restored := t.TempDir()
-	require.NoError(t, copyDatabase(copies[0], filepath.Join(restored, "tunetrail.db")))
-	restoredPath, err := bootstrap(restored, true)
-	require.NoError(t, err)
-	conn, err := openExisting(restoredPath)
-	require.NoError(t, err)
-	defer conn.Close()
-	require.NoError(t, checkDatabase(conn))
-	var n int
-	require.NoError(t, conn.QueryRow(`SELECT COUNT(*) FROM users WHERE id=? AND role='admin' AND status='active'`, root.ID).Scan(&n))
-	require.Equal(t, 1, n)
-	_, err = bootstrap(restored, true)
-	require.NoError(t, err)
 }

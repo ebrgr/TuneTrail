@@ -71,28 +71,17 @@ func newDatabase(allowCreate bool) (*Sqlite, error) {
 	return &Sqlite{db: db, absenceKinds: defaultAbsenceKinds}, nil
 }
 
-// NewInMemory opens an isolated in-memory SQLite database and runs migrations.
-// Each call produces an independent database, making it safe for parallel tests.
+// NewInMemory opens an isolated in-memory SQLite database with the current schema, copied from a
+// per-process template. Each call produces an independent database, making it safe for parallel tests.
 // Not intended for production use.
 func NewInMemory() (*Sqlite, error) {
-	return NewInMemoryAtVersion(currentSchemaVersion)
-}
-
-// NewInMemoryAtVersion opens an isolated schema for historical migration fixtures. The current
-// version is copied from a per-process template; older versions run their migrations.
-func NewInMemoryAtVersion(version int64) (*Sqlite, error) {
 	memoryMu.Lock()
 	defer memoryMu.Unlock()
 	sqldb, err := openMemory(memoryDSN())
 	if err != nil {
 		return nil, fmt.Errorf("sqlite.NewInMemory: %w", err)
 	}
-	if version == currentSchemaVersion {
-		err = copyMemoryTemplate(context.Background(), sqldb)
-	} else {
-		err = migrateMemory(sqldb, version)
-	}
-	if err != nil {
+	if err := copyMemoryTemplate(context.Background(), sqldb); err != nil {
 		sqldb.Close()
 		return nil, fmt.Errorf("sqlite.NewInMemory: %w", err)
 	}

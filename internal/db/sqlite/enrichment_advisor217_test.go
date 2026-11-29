@@ -241,21 +241,3 @@ func TestAdvisor217RelistenRestoresRecordingAndArtist(t *testing.T) {
 		}
 	}
 }
-
-// TestAdvisor217PreviewMissingColumn rejects preview layouts that reused version 27.
-func TestAdvisor217PreviewMissingColumn(t *testing.T) {
-	for _, column := range []string{"group_mbid", "partial"} {
-		t.Run(column, func(t *testing.T) {
-			dir := t.TempDir()
-			path, err := bootstrapAtVersion(dir, true, 27)
-			require.NoError(t, err)
-			db, err := openExisting(path)
-			require.NoError(t, err)
-			defer db.Close()
-			_, err = db.Exec(`ALTER TABLE enrichment_absences DROP COLUMN ` + column)
-			require.NoError(t, err)
-			_, err = schemaVersion(db)
-			require.ErrorContains(t, err, "ISSUE-174 development preview")
-		})
-	}
-}

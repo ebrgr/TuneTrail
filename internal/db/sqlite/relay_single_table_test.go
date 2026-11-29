@@ -5,8 +5,6 @@ import (
 	"fmt"
 	"net/netip"
 	"path/filepath"
-	"slices"
-	"strings"
 	"testing"
 	"time"
 
@@ -73,7 +71,8 @@ type relayWriter struct {
 // relayWriters pairs the schema 29 triggers with the current single statement writers.
 func relayWriters(t *testing.T) (before, after relayWriter) {
 	t.Helper()
-	old, _, _ := migrationDB(t, 29)
+	// The reference side is the schema 29 of the archived chain, with its synchronization triggers.
+	old := chainStore(t, 29)
 	current, _, _ := migrationDB(t, currentSchemaVersion)
 	before = relayWriter{store: old, state: relayState29, save: func(t *testing.T, profile int, url, token string) error {
 		return saveRelayBefore30(t, old, profile, url, token)
@@ -385,82 +384,6 @@ func TestRelaySingleTableSchema(t *testing.T) {
 	require.ErrorContains(t, checkDatabase(s.db), "unexpected table profile_relays")
 }
 
-// The five triggers that only synchronized the two relay tables.
-var relaySyncTriggers = []string{"trg_relay_destination_delete", "trg_relay_destination_insert", "trg_relay_destination_update",
-	"trg_relay_draft_change", "trg_relay_draft_insert"}
-
-// seedRelayQueue configures, on schema 29, every kind of relay state with queued work.
-// Profile 1 is approved with an open item; 2 is a paused draft; 3 was removed; 4 holds only a permission.
-func seedRelayQueue(t *testing.T, s *Sqlite) {
-	t.Helper()
-	for id := 3; id <= 4; id++ {
-		testfixtures.Profile(t, s, id, fmt.Sprintf("relay%d", id), "Relay", 0)
-	}
-	// Queued work needs accepted receipts. They are resolved while no relay exists, because the current
-	// resolver reads the relay only for receipts admitted under one.
-	execSQL(t, s, `DELETE FROM profile_relays`)
-	if scalar(t, s, `SELECT count(*) FROM ingest_events WHERE profile_id=1 AND state='accepted'`) < 2 {
-		// Schema 29 keeps the review setting in its own table, while the current resolver reads the profile
-		// column (ISSUE-206). The column exists only while the fixture resolves; the upgrade validates the layout.
-		execSQL(t, s, `INSERT INTO profile_ingest_review(profile_id,review) VALUES(1,0)
-			ON CONFLICT(profile_id) DO UPDATE SET review=0;
-			ALTER TABLE listening_profiles ADD COLUMN ingest_review INTEGER NOT NULL DEFAULT 0`)
-		// The current resolver also reads the rule tables of schema 32 (ISSUE-193); both stay empty and leave too.
-		execSQL(t, s, `CREATE TABLE metadata_rules(id INTEGER,revision INTEGER,profile_id INTEGER,position INTEGER,field TEXT,
-			operation TEXT,pattern TEXT,replacement TEXT,client TEXT,active INTEGER);
-			CREATE TABLE ingest_normalizations(receipt_id TEXT,result TEXT,received_used INTEGER)`)
-		for i, id := range []string{"queue-first", "queue-second"} {
-			relayReceipt(t, s, 1, id, time.Unix(int64(1600000000+3600*i), 0))
-		}
-		resolveOccurrenceFixture(t, s, nil)
-		resolveOccurrenceFixture(t, s, nil)
-		require.Equal(t, 2, scalar(t, s, `SELECT count(*) FROM ingest_events WHERE profile_id=1 AND state='accepted'`))
-		execSQL(t, s, `ALTER TABLE listening_profiles DROP COLUMN ingest_review;
-			DROP TABLE metadata_rules; DROP TABLE ingest_normalizations`)
-	}
-	// The delete trigger keeps a destination row, so both tables are emptied in this order.
-	execSQL(t, s, `DELETE FROM profile_relays`)
-	execSQL(t, s, `DELETE FROM relay_destinations`)
-	require.NoError(t, saveRelayBefore30(t, s, 1, "https://relay.test/prefix", "fictional-one"))
-	require.NoError(t, saveRelayBefore30(t, s, 2, "https://else.test", "fictional-two"))
-	require.NoError(t, saveRelayBefore30(t, s, 3, "https://gone.test", "fictional-three"))
-	require.NoError(t, saveRelayBefore30(t, s, 3, "", ""))
-	require.NoError(t, s.SetRelayPermission(t.Context(), 4, RelayPermission{HostPort: "relay.test:80", HTTP: true}))
-	require.NoError(t, s.SetRelayPermission(t.Context(), 1,
-		RelayPermission{HostPort: "relay.test:443", Prefix: netip.MustParsePrefix("10.0.0.1/32"), Private: true}))
-	execSQL(t, s, `UPDATE relay_destinations SET awaiting_approval=0,generation=4,config_version=9,work_version=3,last_claim_at=12 WHERE profile_id=1;
-		UPDATE relay_destinations SET pause_class='server',paused_until=77,backoff_count=2,lease_owner='sender',lease_until=95 WHERE profile_id=2`)
-	now := time.Now().Unix()
-	execSQL(t, s, `INSERT INTO integrations(id,profile_id,source_type,created_at) VALUES('relay:1',1,'listenbrainz-relay',0)
-		ON CONFLICT(id) DO NOTHING`)
-	// Queue the accepted listen under the current generation and keep one item of an older destination.
-	execSQL(t, s, `DELETE FROM outbox WHERE profile_id=1`)
-	for i, item := range []struct {
-		id, state  string
-		generation int
-	}{{"queued", "pending", 4}, {"stale", "retryable", 3}} {
-		execSQL(t, s, `INSERT INTO outbox(id,profile_id,destination_id,event_id,operation,delivery_key,state,created_at,next_attempt_at,format_version,relay_generation)
-			SELECT ?1,1,'relay:1',event_id,'listen',?1,?2,?3,?3,1,?4 FROM ingest_events
-			WHERE profile_id=1 AND state='accepted' ORDER BY receipt_id LIMIT 1 OFFSET ?5`, item.id, item.state, now, item.generation, i)
-	}
-	require.Equal(t, 1, scalar(t, s, `SELECT open_count FROM relay_destinations WHERE profile_id=1`))
-	require.Equal(t, 2, scalar(t, s, `SELECT count(*) FROM outbox WHERE profile_id=1`))
-}
-
-// relayUpgradeDigests reads the relays and every table the delivery queue depends on.
-func relayUpgradeDigests(t *testing.T, s *Sqlite, state string) map[string]any {
-	t.Helper()
-	digests := map[string]any{}
-	for profile := 1; profile <= 4; profile++ {
-		digests[fmt.Sprintf("relay %d", profile)] = relayState(t, s, state, profile)
-	}
-	for _, table := range []string{"outbox", "integrations", "relay_allowlist", "ingest_events", "sessions", "api_keys"} {
-		columns := strings.Join(tableColumns(t, s, table), ",")
-		digests[table] = queryDigest(t, s.db, fmt.Sprintf(`SELECT %s FROM %s ORDER BY %s`, columns, table, columns))
-	}
-	return digests
-}
-
 // upgradeThroughBootstrap runs the production upgrade on a copy and returns the published database.
 func upgradeThroughBootstrap(t *testing.T, dir string) *Sqlite {
 	t.Helper()
@@ -475,54 +398,6 @@ func upgradeThroughBootstrap(t *testing.T, dir string) *Sqlite {
 	require.Equal(t, 1, scalar(t, upgraded, `PRAGMA foreign_keys`))
 	require.Zero(t, scalar(t, upgraded, `SELECT count(*) FROM pragma_foreign_key_check`))
 	return upgraded
-}
-
-// requireUsableRelay delivers the queued item with the preserved credentials and admits a new listen.
-func requireUsableRelay(t *testing.T, s *Sqlite) {
-	t.Helper()
-	now := time.Now().Add(time.Minute)
-	batch, err := s.ClaimRelayBatch(t.Context(), now)
-	require.NoError(t, err)
-	require.EqualValues(t, 1, batch.Profile)
-	require.Len(t, batch.Items, 1)
-	require.Equal(t, "queued", batch.Items[0].ID)
-	require.EqualValues(t, 4, batch.Generation)
-	require.EqualValues(t, 9, batch.ConfigVersion)
-	url, token, _, err := s.RelayTarget(t.Context(), batch)
-	require.NoError(t, err)
-	require.Equal(t, []string{"https://relay.test/prefix", "fictional-one"}, []string{url, token})
-	require.Equal(t, 1, scalar(t, s, `SELECT count(*) FROM outbox WHERE id='stale' AND state='failed'
-		AND json_extract(result,'$.reason')='destination_changed'`))
-	// The rewritten admission trigger captures the approved generation only.
-	relayReceipt(t, s, 1, "after-upgrade", now)
-	relayReceipt(t, s, 2, "draft-after-upgrade", now)
-	require.Equal(t, 4, scalar(t, s, `SELECT relay_admission_generation FROM ingest_events WHERE receipt_id='after-upgrade'`))
-	require.Equal(t, 1, scalar(t, s, `SELECT count(*) FROM ingest_events WHERE receipt_id='draft-after-upgrade' AND relay_admission_generation IS NULL`))
-}
-
-// TestBootstrapRelaySingleTableFromV29 upgrades a database with relays and queued work through bootstrap.
-func TestBootstrapRelaySingleTableFromV29(t *testing.T) {
-	source, up, filename := seedSlimHistory(t)
-	require.NoError(t, up(29))
-	seedRelayQueue(t, source)
-	dir := t.TempDir()
-	path := filepath.Join(dir, "tunetrail.db")
-	require.NoError(t, copyDatabase(filename, path))
-	relays := relayUpgradeDigests(t, source, relayState29)
-	listens := listenAndCatalogDigests(t, source)
-
-	upgraded := upgradeThroughBootstrap(t, dir)
-	require.Equal(t, relays, relayUpgradeDigests(t, upgraded, relayState30))
-	require.Equal(t, listens, listenAndCatalogDigests(t, upgraded))
-	backups, err := filepath.Glob(path + ".pre-ingest-*.bak")
-	require.NoError(t, err)
-	require.Len(t, backups, 1)
-	backup, err := openExisting(backups[0])
-	require.NoError(t, err)
-	defer backup.Close()
-	require.NoError(t, checkDatabase(backup))
-	require.Equal(t, relays, relayUpgradeDigests(t, &Sqlite{db: backup}, relayState29))
-	requireUsableRelay(t, upgraded)
 }
 
 // koitoV2 is a Koito v2 database with 300 listens and what its upgrade must keep.
@@ -584,121 +459,14 @@ func (v2 koitoV2) requireCatalog(t *testing.T, s *Sqlite) {
 }
 
 // TestBootstrapRelaySingleTableFromV2 follows a Koito v2 database to the current schema, with a relay
-// configured on the way (schema 29) or by the environment on the first start of the final schema.
+// configured by the environment on the first start.
 func TestBootstrapRelaySingleTableFromV2(t *testing.T) {
-	t.Run("relay configured at schema 29", func(t *testing.T) {
-		v2 := seedKoitoV2(t, 2)
-		path, err := bootstrapAtVersion(v2.dir, false, 29)
-		require.NoError(t, err)
-		conn, err := openExisting(path)
-		require.NoError(t, err)
-		source := &Sqlite{db: conn}
-		v2.requireListens(t, source)
-		v2.requireCatalog(t, source)
-		seedRelayQueue(t, source)
-		relays := relayUpgradeDigests(t, source, relayState29)
-		listens := listenAndCatalogDigests(t, source)
-		require.NoError(t, conn.Close())
-
-		upgraded := upgradeThroughBootstrap(t, v2.dir)
-		require.Equal(t, relays, relayUpgradeDigests(t, upgraded, relayState30))
-		require.Equal(t, listens, listenAndCatalogDigests(t, upgraded))
-		v2.requireListens(t, upgraded)
-		require.NoError(t, upgraded.SetIngestReview(t.Context(), 1, false))
-		requireUsableRelay(t, upgraded)
-	})
-	t.Run("relay from the environment", func(t *testing.T) {
-		v2 := seedKoitoV2(t, 1)
-		upgraded := upgradeThroughBootstrap(t, v2.dir)
-		require.NoError(t, upgraded.InitializeLegacyRelay(t.Context(), "HTTPS://8.8.8.8:443/prefix", "fictional"))
-		url, token, err := upgraded.GetProfileRelay(t.Context(), 1)
-		require.NoError(t, err)
-		require.Equal(t, []string{"https://8.8.8.8/prefix", "fictional"}, []string{url, token})
-		v2.requireListens(t, upgraded)
-		v2.requireCatalog(t, upgraded)
-	})
-}
-
-// TestRelaySingleTableMigrationSchema compares both schemas object by object and keeps trigger order.
-func TestRelaySingleTableMigrationSchema(t *testing.T) {
-	s, provider, _ := migrationDB(t, 29)
-	objects := func() map[string]string {
-		rows, err := s.db.Query(`SELECT type||' '||name,coalesce(sql,'') FROM sqlite_schema`)
-		require.NoError(t, err)
-		defer rows.Close()
-		result := map[string]string{}
-		for rows.Next() {
-			var name, ddl string
-			require.NoError(t, rows.Scan(&name, &ddl))
-			result[name] = ddl
-		}
-		require.NoError(t, rows.Err())
-		return result
-	}
-	before, order := objects(), creationOrder(t, s)
-	_, err := provider.UpTo(t.Context(), 30)
+	v2 := seedKoitoV2(t, 1)
+	upgraded := upgradeThroughBootstrap(t, v2.dir)
+	require.NoError(t, upgraded.InitializeLegacyRelay(t.Context(), "HTTPS://8.8.8.8:443/prefix", "fictional"))
+	url, token, err := upgraded.GetProfileRelay(t.Context(), 1)
 	require.NoError(t, err)
-	after := objects()
-	var removed, changed []string
-	for name, ddl := range before {
-		got, ok := after[name]
-		switch {
-		case !ok:
-			removed = append(removed, name)
-		case got != ddl:
-			changed = append(changed, name)
-		}
-	}
-	for name := range after {
-		require.Contains(t, before, name, "migration 030 adds no object")
-	}
-	slices.Sort(removed)
-	slices.Sort(changed)
-	want := []string{"table profile_relays"}
-	for _, trigger := range relaySyncTriggers {
-		want = append(want, "trigger "+trigger)
-	}
-	require.Equal(t, want, removed)
-	require.Equal(t, []string{"table relay_destinations", "trigger trg_relay_admission_generation"}, changed)
-	order = slices.DeleteFunc(order, func(line string) bool { return strings.HasPrefix(line, "profile_relays ") })
-	require.Equal(t, order, creationOrder(t, s))
-	require.NoError(t, checkDatabase(s.db))
-	_, err = provider.DownTo(t.Context(), 29)
-	require.ErrorContains(t, err, "restore_verified_backup")
-	require.Equal(t, 30, scalar(t, s, `SELECT max(version_id) FROM goose_db_version`))
-}
-
-// TestRelaySingleTableMigrationRefusals keeps schema 29 untouched when the upgrade cannot be trusted.
-func TestRelaySingleTableMigrationRefusals(t *testing.T) {
-	for _, tc := range []struct{ name, damage, repair, message string }{
-		{"relay without queue state", `DELETE FROM relay_destinations WHERE profile_id=2`,
-			`INSERT INTO relay_destinations(profile_id,awaiting_approval) VALUES(2,1)`, "relay_destination_missing"},
-		// The final foreign key check cannot create its table while this one exists on the connection.
-		{"late failure", `CREATE TEMP TABLE migration205_check(blocker)`, `DROP TABLE temp.migration205_check`, "migration205_check"},
-		{"broken relationship", `PRAGMA foreign_keys=OFF;
-			INSERT INTO occurrence_credits(occurrence_id,position,name) VALUES(987654,0,'Orphan'); PRAGMA foreign_keys=ON`,
-			`DELETE FROM occurrence_credits WHERE occurrence_id=987654`, "CHECK constraint failed"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			s, up, _ := seedSlimHistory(t)
-			require.NoError(t, up(29))
-			seedRelayQueue(t, s)
-			execSQL(t, s, tc.damage)
-			snapshot := func() map[string][32]byte {
-				state := map[string][32]byte{"schema": queryDigest(t, s.db, `SELECT type,name,sql FROM sqlite_schema ORDER BY type,name`)}
-				for _, table := range schemaNames(t, s, "table") {
-					columns := strings.Join(tableColumns(t, s, table), ",")
-					state[table] = queryDigest(t, s.db, fmt.Sprintf(`SELECT %s FROM %s ORDER BY %s`, columns, table, columns))
-				}
-				return state
-			}
-			before := snapshot()
-			require.ErrorContains(t, up(30), tc.message)
-			require.Equal(t, before, snapshot())
-			require.Equal(t, 29, scalar(t, s, `SELECT max(version_id) FROM goose_db_version`))
-			execSQL(t, s, tc.repair)
-			require.NoError(t, up(30))
-			require.NoError(t, checkDatabase(s.db))
-		})
-	}
+	require.Equal(t, []string{"https://8.8.8.8/prefix", "fictional"}, []string{url, token})
+	v2.requireListens(t, upgraded)
+	v2.requireCatalog(t, upgraded)
 }

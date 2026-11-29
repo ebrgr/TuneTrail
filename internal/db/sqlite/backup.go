@@ -43,54 +43,13 @@ func backupBeforeProfiles(ctx context.Context, conn *sql.DB, databasePath string
 	return filename, nil
 }
 
-// backupBeforeUpgrade snapshots each supported source with its committed WAL.
+// backupBeforeUpgrade snapshots each supported source with its committed WAL: a Koito database before the
+// consolidated migration, or the consolidated schema before a later one.
 func backupBeforeUpgrade(ctx context.Context, conn *sql.DB, databasePath string, version int) (string, error) {
 	if version < 3 {
 		return backupBeforeProfiles(ctx, conn, databasePath)
 	}
-	pattern := ".pre-ingest-*.bak"
-	if version == 4 {
-		pattern = ".pre-accounts-*.bak"
-	}
-	if version == 5 {
-		pattern = ".pre-authorization-*.bak"
-	}
-	// Snapshot the pre-token schema before installing the credential table.
-	if version == 6 {
-		pattern = ".pre-account-tokens-*.bak"
-	}
-	// Keep the v7 snapshot separate from backups of previous upgrades.
-	if version == 7 {
-		pattern = ".pre-recording-identity-*.bak"
-	}
-	// Preserve the v8 snapshot for rollback across ingestion activation.
-	if version == 8 {
-		pattern = ".pre-ingest-activation-*.bak"
-	}
-	// Keep a dedicated snapshot for rollback to the v9 writer.
-	if version == 9 {
-		pattern = ".pre-occurrence-ingest-*.bak"
-	}
-	// Preserve the pre-cut schema when installing writer guards.
-	if version == 10 {
-		pattern = ".pre-occurrence-writer-*.bak"
-	}
-	if version == 11 {
-		pattern = ".pre-relay-delivery-*.bak"
-	}
-	// Preserve a rollback copy before adding occurrence archive mappings.
-	if version == 13 {
-		pattern = ".pre-occurrence-archive-*.bak"
-	}
-	// Preserve v14 before backfilling stable export sequence numbers.
-	if version == 14 {
-		pattern = ".pre-archive-export-boundary-*.bak"
-	}
-	// Preserve the audit-free schema and original counters before starting the claim budgets.
-	if version == 17 {
-		pattern = ".pre-ingest-reprocess-*.bak"
-	}
-	filename, err := tempDatabase(filepath.Dir(databasePath), filepath.Base(databasePath)+pattern)
+	filename, err := tempDatabase(filepath.Dir(databasePath), filepath.Base(databasePath)+".pre-upgrade-*.bak")
 	if err != nil {
 		return "", err
 	}

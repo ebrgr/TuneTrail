@@ -18,7 +18,7 @@ func seedMediaRead(t *testing.T, s *Sqlite) {
 func TestMediaReadsPropagateCountFailures(t *testing.T) {
 	for _, kind := range []string{"artist", "album", "track"} {
 		t.Run(kind, func(t *testing.T) {
-			s, _, _ := migrationDB(t, 13)
+			s, _, _ := migrationDB(t, currentSchemaVersion)
 			seedMediaRead(t, s)
 			// Metadata remains valid. Only the personal aggregate is unavailable.
 			execSQL(t, s, `ALTER TABLE listens RENAME TO unavailable_listens`)

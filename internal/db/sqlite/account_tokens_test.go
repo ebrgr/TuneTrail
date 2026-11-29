@@ -4,8 +4,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"database/sql"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -143,42 +141,6 @@ func TestAccountTokenAccessChanges162(t *testing.T) {
 			rejected()
 		})
 	}
-}
-
-// TestAccountTokenUpgrade162 verifies backup/restart and refuses a claimed v7 without its table.
-func TestAccountTokenUpgrade162(t *testing.T) {
-	s, _, source := migrationDB(t, 6)
-	ctx := context.Background()
-	_, err := s.SaveUser(ctx, db.SaveUserOpts{Username: "root", Password: "root-password", Role: models.UserRoleAdmin})
-	require.NoError(t, err)
-	require.NoError(t, s.db.Close())
-	canonical := filepath.Join(filepath.Dir(source), "tunetrail.db")
-	require.NoError(t, os.Rename(source, canonical))
-	source = canonical
-	upgraded, err := bootstrap(filepath.Dir(source), false)
-	require.NoError(t, err)
-	verify, err := sql.Open("sqlite", sqliteURI(upgraded))
-	require.NoError(t, err)
-	defer verify.Close()
-	backup, err := filepath.Glob(source + ".pre-account-tokens-*.bak")
-	require.NoError(t, err)
-	require.Len(t, backup, 1)
-	old, err := sql.Open("sqlite", sqliteURI(backup[0]))
-	require.NoError(t, err)
-	defer old.Close()
-	require.NoError(t, checkDatabase(old))
-	version, err := schemaVersion(old)
-	require.NoError(t, err)
-	require.Equal(t, 6, version)
-	version, err = schemaVersion(verify)
-	require.NoError(t, err)
-	require.Equal(t, currentSchemaVersion, version)
-	require.NoError(t, checkDatabase(verify))
-	_, err = bootstrap(filepath.Dir(source), false)
-	require.NoError(t, err)
-	_, err = verify.Exec(`DROP TABLE account_tokens`)
-	require.NoError(t, err)
-	require.ErrorContains(t, checkDatabase(verify), "account_tokens")
 }
 
 // TestAccountTokenWAL162 checks single consumption and competing confirmed self-deletions.

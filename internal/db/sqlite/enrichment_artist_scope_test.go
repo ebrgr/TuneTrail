@@ -10,38 +10,20 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestEnrichmentReceivedArtistProjection checks the v23 backfill, live writes,
+// TestEnrichmentReceivedArtistProjection checks the projection written for each accepted receipt, the
 // precedence by credit, and receipt deletion on the indexed lookup.
 func TestEnrichmentReceivedArtistProjection(t *testing.T) {
-	s, migration, _ := migrationDB(t, 20)
-	seedIdentityHistory(t, s)
-	execSQL(t, s, `DELETE FROM ingest_events WHERE mode='shadow' AND event_id IS NULL`)
-	_, err := migration.UpTo(t.Context(), 23)
-	require.NoError(t, err)
+	s := convertedOccurrenceFixture(t)
 	duet := ingest.Snapshot{Title: "Projected duet", Artist: "A & B", ArtistNames: []string{"A", "B"}, ArtistMbidMappings: []ingest.ArtistMapping{{Name: "A", MBID: knownArtist174}}}
-	// A receipt accepted by the schema 23 writer, in the layout that release stored.
-	const old = "projection-old"
-	encoded, digest := ingest.Item{Snapshot: duet}.Encode()
-	execSQL(t, s, `UPDATE relay_delivery_gate SET policy='durable';
-		INSERT INTO recordings(id) VALUES(800);
-		INSERT INTO occurrences(id,recording_id,presented_title) VALUES(800,800,'Projected duet');
-		INSERT INTO occurrence_credits VALUES(800,0,'A',NULL),(800,1,'B',NULL);
-		INSERT INTO listens(profile_id,track_id,listened_at,event_id,origin) VALUES(1,800,1700000100,'projection-event','listenbrainz_api');
-		INSERT INTO integrations(id,profile_id,source_type,created_at) VALUES('listenbrainz:1',1,'listenbrainz',0)`)
-	execSQL(t, s, `INSERT INTO ingest_events(receipt_id,profile_id,source_instance_id,schema_version,source_type,adapter_version,batch_id,item_ordinal,
-			operation,received_at,time_precision,time_semantics,original_snapshot,snapshot_digest,digest_version,mode,resolver_variant,delivery_policy,
-			state,identity_status,duplicate_decision,closed_at,resolution_version,event_id,occurrence_id,recording_id)
-		VALUES(?,1,'listenbrainz:1',1,'listenbrainz','1','seed',0,'single',0,'second','start',?,?,?,'active','occurrence','durable',
-			'accepted','resolved','different',1,1,'projection-event',800,800)`, old, string(encoded), digest, ingest.DigestVersion)
-	upgradeToCurrent(t, s)
-	require.NoError(t, s.SetIngestReview(t.Context(), 1, false))
+	first := admitOccurrenceFixture(t, s, duet, 1700000100, "projection-first")
+	resolveOccurrenceFixture(t, s, &mbz.MbzErrorCaller{})
 	// Standalone credits without catalog IDs remain unlinked. Give this fixture two linked credits.
 	for i, name := range []string{"A", "B"} {
 		artist := 500 + i
 		execSQL(t, s, `INSERT INTO artists(id) VALUES (?)`, artist)
 		execSQL(t, s, `UPDATE occurrence_credits SET artist_id=? WHERE name=?
-			AND occurrence_id=(SELECT occurrence_id FROM ingest_events WHERE receipt_id=?)`, artist, name, old)
-		execSQL(t, s, `INSERT INTO metadata_values(profile_id,artist_id,event_id,instance,value,source,observed_at,kind) VALUES(1,?,(SELECT event_id FROM ingest_events WHERE receipt_id=?),'test',?,'navidrome-subsonic','2026-01-02T00:00:00Z','mbid')`, artist, old, enrichedArtist174)
+			AND occurrence_id=(SELECT occurrence_id FROM ingest_events WHERE receipt_id=?)`, artist, name, first)
+		execSQL(t, s, `INSERT INTO metadata_values(profile_id,artist_id,event_id,instance,value,source,observed_at,kind) VALUES(1,?,(SELECT event_id FROM ingest_events WHERE receipt_id=?),'test',?,'navidrome-subsonic','2026-01-02T00:00:00Z','mbid')`, artist, first, enrichedArtist174)
 	}
 	check := func(artist int, suppressed bool) {
 		t.Helper()
@@ -56,8 +38,8 @@ func TestEnrichmentReceivedArtistProjection(t *testing.T) {
 	}
 	check(500, true)
 	check(501, false)
-	require.Equal(t, 1, scalar(t, s, `SELECT count(*) FROM enrichment_received_artist_credits WHERE receipt_id=? AND name='A'`, old))
-	execSQL(t, s, `DELETE FROM ingest_events WHERE receipt_id=?`, old)
+	require.Equal(t, 1, scalar(t, s, `SELECT count(*) FROM enrichment_received_artist_credits WHERE receipt_id=? AND name='A'`, first))
+	execSQL(t, s, `DELETE FROM ingest_events WHERE receipt_id=?`, first)
 	check(500, false)
 	live := admitOccurrenceFixture(t, s, duet, 1700000200, "projection-live")
 	resolveOccurrenceFixture(t, s, &mbz.MbzErrorCaller{})

@@ -24,32 +24,6 @@ func configuredEnrichmentFixture(t *testing.T) *Sqlite {
 	return s
 }
 
-// TestEnrichmentUpgrade leaves existing history untouched and does not enqueue a backfill.
-func TestEnrichmentUpgrade(t *testing.T) {
-	s, provider, _ := migrationDB(t, 20)
-	seedIdentityHistory(t, s)
-	execSQL(t, s, `DELETE FROM ingest_events WHERE mode='shadow' AND event_id IS NULL`)
-	_, err := provider.UpTo(t.Context(), 23)
-	require.NoError(t, err)
-	queries := []string{
-		`SELECT profile_id,track_id,listened_at,client,event_id,origin,duration_played FROM listens ORDER BY event_id`,
-		`SELECT receipt_id,original_snapshot FROM ingest_events ORDER BY receipt_id`,
-		`SELECT id,musicbrainz_id FROM artists ORDER BY id`,
-		`SELECT id,musicbrainz_id,mbid_source FROM recordings ORDER BY id`,
-	}
-	before := make([][32]byte, len(queries))
-	for i, query := range queries {
-		before[i] = queryDigest(t, s.db, query)
-	}
-	upgradeToCurrent(t, s)
-	for i, query := range queries {
-		require.Equal(t, before[i], queryDigest(t, s.db, query))
-	}
-	require.Zero(t, scalar(t, s, `SELECT count(*) FROM enrichment_jobs`))
-	require.Zero(t, scalar(t, s, `SELECT count(*) FROM metadata_values`))
-	require.NoError(t, checkDatabase(s.db))
-}
-
 func (enrichmentFixture) Instance() string { return "test-instance" }
 func (f enrichmentFixture) Lookup(ctx context.Context, r enrichment.Request) enrichment.Result {
 	return f.lookup(ctx, r)

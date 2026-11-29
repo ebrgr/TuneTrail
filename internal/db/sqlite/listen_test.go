@@ -10,7 +10,7 @@ import (
 )
 
 func TestListensPropagatesCountCancellationForEveryFilter(t *testing.T) {
-	s, _, _ := migrationDB(t, 3)
+	s, _, _ := migrationDB(t, currentSchemaVersion)
 	ctx, cancel := context.WithCancel(db.WithProfile(context.Background(), 1))
 	cancel()
 	for _, opts := range []db.GetItemsOpts{{}, {TrackID: 1}, {AlbumID: 1}, {ArtistID: 1}} {

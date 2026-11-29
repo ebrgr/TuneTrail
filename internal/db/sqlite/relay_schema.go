@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"database/sql/driver"
 	"errors"
-	"fmt"
 	"net"
 	"net/netip"
 	"net/url"
@@ -14,17 +13,13 @@ import (
 	"sync"
 	"time"
 
-	migrations "github.com/ebrgr/TuneTrail/db/migrations_sqlite"
 	"github.com/ebrgr/TuneTrail/internal/cfg"
 	"github.com/ebrgr/TuneTrail/internal/relay"
-	"github.com/pressly/goose/v3"
 	sqlite3 "modernc.org/sqlite"
 )
 
-const relayMigration = "012_relay_delivery.sql"
-
 func init() {
-	// SQL writes, including legacy bootstrap, compare endpoint identities consistently.
+	// SQL writes, including the environment relay of the first start, compare endpoint identities consistently.
 	sqlite3.MustRegisterDeterministicScalarFunction("tt_relay_canonical", 1,
 		func(_ *sqlite3.FunctionContext, values []driver.Value) (driver.Value, error) {
 			raw, _ := values[0].(string)
@@ -99,28 +94,6 @@ type relaySeed struct {
 	private                  []netip.Prefix
 	blocked, admin           bool
 	reason, category         string
-}
-
-// relaySeeds resolves endpoints before obtaining the writer reservation.
-func relaySeeds(ctx context.Context, db *sql.DB, resolver relayResolver) ([]relaySeed, error) {
-	rows, err := db.QueryContext(ctx, "SELECT r.profile_id,r.url,u.role='admin' FROM profile_relays r JOIN listening_profiles p ON p.id=r.profile_id JOIN users u ON u.id=p.user_id ORDER BY r.profile_id")
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var seeds []relaySeed
-	for rows.Next() {
-		var seed relaySeed
-		if err := rows.Scan(&seed.profile, &seed.raw, &seed.admin); err != nil {
-			return nil, err
-		}
-		seeds = append(seeds, seed)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	resolveRelaySeeds(ctx, seeds, resolver)
-	return seeds, nil
 }
 
 // resolveRelaySeeds deduplicates DNS work and bounds both concurrency and latency.
@@ -259,134 +232,6 @@ func applyRelaySeed(ctx context.Context, tx *sql.Tx, seed relaySeed) error {
 		}
 	}
 	return nil
-}
-
-// upgradeRelaySchema commits the final SQL, seeds and version marker atomically.
-func upgradeRelaySchema(ctx context.Context, db *sql.DB, resolver relayResolver) error {
-	version, err := schemaVersion(db)
-	if err != nil || version >= 12 {
-		return err
-	}
-	if version != 11 {
-		return errors.New("relay upgrade requires schema v11")
-	}
-	seeds, err := relaySeeds(ctx, db, resolver)
-	if err != nil {
-		return err
-	}
-	ddl, err := migrations.Files.ReadFile(relayMigration)
-	if err != nil {
-		return err
-	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	if err := bootstrapPhase("relay-before-ddl"); err != nil {
-		return err
-	}
-	if _, err = tx.ExecContext(ctx, strings.SplitN(string(ddl), "-- +goose Down", 2)[0]); err != nil {
-		return fmt.Errorf("apply relay schema: %w", err)
-	}
-	if err := bootstrapPhase("relay-after-ddl"); err != nil {
-		return err
-	}
-	for _, seed := range seeds {
-		if seed.blocked {
-			var unchanged bool
-			err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM profile_relays WHERE profile_id=? AND url=?)", seed.profile, seed.raw).Scan(&unchanged)
-			if err != nil {
-				return err
-			}
-			if unchanged {
-				if err := applyRelaySeed(ctx, tx, seed); err != nil {
-					return err
-				}
-			}
-			continue
-		}
-		updated, err := tx.ExecContext(ctx, "UPDATE profile_relays SET url=? WHERE profile_id=? AND url=?", seed.canonical, seed.profile, seed.raw)
-		if err != nil {
-			return err
-		}
-		n, err := updated.RowsAffected()
-		if err != nil {
-			return err
-		}
-		if n != 1 {
-			continue
-		}
-		if err := applyRelaySeed(ctx, tx, seed); err != nil {
-			return err
-		}
-	}
-	if err := bootstrapPhase("relay-after-seed"); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, "INSERT INTO goose_db_version(version_id,is_applied) VALUES(12,1)"); err != nil {
-		return err
-	}
-	if err := bootstrapPhase("relay-before-commit"); err != nil {
-		return err
-	}
-	if err := tx.Commit(); err != nil {
-		return err
-	}
-	for _, seed := range seeds {
-		relay.LogDiagnostic(ctx, seed.profile, relay.Describe(seed.raw, seed.reason, seed.category), time.Now())
-	}
-	return nil
-}
-
-// listensRebuildVersion is the migration that rebuilds listens, the parent of receipts, deliveries,
-// restore data and metadata (ISSUE-206).
-const listensRebuildVersion = 31
-
-// upToWithoutForeignKeys applies the migrations up to version with enforcement off. DROP TABLE deletes the
-// rows first, which would cascade into every child, and the setting cannot change inside the migration
-// transaction. The pool must hold a single connection; the migration refuses to run otherwise, and checks
-// every foreign key before committing. Enforcement is restored even when the migration fails.
-func upToWithoutForeignKeys(db *sql.DB, version int64) (err error) {
-	var enforced int
-	if err := db.QueryRow(`PRAGMA foreign_keys`).Scan(&enforced); err != nil {
-		return err
-	}
-	if _, err := db.Exec(`PRAGMA foreign_keys=OFF`); err != nil {
-		return err
-	}
-	defer func() {
-		_, restoreErr := db.Exec(fmt.Sprintf(`PRAGMA foreign_keys=%d`, enforced))
-		err = errors.Join(err, restoreErr)
-	}()
-	return goose.UpTo(db, ".", version)
-}
-
-// migrateDatabaseToVersion retains the relay seed transaction for historical fixtures.
-func migrateDatabaseToVersion(db *sql.DB, targetVersion int) error {
-	// Preserve the custom relay seed transaction before applying later SQL migrations.
-	version, err := goose.EnsureDBVersion(db)
-	if err != nil {
-		return err
-	}
-	if version < 11 {
-		if err := goose.UpTo(db, ".", 11); err != nil {
-			return err
-		}
-	}
-	if err := upgradeRelaySchema(context.Background(), db, net.DefaultResolver); err != nil {
-		return err
-	}
-	// Only the rebuild itself runs without enforcement; the migrations around it keep it.
-	if version < listensRebuildVersion && targetVersion >= listensRebuildVersion {
-		if err := goose.UpTo(db, ".", listensRebuildVersion-1); err != nil {
-			return err
-		}
-		if err := upToWithoutForeignKeys(db, listensRebuildVersion); err != nil {
-			return err
-		}
-	}
-	return goose.UpTo(db, ".", int64(targetVersion))
 }
 
 // ActivateRelayDelivery lifts startup-dependent pauses before the service accepts requests.

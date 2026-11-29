@@ -52,7 +52,7 @@ func TestIngestBetweenDeleteReviewAndConfirmRejectsStalePlan(t *testing.T) {
 
 // TestDeferredConstraintFailureAtCommitLeavesNoPartialWrite validates SQLite rollback at commit.
 func TestDeferredConstraintFailureAtCommitLeavesNoPartialWrite(t *testing.T) {
-	s, _, _ := migrationDB(t, 3)
+	s, _, _ := migrationDB(t, currentSchemaVersion)
 	ctx := context.Background()
 	tx, err := s.db.BeginTx(ctx, nil)
 	require.NoError(t, err)

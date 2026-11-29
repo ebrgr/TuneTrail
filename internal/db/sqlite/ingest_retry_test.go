@@ -3,17 +3,14 @@ package sqlite
 import (
 	"bytes"
 	"context"
-	"path/filepath"
 	"testing"
 	"time"
 
-	migrations "github.com/ebrgr/TuneTrail/db/migrations_sqlite"
 	"github.com/ebrgr/TuneTrail/internal/ingest"
 	"github.com/ebrgr/TuneTrail/internal/logger"
 	"github.com/ebrgr/TuneTrail/internal/mbz"
 	"github.com/ebrgr/TuneTrail/internal/testfixtures"
 	"github.com/google/uuid"
-	"github.com/pressly/goose/v3"
 	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/require"
 )
@@ -30,16 +27,15 @@ func admitRetryFixture(t *testing.T, s *Sqlite, now time.Time, key string) strin
 	return results[0].ReceiptID
 }
 
-// seedHistoricalRetryReceipt inserts an already-admitted v9 receipt in a migration fixture.
 func seedHistoricalRetryReceipt(t *testing.T, s *Sqlite, key string) string {
 	t.Helper()
 	execSQL(t, s, `INSERT INTO integrations(id,profile_id,source_type,created_at)
 		VALUES('listenbrainz:1',1,'listenbrainz',0) ON CONFLICT DO NOTHING`)
 	execSQL(t, s, `INSERT INTO ingest_events(receipt_id,profile_id,source_instance_id,schema_version,source_type,
 		adapter_version,batch_id,item_ordinal,operation,received_at,listened_at,time_precision,time_semantics,
-		original_snapshot,snapshot_digest,digest_version,mode,client_idempotency_key,batch_digest)
-		VALUES(?,1,'listenbrainz:1',1,'listenbrainz','1',?,0,'single',0,?,'second','start',
-		'{"artist":"A","title":"T"}','fixture','1','active',?,'fixture-batch')`, key, key, time.Unix(100, 0).UTC().Format(receiptTime), key)
+		original_snapshot,snapshot_digest,digest_version,client_idempotency_key,batch_digest)
+		VALUES(?,1,'listenbrainz:1',1,'listenbrainz','1',?,0,'single',0,100,'second','start',
+		'{"artist":"A","title":"T"}','fixture','1',?,'fixture-batch')`, key, key, key)
 	return key
 }
 
@@ -153,37 +149,6 @@ func TestIngestRetryRejectsInvalidInput(t *testing.T) {
 	}
 }
 
-func TestIngestRetryUpgradeFromV12(t *testing.T) {
-	old, _, source := migrationDB(t, 12)
-	seedIdentityHistory(t, old)
-	id := seedHistoricalRetryReceipt(t, old, "v12-key")
-	execSQL(t, old, `UPDATE ingest_events SET state='retryable',attempt_count=3,next_attempt_at=0 WHERE receipt_id=?`, id)
-	dir := t.TempDir()
-	target := filepath.Join(dir, "tunetrail.db")
-	require.NoError(t, copyDatabase(source, target))
-	_, err := bootstrapAtVersion(dir, false, 20)
-	require.NoError(t, err)
-	conn, err := openExisting(target)
-	require.NoError(t, err)
-	defer conn.Close()
-	require.NoError(t, checkDatabase(conn))
-	migrated := &Sqlite{db: conn}
-	version, err := schemaVersion(conn)
-	require.NoError(t, err)
-	require.Equal(t, 20, version)
-	require.Equal(t, 1, scalar(t, migrated, `SELECT count(*) FROM ingest_events WHERE receipt_id=? AND
-		client_idempotency_key='v12-key' AND attempt_count=3 AND retry_attempt_base=0 AND parked_at IS NULL`, id))
-	backups, err := filepath.Glob(target + ".pre-*.bak")
-	require.NoError(t, err)
-	require.Len(t, backups, 1)
-	backup, err := openExisting(backups[0])
-	require.NoError(t, err)
-	defer backup.Close()
-	version, err = schemaVersion(backup)
-	require.NoError(t, err)
-	require.Equal(t, 12, version)
-}
-
 func TestIngestParkWarningRate(t *testing.T) {
 	var output bytes.Buffer
 	log := zerolog.New(&output)
@@ -285,58 +250,17 @@ func TestIngestReprocessAllWithResolver(t *testing.T) {
 		AND parked_at IS NULL AND reprocessed_at=? AND reprocessed_by=7`, id, now.Unix()))
 }
 
-// TestIngestReprocessUpgradeFromV17 checks the pre-upgrade backup and the downgrade guard.
-func TestIngestReprocessUpgradeFromV17(t *testing.T) {
-	old, _, source := migrationDB(t, 17)
-	seedIdentityHistory(t, old)
-	id := seedHistoricalRetryReceipt(t, old, "v17-key")
-	execSQL(t, old, `UPDATE ingest_events SET state='retryable',attempt_count=40,retry_attempt_base=38,
-		parked_at=1,park_reason='retry_exhausted' WHERE receipt_id=?`, id)
-
-	dir := t.TempDir()
-	target := filepath.Join(dir, "tunetrail.db")
-	require.NoError(t, copyDatabase(source, target))
-	_, err := bootstrapAtVersion(dir, false, 20)
-	require.NoError(t, err)
-	conn, err := openExisting(target)
-	require.NoError(t, err)
-	defer conn.Close()
-	migrated := &Sqlite{db: conn}
-	require.Equal(t, 1, scalar(t, migrated, `SELECT count(*) FROM ingest_events WHERE receipt_id=? AND
-		attempt_count=40 AND claim_attempt_base=40 AND retry_attempt_base=38 AND parked_at=1
-		AND client_idempotency_key='v17-key' AND reprocessed_at IS NULL AND reprocessed_by IS NULL`, id))
-
-	backups, err := filepath.Glob(target + ".pre-ingest-reprocess-*.bak")
-	require.NoError(t, err)
-	require.Len(t, backups, 1)
-	backup, err := openExisting(backups[0])
-	require.NoError(t, err)
-	defer backup.Close()
-	version, err := schemaVersion(backup)
-	require.NoError(t, err)
-	require.Equal(t, 17, version)
-
-	provider, err := goose.NewProvider(goose.DialectSQLite3, conn, migrations.Files)
-	require.NoError(t, err)
-	_, err = provider.Down(t.Context())
-	require.ErrorContains(t, err, "CHECK constraint failed")
-	version, err = schemaVersion(conn)
-	require.NoError(t, err)
-	require.Equal(t, 20, version)
-	require.NoError(t, checkDatabase(conn))
-}
-
 // TestIngestReprocessAllLargeQueue verifies multiple batches and reports the writer transaction's wall time.
 func TestIngestReprocessAllLargeQueue(t *testing.T) {
-	s, _, _ := migrationDB(t, 20)
+	s, _, _ := migrationDB(t, currentSchemaVersion)
 	seedIdentityHistory(t, s)
 	execSQL(t, s, `WITH RECURSIVE sample(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM sample WHERE n<10000)
 		INSERT INTO ingest_events(receipt_id,profile_id,source_instance_id,schema_version,source_type,adapter_version,batch_id,
 			item_ordinal,operation,received_at,listened_at,time_precision,time_semantics,original_snapshot,snapshot_digest,digest_version,
-			mode,state,attempt_count,work_version,parked_at,park_reason)
-		SELECT 'parked-'||n,1,'source',1,'test','1','batch',n,'single',n,'1970-01-01T00:00:01.000000000Z','second','start',
+			state,attempt_count,work_version,parked_at,park_reason)
+		SELECT 'parked-'||n,1,'source',1,'test','1','batch',n,'single',n,1,'second','start',
 			'{"artist":"Fixture","title":"Track","client":"test"}','digest','1',
-			'active','retryable',5,5,n,'retry_exhausted' FROM sample`)
+			'retryable',5,5,n,'retry_exhausted' FROM sample`)
 	start := time.Now()
 	require.NoError(t, s.ReprocessAllIngest(t.Context(), 1, 1))
 	t.Logf("Reprocessing 10000 parked receipts took %s", time.Since(start))
@@ -419,7 +343,7 @@ func TestIngestAttemptShutdown(t *testing.T) {
 
 // TestIngestReprocessHistory exercises both actions, both reasons and the profile boundary.
 func TestIngestReprocessHistory(t *testing.T) {
-	s, _, _ := migrationDB(t, 20)
+	s, _, _ := migrationDB(t, currentSchemaVersion)
 	seedIdentityHistory(t, s)
 	ctx := t.Context()
 	now := time.Now().Truncate(time.Second)
@@ -429,9 +353,9 @@ func TestIngestReprocessHistory(t *testing.T) {
 	execSQL(t, s, `INSERT INTO integrations(id,profile_id,source_type,created_at) VALUES('other',2,'test',0);
 		INSERT INTO ingest_events(receipt_id,profile_id,source_instance_id,schema_version,source_type,adapter_version,batch_id,
 			item_ordinal,operation,received_at,listened_at,time_precision,time_semantics,original_snapshot,snapshot_digest,digest_version,
-			mode,state,attempt_count,parked_at,park_reason)
-		VALUES('other-profile',2,'other',1,'test','1','batch',0,'single',0,'1970-01-01T00:00:01.000000000Z','second','start',
-			'{}','digest','1','active','retryable',25,1,'lease_exhausted')`)
+			state,attempt_count,parked_at,park_reason)
+		VALUES('other-profile',2,'other',1,'test','1','batch',0,'single',0,1,'second','start',
+			'{}','digest','1','retryable',25,1,'lease_exhausted')`)
 	execSQL(t, s, `UPDATE ingest_events SET state='retryable',attempt_count=25,parked_at=1,park_reason='lease_exhausted' WHERE receipt_id=?`, first)
 	execSQL(t, s, `UPDATE ingest_events SET state='retryable',attempt_count=5,parked_at=1,park_reason='retry_exhausted' WHERE receipt_id=?`, second)
 	require.NoError(t, s.ReprocessIngest(ctx, 1, 7, "other-profile"))

@@ -18,13 +18,10 @@ import (
 // Tests for migration 031 (ISSUE-206): the review column, the origin CHECK and the export sequence on listens.
 
 // Schema 30 objects that migration 031 removes.
+// The structures that the simplifications of ISSUE-206 replaced.
 var (
 	removedTables   = []string{"event_origins", "listen_export_order", "profile_ingest_review"}
 	removedTriggers = []string{"trg_identity_listen_origin_insert", "trg_listen_export_order"}
-	// The indexes and triggers added by migration 032.
-	addedObjects32 = []string{"idx_metadata_rules_order", "trg_ingest_normalization_immutable", "trg_enrichment_corrected_credit"}
-	// The listen columns of schema 30; export_sequence is compared against listen_export_order.
-	listenColumns30 = []string{"profile_id", "track_id", "listened_at", "user_id", "client", "event_id", "origin", "duration_played"}
 )
 
 // column reads one text column in query order.
@@ -75,126 +72,6 @@ func reopen(t *testing.T, s *Sqlite, path string) *Sqlite {
 	return &Sqlite{db: conn}
 }
 
-// seedSimplificationHistory builds a rich schema 30 database: receipts with their children, queued relay
-// work, restore data, metadata, every review setting, and export numbers that differ from the row order.
-func seedSimplificationHistory(t *testing.T) (*Sqlite, func(int64) error, string) {
-	t.Helper()
-	s, up, filename := seedSlimHistory(t)
-	require.NoError(t, up(29))
-	seedRelayQueue(t, s)
-	require.NoError(t, up(30))
-	// Profile 1 turned review off, 2 stored the default, 3 turned it off and 4 never chose.
-	execSQL(t, s, `DELETE FROM profile_ingest_review;
-		INSERT INTO profile_ingest_review VALUES(1,0),(2,1),(3,0);
-		INSERT INTO archive_events VALUES(1,'fixture-namespace','source-event','current-api','listenbrainz_api','[]');
-		INSERT INTO metadata_values(profile_id,artist_id,event_id,kind,value,instance,source,observed_at)
-			VALUES(1,1,'current-api','genre','Rock','fixture','source-a','2026-01-02T00:00:00Z');
-		DELETE FROM listens WHERE event_id='current-unreceipted';
-		INSERT INTO listens(profile_id,track_id,listened_at,event_id,origin) VALUES(1,1,900,'reused-row','manual');
-		DELETE FROM listens WHERE event_id='reused-row';
-		INSERT INTO listens(profile_id,track_id,listened_at,event_id,origin) VALUES(1,1,901,'after-reuse','manual');
-		INSERT INTO listens(profile_id,track_id,listened_at,event_id,origin) VALUES(1,1,902,'newest-deleted','manual');
-		DELETE FROM listens WHERE event_id='newest-deleted';
-		UPDATE listens SET user_id=profile_id,duration_played=length(event_id) WHERE event_id<>'legacy-v9'`)
-	require.NotZero(t, scalar(t, s, `SELECT count(*) FROM listens l JOIN listen_export_order x USING(event_id) WHERE l.rowid<>x.sequence`),
-		"the fixture needs export numbers that differ from rowids")
-	return s, up, filename
-}
-
-// TestSimplificationMigrationFromV30 upgrades through bootstrap and compares every table, the export order,
-// an export that had started before the upgrade, and the order of the remaining indexes and triggers.
-func TestSimplificationMigrationFromV30(t *testing.T) {
-	source, _, filename := seedSimplificationHistory(t)
-	dir := t.TempDir()
-	path := filepath.Join(dir, "tunetrail.db")
-	require.NoError(t, copyDatabase(filename, path))
-
-	queries := map[string]string{}
-	digests := map[string][32]byte{}
-	for _, table := range schemaNames(t, source, "table") {
-		if table == "goose_db_version" || slices.Contains(removedTables, table) {
-			continue
-		}
-		columns := tableColumns(t, source, table)
-		list := `"` + strings.Join(columns, `","`) + `"`
-		queries[table] = fmt.Sprintf(`SELECT %s FROM %s ORDER BY %s`, list, table, list)
-		digests[table] = queryDigest(t, source.db, queries[table])
-	}
-	require.Equal(t, listenColumns30, tableColumns(t, source, "listens"))
-	for _, table := range []string{"listens", "ingest_events", "ingest_revisions", "ingest_observations", "enrichment_jobs",
-		"enrichment_provider_runs", "enrichment_received_artist_credits", "outbox", "archive_events", "metadata_values"} {
-		require.Positive(t, scalar(t, source, `SELECT count(*) FROM `+table), "the fixture needs rows in %s", table)
-	}
-	listens := listenAndCatalogDigests(t, source)
-	relays := relayUpgradeDigests(t, source, relayState30)
-	order := column(t, source, `SELECT event_id||':'||sequence FROM listen_export_order ORDER BY sequence`)
-	rowOrder := column(t, source, `SELECT event_id FROM listens ORDER BY rowid`)
-	review := column(t, source, `SELECT p.id||':'||coalesce(r.review,1) FROM listening_profiles p
-		LEFT JOIN profile_ingest_review r ON r.profile_id=p.id ORDER BY p.id`)
-	require.Equal(t, []string{"1:0", "2:1", "3:0", "4:1"}, review)
-	highWater := scalar(t, source, `SELECT seq FROM sqlite_sequence WHERE name='listen_export_order'`)
-	require.Greater(t, highWater, scalar(t, source, `SELECT max(sequence) FROM listen_export_order`))
-	var objects []string
-	for _, line := range creationOrder(t, source) {
-		table := strings.Fields(line)[0]
-		if !slices.Contains(removedTables, table) && !slices.ContainsFunc(removedTriggers, func(name string) bool { return strings.HasSuffix(line, " "+name) }) {
-			objects = append(objects, line)
-		}
-	}
-	// An export read its first page before the upgrade: this is the boundary and the page cursor it holds.
-	boundary := int64(scalar(t, source, `SELECT max(sequence) FROM listen_export_order`))
-	exported := column(t, source, `SELECT event_id FROM listens WHERE profile_id=1 ORDER BY event_id`)
-	require.Greater(t, len(exported), 3)
-	cursor, remaining := exported[1], exported[2:]
-
-	upgraded := upgradeThroughBootstrap(t, dir)
-	for table, query := range queries {
-		require.Equal(t, digests[table], queryDigest(t, upgraded.db, query), table)
-	}
-	require.Equal(t, listens, listenAndCatalogDigests(t, upgraded))
-	require.Equal(t, relays, relayUpgradeDigests(t, upgraded, relayState30))
-	require.Equal(t, order, column(t, upgraded, `SELECT event_id||':'||export_sequence FROM listens ORDER BY export_sequence`))
-	require.Equal(t, rowOrder, column(t, upgraded, `SELECT event_id FROM listens ORDER BY rowid`))
-	require.Equal(t, review, column(t, upgraded, `SELECT id||':'||ingest_review FROM listening_profiles ORDER BY id`))
-	require.Equal(t, []string{fmt.Sprintf("listens:%d", highWater)}, column(t, upgraded,
-		`SELECT name||':'||seq FROM sqlite_sequence WHERE name IN ('listens','listens_new','listen_export_order')`))
-	// Migration 032 only adds objects (ISSUE-193); the ones that existed keep their relative order.
-	require.Equal(t, objects, slices.DeleteFunc(creationOrder(t, upgraded), func(line string) bool {
-		return strings.HasPrefix(line, "identity_absences ") || slices.ContainsFunc(addedObjects32, func(name string) bool { return strings.HasSuffix(line, " "+name) })
-	}))
-	for _, name := range append(slices.Clone(removedTables), removedTriggers...) {
-		require.Zero(t, scalar(t, upgraded, `SELECT count(*) FROM sqlite_schema WHERE name=?`, name), name)
-	}
-	// The column constraints of listens survive the rebuild.
-	for _, change := range []string{`duration_played=-1`, `duration_played=1.5`} {
-		require.ErrorContains(t, upgraded.Exec(`UPDATE listens SET `+change+` WHERE event_id='current-api'`), "CHECK constraint failed", change)
-	}
-	require.ErrorContains(t, upgraded.Exec(`INSERT INTO listens(profile_id,track_id,listened_at,event_id) VALUES(1,1,1,'')`), "CHECK constraint failed")
-
-	// A listen added after the upgrade stays outside the boundary, and the started export ends as it would have.
-	next := insertListen(t, upgraded, 1, 1, "zz-after-upgrade")
-	require.Equal(t, highWater+1, next)
-	resumed, _ := pageEvents(t, upgraded, 1, cursor, boundary, 1000)
-	require.Equal(t, remaining, resumed)
-
-	backups, err := filepath.Glob(path + ".pre-ingest-*.bak")
-	require.NoError(t, err)
-	require.Len(t, backups, 1)
-	backup := reopen(t, nil, backups[0])
-	require.NoError(t, checkDatabase(backup.db))
-	require.Equal(t, 30, scalar(t, backup, `SELECT max(version_id) FROM goose_db_version`))
-	require.Equal(t, order, column(t, backup, `SELECT event_id||':'||sequence FROM listen_export_order ORDER BY sequence`))
-	for table, query := range queries {
-		require.Equal(t, digests[table], queryDigest(t, backup.db, query), table)
-	}
-
-	// The migrated queue still delivers, and a second start accepts the database as it is.
-	requireUsableRelay(t, upgraded)
-	require.NoError(t, upgraded.db.Close())
-	again := upgradeThroughBootstrap(t, dir)
-	require.Greater(t, insertListen(t, again, 1, 1, "zz-second-start"), next)
-}
-
 // TestSimplificationMigrationFromKoitoV2 follows the supported production path through bootstrap.
 func TestSimplificationMigrationFromKoitoV2(t *testing.T) {
 	v2 := seedKoitoV2(t, 2)
@@ -224,80 +101,6 @@ func reopenKoito(t *testing.T, dir string) *Sqlite {
 	require.NoError(t, err)
 	t.Cleanup(func() { conn.Close() })
 	return &Sqlite{db: conn}
-}
-
-// TestSimplificationMigrationSequenceEdges covers histories whose highest number is not held by any listen.
-func TestSimplificationMigrationSequenceEdges(t *testing.T) {
-	for _, tc := range []struct {
-		name, history string
-		next          int
-	}{
-		{"never listened", ``, 1},
-		{"every listen deleted", `INSERT INTO listens(profile_id,track_id,listened_at) VALUES(1,1,1),(1,1,2),(1,1,3); DELETE FROM listens`, 4},
-		{"newest deleted", `INSERT INTO listens(profile_id,track_id,listened_at) VALUES(1,1,1),(1,1,2),(1,1,3); DELETE FROM listens WHERE listened_at>1`, 4},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			s, _, _ := migrationDB(t, 30)
-			testfixtures.Profile(t, s, 1, "one", "One", 0)
-			seedMusic(t, s)
-			if tc.history != "" {
-				execSQL(t, s, tc.history)
-			}
-			upgradeToCurrent(t, s)
-			require.Equal(t, 1, scalar(t, s, `PRAGMA foreign_keys`))
-			require.Zero(t, scalar(t, s, `PRAGMA legacy_alter_table`))
-			require.Equal(t, tc.next, insertListen(t, s, 1, 1, "next"))
-			require.Equal(t, []string{fmt.Sprintf("listens:%d", tc.next)}, column(t, s,
-				`SELECT name||':'||seq FROM sqlite_sequence WHERE name IN ('listens','listens_new','listen_export_order')`))
-		})
-	}
-}
-
-// TestSimplificationMigrationRefusals keeps schema 30 untouched, and foreign keys enforced, when the
-// rebuild cannot be done without losing something.
-func TestSimplificationMigrationRefusals(t *testing.T) {
-	for _, tc := range []struct{ name, damage, want string }{
-		{"listen without export number", `DELETE FROM listen_export_order WHERE event_id='current-api'`, "listen_export_sequence_missing"},
-		{"origin outside the fixed set", `INSERT INTO event_origins VALUES('extra','Added by hand')`, "listen_origin_unknown"},
-		// This one fails at the last statement, after the tables were already rebuilt.
-		{"dangling reference", `PRAGMA foreign_keys=OFF;
-			INSERT INTO archive_events VALUES(1,'fixture-namespace','other','no-such-listen','legacy','[]');
-			PRAGMA foreign_keys=ON`, "CHECK constraint failed: value=0"},
-		{"foreign keys enforced", ``, "listens_rebuild_requires_foreign_keys_off"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			s, up, _ := seedSimplificationHistory(t)
-			if tc.damage != "" {
-				execSQL(t, s, tc.damage)
-			}
-			tables := schemaNames(t, s, "table")
-			order := creationOrder(t, s)
-			counts := func() []string {
-				var all []string
-				for _, table := range tables {
-					all = append(all, fmt.Sprintf("%s:%d", table, scalar(t, s, `SELECT count(*) FROM `+table)))
-				}
-				return all
-			}
-			before := counts()
-			listens := listenAndCatalogDigests(t, s)
-
-			var err error
-			if tc.damage == "" {
-				// A plain goose run keeps enforcement on, where dropping listens would cascade.
-				err = up(31)
-			} else {
-				err = migrateDatabaseToVersion(s.db, 31)
-			}
-			require.ErrorContains(t, err, tc.want)
-			require.Equal(t, 1, scalar(t, s, `PRAGMA foreign_keys`))
-			require.Equal(t, 30, scalar(t, s, `SELECT max(version_id) FROM goose_db_version WHERE is_applied=1`))
-			require.Equal(t, tables, schemaNames(t, s, "table"))
-			require.Equal(t, order, creationOrder(t, s))
-			require.Equal(t, before, counts())
-			require.Equal(t, listens, listenAndCatalogDigests(t, s))
-		})
-	}
 }
 
 // TestProfileIngestReviewColumn keeps review on by default and stores each profile's own choice.
@@ -344,9 +147,8 @@ func TestProfileIngestReviewColumn(t *testing.T) {
 
 // TestListenOriginCheck accepts exactly the origins that event_origins held and refuses any other writer.
 func TestListenOriginCheck(t *testing.T) {
-	previous, _, _ := migrationDB(t, 30)
-	registered := column(t, previous, `SELECT origin FROM event_origins ORDER BY origin`)
-	require.Len(t, registered, 9)
+	registered := []string{"archive_restore", "lastfm_import", "legacy", "listenbrainz_api", "listenbrainz_import",
+		"maloja_import", "manual", "native_import", "spotify_import"}
 
 	s := mergeFixture(t)
 	// The CHECK lists exactly the registered origins, none missing and none added.

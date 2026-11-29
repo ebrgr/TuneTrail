@@ -271,20 +271,14 @@ func TestIngestDiscardRetention(t *testing.T) {
 	require.Equal(t, 3, scalar(t, s, `SELECT count(*) FROM ingest_discards WHERE receipt_id IN ('boundary','other','bulk-00001')`))
 }
 
-// seedDiscardQueue creates one source with monotonically ordered synthetic receipts.
-// A historical fixture passes the extra columns its schema requires and their literal values.
-func seedDiscardQueue(t *testing.T, s *Sqlite, count int, legacy ...string) {
+func seedDiscardQueue(t *testing.T, s *Sqlite, count int) {
 	t.Helper()
-	var columns, values string
-	if len(legacy) == 2 {
-		columns, values = ","+legacy[0], ","+legacy[1]
-	}
 	execSQL(t, s, `INSERT INTO integrations(id,profile_id,source_type,created_at) VALUES('bulk',1,'listenbrainz',0)`)
 	execSQL(t, s, `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<?)
 		INSERT INTO ingest_events(receipt_id,profile_id,source_instance_id,schema_version,source_type,adapter_version,batch_id,item_ordinal,
-			operation,received_at,time_precision,time_semantics,original_snapshot,snapshot_digest,digest_version`+columns+`)
+			operation,received_at,time_precision,time_semantics,original_snapshot,snapshot_digest,digest_version)
 		SELECT printf('bulk-%05d',i),1,'bulk',1,'listenbrainz','1','bulk',i,'single',1714564800+i,'second','start',
-			'{"title":"Discard fixture"}','fixture','1'`+values+` FROM n`, count)
+			'{"title":"Discard fixture"}','fixture','1' FROM n`, count)
 }
 
 // TestIngestDiscardScale measures the confirmed writer calls for 10,000 receipts.
@@ -312,21 +306,16 @@ func TestIngestDiscardScale(t *testing.T) {
 	require.Zero(t, scalar(t, s, `SELECT count(*) FROM ingest_inbox_daily WHERE profile_id=1`))
 }
 
-// TestIngestDiscardMigration upgrades a populated v19 database and protects the audit on downgrade.
-func TestIngestDiscardMigration(t *testing.T) {
-	s, provider, _ := migrationDB(t, 19)
+// TestIngestDiscardPurged removes the discard audit with all other data.
+func TestIngestDiscardPurged(t *testing.T) {
+	s, _, _ := migrationDB(t, currentSchemaVersion)
 	ctx := t.Context()
 	seedIdentityHistory(t, s)
-	execSQL(t, s, `DELETE FROM ingest_events WHERE receipt_id='shadow'`)
-	seedDiscardQueue(t, s, 1, "mode,delivery_policy,resolver_variant", `'active','legacy','v9'`)
-	_, err := provider.UpTo(ctx, 20)
-	require.NoError(t, err)
+	seedDiscardQueue(t, s, 1)
 	preview, err := s.IngestDiscardPreview(ctx, 1, "", 1)
 	require.NoError(t, err)
 	require.Equal(t, 1, preview.Batch.Count)
 	require.NoError(t, s.DiscardIngestPending(ctx, 1, 7, "", preview.Batch.Digest))
-	_, err = provider.Down(ctx)
-	require.ErrorContains(t, err, "CHECK constraint failed")
 	require.Equal(t, 1, scalar(t, s, `SELECT count(*) FROM ingest_discards`))
 	require.NoError(t, checkDatabase(s.db))
 	require.NoError(t, s.PurgeAllData(ctx))

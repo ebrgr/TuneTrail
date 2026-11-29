@@ -9,7 +9,6 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/require"
 )
 
@@ -88,7 +87,7 @@ func TestMemoryCopyMatchesMigrations(t *testing.T) {
 		db, err := openMemory(memoryDSN())
 		require.NoError(t, err)
 		t.Cleanup(func() { db.Close() })
-		require.NoError(t, migrateMemory(db, currentSchemaVersion))
+		require.NoError(t, migrateMemory(db))
 		return db
 	}
 	copied := func() *sql.DB {
@@ -142,14 +141,4 @@ func TestMemoryCopiesAreIsolated(t *testing.T) {
 	require.NoError(t, err)
 	defer later.Close(context.Background())
 	require.Zero(t, scalar(t, later, `SELECT count(*) FROM artists`))
-}
-
-// TestMemoryOlderVersionRunsMigrations keeps historical fixtures on the real migration path.
-func TestMemoryOlderVersionRunsMigrations(t *testing.T) {
-	s, err := NewInMemoryAtVersion(20)
-	require.NoError(t, err)
-	defer s.Close(context.Background())
-	version, err := goose.GetDBVersion(s.db)
-	require.NoError(t, err)
-	require.EqualValues(t, 20, version)
 }

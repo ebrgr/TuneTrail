@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -16,16 +17,28 @@ import (
 
 	migrations "github.com/ebrgr/TuneTrail/db/migrations_sqlite"
 	"github.com/pressly/goose/v3"
+	sqlitedriver "modernc.org/sqlite"
+	sqlitecodes "modernc.org/sqlite/lib"
 )
 
-// currentSchemaVersion is the latest embedded migration understood by bootstrap.
-// Version 29 slims the accepted receipt (ISSUE-204); 30 keeps each relay in one table (ISSUE-205);
-// 31 drops three small tables and makes the export sequence the row key of listens (ISSUE-206);
-// 32 adds the metadata rules of a profile and the results recorded for corrected receipts (ISSUE-193).
-// 33 records definitive empty identity lookups (ISSUE-239).
-const currentSchemaVersion = 33
+// currentSchemaVersion is the latest embedded migration understood by bootstrap. Version 3 is the
+// consolidated schema, which Koito v2 reaches in one step (ISSUE-195); later migrations follow it.
+const currentSchemaVersion = 3
 
-const enrichmentPreviewRecovery = "preserve the database and its sidecars, then use a backup or an export from the matching development revision"
+// consolidatedApplicationID is the PRAGMA application_id written by the consolidated migration. The
+// development versions used the numbers 3 to 33 with other schemas and the same goose history, so the
+// mark, not the number, tells their databases apart. Every later migration keeps it.
+const consolidatedApplicationID = 0x54545331
+
+// errDevelopmentSchema refuses a database of a development version, which has no upgrade path.
+var errDevelopmentSchema = errors.New("this database comes from a TuneTrail development version (schema 3 to 33), " +
+	"which cannot be upgraded; it was left unchanged. To keep its history, export every profile as JSON with " +
+	"TuneTrail 0.105 or earlier, move all database files out of the data directory and import the exports into " +
+	"the new database. A Koito database at schema 2 upgrades directly")
+
+// migrationFiles is the source of the migrations that change databases. Recovery tests replace it to make a
+// statement fail in the middle of an upgrade.
+var migrationFiles fs.FS = migrations.Files
 
 // regularFile rejects links and special files before opening database components.
 func regularFile(path string) (bool, error) {
@@ -124,38 +137,56 @@ func openExisting(path string) (*sql.DB, error) {
 	return db, nil
 }
 
-// schemaVersion checks the migration history without changing an existing database.
+// schemaVersion checks the migration history without changing an existing database. It accepts the
+// upgradeable versions 1 and 2 and the marked schemas up to the current one.
 func schemaVersion(db *sql.DB) (int, error) {
 	var version int
 	if err := db.QueryRow(`SELECT COALESCE(MAX(version_id),0) FROM goose_db_version WHERE is_applied=1`).Scan(&version); err != nil {
 		return 0, fmt.Errorf("invalid migration history: %w", err)
 	}
-	// Preview builds used 24–28 with another layout. Version 24 is the released enrichment schema,
-	// 25 its provider registry (ISSUE-214), 26 descriptive metadata, 27 absence markers and 28 the
-	// receipt cleanup (ISSUE-203). Each is distinguished by a table that only its final layout has
-	// (or only the preview has for 24). Version 28 adds no table, so it is told apart by the
-	// absence markers it inherits from 27. Supported versions still undergo layout validation.
-	if version >= 24 && version <= 28 {
-		var preview bool
-		query := `SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='enrichment_recording_claims')`
-		if version == 27 || version == 28 {
-			query = `SELECT (SELECT count(*) FROM pragma_table_info('enrichment_absences') WHERE name IN ('id','profile_id','source_id','occurrence_id','release_id','artist_id','mbid','group_mbid','partial')) != 9`
-		} else if version == 26 {
-			query = `SELECT NOT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='descriptive_metadata') OR NOT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='metadata_retries')`
-		} else if version == 25 {
-			query = `SELECT NOT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='enrichment_providers')`
+	if version >= 3 {
+		var mark int
+		if err := db.QueryRow(`PRAGMA application_id`).Scan(&mark); err != nil {
+			return 0, fmt.Errorf("read schema mark: %w", err)
 		}
-		if err := db.QueryRow(query).Scan(&preview); err != nil {
-			return 0, fmt.Errorf("check enrichment schema: %w", err)
-		}
-		if preview {
-			return 0, fmt.Errorf("unsupported schema version %d (ISSUE-174 development preview): %s", version, enrichmentPreviewRecovery)
+		if mark != consolidatedApplicationID {
+			return 0, fmt.Errorf("unsupported schema version %d: %w", version, errDevelopmentSchema)
 		}
 	}
 	if version < 1 || version > currentSchemaVersion {
 		return 0, fmt.Errorf("unsupported schema version %d", version)
 	}
 	return version, nil
+}
+
+// refuseUnsupported reads the version of an existing database through a read-only connection, which never
+// checkpoints its WAL, so a refused database keeps its bytes. A database left with a hot rollback journal
+// cannot be read that way: SQLite recovers it on the next writable open, and the version is checked again.
+func refuseUnsupported(path string) error {
+	db, err := sql.Open("sqlite", sqliteURI(path)+"?mode=ro&_pragma=busy_timeout(5000)")
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	_, err = schemaVersion(db)
+	var sqliteErr *sqlitedriver.Error
+	if errors.As(err, &sqliteErr) && sqliteErr.Code() == sqlitecodes.SQLITE_READONLY_ROLLBACK {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	return nil
+}
+
+// migrateDatabase applies the pending migrations, each in its own transaction with foreign keys enforced.
+func migrateDatabase(db *sql.DB) error {
+	goose.SetBaseFS(migrationFiles)
+	if err := goose.SetDialect("sqlite3"); err != nil {
+		return err
+	}
+	return goose.UpTo(db, ".", currentSchemaVersion)
 }
 
 // checkIntegrity verifies SQLite pages and referential integrity.
@@ -187,47 +218,21 @@ func checkDatabase(db *sql.DB) error {
 	if err != nil {
 		return err
 	}
-	if version < 3 || version > currentSchemaVersion {
+	if version < 3 {
 		return fmt.Errorf("schema version %d is not a supported consolidated schema", version)
 	}
-	// The relay endpoint moved into the queue state table in schema 30 (ISSUE-205).
-	relayTable := "relay_destinations"
-	if version < 30 {
-		relayTable = "profile_relays"
+	if err := validateSchemaLayout(db, version); err != nil {
+		return err
 	}
-	for _, q := range []string{`SELECT id,slug,display_name,avatar_image_id,avatar_icon,created_at FROM listening_profiles LIMIT 0`, `SELECT profile_id FROM listens LIMIT 0`, `SELECT profile_id FROM api_keys LIMIT 0`, `SELECT profile_id,url,token FROM ` + relayTable + ` LIMIT 0`, `SELECT id,profile_id FROM legacy_relay_binding LIMIT 0`} {
-		rows, err := db.Query(q)
-		if err != nil {
-			return fmt.Errorf("incompatible v%d schema: %w", version, err)
-		}
-		rows.Close()
+	// Every account owns exactly one profile; the layout already makes the owner unique.
+	var invalid int
+	if err := db.QueryRow(`SELECT (SELECT COUNT(*) FROM listening_profiles WHERE user_id IS NULL)+(SELECT COUNT(*) FROM users u WHERE NOT EXISTS(SELECT 1 FROM listening_profiles p WHERE p.user_id=u.id))`).Scan(&invalid); err != nil {
+		return err
 	}
-	// Validate ownership and retire the legacy bridge only in the account schema.
-	if version < 5 {
-		if _, err := db.Exec(`SELECT user_id,profile_id FROM legacy_user_profiles LIMIT 0`); err != nil {
-			return err
-		}
-	} else {
-		var invalid int
-		if err := db.QueryRow(`SELECT (SELECT COUNT(*) FROM listening_profiles WHERE user_id IS NULL)+(SELECT COUNT(*) FROM users u WHERE NOT EXISTS(SELECT 1 FROM listening_profiles p WHERE p.user_id=u.id))+(SELECT COUNT(*) FROM sqlite_master WHERE name IN ('trg_legacy_user_profile','legacy_user_profiles'))`).Scan(&invalid); err != nil {
-			return err
-		}
-		if invalid != 0 {
-			return errors.New("incompatible v5 account/profile cardinality or legacy bridge")
-		}
+	if invalid != 0 {
+		return errors.New("incompatible account/profile cardinality")
 	}
-	// The consolidated profile schema depends on these safety triggers.
-	triggers := []string{"trg_api_key_profile_immutable"}
-	if version < 5 {
-		triggers = append(triggers, "trg_legacy_user_profile")
-	}
-	for _, name := range triggers {
-		var count int
-		if err := db.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name=?`, name).Scan(&count); err != nil || count != 1 {
-			return fmt.Errorf("incompatible v%d schema: required trigger %s missing", version, name)
-		}
-	}
-	return validateSchemaLayout(db, version)
+	return nil
 }
 
 // bootstrap serializes selection and publishes only fully prepared databases.
@@ -237,11 +242,6 @@ func checkDatabase(db *sql.DB) error {
 var bootstrapPhase = func(phase string) error { return nil }
 
 func bootstrap(dir string, allowCreate bool) (string, error) {
-	return bootstrapAtVersion(dir, allowCreate, currentSchemaVersion)
-}
-
-// bootstrapAtVersion lets migration fixtures exercise a historical upgrade with the normal backup path.
-func bootstrapAtVersion(dir string, allowCreate bool, targetVersion int) (string, error) {
 	// Normalize relative configuration paths before constructing SQLite URIs.
 	absolute, err := filepath.Abs(dir)
 	if err != nil {
@@ -287,6 +287,9 @@ func bootstrapAtVersion(dir string, allowCreate bool, targetVersion int) (string
 		}
 	}
 	if current {
+		if err := refuseUnsupported(target); err != nil {
+			return "", err
+		}
 		db, err := openExisting(target)
 		if err != nil {
 			return "", err
@@ -319,7 +322,7 @@ func bootstrapAtVersion(dir string, allowCreate bool, targetVersion int) (string
 				return "", err
 			}
 		}
-		if version < targetVersion {
+		if version < currentSchemaVersion {
 			backup, err := backupBeforeUpgrade(context.Background(), db, target, version)
 			if err != nil {
 				return "", err
@@ -361,14 +364,10 @@ func bootstrapAtVersion(dir string, allowCreate bool, targetVersion int) (string
 			if err != nil {
 				return "", err
 			}
-			goose.SetBaseFS(migrations.Files)
-			if err := goose.SetDialect("sqlite3"); err != nil {
-				return "", err
-			}
 			if err := bootstrapPhase("inplace-backup-synced"); err != nil {
 				return "", err
 			}
-			if err := migrateDatabaseToVersion(db, targetVersion); err != nil {
+			if err := migrateDatabase(db); err != nil {
 				return "", err
 			}
 			if err := bootstrapPhase("inplace-migrated"); err != nil {
@@ -399,9 +398,9 @@ func bootstrapAtVersion(dir string, allowCreate bool, targetVersion int) (string
 		version, err := schemaVersion(src)
 		if err != nil {
 			src.Close()
-			return "", err
+			return "", fmt.Errorf("%s: %w", source, err)
 		}
-		if version != 2 && version != 3 {
+		if version != 2 {
 			src.Close()
 			return "", fmt.Errorf("unsupported legacy schema version %d", version)
 		}
@@ -469,23 +468,7 @@ func bootstrapAtVersion(dir string, allowCreate bool, targetVersion int) (string
 	if err != nil {
 		return "", err
 	}
-	if old {
-		v, e := schemaVersion(db)
-		if e != nil {
-			db.Close()
-			return "", e
-		}
-		if v == 3 {
-			if e = checkDatabase(db); e != nil {
-				db.Close()
-				return "", e
-			}
-		}
-	}
-	goose.SetBaseFS(migrations.Files)
-	if err = goose.SetDialect("sqlite3"); err == nil {
-		err = migrateDatabaseToVersion(db, targetVersion)
-	}
+	err = migrateDatabase(db)
 	if err == nil {
 		err = bootstrapPhase("temp-migrated")
 	}

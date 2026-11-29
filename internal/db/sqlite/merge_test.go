@@ -11,14 +11,14 @@ import (
 
 // mergeFixture gives both people the same two tracks at an identical timestamp.
 func mergeFixture(t *testing.T) *Sqlite {
-	return mergeFixtureAtVersion(t, currentSchemaVersion)
-}
-
-func mergeFixtureAtVersion(t *testing.T, version int64) *Sqlite {
-	t.Helper()
-	s, err := NewInMemoryAtVersion(version)
+	s, err := NewInMemory()
 	require.NoError(t, err)
 	t.Cleanup(func() { s.Close(context.Background()) })
+	return seedMergeFixture(t, s)
+}
+
+func seedMergeFixture(t *testing.T, s *Sqlite) *Sqlite {
+	t.Helper()
 	testfixtures.Profile(t, s, 1, "alpha", "Alpha", 1)
 	testfixtures.Profile(t, s, 2, "beta", "Beta", 1)
 	for _, q := range []string{

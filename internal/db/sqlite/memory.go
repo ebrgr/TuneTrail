@@ -51,15 +51,15 @@ func openMemory(dsn string) (*sql.DB, error) {
 }
 
 // migrateMemory runs the real migrations on an in-memory database.
-func migrateMemory(db *sql.DB, version int64) error {
-	if err := goose.UpTo(db, ".", version); err != nil {
+func migrateMemory(db *sql.DB) error {
+	if err := goose.UpTo(db, ".", currentSchemaVersion); err != nil {
 		return fmt.Errorf("goose: %w", err)
 	}
 	return nil
 }
 
 // copyMemoryTemplate fills an empty database with the migrated template through SQLite's backup
-// API, then draws its own archive identity: migration 014 creates a random one per database.
+// API, then draws its own archive identity: the schema migration creates a random one per database.
 // Concurrent callers must hold memoryMu.
 func copyMemoryTemplate(ctx context.Context, dst *sql.DB) error {
 	if memoryTemplate.db == nil {
@@ -68,7 +68,7 @@ func copyMemoryTemplate(ctx context.Context, dst *sql.DB) error {
 		if err != nil {
 			return fmt.Errorf("template: %w", err)
 		}
-		if err := migrateMemory(template, currentSchemaVersion); err != nil {
+		if err := migrateMemory(template); err != nil {
 			template.Close()
 			return fmt.Errorf("template: %w", err)
 		}

@@ -31,25 +31,16 @@ func TestIngestHealthPreservesLegacyProvenance(t *testing.T) {
 	require.Nil(t, provenance[0].Received)
 }
 
-// TestIngestHealthSourceSummary covers backfill, admission ordering, pagination and deletion fallback.
+// TestIngestHealthSourceSummary covers admission ordering, pagination and deletion fallback.
 func TestIngestHealthSourceSummary(t *testing.T) {
 	ctx := t.Context()
-	s, provider, _ := migrationDB(t, 16)
-	seedIdentityHistory(t, s)
+	s, _, _ := migrationDB(t, currentSchemaVersion)
 	batch := ingest.Batch{ProfileID: 1, Source: ingest.ShadowSourceListenBrainz, Operation: "single",
 		ReceivedAt: time.Unix(1, 0), Items: []ingest.Item{{Snapshot: ingest.Snapshot{Client: "rare client"}}}}
-	execSQL(t, s, `INSERT INTO ingest_events(receipt_id,profile_id,source_instance_id,schema_version,source_type,
-		adapter_version,batch_id,item_ordinal,operation,received_at,time_precision,time_semantics,original_snapshot,snapshot_digest,digest_version)
-		VALUES('rare',1,'source',1,'listenbrainz','1','rare',0,'single',1,'second','start','{"client":"rare client"}','digest','1')`)
 	var rare []ingest.Result
 	var err error
-	_, err = provider.UpTo(ctx, 17)
-	require.NoError(t, err)
-	require.NoError(t, checkDatabase(s.db))
-	require.Equal(t, 1, scalar(t, s, `SELECT count(*) FROM ingest_source_summary WHERE profile_id=1 AND client='rare client' AND receipt_id=?`, "rare"))
 
 	// Admission is the only application write needed to index a new source.
-	s, _, _ = migrationDB(t, currentSchemaVersion)
 	testfixtures.Profile(t, s, 1, "one", "One", 0)
 	testfixtures.Profile(t, s, 2, "two", "Two", 0)
 	rare, err = s.AdmitOccurrence(ctx, batch)

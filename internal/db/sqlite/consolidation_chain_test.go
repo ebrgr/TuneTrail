@@ -90,6 +90,15 @@ func runChain(t testing.TB, conn *sql.DB, version int64) {
 	up(version)
 }
 
+// chainStore opens a database file at an archived chain version. Only equivalence tests use it, to
+// compare current behaviour with what an earlier schema did.
+func chainStore(t *testing.T, version int64) *Sqlite {
+	t.Helper()
+	conn := openFile(t, filepath.Join(t.TempDir(), "chain.db"))
+	runChain(t, conn, version)
+	return &Sqlite{db: conn}
+}
+
 // koitoFixture describes one synthetic Koito v2 database.
 type koitoFixture struct {
 	name            string
@@ -186,9 +195,3 @@ func (r fixedResolver) LookupNetIP(_ context.Context, _, host string) ([]netip.A
 // normalizedDDL collapses white space only, as the layout validation of the server does. Comments and
 // quoted names stored with an object count as part of its text.
 func normalizedDDL(ddl string) string { return strings.Join(strings.Fields(ddl), " ") }
-
-// useEmbeddedMigrations points the goose globals at the migrations of the binary. Callers hold memoryMu.
-func useEmbeddedMigrations() error {
-	goose.SetBaseFS(migrations.Files)
-	return goose.SetDialect("sqlite3")
-}

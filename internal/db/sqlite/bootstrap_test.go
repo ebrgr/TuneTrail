@@ -26,46 +26,42 @@ func TestBootstrapFresh(t *testing.T) {
 	require.Equal(t, path, again)
 }
 
-// TestBootstrapLegacy preserves v2 and v3 databases, including committed WAL.
+// TestBootstrapLegacy preserves a Koito v2 database, including committed WAL.
 func TestBootstrapLegacy(t *testing.T) {
-	for _, version := range []int64{2, 3} {
-		t.Run(string(rune('0'+version)), func(t *testing.T) {
-			store, _, source := migrationDB(t, version)
-			dir := filepath.Dir(source)
-			_, err := store.db.Exec(`PRAGMA journal_mode=WAL`)
-			require.NoError(t, err)
-			_, err = store.db.Exec(`CREATE TABLE wal_fixture (value TEXT); INSERT INTO wal_fixture VALUES ('committed')`)
-			require.NoError(t, err)
-			path, err := bootstrap(dir, true)
-			require.NoError(t, err)
-			require.FileExists(t, source)
-			backup, err := filepath.Glob(filepath.Join(dir, "koito.db.pre-tunetrail-*.bak"))
-			require.NoError(t, err)
-			require.Len(t, backup, 1)
-			// The retained backup must be independently readable and include the WAL row.
-			restored, err := openExisting(backup[0])
-			require.NoError(t, err)
-			var backupValue string
-			require.NoError(t, restored.QueryRow(`SELECT value FROM wal_fixture`).Scan(&backupValue))
-			require.Equal(t, "committed", backupValue)
-			require.NoError(t, checkIntegrity(restored))
-			require.NoError(t, restored.Close())
-			info, err := os.Stat(backup[0])
-			require.NoError(t, err)
-			require.Equal(t, os.FileMode(0600), info.Mode().Perm())
-			db, err := openExisting(path)
-			require.NoError(t, err)
-			defer db.Close()
-			var got string
-			require.NoError(t, db.QueryRow(`SELECT value FROM wal_fixture`).Scan(&got))
-			require.Equal(t, "committed", got)
-			require.NoError(t, checkDatabase(db))
-			again, err := bootstrap(dir, true)
-			require.NoError(t, err)
-			require.Equal(t, path, again)
-			require.NoError(t, store.db.Close())
-		})
-	}
+	store, _, source := migrationDB(t, 2)
+	dir := filepath.Dir(source)
+	_, err := store.db.Exec(`PRAGMA journal_mode=WAL`)
+	require.NoError(t, err)
+	_, err = store.db.Exec(`CREATE TABLE wal_fixture (value TEXT); INSERT INTO wal_fixture VALUES ('committed')`)
+	require.NoError(t, err)
+	path, err := bootstrap(dir, true)
+	require.NoError(t, err)
+	require.FileExists(t, source)
+	backup, err := filepath.Glob(filepath.Join(dir, "koito.db.pre-tunetrail-*.bak"))
+	require.NoError(t, err)
+	require.Len(t, backup, 1)
+	// The retained backup must be independently readable and include the WAL row.
+	restored, err := openExisting(backup[0])
+	require.NoError(t, err)
+	var backupValue string
+	require.NoError(t, restored.QueryRow(`SELECT value FROM wal_fixture`).Scan(&backupValue))
+	require.Equal(t, "committed", backupValue)
+	require.NoError(t, checkIntegrity(restored))
+	require.NoError(t, restored.Close())
+	info, err := os.Stat(backup[0])
+	require.NoError(t, err)
+	require.Equal(t, os.FileMode(0600), info.Mode().Perm())
+	db, err := openExisting(path)
+	require.NoError(t, err)
+	defer db.Close()
+	var got string
+	require.NoError(t, db.QueryRow(`SELECT value FROM wal_fixture`).Scan(&got))
+	require.Equal(t, "committed", got)
+	require.NoError(t, checkDatabase(db))
+	again, err := bootstrap(dir, true)
+	require.NoError(t, err)
+	require.Equal(t, path, again)
+	require.NoError(t, store.db.Close())
 }
 
 // TestBootstrapConflicts ensures independent or damaged databases are not replaced.
@@ -131,7 +127,7 @@ func TestBootstrapSymlink(t *testing.T) {
 
 // TestBootstrapChangedLegacy prevents silently choosing diverging databases.
 func TestBootstrapChangedLegacy(t *testing.T) {
-	store, _, source := migrationDB(t, 3)
+	store, _, source := migrationDB(t, 2)
 	require.NoError(t, store.db.Close())
 	dir := filepath.Dir(source)
 	target, err := bootstrap(dir, true)
@@ -189,15 +185,19 @@ func TestBootstrapExistingV2(t *testing.T) {
 	require.NoError(t, db.Close())
 }
 
-// TestBootstrapRejectsIncompleteV3 prevents accepting a broken security layout.
-func TestBootstrapRejectsIncompleteV3(t *testing.T) {
-	store, _, source := migrationDB(t, 3)
-	_, err := store.db.Exec(`DROP TRIGGER trg_api_key_profile_immutable`)
+// TestBootstrapRejectsIncompleteSchema prevents accepting a broken security layout, before any backup.
+func TestBootstrapRejectsIncompleteSchema(t *testing.T) {
+	dir := t.TempDir()
+	path, err := bootstrap(dir, true)
 	require.NoError(t, err)
+	store := reopen(t, nil, path)
+	execSQL(t, store, `DROP TRIGGER trg_api_key_profile_immutable`)
 	require.NoError(t, store.db.Close())
-	_, err = bootstrap(filepath.Dir(source), true)
-	require.ErrorContains(t, err, "required trigger")
-	require.NoFileExists(t, filepath.Join(filepath.Dir(source), "tunetrail.db"))
+	_, err = bootstrap(dir, true)
+	require.ErrorContains(t, err, "required trigger trg_api_key_profile_immutable")
+	backups, err := filepath.Glob(path + ".pre-*")
+	require.NoError(t, err)
+	require.Empty(t, backups)
 }
 
 // TestBootstrapRelativeDirectory supports the default local development setup.

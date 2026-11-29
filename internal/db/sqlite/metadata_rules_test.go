@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -787,58 +786,6 @@ func TestPreviewIsBounded(t *testing.T) {
 	require.Equal(t, previewReceipts, preview.Changed)
 	require.Len(t, preview.Items, previewItems)
 	require.Equal(t, 1, scalar(t, s, `SELECT count(DISTINCT received_at) FROM ingest_events WHERE profile_id=1 AND file_format IS NULL`))
-}
-
-// TestMetadataRuleMigration upgrades a populated schema 32 database and a Koito v2 database through
-// bootstrap, with foreign keys on: every listen and catalog row stays as it was.
-func TestMetadataRuleMigration(t *testing.T) {
-	source, _, filename := seedSimplificationHistory(t)
-	dir := t.TempDir()
-	path := filepath.Join(dir, "tunetrail.db")
-	require.NoError(t, copyDatabase(filename, path))
-	require.NoError(t, source.db.Close())
-	_, err := bootstrapAtVersion(dir, false, 32)
-	require.NoError(t, err)
-	at32 := reopen(t, nil, path)
-	require.Equal(t, 32, scalar(t, at32, `SELECT max(version_id) FROM goose_db_version`))
-	profiles := column(t, at32, `SELECT id FROM listening_profiles ORDER BY id`)
-	require.Greater(t, len(profiles), 1)
-	perProfile := func(s *Sqlite) []string {
-		var digests []string
-		for _, profile := range profiles {
-			digests = append(digests, fmt.Sprintf("%s:%x", profile, queryDigest(t, s.db,
-				`SELECT * FROM listens WHERE profile_id=`+profile+` ORDER BY export_sequence`)))
-		}
-		return digests
-	}
-	tables := column(t, at32, `SELECT name FROM sqlite_schema WHERE type='table' AND name NOT IN ('goose_db_version') ORDER BY name`)
-	before := databaseState(t, at32)
-	listens := perProfile(at32)
-	objects := creationOrder(t, at32)
-	require.NoError(t, at32.db.Close())
-
-	upgraded := upgradeThroughBootstrap(t, dir)
-	require.Equal(t, 33, currentSchemaVersion)
-	require.Equal(t, listens, perProfile(upgraded))
-	after := databaseState(t, upgraded)
-	for _, table := range append(tables, "sqlite_sequence") {
-		require.Equal(t, before[table], after[table], table)
-	}
-	added := creationOrder(t, upgraded)
-	for _, line := range objects {
-		require.Contains(t, added, line)
-	}
-	require.Len(t, added, len(objects)+2)
-	require.Zero(t, scalar(t, upgraded, `SELECT (SELECT count(*) FROM metadata_rules)+(SELECT count(*) FROM ingest_normalizations)`))
-	backups, err := filepath.Glob(path + ".pre-ingest-*.bak")
-	require.NoError(t, err)
-	require.Len(t, backups, 2, "one backup for each upgrade")
-
-	v2 := seedKoitoV2(t, 2)
-	final := upgradeThroughBootstrap(t, v2.dir)
-	v2.requireListens(t, final)
-	v2.requireCatalog(t, final)
-	require.Equal(t, 33, scalar(t, final, `SELECT max(version_id) FROM goose_db_version`))
 }
 
 // TestRecordedResultIsSmall stores only the changed text and the rule versions.
