@@ -99,7 +99,9 @@
   color: var(--color-fg-secondary)
 }
 .rank.primary {
-  color: var(--color-primary)
+  color: var(--color-primary);
+  /* The leading rank keeps AA contrast on every theme by mixing toward the text colour. */
+  color: color-mix(in srgb,var(--color-primary) 55%,var(--color-fg))
 }
 
 /* Constrain this region without requiring a fixed layout width. */

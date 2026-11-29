@@ -158,7 +158,7 @@
       {{if .Playing}}
         <section class="card home-playing" aria-label="{{tr "ui.now_playing" "Now Playing"}}">
           <span class="now-dot"></span>
-          <div><h3>{{tr "ui.now_playing" "Now Playing"}}</h3>
+          <div><h2>{{tr "ui.now_playing" "Now Playing"}}</h2>
             <div class="media small">
               <img src="{{.Playing.Image.Small}}" width="56" height="56" alt="" data-cover>
               <div class="media-text">
@@ -189,7 +189,7 @@
       </section>
       <div class="overview">
         <section class="activity">
-          <h3 class="section-title offset">{{tr "ui.activity" "Activity"}}</h3>
+          <h2 class="section-title offset">{{tr "ui.activity" "Activity"}}</h2>
           {{if index .Errors "activity"}}
             <p class="error">{{tr "ui.activity_unavailable_please_retry" "Activity unavailable. Please retry."}}</p>
           {{else}}
@@ -197,7 +197,7 @@
           {{end}}
         </section>
         <section class="stats home-totals">
-          <h3 class="section-title">{{tr "ui.all_time_stats" "All time stats"}}</h3>
+          <h2 class="section-title">{{tr "ui.all_time_stats" "All time stats"}}</h2>
           {{if index .Errors "stats"}}
             <p class="error">{{tr "ui.statistics_unavailable_please_retry" "Statistics unavailable. Please retry."}}</p>
           {{else}}
@@ -221,7 +221,7 @@
         <section class="tracks">
           {{range .Cards}}
             {{if eq .Kind "tracks"}}
-              <h3 class="section-title offset"><a class="section-link" href="{{.URL}}">{{.Title}} →</a></h3>
+              <h2 class="section-title offset"><a class="section-link" href="{{.URL}}">{{.Title}} →</a></h2>
               {{if .Error}}
                 <p class="error">{{tr "ui.ranking_unavailable" "Ranking unavailable."}}</p>
               {{else}}
@@ -231,7 +231,7 @@
           {{end}}
         </section>
         <section class="last-played">
-          <h3 class="section-title"><a href="/{{.Profile.Slug}}/listens?period=all_time">{{tr "ui.last_played_arrow" "Last played →"}}</a></h3>
+          <h2 class="section-title"><a href="/{{.Profile.Slug}}/listens?period=all_time">{{tr "ui.last_played_arrow" "Last played →"}}</a></h2>
           {{if index .Errors "listens"}}
             <p class="error">{{tr "ui.listening_history_unavailable" "Listening history unavailable."}}</p>
           {{else}}
@@ -248,7 +248,7 @@
 
 {{define "partial/card"}}
   <section class="feature-section">
-    <h3 class="section-title offset"><a class="section-link" href="{{.URL}}">{{.Title}} →</a></h3>
+    <h2 class="section-title offset"><a class="section-link" href="{{.URL}}">{{.Title}} →</a></h2>
     {{if .Error}}
       <p class="error">{{tr "ui.ranking_unavailable" "Ranking unavailable."}}</p>
     {{else if not .Items}}
@@ -352,6 +352,14 @@
 {{define "partial/listens"}}
   {{if or .Listens (and .Playing (ne .Section "home"))}}
     <table class="listens">
+      {{/* Visually hidden column headers keep the compact table a real data table. */}}
+      <thead>
+        <tr>
+          <th class="sr-only" scope="col">{{tr "ui.cover" "Cover"}}</th>
+          <th class="sr-only" scope="col">{{tr "ui.track" "Track"}}</th>
+          <th class="sr-only" scope="col">{{tr "ui.when" "When"}}</th>
+        </tr>
+      </thead>
       <tbody>
         {{if and .Playing (ne .Section "home")}}
           <tr>

@@ -5,6 +5,10 @@
   --nav-width: var(--nav-rail-width);
   --nav-bottom: calc(4.5rem + env(safe-area-inset-bottom,0px))
 }
+/* ISSUE-078: focus-driven scrolling stops above the fixed bottom dock (WCAG 2.4.11). */
+html {
+  scroll-padding-bottom: calc(var(--nav-bottom) + var(--space-4))
+}
 .app-shell {
   display: flex;
   flex-direction: column;

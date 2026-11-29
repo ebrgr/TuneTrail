@@ -119,6 +119,8 @@
 }
 .admin-main a {
   color:var(--color-primary);
+  /* Administration links stay above AA contrast on every theme by mixing toward the text colour. */
+  color:color-mix(in srgb,var(--color-primary) 55%,var(--color-fg));
   text-decoration:underline;
   text-underline-offset:3px
 }
@@ -187,6 +189,8 @@
 }
 .admin-sidebar>a[aria-current] {
   color:var(--color-primary);
+  /* The current section keeps AA contrast on every theme by mixing toward the text colour. */
+  color:color-mix(in srgb,var(--color-primary) 55%,var(--color-fg));
   background:var(--color-bg-tertiary)
 }
 .admin-sidebar>span {

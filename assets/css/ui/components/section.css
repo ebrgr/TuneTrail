@@ -5,6 +5,13 @@
 .section-title {
   color: var(--color-fg-secondary)
 }
+/* Section titles are the page's h2 level; keep the compact uppercase look. */
+h2.section-title {
+  font-size: var(--step-1);
+  font-weight: 400;
+  line-height: inherit;
+  text-transform: uppercase
+}
 .section-link:hover {
   color: var(--color-fg)
 }

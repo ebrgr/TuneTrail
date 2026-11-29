@@ -65,7 +65,7 @@
     <div class="media-reading-blocks">
       {{if ne $media.Kind "track"}}
         <section id="tracks" class="media-top-tracks" aria-label="{{tr "ui.top_tracks" "Top tracks"}}">
-          <h3 class="section-title"><a href="{{$media.TopTracks.URL}}">{{tr "ui.top_tracks_arrow" "Top tracks →"}}</a></h3>
+          <h2 class="section-title"><a href="{{$media.TopTracks.URL}}">{{tr "ui.top_tracks_arrow" "Top tracks →"}}</a></h2>
           {{if $media.TopTracks.Error}}
             <p class="error">{{tr "ui.ranking_unavailable_please_retry" "Ranking unavailable. Please retry."}}</p>
           {{else}}
@@ -74,7 +74,7 @@
         </section>
       {{end}}
       <section id="history" class="media-history" aria-label="{{tr "ui.last_played" "Last played"}}">
-        <h3 class="section-title"><a href="{{$media.HistoryURL}}">{{tr "ui.last_played_arrow" "Last played →"}}</a></h3>
+        <h2 class="section-title"><a href="{{$media.HistoryURL}}">{{tr "ui.last_played_arrow" "Last played →"}}</a></h2>
         {{if index .Errors "playing"}}
           <p class="error">{{tr "ui.now_playing_unavailable_please_retry" "Now playing unavailable. Please retry."}}</p>
         {{end}}
@@ -93,7 +93,7 @@
     </div>
     <div id="graphs" class="media-graphs">
       <section class="media-interest" aria-label="{{tr "ui.interest_over_time" "Interest over time"}}">
-        <h3 class="section-title">{{tr "ui.interest_over_time" "Interest over time"}}</h3>
+        <h2 class="section-title">{{tr "ui.interest_over_time" "Interest over time"}}</h2>
         {{if index .Errors "interest"}}
           <p class="error">{{tr "ui.interest_unavailable_please_retry" "Interest unavailable. Please retry."}}</p>
         {{else}}
@@ -101,7 +101,7 @@
         {{end}}
       </section>
       <section class="activity" aria-label="{{tr "ui.activity" "Activity"}}">
-        <h3 class="section-title">{{tr "ui.activity" "Activity"}}</h3>
+        <h2 class="section-title">{{tr "ui.activity" "Activity"}}</h2>
         {{if index .Errors "activity"}}
           <p class="error">{{tr "ui.activity_unavailable_please_retry" "Activity unavailable. Please retry."}}</p>
         {{else}}
@@ -114,7 +114,7 @@
         id="albums" class="media-albums"
         aria-label="{{tr "ui.albums_featuring_this_artist" "Albums featuring this artist"}}"
       >
-        <h3 class="section-title">{{tr1 "media.albums_featuring" "Albums featuring {{.Artist}}" "Artist" $media.Title}}</h3>
+        <h2 class="section-title">{{tr1 "media.albums_featuring" "Albums featuring {{.Artist}}" "Artist" $media.Title}}</h2>
         {{if index .Errors "albums"}}
           <p class="error">{{tr "ui.albums_unavailable_please_retry" "Albums unavailable. Please retry."}}</p>
         {{else}}

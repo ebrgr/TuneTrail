@@ -198,7 +198,12 @@
 .home-playing { display:flex; align-items:center; gap:var(--space-3); padding:var(--space-4); width:100%; }
 .home-playing>div { min-width:0; }
 .home-playing .media { margin-top:var(--space-3); }
+/* Now Playing keeps its compact look now that it sits at the h2 level. */
+.home-playing h2 { margin:0; font-size:var(--step-1); font-weight:400; text-transform:uppercase; line-height:inherit; }
 .home .period-selector { position:sticky; top:var(--space-2); z-index:10; background:var(--color-bg-secondary); }
+/* ISSUE-078: backward focus scrolling clears the sticky period selector, which wraps to
+   about 114px at 320px wide (WCAG 2.4.11). */
+html:has(.home .period-selector) { scroll-padding-top: calc(var(--space-2) + 8rem); }
 .overview { display:flex; flex-direction:column; align-items:center; container:overview / inline-size; }
 .home-totals { width:100%; min-width:0; container:totals / inline-size; }
 .home-totals-values { display:grid; gap:var(--space-3); padding:var(--space-4); }

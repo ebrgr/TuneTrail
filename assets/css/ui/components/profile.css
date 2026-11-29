@@ -95,7 +95,7 @@
   min-width: 0;
   display: block
 }
-.profile-identity strong,.profile-identity>span {
+.profile-identity strong,.profile-identity h1.profile-name,.profile-identity>span {
   display: block;
   overflow: hidden;
   white-space: nowrap;
@@ -103,6 +103,16 @@
 }
 .profile-identity strong {
   font-weight: 600
+}
+/* The profile name doubles as the home h1; keep the compact header look. */
+.profile-identity h1.profile-name {
+  margin: 0;
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: 600;
+  line-height: inherit;
+  text-transform: none;
+  letter-spacing: inherit
 }
 /* Protected-profile marker: the bundled Lucide icon follows the text color like other UI icons. */
 .profile-lock {

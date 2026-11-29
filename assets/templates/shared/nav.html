@@ -104,7 +104,9 @@
         </a>
       {{end}}
       <div class="profile-identity">
-        <strong>{{.Profile.Name}}</strong>
+        {{/* The home dashboard has no title of its own; the profile name is its h1. */}}
+        {{if eq .Section "home"}}<h1 class="profile-name">{{.Profile.Name}}</h1>
+        {{else}}<strong>{{.Profile.Name}}</strong>{{end}}
         <span>{{tr "ui.listening_profile" "Listening profile"}} · /{{.Profile.Slug}}</span>
       </div>
     </header>

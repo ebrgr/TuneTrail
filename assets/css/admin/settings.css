@@ -38,6 +38,10 @@
   background:var(--color-bg-secondary); border:1px solid var(--color-bg-tertiary); border-radius:var(--radius-md);
 }
 .admin-main .settings-actions button { min-height:44px; }
+/* ISSUE-078: focus-driven scrolling also clears the sticky save bar (WCAG 2.4.11). */
+html:has(.admin-main .settings-actions) {
+  scroll-padding-bottom: calc(var(--nav-bottom,0px) + 7rem);
+}
 @media (min-width:40rem) {
   .admin-main .settings-card { padding:var(--space-5); }
   .admin-main .settings-actions { bottom:0; }

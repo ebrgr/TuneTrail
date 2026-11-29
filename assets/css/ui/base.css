@@ -43,11 +43,14 @@ a:hover,button.media-title:hover {
   color: var(--color-fg-secondary)
 }
 :is(a,button,input,select,textarea):focus-visible {
-  outline: 1px solid var(--color-fg-tertiary);
+  /* Two pixels keep the focus ring easy to see (the area guidance, WCAG 2.4.13, is AAA). */
+  outline: 2px solid var(--color-fg-tertiary);
   outline-offset: 2px
 }
 .primary {
-  color: var(--color-primary)
+  color: var(--color-primary);
+  /* Accent labels keep AA contrast on every theme by mixing toward the text colour. */
+  color: color-mix(in srgb,var(--color-primary) 55%,var(--color-fg))
 }
 .secondary {
   color: var(--color-fg-secondary)
