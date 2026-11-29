@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build an isolated SQLite v3 validation fixture with independently fixed totals."""
+"""Build an isolated validation fixture at the current schema with independently fixed totals."""
 
 import contextlib
 import json
@@ -13,24 +13,48 @@ PROCESS_TZ = "UTC"
 BASE = 1714521600  # 2024-05-01T00:00:00Z
 IMAGE = "11111111-1111-4111-8111-111111111111"
 EXPECTED = {"alpha": 3, "beta": 2, "empty": 0}
+SCHEMA_VERSION = 3
+# Fixed bcrypt hash for the public fictional password "validation-password".
+FIXTURE_PASSWORD_HASH = "$2a$10$8v5K53tXJgGKfBra.QNXmutgDII0KmVr62LAVwvD7Je9Ia2f0g8J."
+
+
+def register_functions(conn):
+    """Stand in for the server's SQL functions, which some triggers of the schema call.
+
+    Fixtures never write ingest receipts, so the stub is only needed to compile those triggers.
+    """
+    conn.create_function("tt_received_artist_names", 1, lambda _: "[]", deterministic=True)
+    return conn
+
+
+def apply_migrations(conn):
+    """Run the Up section of every embedded migration and record the history as goose does."""
+    register_functions(conn)
+    conn.execute("PRAGMA foreign_keys=ON")
+    files = sorted((ROOT / "db/migrations_sqlite").glob("[0-9]*_*.sql"))
+    for path in files:
+        conn.executescript(path.read_text().split("-- +goose Down")[0])
+    conn.execute("""CREATE TABLE goose_db_version (id INTEGER PRIMARY KEY AUTOINCREMENT,
+      version_id INTEGER NOT NULL, is_applied BOOLEAN NOT NULL,
+      tstamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP)""")
+    conn.executemany("INSERT INTO goose_db_version(version_id,is_applied) VALUES (?,1)",
+                     [(version,) for version in range(len(files) + 1)])
+    assert len(files) == SCHEMA_VERSION, "update the fixture for the new migration"
 
 
 def build_fixture(conn, large=False):
     """Seed a new disposable database; callers must never supply an existing database."""
     if conn.execute("SELECT count(*) FROM sqlite_master").fetchone()[0]:
         raise ValueError("fixture requires an empty database")
-    conn.execute("PRAGMA foreign_keys=ON")
-    for name in ("001_initial_schema.sql", "002_unique_mbid.sql", "003_listening_profiles.sql"):
-        sql = (ROOT / "db/migrations_sqlite" / name).read_text().split("-- +goose Down")[0]
-        conn.executescript(sql)
-    conn.execute("PRAGMA foreign_keys=ON")
+    apply_migrations(conn)
+    # Every profile belongs to an account; only the administrator can sign in.
+    conn.execute("INSERT INTO users(id,username,role,password) VALUES(1,'validation-admin','admin',?)",
+                 (FIXTURE_PASSWORD_HASH.encode("ascii"),))
     conn.executescript("""
-        CREATE TABLE goose_db_version (id INTEGER PRIMARY KEY AUTOINCREMENT,
-          version_id INTEGER NOT NULL, is_applied BOOLEAN NOT NULL,
-          tstamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP);
-        INSERT INTO goose_db_version(version_id,is_applied) VALUES (0,1),(1,1),(2,1),(3,1);
-        INSERT INTO listening_profiles(id,slug,display_name,created_at) VALUES
-          (1,'alpha','Alpha',1714521600),(2,'beta','Beta',1714521600),(3,'empty','Empty',1714521600);
+        INSERT INTO users(id,username,role,password,status) VALUES
+          (2,'beta','user',X'','pending'),(3,'empty','user',X'','pending');
+        INSERT INTO listening_profiles(id,user_id,slug,display_name,created_at) VALUES
+          (1,1,'alpha','Alpha',1714521600),(2,2,'beta','Beta',1714521600),(3,3,'empty','Empty',1714521600);
         INSERT INTO artists(id,image) VALUES(1,'11111111-1111-4111-8111-111111111111'),
           (2,'11111111-1111-4111-8111-111111111111'),(3,NULL);
         INSERT INTO artist_aliases VALUES(1,'Artista comum','fixture',1),
@@ -60,7 +84,7 @@ def build_fixture(conn, large=False):
 def disposable_fixture(large=False):
     """Yield a fresh database path and delete its directory when the caller finishes."""
     with tempfile.TemporaryDirectory(prefix="koito-roadmap05-") as directory:
-        path = Path(directory) / "koito.db"
+        path = Path(directory) / "tunetrail.db"
         with sqlite3.connect(path) as conn:
             build_fixture(conn, large)
         yield path
@@ -75,7 +99,7 @@ def verify(path, large=False):
         conn.execute("PRAGMA foreign_keys=ON")
         actual = dict(conn.execute("SELECT p.slug,count(l.track_id) FROM listening_profiles p LEFT JOIN listens l ON l.profile_id=p.id GROUP BY p.id"))
         assert actual == expected, (actual, expected)
-        assert conn.execute("SELECT max(version_id) FROM goose_db_version WHERE is_applied=1").fetchone() == (3,)
+        assert conn.execute("SELECT max(version_id) FROM goose_db_version WHERE is_applied=1").fetchone() == (SCHEMA_VERSION,)
         assert conn.execute("PRAGMA integrity_check").fetchall() == [("ok",)]
         assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
         assert conn.execute("SELECT count(*) FROM listens WHERE track_id=1 AND listened_at=?", (BASE,)).fetchone() == (2,)
@@ -89,12 +113,6 @@ def verify(path, large=False):
             assert albums == [(1, 1, 3), (2, 1, 1), (2, 2, 1)]
             artists = conn.execute("SELECT l.profile_id,a.artist_id,count(*) FROM listens l JOIN artist_tracks a ON a.track_id=l.track_id GROUP BY 1,2 ORDER BY 1,2").fetchall()
             assert artists == [(1, 1, 3), (1, 2, 2), (2, 1, 1), (2, 2, 2)]
-        try:
-            conn.execute("INSERT INTO listens(profile_id,track_id,listened_at) VALUES(1,1,?)", (BASE,))
-        except sqlite3.IntegrityError:
-            conn.rollback()
-        else:
-            raise AssertionError("same-profile duplicate was accepted")
         if large:
             rows = conn.execute("SELECT listened_at,track_id FROM listens WHERE profile_id=1 ORDER BY listened_at,track_id").fetchall()
             assert len(rows) == 1005 and rows[999][0] == rows[1000][0]

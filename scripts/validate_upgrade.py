@@ -88,7 +88,7 @@ def validate(binary, source, work):
                 assert token not in json.dumps(public_profiles)
                 server.request("GET", WEB + f"/profiles/{expected_slug}/user/apikeys", token=token, expected=401)
             pk = [row[1] for row in sorted(migrated.execute("PRAGMA table_info(listens)"), key=lambda row: row[5]) if row[5]]
-            assert pk == ["profile_id", "track_id", "listened_at"]
+            assert pk == ["export_sequence"]
         server.stop()
         stable_digest = snapshot(database)
         assert all(stable_digest[table] == digest for table, digest in source_digest.items()), "Shutdown changed legacy data"

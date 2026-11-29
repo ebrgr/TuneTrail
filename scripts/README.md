@@ -18,6 +18,7 @@ python3 scripts/e2e.py --binary ./tunetrail --only admin public
 | permissions | `validate_permissions.py` |
 | isolation | `validate_isolation.py` |
 | migration | `validate_migration.py` |
+| schema-refusal | `validate_schema_refusal.py` |
 | standalone | `validate_standalone.py` |
 | legacy-env | `validate_standalone.py --legacy-env` (nomes `KOITO_*` descontinuados ainda iniciam, com aviso) |
 | shutdown | `validate_shutdown.py` |
@@ -29,6 +30,7 @@ Para acrescentar uma jornada, crie o script com `--binary` e diretório descart�
 ## Ferramentas manuais
 
 - `validate_container.py --image <imagem>` — sobe a imagem Docker com volume novo; exige Docker.
+- `validate_schema_refusal.py --binary ./tunetrail` — também na suíte; monta com a cadeia antiga de migrações (`internal/db/sqlite/testdata/chain/`) um banco de cada versão de desenvolvimento (3 a 33) e confere que o servidor o recusa sem alterar um byte.
 - `validate_upgrade.py` — atualização sobre uma **cópia somente leitura** de um banco legado; nunca aponte para o banco em uso.
 - `validate_rollback.py --binary ./tunetrail --previous-binary <build 0.5>` — rollback para a última versão que lê `koito.db` e volta a partir do `.bak`, em dados fictícios (instruções de build no próprio script).
 - `serve_roadmap06.py --binary ./tunetrail --work-dir <novo>` — mantém um servidor com a fixture fictícia para capturas.
@@ -40,7 +42,7 @@ Para acrescentar uma jornada, crie o script com `--binary` e diretório descart�
 
 ## Scripts históricos
 
-`scripts/historico/` guarda 30 scripts das issues 017–041 que comparavam a interface Go com o React removido ou capturavam evidências visuais pontuais. Eles não rodam na versão atual e não fazem parte da suíte; servem para reproduzir as evidências em `backlog/evidencias/`. Inventário e destino de cada um: `backlog/evidencias/e2e/ISSUE_063.md`.
+`scripts/historico/` guarda também as ferramentas presas a esquemas de desenvolvimento que a ISSUE-195 deixou de aceitar (ensaios das ISSUE-092, 133 e 172 e o validador de contas das versões 3 e 4) e 30 scripts das issues 017–041 que comparavam a interface Go com o React removido ou capturavam evidências visuais pontuais. Eles não rodam na versão atual e não fazem parte da suíte; servem para reproduzir as evidências em `backlog/evidencias/`. Inventário e destino de cada um: `backlog/evidencias/e2e/ISSUE_063.md`.
 
 Nomes antigos dos scripts mantidos (ISSUE-063):
 

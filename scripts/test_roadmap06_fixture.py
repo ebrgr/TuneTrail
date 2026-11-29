@@ -7,6 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from roadmap05_fixture import register_functions
 from roadmap06_fixture import check_database, create
 
 
@@ -20,15 +21,15 @@ class FixtureTest(unittest.TestCase):
             report = create(root)
             self.assertEqual(report["base_counts"], {"alpha": 7, "beta": 2, "empty": 0})
             self.assertEqual(report["large_counts"]["alpha"], 1009)
-            with closing(sqlite3.connect(root / "mutation" / "koito.db")) as conn:
+            with closing(register_functions(sqlite3.connect(root / "mutation" / "tunetrail.db"))) as conn:
                 conn.execute("DELETE FROM listens WHERE profile_id=1")
                 conn.commit()
-            self.assertEqual(check_database(root / "mutation" / "koito.db", {"alpha": 0, "beta": 2, "empty": 0})["alpha"], 0)
-            for name in ("base.sqlite3", "go/koito.db", "react/koito.db"):
+            self.assertEqual(check_database(root / "mutation" / "tunetrail.db", {"alpha": 0, "beta": 2, "empty": 0})["alpha"], 0)
+            for name in ("base.sqlite3", "go/tunetrail.db", "react/tunetrail.db"):
                 check_database(root / name, {"alpha": 7, "beta": 2, "empty": 0})
-            check_database(root / "zero" / "koito.db", {})
-            check_database(root / "one" / "koito.db", {"alpha": 7})
-            check_database(root / "large" / "koito.db", {"alpha": 1009, "beta": 2, "empty": 0})
+            check_database(root / "zero" / "tunetrail.db", {"alpha": 0, "beta": 0, "empty": 0})
+            check_database(root / "one" / "tunetrail.db", {"alpha": 7})
+            check_database(root / "large" / "tunetrail.db", {"alpha": 1009, "beta": 2, "empty": 0})
 
     def test_existing_directory_is_never_modified(self):
         """Refuse an existing target before touching any of its files."""

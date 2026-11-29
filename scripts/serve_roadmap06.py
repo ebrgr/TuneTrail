@@ -7,7 +7,7 @@ import signal
 import threading
 from pathlib import Path
 
-from roadmap06_fixture import create
+from roadmap06_fixture import FIXTURE_VERSION, SCHEMA_VERSION, create
 from validate_multiuser import Server, WEB
 
 
@@ -27,7 +27,7 @@ def main():
     try:
         for sig in (signal.SIGINT, signal.SIGTERM):
             old_handlers[sig] = signal.signal(sig, lambda *_: stop.set())
-        report = {"schema": 3, "timezone": "America/Sao_Paulo", "fixture_version": 1, "modes": {}}
+        report = {"schema": SCHEMA_VERSION, "timezone": "America/Sao_Paulo", "fixture_version": FIXTURE_VERSION, "modes": {}}
         # React was removed in ISSUE-030; only the Go interface remains to serve.
         for mode in ("go",):
             server = Server(binary, root / mode, environment={"KOITO_WEB_UI": mode, "TUNETRAIL_FORCE_TZ": "America/Sao_Paulo"})

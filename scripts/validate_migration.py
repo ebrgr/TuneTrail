@@ -15,10 +15,19 @@ import urllib.request
 from pathlib import Path
 
 from roadmap06_fixture import FIXTURE_PASSWORD_HASH
-from validate_accounts_migration import accounts
 from validate_admin_webui import validate as validate_admin
-from validate_ingest_migration import check, copy_components
 from validate_multiuser import LATEST_SCHEMA_VERSION, Server, WEB, LBZ, create_legacy, snapshot, validate_journey
+from validate_schema_refusal import check, connect, copy_components
+
+
+def accounts(path):
+    """Check required ownership, uniqueness and public defaults after the upgrade."""
+    check(path, LATEST_SCHEMA_VERSION)
+    with connect(path) as conn:
+        assert conn.execute('SELECT COUNT(*) FROM listening_profiles WHERE user_id IS NULL OR require_login<>0').fetchone() == (0,)
+        assert conn.execute("SELECT COUNT(*) FROM users WHERE role='admin' AND status='active'").fetchone()[0] > 0
+        assert conn.execute('SELECT COUNT(*) FROM users u WHERE NOT EXISTS(SELECT 1 FROM listening_profiles p WHERE p.user_id=u.id)').fetchone() == (0,)
+        assert conn.execute('SELECT COUNT(*) FROM listening_profiles').fetchone() == conn.execute('SELECT COUNT(DISTINCT user_id) FROM listening_profiles').fetchone()
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):

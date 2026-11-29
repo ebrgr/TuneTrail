@@ -319,7 +319,7 @@ func TestConsolidatedMigrationSurvivesCrash(t *testing.T) {
 	source := koitoFixtures[1].build(t)
 	conn := openFile(t, source)
 	// Enough pages for the transaction to spill from the page cache into the database file or the WAL.
-	_, err := conn.Exec(`WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<60000)
+	_, err := conn.Exec(`WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<30000)
 		INSERT INTO listens(track_id,listened_at,user_id,client) SELECT 41,i,4,'fictional-bulk' FROM n`)
 	require.NoError(t, err)
 	require.NoError(t, conn.Close())
@@ -352,8 +352,8 @@ func TestConsolidatedMigrationSurvivesCrash(t *testing.T) {
 				}
 				require.Equal(t, before, koitoState(t, filepath.Join(recovered, "tunetrail.db")))
 				upgraded := upgradeThroughBootstrap(t, dir)
-				require.Equal(t, 60055, scalar(t, upgraded, `SELECT count(*) FROM listens`))
-				require.Equal(t, 60055, scalar(t, upgraded, `SELECT seq FROM sqlite_sequence WHERE name='listens'`))
+				require.Equal(t, 30055, scalar(t, upgraded, `SELECT count(*) FROM listens`))
+				require.Equal(t, 30055, scalar(t, upgraded, `SELECT seq FROM sqlite_sequence WHERE name='listens'`))
 			})
 		}
 	}

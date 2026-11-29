@@ -95,12 +95,6 @@ type exception struct {
 var exceptions = []exception{
 	{ruleSQL, "internal/testfixtures", sqlStatement,
 		"test support only: inserts and counts fixture rows through the store"},
-	{ruleSQL, "scripts/issue133_fault", "database/sql",
-		"development tool that injects a migration failure, not part of the program"},
-	{ruleSQL, "scripts/issue133_fault", "modernc.org/sqlite",
-		"development tool that injects a migration failure, not part of the program"},
-	{ruleSQL, "scripts/issue133_fault", sqlStatement,
-		"development tool that injects a migration failure, not part of the program"},
 
 	{ruleSQLiteImport, pkgSQLite, "internal/dedup",
 		"stores deduplication receipts and normalizes names with dedup"},
