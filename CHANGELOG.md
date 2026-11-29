@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.109] - 2026-11-29
+
 ### Removed
 
 - The `ENABLE_LBZ_RELAY`, `LBZ_RELAY_URL` and `LBZ_RELAY_TOKEN` environment variables, with either prefix, no longer configure a relay: the server ignores them and warns at startup. Configure the relay on the profile in the administration and allow the destination there; saved relays keep working (ISSUE-255).
