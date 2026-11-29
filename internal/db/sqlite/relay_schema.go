@@ -10,8 +10,6 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
-	"sync"
-	"time"
 
 	"github.com/ebrgr/TuneTrail/internal/cfg"
 	"github.com/ebrgr/TuneTrail/internal/relay"
@@ -19,7 +17,7 @@ import (
 )
 
 func init() {
-	// SQL writes, including the environment relay of the first start, compare endpoint identities consistently.
+	// SQL writes compare endpoint identities consistently.
 	sqlite3.MustRegisterDeterministicScalarFunction("tt_relay_canonical", 1,
 		func(_ *sqlite3.FunctionContext, values []driver.Value) (driver.Value, error) {
 			raw, _ := values[0].(string)
@@ -85,153 +83,6 @@ func normalizeRelayHostPort(raw string) (string, error) {
 
 type relayResolver interface {
 	LookupNetIP(context.Context, string, string) ([]netip.Addr, error)
-}
-
-type relaySeed struct {
-	profile                  int32
-	raw, canonical, hostPort string
-	http                     bool
-	private                  []netip.Prefix
-	blocked, admin           bool
-	reason, category         string
-}
-
-// resolveRelaySeeds deduplicates DNS work and bounds both concurrency and latency.
-func resolveRelaySeeds(ctx context.Context, seeds []relaySeed, resolver relayResolver) {
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-	type lookup struct {
-		host string
-		ips  []netip.Addr
-	}
-	var lookups []lookup
-	hostIndex := make(map[string]int)
-	seedIndex := make([]int, len(seeds))
-	for i := range seeds {
-		seedIndex[i] = -1
-		seed := &seeds[i]
-		seed.blocked = true
-		seed.reason = "url_invalid"
-		canonical, key, err := canonicalRelay(seed.raw)
-		if err != nil {
-			continue
-		}
-		host, _, err := net.SplitHostPort(key)
-		if err != nil {
-			continue
-		}
-		seed.canonical, seed.hostPort = canonical, key
-		seed.http = strings.HasPrefix(canonical, "http://")
-		seed.reason = "dns_resolution_failed"
-		index, ok := hostIndex[host]
-		if !ok {
-			index = len(lookups)
-			hostIndex[host] = index
-			lookups = append(lookups, lookup{host: host})
-		}
-		seedIndex[i] = index
-	}
-	work := make(chan int, len(lookups))
-	for i := range lookups {
-		work <- i
-	}
-	close(work)
-	var workers sync.WaitGroup
-	for range min(4, len(lookups)) {
-		workers.Go(func() {
-			for i := range work {
-				if ctx.Err() != nil {
-					return
-				}
-				entry := &lookups[i]
-				if ip, err := netip.ParseAddr(entry.host); err == nil {
-					entry.ips = []netip.Addr{ip}
-					continue
-				}
-				hostCtx, stop := context.WithTimeout(ctx, 2*time.Second)
-				ips, err := resolver.LookupNetIP(hostCtx, "ip", entry.host)
-				stop()
-				if err == nil {
-					entry.ips = ips
-				}
-			}
-		})
-	}
-	workers.Wait()
-	for i, index := range seedIndex {
-		if index >= 0 {
-			seeds[i].applyAddresses(lookups[index].ips)
-		}
-	}
-}
-
-// applyAddresses permits narrow admin exceptions and rejects an entire unsafe answer.
-func (seed *relaySeed) applyAddresses(addresses []netip.Addr) {
-	if len(addresses) == 0 {
-		return
-	}
-	for _, ip := range addresses {
-		ip = ip.Unmap().WithZone("")
-		if relay.IsForbiddenAddress(ip) {
-			seed.reason = "seed_skipped_resolves_forbidden"
-			seed.category = "forbidden"
-			return
-		}
-		if relay.IsReservedAddress(ip) {
-			prefix := netip.PrefixFrom(ip, ip.BitLen())
-			if !relay.ValidExceptionPrefix(prefix) {
-				seed.reason = "seed_skipped_resolves_forbidden"
-				seed.category = "reserved"
-				return
-			}
-			if !seed.admin {
-				seed.reason = "seed_skipped_non_admin"
-				seed.category = "reserved"
-				return
-			}
-			seed.private = append(seed.private, prefix)
-		}
-	}
-	if seed.http && !seed.admin {
-		seed.reason = "seed_skipped_non_admin"
-		return
-	}
-	seed.blocked = false
-	seed.reason = "seed_not_required"
-	if seed.http || len(seed.private) > 0 {
-		seed.reason = "seeded"
-	}
-}
-
-// applyRelaySeed records a policy block or narrowly scoped operator exceptions.
-func applyRelaySeed(ctx context.Context, tx *sql.Tx, seed relaySeed) error {
-	var pause any
-	var deadline any
-	if seed.blocked {
-		pause = "policy_blocked:" + seed.reason + ":" + seed.category
-		if seed.reason == "dns_resolution_failed" {
-			// DNS at startup may be temporarily unavailable. The dialer checks each retry.
-			pause = "transient:dns_resolution_failed:"
-			deadline = time.Now().Add(30 * time.Second).Unix()
-		}
-	}
-	if _, err := tx.ExecContext(ctx, "UPDATE relay_destinations SET pause_class=?,paused_until=? WHERE profile_id=?", pause, deadline, seed.profile); err != nil {
-		return err
-	}
-	if seed.blocked {
-		return nil
-	}
-	if seed.http {
-		if _, err := tx.ExecContext(ctx, "INSERT INTO relay_allowlist VALUES(?,?,'',1,0,'seeded') ON CONFLICT DO NOTHING", seed.profile, seed.hostPort); err != nil {
-			return err
-		}
-	}
-	for _, prefix := range seed.private {
-		if _, err := tx.ExecContext(ctx, "INSERT INTO relay_allowlist VALUES(?,?,?,0,1,'seeded') ON CONFLICT DO NOTHING", seed.profile, seed.hostPort, prefix.String()); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 // ActivateRelayDelivery lifts startup-dependent pauses before the service accepts requests.

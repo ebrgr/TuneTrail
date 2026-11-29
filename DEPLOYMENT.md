@@ -91,10 +91,14 @@ the files manually rather than deleting or overwriting them. New installations
 create `tunetrail.db` directly.
 
 The upgrade runs in a single transaction and includes profiles, associations,
-indexes, per-profile relays and protection against transferring a key. If the
+indexes and protection against transferring a key. If the
 backup or the upgrade fails, startup fails and the next start repeats it; review
 logs before retrying. Plan free disk space of about six times the size of
 `koito.db`. Do not relabel entries in `goose_db_version`.
+
+Relay variables from Koito are no longer read. Save the relay address and token on
+the profile in the administration and allow the destination before reconnecting
+players.
 
 Only a Koito database at schema 2 can be upgraded. A database written by an
 earlier TuneTrail version (schema 3 to 33) is refused with `unsupported schema

@@ -190,57 +190,6 @@ func TestRelaySingleTableFirstSave(t *testing.T) {
 		relayState(t, s, relayState30, 1))
 }
 
-// TestRelaySingleTableLegacyBootstrap compares the environment bootstrap with the schema 29 insert.
-func TestRelaySingleTableLegacyBootstrap(t *testing.T) {
-	for _, endpoint := range []string{"https://8.8.8.8/prefix", "http://127.0.0.1:80/prefix", "https://offline.test"} {
-		for _, start := range []string{"never configured", "only a permission", "removed", "approved"} {
-			t.Run(start+" "+endpoint, func(t *testing.T) {
-				before, after := relayWriters(t)
-				states := map[string]string{}
-				for side, w := range map[string]relayWriter{"before": before, "after": after} {
-					testfixtures.Profile(t, w.store, 1, "one", "One", 0)
-					execSQL(t, w.store, "UPDATE users SET role='admin',status='active',password=X'01' WHERE id=1")
-					if start != "never configured" {
-						require.NoError(t, w.store.SetRelayPermission(t.Context(), 1, RelayPermission{HostPort: "relay.test:80", HTTP: true}))
-						execSQL(t, w.store, dirtyRelayState, 1)
-					}
-					if start == "removed" || start == "approved" {
-						require.NoError(t, w.save(t, 1, "https://relay.test", "kept"))
-						execSQL(t, w.store, `UPDATE relay_destinations SET awaiting_approval=0,pause_class='auth'`)
-					}
-					if start == "removed" {
-						require.NoError(t, w.save(t, 1, "", ""))
-					}
-					if side == "after" {
-						require.NoError(t, w.store.initializeLegacyRelay(t.Context(), endpoint, "legacy", lookupFixture{}))
-					} else if start != "approved" {
-						// What initializeLegacyRelay ran up to schema 29: insert if absent, then seed.
-						canonical, _, err := canonicalRelay(endpoint)
-						require.NoError(t, err)
-						execSQL(t, w.store, `INSERT INTO profile_relays(profile_id,url,token) VALUES (1,?,'legacy') ON CONFLICT(profile_id) DO NOTHING`, canonical)
-						seeds := []relaySeed{{raw: endpoint, admin: true, blocked: true}}
-						resolveRelaySeeds(t.Context(), seeds, lookupFixture{})
-						seeds[0].profile = 1
-						tx, err := w.store.db.Begin()
-						require.NoError(t, err)
-						require.NoError(t, applyRelaySeed(t.Context(), tx, seeds[0]))
-						require.NoError(t, tx.Commit())
-					}
-					states[side] = relayState(t, w.store, w.state, 1)
-				}
-				require.Equal(t, states["before"], states["after"])
-				require.Equal(t, 1, scalar(t, after.store, `SELECT count(*) FROM legacy_relay_binding WHERE profile_id=1`))
-				want := "legacy"
-				if start == "approved" {
-					want = "kept"
-				}
-				require.Equal(t, 1, scalar(t, after.store, `SELECT count(*) FROM relay_destinations WHERE token=? AND awaiting_approval=?`,
-					want, want == "legacy"))
-			})
-		}
-	}
-}
-
 // TestRelaySingleTableReaders treats a queue state without a configuration as no relay at all.
 func TestRelaySingleTableReaders(t *testing.T) {
 	s, _, _ := migrationDB(t, currentSchemaVersion)
@@ -280,9 +229,6 @@ func TestRelaySingleTableReaders(t *testing.T) {
 	for _, profile := range panel {
 		require.False(t, profile.Configured)
 	}
-	require.ErrorContains(t, s.initializeLegacyRelay(ctx, "https://offline.test", "fixture", lookupFixture{}), "not associated")
-	require.Zero(t, scalar(t, s, `SELECT count(*) FROM relay_destinations WHERE url IS NOT NULL`),
-		"two profiles never receive the environment relay")
 	// A saved relay shows as configured, and only its approval makes the exact credential testable.
 	require.NoError(t, s.SetProfileRelay(ctx, 2, "https://relay.test", "fictional"))
 	panel, err = s.RelayPolicyProfiles(ctx, root.ID, 2)
@@ -458,12 +404,15 @@ func (v2 koitoV2) requireCatalog(t *testing.T, s *Sqlite) {
 	}
 }
 
-// TestBootstrapRelaySingleTableFromV2 follows a Koito v2 database to the current schema, with a relay
-// configured by the environment on the first start.
+// TestBootstrapRelaySingleTableFromV2 follows a Koito v2 database to the current schema: the upgrade
+// configures no relay, which is set per profile afterwards (ISSUE-255).
 func TestBootstrapRelaySingleTableFromV2(t *testing.T) {
 	v2 := seedKoitoV2(t, 1)
 	upgraded := upgradeThroughBootstrap(t, v2.dir)
-	require.NoError(t, upgraded.InitializeLegacyRelay(t.Context(), "HTTPS://8.8.8.8:443/prefix", "fictional"))
+	require.Zero(t, scalar(t, upgraded, `SELECT count(*) FROM relay_destinations`))
+	require.Zero(t, scalar(t, upgraded, `SELECT count(*) FROM relay_allowlist`))
+	require.Zero(t, scalar(t, upgraded, `SELECT count(*) FROM legacy_relay_binding`))
+	require.NoError(t, upgraded.SetProfileRelay(t.Context(), 1, "https://8.8.8.8/prefix", "fictional"))
 	url, token, err := upgraded.GetProfileRelay(t.Context(), 1)
 	require.NoError(t, err)
 	require.Equal(t, []string{"https://8.8.8.8/prefix", "fictional"}, []string{url, token})

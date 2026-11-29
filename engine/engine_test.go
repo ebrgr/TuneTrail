@@ -52,6 +52,13 @@ func getTestGetenv() func(string) string {
 		// spelling here proves the whole server boots with it set (ISSUE-197).
 		case "TUNETRAIL_LOGIN_GATE":
 			return "true"
+		// The removed environment relay is fully defined too: the server boots and configures none (ISSUE-255).
+		case "TUNETRAIL_ENABLE_LBZ_RELAY":
+			return "true"
+		case "TUNETRAIL_LBZ_RELAY_URL":
+			return "https://relay.invalid/1"
+		case "KOITO_LBZ_RELAY_TOKEN":
+			return "fictional-removed-token"
 		case cfg.DISABLE_DEEZER_ENV, cfg.DISABLE_COVER_ART_ARCHIVE_ENV, cfg.DISABLE_MUSICBRAINZ_ENV, cfg.SKIP_IMPORT_ENV:
 			return "true"
 		default:

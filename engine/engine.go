@@ -172,12 +172,6 @@ func Run(
 		l.Error().Msg("Engine: Accounts exist without an administrator; operator must recover access locally")
 	}
 
-	if cfg.LbzRelayEnabled() && cfg.LbzRelayUrl() != "" && cfg.LbzRelayToken() != "" {
-		if err := store.InitializeLegacyRelay(ctx, cfg.LbzRelayUrl(), cfg.LbzRelayToken()); err != nil {
-			l.Warn().Err(err).Msg("Relay disabled for profiles without an explicit association")
-		}
-	}
-
 	if cfg.ForceTZ() != nil {
 		l.Debug().Msgf("Engine: Forcing the use of timezone '%s'", cfg.ForceTZ().String())
 	}
@@ -214,10 +208,6 @@ func Run(
 		l.Info().Msgf("Engine: Using default CORS policy")
 	} else {
 		l.Info().Msgf("Engine: CORS policy: Allowing origins: %v", cfg.AllowedOrigins())
-	}
-
-	if cfg.LbzRelayEnabled() && (cfg.LbzRelayUrl() == "" || cfg.LbzRelayToken() == "") {
-		l.Warn().Msg("You have enabled ListenBrainz relay, but either the URL or token is missing. Double check your configuration to make sure it is correct!")
 	}
 
 	l.Debug().Msg("Engine: Setting up HTTP server")

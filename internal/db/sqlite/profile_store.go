@@ -5,14 +5,12 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"net"
 	"regexp"
 	"strings"
 	"time"
 
 	"github.com/ebrgr/TuneTrail/internal/db"
 	"github.com/ebrgr/TuneTrail/internal/models"
-	"github.com/ebrgr/TuneTrail/internal/relay"
 	"github.com/google/uuid"
 	sqlite3 "modernc.org/sqlite"
 )
@@ -126,80 +124,6 @@ func (s *Sqlite) GetProfileRelay(ctx context.Context, id int32) (string, string,
 		return "", "", nil
 	}
 	return url, token, err
-}
-
-// Record the migration decision once. Revoking a relay or deleting its profile
-// must never cause the old credentials to be reassigned on a later restart.
-func (s *Sqlite) InitializeLegacyRelay(ctx context.Context, url, token string) error {
-	return s.initializeLegacyRelay(ctx, url, token, net.DefaultResolver)
-}
-
-// initializeLegacyRelay allows migration fixtures to supply an isolated DNS resolver.
-func (s *Sqlite) initializeLegacyRelay(ctx context.Context, url, token string, resolver relayResolver) error {
-
-	// Resolve outside the writer transaction, and skip DNS when the bootstrap insert is a no-op.
-	var needsSeed bool
-	if err := s.db.QueryRowContext(ctx, `SELECT NOT EXISTS(SELECT 1 FROM legacy_relay_binding)
-		AND (SELECT count(*) FROM listening_profiles)=1
-		AND NOT EXISTS(SELECT 1 FROM relay_destinations WHERE url IS NOT NULL)
-		AND EXISTS(SELECT 1 FROM listening_profiles p JOIN users u ON u.id=p.user_id WHERE u.role='admin')`).Scan(&needsSeed); err != nil {
-		return err
-	}
-	seeds := []relaySeed{{raw: url, admin: true, blocked: true}}
-	if needsSeed {
-		resolveRelaySeeds(ctx, seeds, resolver)
-	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	var count int
-	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM legacy_relay_binding`).Scan(&count); err != nil {
-		return err
-	}
-	if count > 0 {
-		return nil
-	}
-	var profileID sql.NullInt64
-	if err := tx.QueryRowContext(ctx, `SELECT CASE WHEN (SELECT COUNT(*) FROM listening_profiles)=1 THEN
-   (SELECT m.id FROM listening_profiles m JOIN users u ON u.id=m.user_id WHERE u.role='admin' LIMIT 1) END`).Scan(&profileID); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO legacy_relay_binding(id,profile_id) VALUES (1,?)`, profileID); err != nil {
-		return err
-	}
-	if profileID.Valid {
-		// Preserve the endpoint path while storing a canonical authority.
-		if canonical, _, normalizeErr := canonicalRelay(url); normalizeErr == nil {
-			url = canonical
-		}
-		// An existing relay is kept; a queue state without one receives it as a draft.
-		result, err := tx.ExecContext(ctx, saveProfileRelay+` WHERE relay_destinations.url IS NULL`, profileID.Int64, url, token)
-		if err != nil {
-			return err
-		}
-		n, err := result.RowsAffected()
-		if err != nil {
-			return err
-		}
-		if n == 1 {
-			seeds[0].profile = int32(profileID.Int64)
-			if err := applyRelaySeed(ctx, tx, seeds[0]); err != nil {
-				return err
-			}
-		}
-	}
-	if err := tx.Commit(); err != nil {
-		return err
-	}
-	if seeds[0].profile > 0 {
-		relay.LogDiagnostic(ctx, seeds[0].profile, relay.Describe(url, seeds[0].reason, seeds[0].category), time.Now())
-	}
-	if !profileID.Valid {
-		return fmt.Errorf("legacy relay not associated: select and configure a profile explicitly")
-	}
-	return nil
 }
 
 // relayRestarts is true when a save starts a configuration: the endpoint identity or the token changed.

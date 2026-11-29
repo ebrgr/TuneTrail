@@ -147,7 +147,6 @@ type ProfileStore interface {
 	DeleteProfileApiKey(ctx context.Context, id, profileID int32) error
 	UpdateProfileApiKeyLabel(ctx context.Context, id, profileID int32, label string) error
 	GetProfileRelay(ctx context.Context, id int32) (string, string, error)
-	InitializeLegacyRelay(ctx context.Context, url, token string) error
 	SetProfileRelay(ctx context.Context, id int32, url, token string) error
 }
 

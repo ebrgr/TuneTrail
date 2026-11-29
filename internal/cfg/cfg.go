@@ -26,9 +26,6 @@ const (
 	LOG_LEVEL_ENV                  = "KOITO_LOG_LEVEL"
 	MUSICBRAINZ_URL_ENV            = "KOITO_MUSICBRAINZ_URL"
 	MUSICBRAINZ_RATE_LIMIT_ENV     = "KOITO_MUSICBRAINZ_RATE_LIMIT"
-	ENABLE_LBZ_RELAY_ENV           = "KOITO_ENABLE_LBZ_RELAY"
-	LBZ_RELAY_URL_ENV              = "KOITO_LBZ_RELAY_URL"
-	LBZ_RELAY_TOKEN_ENV            = "KOITO_LBZ_RELAY_TOKEN"
 	CONFIG_DIR_ENV                 = "KOITO_CONFIG_DIR"
 	DEFAULT_USERNAME_ENV           = "KOITO_DEFAULT_USERNAME"
 	DEFAULT_PASSWORD_ENV           = "KOITO_DEFAULT_PASSWORD"
@@ -64,9 +61,6 @@ type config struct {
 	musicBrainzRateLimit   int
 	logLevel               int
 	structuredLogging      bool
-	lbzRelayEnabled        bool
-	lbzRelayUrl            string
-	lbzRelayToken          string
 	defaultPw              string
 	defaultUsername        string
 	defaultTheme           string
@@ -229,12 +223,6 @@ func loadConfig(getenv func(string) string, version string) (*config, error) {
 
 	if cfg.musicBrainzUrl == defaultMusicBrainzUrl && cfg.musicBrainzRateLimit != 1 {
 		return nil, fmt.Errorf("loadConfig: invalid configuration: %s cannot be altered when %s is default", MUSICBRAINZ_RATE_LIMIT_ENV, MUSICBRAINZ_URL_ENV)
-	}
-
-	if parseBool(getenv(ENABLE_LBZ_RELAY_ENV)) {
-		cfg.lbzRelayEnabled = true
-		cfg.lbzRelayToken = getenv(LBZ_RELAY_TOKEN_ENV)
-		cfg.lbzRelayUrl = getenv(LBZ_RELAY_URL_ENV)
 	}
 
 	beforeutx, _ := strconv.ParseInt(getenv(IMPORT_BEFORE_UNIX_ENV), 10, 64)

@@ -31,8 +31,7 @@ const (
 // only warns: they keep the KOITO_* name.
 var aliasedKeys = []string{
 	BIND_ADDR_ENV, LISTEN_PORT_ENV, ENABLE_STRUCTURED_LOGGING_ENV, LOG_LEVEL_ENV,
-	MUSICBRAINZ_URL_ENV, MUSICBRAINZ_RATE_LIMIT_ENV, ENABLE_LBZ_RELAY_ENV,
-	LBZ_RELAY_URL_ENV, LBZ_RELAY_TOKEN_ENV, CONFIG_DIR_ENV, DEFAULT_USERNAME_ENV,
+	MUSICBRAINZ_URL_ENV, MUSICBRAINZ_RATE_LIMIT_ENV, CONFIG_DIR_ENV, DEFAULT_USERNAME_ENV,
 	DEFAULT_PASSWORD_ENV, DEFAULT_THEME_ENV, DISABLE_DEEZER_ENV,
 	DISABLE_COVER_ART_ARCHIVE_ENV, DISABLE_MUSICBRAINZ_ENV, SUBSONIC_URL_ENV,
 	SUBSONIC_PARAMS_ENV, LASTFM_API_KEY_ENV, SKIP_IMPORT_ENV,
@@ -49,21 +48,42 @@ var removedLoginGateNames = []string{
 	"TUNETRAIL_LOGIN_GATE_FILE", "KOITO_LOGIN_GATE_FILE",
 }
 
+// removedRelayNames are the names the removed environment relay accepted (ISSUE-255): both prefixes
+// and their _FILE forms. Relay destinations are configured per profile in the administration.
+var removedRelayNames = func() []string {
+	var names []string
+	for _, setting := range []string{"ENABLE_LBZ_RELAY", "LBZ_RELAY_URL", "LBZ_RELAY_TOKEN"} {
+		for _, prefix := range []string{currentPrefix, legacyPrefix} {
+			names = append(names, prefix+setting, prefix+setting+"_FILE")
+		}
+	}
+	return names
+}()
+
 // removedVariableNotices reports removed variables that are still defined, so
 // operators see why the setting no longer applies. It checks presence only and
 // never reads the value: conflicting prefixes and unreadable _FILE paths must
-// not stop startup for a setting that is already gone (ISSUE-197).
+// not stop startup for a setting that is already gone (ISSUE-197, ISSUE-255).
 func removedVariableNotices(getenv func(string) string) []string {
-	var set []string
-	for _, name := range removedLoginGateNames {
-		if getenv(name) != "" {
-			set = append(set, name)
+	var notices []string
+	for _, removed := range []struct {
+		names  []string
+		advice string
+	}{
+		{removedLoginGateNames, "use the profile's \"Require login to view listens\" option instead"},
+		{removedRelayNames, "configure the relay in the profile settings and allow the destination there"},
+	} {
+		var set []string
+		for _, name := range removed.names {
+			if getenv(name) != "" {
+				set = append(set, name)
+			}
+		}
+		if len(set) > 0 {
+			notices = append(notices, fmt.Sprintf("The removed setting %s is still defined and will be ignored; %s", strings.Join(set, ", "), removed.advice))
 		}
 	}
-	if len(set) == 0 {
-		return nil
-	}
-	return []string{fmt.Sprintf("The removed setting %s is still defined and will be ignored; use the profile's \"Require login to view listens\" option instead", strings.Join(set, ", "))}
+	return notices
 }
 
 var aliased = func() map[string]bool {
@@ -101,6 +121,7 @@ func EnvironmentNames() []string {
 		}
 	}
 	names = append(names, removedLoginGateNames...)
+	names = append(names, removedRelayNames...)
 	sort.Strings(names)
 	out := names[:0]
 	for i, n := range names {

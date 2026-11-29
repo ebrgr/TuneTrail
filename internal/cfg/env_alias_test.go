@@ -3,6 +3,7 @@ package cfg
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -88,11 +89,11 @@ func TestConflictNeverRevealsValues(t *testing.T) {
 	}
 }
 
-// TestScanDetectsConflictInUnreadKey: the relay token is only read when the relay
-// is enabled, but a conflict in it must still stop startup.
+// TestScanDetectsConflictInUnreadKey: a conflict in a key that configuration loading
+// may not read must still stop startup.
 func TestScanDetectsConflictInUnreadKey(t *testing.T) {
-	_, err := scanEnvironment(envMap(map[string]string{"TUNETRAIL_LBZ_RELAY_TOKEN": "a", "KOITO_LBZ_RELAY_TOKEN": "b"}))
-	if err == nil || !strings.Contains(err.Error(), "LBZ_RELAY_TOKEN") {
+	_, err := scanEnvironment(envMap(map[string]string{"TUNETRAIL_LASTFM_API_KEY": "a", "KOITO_LASTFM_API_KEY": "b"}))
+	if err == nil || !strings.Contains(err.Error(), "LASTFM_API_KEY") {
 		t.Fatalf("conflict in an unread key not detected: %v", err)
 	}
 }
@@ -207,5 +208,33 @@ func TestRemovedLoginGateLoads(t *testing.T) {
 	}
 	if c == nil {
 		t.Fatal("nil config")
+	}
+}
+
+// TestRemovedRelayVariables: every spelling of the removed environment relay produces one notice that
+// names it and never its value, loads without error and is not read as configuration (ISSUE-255).
+func TestRemovedRelayVariables(t *testing.T) {
+	for _, setting := range []string{"ENABLE_LBZ_RELAY", "LBZ_RELAY_URL", "LBZ_RELAY_TOKEN"} {
+		for _, name := range []string{"TUNETRAIL_" + setting, "KOITO_" + setting, "TUNETRAIL_" + setting + "_FILE", "KOITO_" + setting + "_FILE"} {
+			reader, err := scanEnvironment(envMap(map[string]string{name: "/nonexistent/secret-value"}))
+			if err != nil {
+				t.Fatalf("%s must not fail startup: %v", name, err)
+			}
+			if len(reader.notices) != 1 || !strings.Contains(reader.notices[0], name+" is still defined and will be ignored") ||
+				!strings.Contains(reader.notices[0], "profile settings") || strings.Contains(reader.notices[0], "secret-value") {
+				t.Fatalf("%s: notices %q", name, reader.notices)
+			}
+			if _, err := loadConfig(func(k string) string { v, _ := reader.get(k); return v }, "test"); err != nil {
+				t.Fatalf("%s: %v", name, err)
+			}
+			if !slices.Contains(EnvironmentNames(), name) {
+				t.Fatalf("%s is not cleared by tests", name)
+			}
+		}
+	}
+	// Different values under both prefixes no longer stop startup.
+	reader, err := scanEnvironment(envMap(map[string]string{"TUNETRAIL_LBZ_RELAY_TOKEN": "secret-value-a", "KOITO_LBZ_RELAY_TOKEN": "secret-value-b"}))
+	if err != nil || len(reader.notices) != 1 || strings.Contains(reader.notices[0], "secret-value") {
+		t.Fatalf("conflict: %v %q", err, reader.notices)
 	}
 }

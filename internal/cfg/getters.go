@@ -78,24 +78,6 @@ func StructuredLogging() bool {
 	return globalConfig.structuredLogging
 }
 
-func LbzRelayEnabled() bool {
-	lock.RLock()
-	defer lock.RUnlock()
-	return globalConfig.lbzRelayEnabled
-}
-
-func LbzRelayUrl() string {
-	lock.RLock()
-	defer lock.RUnlock()
-	return globalConfig.lbzRelayUrl
-}
-
-func LbzRelayToken() string {
-	lock.RLock()
-	defer lock.RUnlock()
-	return globalConfig.lbzRelayToken
-}
-
 func DefaultPassword() string {
 	lock.RLock()
 	defer lock.RUnlock()

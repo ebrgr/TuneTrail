@@ -48,11 +48,14 @@ and preserves local history. Enabling again requires entering the credentials.
 Forwarding is asynchronous and has no persistent delivery queue; historical
 imports, edits and deletions are not synchronized to the destination.
 
-The legacy `TUNETRAIL_ENABLE_LBZ_RELAY`, `TUNETRAIL_LBZ_RELAY_URL` and
-`TUNETRAIL_LBZ_RELAY_TOKEN` variables only bootstrap a single eligible existing profile
-once. With multiple profiles, configure destinations explicitly in Administration.
-Changing or disabling these variables does not remove a relay already saved in
-the database. See the [configuration reference](/reference/configuration).
+Relays are configured only in the administration, one destination per profile. The
+two network policies for all destinations are in the `[relay]` section of `conf.toml`;
+see the [configuration reference](/reference/configuration). The former
+`ENABLE_LBZ_RELAY`, `LBZ_RELAY_URL` and `LBZ_RELAY_TOKEN` variables, with either
+prefix, were removed: the server ignores them and warns at startup. Relays already
+saved keep working. After upgrading from a Koito that used them, save the address and
+token on the profile and allow the destination before reconnecting players; listens
+received before that are not forwarded.
 
 ## Fill in missing MusicBrainz IDs
 

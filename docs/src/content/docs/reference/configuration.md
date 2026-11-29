@@ -254,21 +254,6 @@ at startup and changes nothing. Remove the variable and use the profile’s
 - Default: `1`
 - Description: The number of requests to send to the MusicBrainz server per second. Unless you are using your own MusicBrainz mirror, **do not touch this value**.
 
-##### TUNETRAIL_ENABLE_LBZ_RELAY
-
-- Default: `false`
-- Description: Legacy bootstrap only: set to `true` to associate the URL/token below once with a single eligible existing profile. With multiple profiles, configure each destination in Settings → Administration. This flag does not globally enable or disable saved per-profile relays. See [relay setup](/guides/scrobbler/#forward-a-profile-to-another-server).
-
-##### TUNETRAIL_LBZ_RELAY_URL
-
-- Required: `true` if relays are enabled.
-- Description: Legacy relay base URL, for example `https://api.listenbrainz.org/1`. Used only for the one-time profile association; later edits belong in Administration.
-
-##### TUNETRAIL_LBZ_RELAY_TOKEN
-
-- Required: `true` if relays are enabled.
-- Description: External user token for the legacy one-time relay association. Saved tokens are visible only to administrators. Removing these environment variables does not remove a saved relay; disable and save it in Administration.
-
 ##### TUNETRAIL_CONFIG_DIR
 
 - Default: `/etc/tunetrail`

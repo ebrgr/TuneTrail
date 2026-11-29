@@ -4,7 +4,6 @@ import (
 	"database/sql"
 	"fmt"
 	"maps"
-	"net/netip"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -294,66 +293,41 @@ func jumpState(t *testing.T, conn *sql.DB) map[string][]string {
 }
 
 // TestJumpFromKoitoV2MatchesChain upgrades through the real bootstrap, with foreign keys enforced, and
-// compares what the user owns with the chain and with the untouched source. The relay of the environment
-// is associated on the first start, by the same call the engine makes.
+// compares what the user owns with the chain and with the untouched source.
 func TestJumpFromKoitoV2MatchesChain(t *testing.T) {
-	resolver := fixedResolver{
-		"relay.example": {netip.MustParseAddr("192.168.7.9")},
-	}
-	relays := map[string]string{
-		"no relay":                 "",
-		"private relay by address": "http://192.168.1.5:8100/Prefix",
-		"private relay by name":    "https://Relay.Example:443/apis/listenbrainz/1",
-		"relay that fails to look": "https://unknown.example/1",
-	}
 	for _, fixture := range koitoFixtures {
-		for relayName, relayURL := range relays {
-			t.Run(fixture.name+"/"+relayName, func(t *testing.T) {
-				source := fixture.build(t)
-				before := openFile(t, source)
-				perUser := joinedRows(t, before, `SELECT user_id,track_id,listened_at,client FROM listens ORDER BY user_id,rowid`)
-				v2Catalog := joinedRows(t, before, `SELECT id,musicbrainz_id,release_id,duration FROM tracks ORDER BY id`)
-				require.NoError(t, before.Close())
+		t.Run(fixture.name, func(t *testing.T) {
+			source := fixture.build(t)
+			before := openFile(t, source)
+			perUser := joinedRows(t, before, `SELECT user_id,track_id,listened_at,client FROM listens ORDER BY user_id,rowid`)
+			v2Catalog := joinedRows(t, before, `SELECT id,musicbrainz_id,release_id,duration FROM tracks ORDER BY id`)
+			require.NoError(t, before.Close())
 
-				start := func(path string) map[string][]string {
-					conn := openFile(t, path)
-					store := &Sqlite{db: conn}
-					if relayURL != "" {
-						// With more than one profile the relay is not associated and the engine only warns.
-						err := store.initializeLegacyRelay(t.Context(), relayURL, "fictional-token", resolver)
-						if err != nil {
-							require.ErrorContains(t, err, "legacy relay not associated")
-						}
-					}
-					state := jumpState(t, conn)
-					require.NoError(t, conn.Close())
-					return state
-				}
-				chainPath := cloneDatabase(t, source)
-				chain := openFile(t, chainPath)
-				runChain(t, chain, chainVersion)
-				require.NoError(t, chain.Close())
-				want := start(chainPath)
+			state := func(path string) map[string][]string {
+				conn := openFile(t, path)
+				defer conn.Close()
+				return jumpState(t, conn)
+			}
+			chainPath := cloneDatabase(t, source)
+			chain := openFile(t, chainPath)
+			runChain(t, chain, chainVersion)
+			require.NoError(t, chain.Close())
+			want := state(chainPath)
 
-				dir := filepath.Dir(cloneDatabase(t, source))
-				began := time.Now().Add(-time.Second).Unix()
-				path, err := bootstrap(dir, false)
-				require.NoError(t, err)
-				published := openFile(t, path)
-				require.NoError(t, checkDatabase(published))
-				require.Empty(t, joinedRows(t, published, `SELECT id FROM listening_profiles WHERE created_at<?`, began))
-				require.NoError(t, published.Close())
-				got := start(path)
-				require.Equal(t, want, got)
+			dir := filepath.Dir(cloneDatabase(t, source))
+			began := time.Now().Add(-time.Second).Unix()
+			path, err := bootstrap(dir, false)
+			require.NoError(t, err)
+			published := openFile(t, path)
+			require.NoError(t, checkDatabase(published))
+			require.Empty(t, joinedRows(t, published, `SELECT id FROM listening_profiles WHERE created_at<?`, began))
+			require.NoError(t, published.Close())
+			require.Equal(t, want, state(path))
 
-				upgraded := openFile(t, path)
-				require.Equal(t, perUser, joinedRows(t, upgraded, `SELECT p.user_id,l.track_id,l.listened_at,l.client
-					FROM listens l JOIN listening_profiles p ON p.id=l.profile_id ORDER BY p.user_id,l.export_sequence`))
-				require.Equal(t, v2Catalog, joinedRows(t, upgraded, `SELECT id,musicbrainz_id,release_id,duration FROM tracks ORDER BY id`))
-				if relayURL != "" && fixture.users == 1 {
-					require.Len(t, got["relays"], 1)
-				}
-			})
-		}
+			upgraded := openFile(t, path)
+			require.Equal(t, perUser, joinedRows(t, upgraded, `SELECT p.user_id,l.track_id,l.listened_at,l.client
+				FROM listens l JOIN listening_profiles p ON p.id=l.profile_id ORDER BY p.user_id,l.export_sequence`))
+			require.Equal(t, v2Catalog, joinedRows(t, upgraded, `SELECT id,musicbrainz_id,release_id,duration FROM tracks ORDER BY id`))
+		})
 	}
 }

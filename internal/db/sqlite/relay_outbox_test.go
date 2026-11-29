@@ -40,52 +40,6 @@ func (r *slowFirstLookup) LookupNetIP(ctx context.Context, _, host string) ([]ne
 	return []netip.Addr{netip.MustParseAddr("8.8.8.8")}, nil
 }
 
-// TestRelaySeedSlowFirstHost keeps later hosts independent and deduplicates ports.
-func TestRelaySeedSlowFirstHost(t *testing.T) {
-	seeds := []relaySeed{{raw: "https://slow.test", admin: true}, {raw: "https://fast.test", admin: true}, {raw: "https://FAST.TEST:8443", admin: true}}
-	resolver := &slowFirstLookup{}
-	resolveRelaySeeds(t.Context(), seeds, resolver)
-	require.True(t, seeds[0].blocked)
-	require.False(t, seeds[1].blocked)
-	require.False(t, seeds[2].blocked)
-	require.EqualValues(t, 1, resolver.fast.Load())
-}
-
-// TestRelaySeedClassification seeds only narrowly scoped exceptions from configured endpoints: a public
-// address, clear HTTP, private and forbidden answers and a DNS failure, for administrators and others.
-func TestRelaySeedClassification(t *testing.T) {
-	s, _, _ := migrationDB(t, currentSchemaVersion)
-	urls := []string{"HTTPS://PUBLIC.TEST:443/base", "http://clear.test:80", "https://private.test", "https://mixed.test", "https://unknown.test", "http://clear.test", "https://private.test"}
-	var seeds []relaySeed
-	for i, u := range urls {
-		id := i + 1
-		testfixtures.Profile(t, s, id, fmt.Sprintf("profile%d", id), fmt.Sprintf("Profile %d", id), 0)
-		canonical, _, err := canonicalRelay(u)
-		require.NoError(t, err)
-		execSQL(t, s, "INSERT INTO relay_destinations(profile_id,url,token) VALUES(?,?,?)", id, canonical, "relay-secret-fixture")
-		seeds = append(seeds, relaySeed{profile: int32(id), raw: u, admin: id <= 5})
-	}
-	resolveRelaySeeds(t.Context(), seeds, lookupFixture{
-		"public.test":  {netip.MustParseAddr("8.8.8.8")},
-		"clear.test":   {netip.MustParseAddr("8.8.4.4")},
-		"private.test": {netip.MustParseAddr("10.1.2.3")},
-		"mixed.test":   {netip.MustParseAddr("8.8.8.8"), netip.MustParseAddr("169.254.170.2")},
-	})
-	tx, err := s.db.Begin()
-	require.NoError(t, err)
-	for _, seed := range seeds {
-		require.NoError(t, applyRelaySeed(t.Context(), tx, seed))
-	}
-	require.NoError(t, tx.Commit())
-	require.Equal(t, 1, scalar(t, s, "SELECT count(*) FROM relay_destinations WHERE url='https://public.test/base' AND pause_class IS NULL"))
-	require.Equal(t, 2, scalar(t, s, "SELECT count(*) FROM relay_allowlist WHERE origin='seeded'"))
-	require.Equal(t, 1, scalar(t, s, "SELECT count(*) FROM relay_allowlist WHERE profile_id=2 AND host_port='clear.test:80' AND allow_http=1 AND allow_private=0"))
-	require.Equal(t, 1, scalar(t, s, "SELECT count(*) FROM relay_allowlist WHERE profile_id=3 AND cidr='10.1.2.3/32' AND allow_private=1 AND allow_http=0"))
-	require.Equal(t, 3, scalar(t, s, "SELECT count(*) FROM relay_destinations WHERE profile_id IN (4,6,7) AND pause_class LIKE 'policy_blocked:%'"))
-	require.Equal(t, 1, scalar(t, s, "SELECT count(*) FROM relay_destinations WHERE profile_id=5 AND pause_class='transient:dns_resolution_failed:' AND paused_until BETWEEN unixepoch()+25 AND unixepoch()+30"))
-	require.Zero(t, scalar(t, s, "SELECT count(*) FROM relay_allowlist WHERE host_port LIKE '%secret%' OR cidr LIKE '%secret%'"))
-}
-
 // TestRelayOutboxClaims exercises accepted/duplicate decisions, fencing, ordering and both formats.
 func TestRelayOutboxClaims(t *testing.T) {
 	s, path := relayStoreFixture(t)
@@ -461,28 +415,6 @@ func TestRelayGenerationFencesClaim(t *testing.T) {
 	require.Equal(t, old.Generation+1, next.Generation)
 }
 
-// TestRelayBootstrapBinding keeps an already configured destination on boot.
-func TestRelayBootstrapBinding(t *testing.T) {
-	s, _, _ := migrationDB(t, currentSchemaVersion)
-	testfixtures.Profile(t, s, 1, "one", "One", 0)
-	execSQL(t, s, "UPDATE users SET role='admin',status='active',password=X'01' WHERE id=1")
-	require.NoError(t, s.SetProfileRelay(t.Context(), 1, "https://relay.test", "fixture"))
-	require.NoError(t, s.InitializeLegacyRelay(t.Context(), "http://ignored.test", "different"))
-	// The bootstrap leaves the version of the first save (2 since the draft triggers of schema 21).
-	require.Equal(t, 2, scalar(t, s, "SELECT config_version FROM relay_destinations"))
-	require.Equal(t, 1, scalar(t, s, "SELECT count(*) FROM relay_destinations WHERE url='https://relay.test'"))
-}
-
-// TestRelayBootstrapSeedsAdmin covers a new install configured through the environment.
-func TestRelayBootstrapSeedsAdmin(t *testing.T) {
-	s, _, _ := migrationDB(t, currentSchemaVersion)
-	testfixtures.Profile(t, s, 1, "one", "One", 0)
-	execSQL(t, s, "UPDATE users SET role='admin',status='active',password=X'01' WHERE id=1")
-	require.NoError(t, s.InitializeLegacyRelay(t.Context(), "HTTP://127.0.0.1:80/prefix", "fixture"))
-	require.Equal(t, 1, scalar(t, s, "SELECT count(*) FROM relay_allowlist WHERE origin='seeded' AND allow_http=1 AND cidr=''"))
-	require.Equal(t, 1, scalar(t, s, "SELECT count(*) FROM relay_allowlist WHERE origin='seeded' AND allow_private=1 AND cidr='127.0.0.1/32'"))
-}
-
 // TestRelayCounterCrash proves that outbox and counter share rollback and process recovery.
 func TestRelayCounterCrash(t *testing.T) {
 	if path := os.Getenv("TUNETRAIL_RELAY_CRASH_DB"); path != "" {
@@ -729,16 +661,6 @@ func TestRelayQueueStatusAbsent(t *testing.T) {
 	require.Empty(t, reason)
 }
 
-// TestRelayLegacyDNSFailureKeepsRetryScheduled covers a blank install before DNS is available.
-func TestRelayLegacyDNSFailureKeepsRetryScheduled(t *testing.T) {
-	s, _, _ := migrationDB(t, currentSchemaVersion)
-	testfixtures.Profile(t, s, 1, "one", "One", 0)
-	execSQL(t, s, "UPDATE users SET role='admin',status='active',password=X'01' WHERE id=1")
-	require.NoError(t, s.initializeLegacyRelay(t.Context(), "https://offline.test", "fixture", lookupFixture{}))
-	require.Zero(t, scalar(t, s, "SELECT count(*) FROM relay_allowlist"))
-	require.Equal(t, 1, scalar(t, s, "SELECT count(*) FROM relay_destinations WHERE profile_id=1 AND pause_class='transient:dns_resolution_failed:' AND paused_until BETWEEN unixepoch()+25 AND unixepoch()+30"))
-}
-
 // TestRelayIDNAExceptionAuthority matches a saved Unicode exception to the dial authority.
 func TestRelayIDNAExceptionAuthority(t *testing.T) {
 	want := "xn--bcher-kva.example:443"
@@ -751,9 +673,8 @@ func TestRelayIDNAExceptionAuthority(t *testing.T) {
 	require.Equal(t, "https://xn--bcher-kva.example/prefix", url)
 }
 
-// TestRelayComposeHostnameSeed covers canonicalization and exception seeding for service aliases.
-func TestRelayComposeHostnameSeed(t *testing.T) {
-	ctx := t.Context()
+// TestRelayComposeHostname keeps service aliases usable as relay hosts.
+func TestRelayComposeHostname(t *testing.T) {
 	raw, authority := "http://multi_scrobbler:9078/x", "multi_scrobbler:9078"
 	canonical, key, err := canonicalRelay(raw)
 	require.NoError(t, err)
@@ -762,13 +683,6 @@ func TestRelayComposeHostnameSeed(t *testing.T) {
 	key, err = normalizeRelayHostPort(authority)
 	require.NoError(t, err)
 	require.Equal(t, authority, key)
-
-	s, _, _ := migrationDB(t, currentSchemaVersion)
-	testfixtures.Profile(t, s, 1, "one", "One", 0)
-	execSQL(t, s, "UPDATE users SET role='admin',status='active',password=X'01' WHERE id=1")
-	require.NoError(t, s.initializeLegacyRelay(ctx, raw, "fictional", lookupFixture{"multi_scrobbler": {netip.MustParseAddr("10.1.2.3")}}))
-	require.Equal(t, 1, scalar(t, s, "SELECT count(*) FROM relay_destinations WHERE profile_id=1 AND pause_class IS NULL"))
-	require.Equal(t, 2, scalar(t, s, "SELECT count(*) FROM relay_allowlist WHERE host_port='multi_scrobbler:9078' AND origin='seeded'"))
 }
 
 // TestRelayStartupKeepsLocalPauses verifies that global access only clears matching denials.
