@@ -230,10 +230,10 @@ func (s *Sqlite) runEnrichmentStep(ctx context.Context, c *enrichmentClaim, d en
 	if !enabled {
 		return enrichmentAnswer{status: enrichment.Disabled}, false, nil
 	}
-	// An empty Navidrome answer is scoped to its instance, not to the entire chain.
+	// A Navidrome marker covers occurrence and release values for this profile and instance.
 	if d.ID == enrichment.SubsonicDescriptor.ID && chain == enrichment.ChainMetadata {
 		var absent bool
-		if err := s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM enrichment_absences a JOIN metadata_sources s ON s.id=a.source_id WHERE a.profile_id=? AND a.occurrence_id=? AND s.source=? AND s.instance=? AND (a.partial=0 OR EXISTS(SELECT 1 FROM descriptive_metadata m WHERE m.profile_id=a.profile_id AND m.source_id=a.source_id AND m.occurrence_id=a.occurrence_id)))`, c.profile, c.occurrence, d.Source, p.Instance()).Scan(&absent); err != nil {
+		if err := s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM enrichment_absences a JOIN metadata_sources s ON s.id=a.source_id WHERE a.profile_id=? AND a.occurrence_id=? AND s.source=? AND s.instance=? AND (a.partial=0 OR EXISTS(SELECT 1 FROM descriptive_metadata m WHERE m.profile_id=a.profile_id AND m.source_id=a.source_id AND (m.occurrence_id=a.occurrence_id OR m.release_id=(SELECT release_id FROM occurrences WHERE id=a.occurrence_id)))))`, c.profile, c.occurrence, d.Source, p.Instance()).Scan(&absent); err != nil {
 			return enrichmentAnswer{}, false, err
 		}
 		if absent {

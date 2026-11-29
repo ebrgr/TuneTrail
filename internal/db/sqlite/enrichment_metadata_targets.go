@@ -239,7 +239,17 @@ func storeEnrichmentAbsence(ctx context.Context, tx *sql.Conn, c enrichmentClaim
 	}
 	// A partial marker remains effective only while this instance's values still exist.
 	var partial bool
-	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM descriptive_metadata m JOIN metadata_sources s ON s.id=m.source_id WHERE m.profile_id=? AND m.`+column+`=? AND s.source=? AND instance_key(s.instance)=?)`, c.profile, entityID, source, key).Scan(&partial); err != nil {
+	valueScope := `m.` + column + `=?`
+	if target.Entity == "recording" && !withMBID {
+		// Navidrome answers cover both the occurrence and its release in one lookup.
+		valueScope = `(m.occurrence_id=? OR m.release_id=(SELECT release_id FROM occurrences WHERE id=?))`
+	}
+	args := []any{c.profile, entityID}
+	if target.Entity == "recording" && !withMBID {
+		args = append(args, entityID)
+	}
+	args = append(args, source, key)
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM descriptive_metadata m JOIN metadata_sources s ON s.id=m.source_id WHERE m.profile_id=? AND `+valueScope+` AND s.source=? AND instance_key(s.instance)=?)`, args...).Scan(&partial); err != nil {
 		return err
 	}
 	if target.Entity == "release" || target.Entity == "release-group" {

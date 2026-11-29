@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- New album-only metadata from Navidrome is restored when a deleted listen is played again (ISSUE-240).
+
 ## [0.104] - 2026-11-28
 
 - No user-visible changes (ISSUE-208).
