@@ -98,3 +98,9 @@ func TestComposeRelayHostname(t *testing.T) {
 		require.Error(t, err, "%q", host)
 	}
 }
+
+// TestLegacySeedPauseRemedies keeps old persisted policy denials understandable.
+func TestLegacySeedPauseRemedies(t *testing.T) {
+	require.Equal(t, "This destination is permanently forbidden.", Remedy("seed_skipped_resolves_forbidden"))
+	require.Equal(t, "Ask an instance administrator to add the required exception.", Remedy("seed_skipped_non_admin"))
+}

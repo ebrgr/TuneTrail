@@ -55,6 +55,12 @@ func TestRelayGrantPlan(t *testing.T) {
 	}
 }
 
+// TestRelayGrantDNSFailure refuses approval until the destination resolves.
+func TestRelayGrantDNSFailure(t *testing.T) {
+	_, err := planRelayGrant(t.Context(), lookupFixture{}, "https://offline.test", 1, relay.NetworkPolicy{})
+	require.ErrorIs(t, err, db.ErrConflict)
+}
+
 // TestRelayGrantRootFence verifies stale confirmation and ordinary-session rejection.
 func TestRelayGrantRootFence(t *testing.T) {
 	s, _, _ := migrationDB(t, currentSchemaVersion)

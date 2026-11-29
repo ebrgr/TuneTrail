@@ -9,7 +9,6 @@ import (
 	"os"
 	"os/exec"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -27,17 +26,6 @@ func (fixture lookupFixture) LookupNetIP(_ context.Context, _, host string) ([]n
 		return ips, nil
 	}
 	return nil, errors.New("synthetic DNS failure")
-}
-
-type slowFirstLookup struct{ fast atomic.Int32 }
-
-func (r *slowFirstLookup) LookupNetIP(ctx context.Context, _, host string) ([]netip.Addr, error) {
-	if host == "slow.test" {
-		<-ctx.Done()
-		return nil, ctx.Err()
-	}
-	r.fast.Add(1)
-	return []netip.Addr{netip.MustParseAddr("8.8.8.8")}, nil
 }
 
 // TestRelayOutboxClaims exercises accepted/duplicate decisions, fencing, ordering and both formats.
@@ -695,6 +683,7 @@ func TestRelayStartupKeepsLocalPauses(t *testing.T) {
 		{"policy_blocked:private_network_not_allowed:loopback", true},
 		{"policy_blocked:private_network_not_allowed:link_local", true},
 		{"policy_blocked:seed_skipped_non_admin:reserved", true},
+		{"policy_blocked:seed_skipped_resolves_forbidden:metadata", true},
 		{"policy_blocked:private_network_not_allowed:rfc1918", false},
 		{"policy_blocked:http_not_allowed:", false},
 	}

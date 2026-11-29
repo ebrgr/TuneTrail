@@ -1,11 +1,8 @@
 package sqlite
 
 import (
-	"context"
 	"database/sql"
-	"errors"
 	"io/fs"
-	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
@@ -180,16 +177,6 @@ func cloneDatabase(t testing.TB, source string) string {
 	path := filepath.Join(t.TempDir(), filepath.Base(source))
 	require.NoError(t, os.WriteFile(path, data, 0o600))
 	return path
-}
-
-// fixedResolver answers relay host lookups without any network access.
-type fixedResolver map[string][]netip.Addr
-
-func (r fixedResolver) LookupNetIP(_ context.Context, _, host string) ([]netip.Addr, error) {
-	if addresses, ok := r[host]; ok {
-		return addresses, nil
-	}
-	return nil, errors.New("unknown fictional host")
 }
 
 // normalizedDDL collapses white space only, as the layout validation of the server does. Comments and

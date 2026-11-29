@@ -79,6 +79,46 @@ def migrate(binary, root, name, stack, wal=False):
     return server
 
 
+def removed_relay_upgrade(binary, directory):
+    """Upgrade Koito with ignored relay variables and preserve a saved relay on restart."""
+    directory.mkdir()
+    create_legacy(directory / 'koito.db', FIXTURE_PASSWORD_HASH.encode('ascii'))
+    environment = {
+        'TUNETRAIL_ENABLE_LBZ_RELAY': 'true',
+        'KOITO_ENABLE_LBZ_RELAY': 'false',
+        'KOITO_LBZ_RELAY_URL': 'https://legacy.invalid/1',
+        'TUNETRAIL_LBZ_RELAY_TOKEN_FILE': str(directory / 'missing-secret'),
+    }
+    server = Server(binary, directory, environment=environment)
+    try:
+        server.start()
+        server.login()
+        path = WEB + '/profiles/default/relay'
+        assert server.request('GET', path, admin=True) == {'enabled': False, 'url': ''}
+        database = directory / 'tunetrail.db'
+        with sqlite3.connect(database) as conn:
+            assert conn.execute('SELECT count(*) FROM relay_destinations WHERE url IS NOT NULL').fetchone() == (0,)
+            assert conn.execute('SELECT count(*) FROM legacy_relay_binding').fetchone() == (0,)
+        server.request('PUT', path, {'url': 'https://saved.invalid/1', 'token': 'fictional-saved-token'}, admin=True, expected=204)
+        with sqlite3.connect(database) as conn:
+            saved = conn.execute('SELECT profile_id,url,token,config_version,awaiting_approval FROM relay_destinations WHERE url IS NOT NULL').fetchall()
+        assert len(saved) == 1
+        server.stop()
+        server.start()
+        server.login()
+        assert server.request('GET', path, admin=True) == {'enabled': True, 'url': 'https://saved.invalid/1'}
+        with sqlite3.connect(database) as conn:
+            assert conn.execute('SELECT profile_id,url,token,config_version,awaiting_approval FROM relay_destinations WHERE url IS NOT NULL').fetchall() == saved
+            assert conn.execute('SELECT count(*) FROM legacy_relay_binding').fetchone() == (0,)
+        server.stop()
+        log = (directory / 'server.log').read_text()
+        for name in environment:
+            assert name in log, f'missing warning for {name}'
+        assert 'fictional-saved-token' not in log
+    finally:
+        server.stop()
+
+
 def restore_backup(binary, directory, backup, before):
     """Restore an independent v2 database and verify its history after startup."""
     check(backup, 2)
@@ -178,6 +218,7 @@ def main():
         root, binary = Path(tmp), args.binary.resolve(strict=True)
         if args.source_v2:
             print(json.dumps(validate_copy(binary, args.source_v2, root), sort_keys=True))
+        removed_relay_upgrade(binary, root / 'removed-relay')
         web = migrate(binary, root, 'web', stack)
         matrix = route_matrix(web)
         admin = migrate(binary, root, 'admin', stack)
