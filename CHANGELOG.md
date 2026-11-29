@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.106] - 2026-11-29
+
 ### Fixed
 
 - Text contrast, focus indicators and heading levels now meet WCAG 2.2 AA across the public and account pages; muted text in the Midnight, Rosebud, Pearl, Catppuccin and Urim themes and error text in Pearl and Rosebud reach the required contrast, keyboard focus is no longer hidden behind the fixed navigation, period or save bars, the listening history table announces its columns, and the home dashboard exposes its profile as the page heading (ISSUE-078).
