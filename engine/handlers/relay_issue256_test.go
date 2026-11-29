@@ -43,7 +43,29 @@ func (s *issue256Store) NowPlayingRelayTarget(ctx context.Context, _ int32) (str
 	return s.url, "secret", s.policy, nil
 }
 
+// requireIdleNowPlaying waits for the background attempts of earlier submissions to free every slot, which
+// the whole package shares: a notice sent while they are busy is dropped by design.
+func requireIdleNowPlaying(t *testing.T) {
+	t.Helper()
+	deadline := time.After(15 * time.Second)
+	held := 0
+	defer func() {
+		for range held {
+			<-nowPlayingRelaySlots
+		}
+	}()
+	for held < cap(nowPlayingRelaySlots) {
+		select {
+		case nowPlayingRelaySlots <- struct{}{}:
+			held++
+		case <-deadline:
+			t.Fatal("earlier relay attempts did not finish")
+		}
+	}
+}
+
 func TestIssue256RejectsDraftAndUnpermittedLoopback(t *testing.T) {
+	requireIdleNowPlaying(t)
 	for _, tc := range []struct {
 		name     string
 		approved bool
@@ -65,6 +87,7 @@ func TestIssue256RejectsDraftAndUnpermittedLoopback(t *testing.T) {
 
 // TestIssue256AllowedRelayDoesNotFollowRedirect verifies scoped permissions and one attempt.
 func TestIssue256AllowedRelayDoesNotFollowRedirect(t *testing.T) {
+	requireIdleNowPlaying(t)
 	var requests atomic.Int32
 	done := make(chan struct{}, 1)
 	destination := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -94,6 +117,7 @@ func TestIssue256AllowedRelayDoesNotFollowRedirect(t *testing.T) {
 
 // TestIssue256BoundedBackgroundWork verifies that saturated slots do not block a player.
 func TestIssue256BoundedBackgroundWork(t *testing.T) {
+	requireIdleNowPlaying(t)
 	entered := make(chan struct{}, 4)
 	release := make(chan struct{})
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { entered <- struct{}{}; <-release }))
@@ -131,6 +155,7 @@ func TestIssue256BoundedBackgroundWork(t *testing.T) {
 
 // TestIssue256FailureIsSanitizedAndNotRetried checks the best-effort failure path.
 func TestIssue256FailureIsSanitizedAndNotRetried(t *testing.T) {
+	requireIdleNowPlaying(t)
 	var requests atomic.Int32
 	hit := make(chan struct{}, 1)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -176,6 +201,7 @@ func (c issue256Log) Write(p []byte) (int, error) { c <- string(p); return len(p
 
 // TestIssue256AttemptHasShortDeadline checks the deadline includes store access.
 func TestIssue256AttemptHasShortDeadline(t *testing.T) {
+	requireIdleNowPlaying(t)
 	deadlines := make(chan time.Duration, 1)
 	store := &issue256Store{deadline: deadlines}
 	log := zerolog.New(io.Discard)
