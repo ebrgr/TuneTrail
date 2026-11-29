@@ -377,3 +377,29 @@ func TestConsolidatedCrashHelper(t *testing.T) {
 	_, err = bootstrap(dir, false)
 	t.Fatalf("the migration never reached %s: %v", place, err)
 }
+
+// TestBootstrapUpstreamNameOnlyForKoito accepts only a Koito database under the upstream file name, even
+// when the file carries the consolidated schema and its mark.
+func TestBootstrapUpstreamNameOnlyForKoito(t *testing.T) {
+	path, err := bootstrap(t.TempDir(), true)
+	require.NoError(t, err)
+	dir := t.TempDir()
+	copyFile(t, path, filepath.Join(dir, "koito.db"))
+	before := directoryFiles(t, dir)
+	_, err = bootstrap(dir, true)
+	require.ErrorContains(t, err, fmt.Sprintf("unsupported legacy schema version %d", currentSchemaVersion))
+	require.Equal(t, before, directoryFiles(t, dir))
+}
+
+// TestBootstrapRejectsAccountWithoutProfile refuses a database where an account and a profile are no
+// longer paired, which the schema alone cannot prevent.
+func TestBootstrapRejectsAccountWithoutProfile(t *testing.T) {
+	dir := t.TempDir()
+	path, err := bootstrap(dir, true)
+	require.NoError(t, err)
+	store := reopen(t, nil, path)
+	execSQL(t, store, `INSERT INTO users(username,password,status) VALUES('orphan',X'','pending')`)
+	require.NoError(t, store.db.Close())
+	_, err = bootstrap(dir, true)
+	require.ErrorContains(t, err, "account/profile cardinality")
+}
