@@ -86,6 +86,11 @@ func ImageHandler(store db.ImageStore) http.HandlerFunc {
 			return
 		}
 		visibility, _ := ctx.Value(imageVisibilityKey{}).(string)
+		// Only a found image gets the long public cache, so errors are never stored (ISSUE-258).
+		// Fresh public copies may outlive a visibility change. Origin requests still pass the gate.
+		if visibility == "false" || visibility == "legacy" {
+			w.Header().Set("Cache-Control", "public, max-age=2592000")
+		}
 		w.Header().Set("ETag", fmt.Sprintf(`"161-%s-%s-%s-%x-%x"`, visibility, imgid, filename, info.ModTime().UnixNano(), info.Size()))
 		http.ServeContent(w, r, filename, time.Time{}, file)
 	}

@@ -69,10 +69,7 @@ func ImageAccess(store db.DB) func(http.Handler) http.Handler {
 					return
 				}
 			}
-			// Fresh public copies may outlive a visibility change. Origin requests still pass the gate.
-			if visibility != "true" {
-				w.Header().Set("Cache-Control", "public, max-age=2592000")
-			}
+			// The response stays private, no-store until the handler has the image (ISSUE-258).
 			ctx = withImageVisibility(ctx, visibility)
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
