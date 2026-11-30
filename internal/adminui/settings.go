@@ -99,24 +99,8 @@ var settingsFields = []settingSpec{
 	{cfg.FORCE_TZ, "Application time zone", "IANA time zone, for example America/Sao_Paulo. Leave empty for automatic selection.", "text", "time"},
 }
 
-// settingGroups is the order of the cards; titles are translated with admin.settings.card.<id>.
-var settingGroups = []struct{ ID, Title string }{
-	{"enrichment", "Metadata sources"}, {"general", "General and log"}, {"time", "Time"}, {"musicbrainz", "MusicBrainz"},
-	{"images", "Images"}, {"subsonic", "Subsonic"}, {"network", "Network and relay"},
-}
-
-// settingsTab resolves only known server configuration pages.
-func settingsTab(path string) string {
-	if path == "/admin/settings" {
-		return "enrichment"
-	}
-	for _, group := range settingGroups {
-		if path == "/admin/settings/"+group.ID {
-			return group.ID
-		}
-	}
-	return ""
-}
+// settingGroups shares the configuration read routes with return validation.
+var settingGroups = adminweb.ServerSettingsSections
 
 // originLabel presents where the effective setting was obtained.
 func originLabel(origin cfg.Origin) string {
@@ -170,11 +154,11 @@ func (h *Handler) renderSettings(r *http.Request, w http.ResponseWriter, id admi
 	zone, _ := now.Zone()
 	local := fmt.Sprintf("%s (%s, UTC%s)", now.Location(), zone, now.Format("-07:00"))
 	v := settingsView{Nav: h.navigation(r, id, profile, "settings"), Locale: i18n.ViewOf(w), User: id.User, Profile: profile, CSRF: token, Submission: ticket, Revision: revision, Notice: notice, Error: message, LocalTimezone: local, RestartRequired: snap.RestartRequired, StateAvailable: len(snap.Revision) == 64}
-	v.Tab = settingsTab(r.URL.Path)
+	v.Tab = adminweb.SettingsTab(r.URL.Path)
 	if v.Tab == "" {
 		v.Tab = "enrichment"
 	}
-	v.MusicBrainzDisabled = snap.Effective[cfg.DISABLE_MUSICBRAINZ_ENV] == "true"
+	v.MusicBrainzDisabled = snap.Active[cfg.DISABLE_MUSICBRAINZ_ENV] == "true"
 	fieldsByGroup := make(map[string][]settingField, len(settingGroups))
 	for _, spec := range settingsFields {
 		value := snap.Saved[spec.Name]
@@ -349,7 +333,7 @@ func (h *Handler) settingsAction(w http.ResponseWriter, r *http.Request, id admi
 		return
 	}
 	tab := f.SingleValue("tab")
-	if tab == "" || len(f.Values["tab"]) != 1 || settingsTab("/admin/settings/"+tab) != tab || (strings.HasPrefix(path, "settings/enrichment/test/") && tab != "enrichment") || (path == "settings/subsonic/test" && tab != "subsonic") {
+	if tab == "" || len(f.Values["tab"]) != 1 || adminweb.SettingsTab("/admin/settings/"+tab) != tab || (strings.HasPrefix(path, "settings/enrichment/test/") && tab != "enrichment") || (path == "settings/subsonic/test" && tab != "subsonic") {
 		h.fail(w, db.ErrInvalidInput)
 		return
 	}

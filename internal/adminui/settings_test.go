@@ -262,12 +262,13 @@ func TestSettingsButtonsUseCommonStates(t *testing.T) {
 
 // TestSettingsMusicBrainzAvailability explains the shared connection and its disabled state.
 func TestSettingsMusicBrainzAvailability(t *testing.T) {
-	snap := cfg.SettingsSnapshot{Revision: strings.Repeat("a", 64), Saved: map[string]string{}, Effective: map[string]string{cfg.DISABLE_MUSICBRAINZ_ENV: "true"}, Active: map[string]string{}, Origins: map[string]cfg.Origin{}, SavedOrigins: map[string]cfg.Origin{}}
+	snap := cfg.SettingsSnapshot{Revision: strings.Repeat("a", 64), Saved: map[string]string{}, Effective: map[string]string{cfg.DISABLE_MUSICBRAINZ_ENV: "false"}, Active: map[string]string{cfg.DISABLE_MUSICBRAINZ_ENV: "true"}, Origins: map[string]cfg.Origin{}, SavedOrigins: map[string]cfg.Origin{}}
 	body := settingsPageTab(t, "enrichment", snap)
 	if !strings.Contains(body, `href="/admin/settings/musicbrainz"`) || !strings.Contains(body, "Unavailable because MusicBrainz is disabled") {
 		t.Fatal("disabled connection was not explained")
 	}
-	snap.Effective[cfg.DISABLE_MUSICBRAINZ_ENV] = "false"
+	snap.Effective[cfg.DISABLE_MUSICBRAINZ_ENV] = "true"
+	snap.Active[cfg.DISABLE_MUSICBRAINZ_ENV] = "false"
 	if strings.Contains(settingsPageTab(t, "enrichment", snap), "Unavailable because MusicBrainz is disabled") {
 		t.Fatal("enabled connection reported unavailable")
 	}

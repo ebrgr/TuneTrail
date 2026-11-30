@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync"
 	"testing"
@@ -79,5 +80,19 @@ func TestLanguageJourney(t *testing.T) {
 	close(errs)
 	for e := range errs {
 		t.Errorf("request %s mixed locale", e)
+	}
+}
+
+// TestSettingsTabLanguageReturn259 keeps the current section through a language change.
+func TestSettingsTabLanguageReturn259(t *testing.T) {
+	a := taskApp139(t)
+	path := "/admin/settings/subsonic"
+	page := taskRequest139(a, "GET", path, a.cookie, nil, nil)
+	if page.Code != 200 || !strings.Contains(page.Body.String(), `name="return_to" value="`+path+`"`) {
+		t.Fatalf("settings tab missing language return: %d", page.Code)
+	}
+	out := taskRequest139(a, "POST", "/language", a.cookie, url.Values{"language": {"pt-BR"}, "return_to": {path}}, nil)
+	if out.Code != 303 || out.Header().Get("Location") != path {
+		t.Fatalf("language return: %d %q", out.Code, out.Header().Get("Location"))
 	}
 }

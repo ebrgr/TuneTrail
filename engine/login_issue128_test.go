@@ -68,6 +68,8 @@ func TestLoginRouteEveryRole128(t *testing.T) {
 		{"login loop", "listener", "/login", "/account"},
 		{"root home", "administrator", "", "/admin"},
 		{"root settings", "administrator", "/admin/settings", "/admin/settings"},
+		{"root settings tab", "administrator", "/admin/settings/subsonic", "/admin/settings/subsonic"},
+		{"ordinary denied settings tab", "listener", "/admin/settings/subsonic", "/account"},
 		{"root external", "administrator", "https://evil.test", "/admin"},
 	} {
 		// The sign-in limiter allows ten attempts a minute per app, so every case gets its own.
@@ -244,4 +246,21 @@ func TestLoginLanguageSwitchStays128(t *testing.T) {
 	head := taskRequest139(a, "HEAD", "/login", "", nil, nil)
 	require.Equal(t, 200, head.Code)
 	require.Empty(t, head.Body.String())
+}
+
+// TestSettingsTabLoginReturn259 follows the protected tab through the sign-in form.
+func TestSettingsTabLoginReturn259(t *testing.T) {
+	a := taskApp139(t)
+	path := "/admin/settings/musicbrainz"
+	page := taskRequest139(a, "GET", path, "", nil, nil)
+	require.Equal(t, 200, page.Code)
+	require.Equal(t, path, taskField139(t, page, "next"))
+	var cookies []string
+	for _, c := range page.Result().Cookies() {
+		cookies = append(cookies, c.Name+"="+c.Value)
+	}
+	form := url.Values{"csrf_token": {taskField139(t, page, "csrf_token")}, "username": {"administrator"}, "password": {"test-password"}, "next": {path}}
+	result := taskRequest139(a, "POST", "/admin/login", "", form, map[string]string{"Cookie": strings.Join(cookies, "; ")})
+	require.Equal(t, 303, result.Code)
+	require.Equal(t, path, result.Header().Get("Location"))
 }

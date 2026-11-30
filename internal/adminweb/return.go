@@ -13,6 +13,25 @@ import (
 
 var slugPattern = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 
+// ServerSettingsSections is the ordered set of server configuration documents.
+var ServerSettingsSections = [...]struct{ ID, Title string }{
+	{"enrichment", "Metadata sources"}, {"general", "General and log"}, {"time", "Time"},
+	{"musicbrainz", "MusicBrainz"}, {"images", "Images"}, {"subsonic", "Subsonic"}, {"network", "Network and relay"},
+}
+
+// SettingsTab recognizes only configuration read routes, never their action endpoints.
+func SettingsTab(path string) string {
+	if path == "/admin/settings" {
+		return "enrichment"
+	}
+	for _, section := range ServerSettingsSections {
+		if path == "/admin/settings/"+section.ID {
+			return section.ID
+		}
+	}
+	return ""
+}
+
 // SafeReturn permits known read pages only, never a URL supplied as an arbitrary redirect.
 func SafeReturn(raw string) string {
 	if raw == "" || !strings.HasPrefix(raw, "/") || strings.HasPrefix(raw, "//") || strings.ContainsAny(raw, "\\\r\n\x00") {
@@ -34,8 +53,8 @@ func SafeReturn(raw string) string {
 		return u.String()
 	}
 	// Permit the exact authenticated configuration page as a login return target.
-	if u.Path == "/admin/settings" {
-		if len(q) != 0 {
+	if SettingsTab(u.Path) != "" {
+		if u.RawQuery != "" || u.ForceQuery {
 			return ""
 		}
 		return u.String()

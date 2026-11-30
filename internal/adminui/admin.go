@@ -296,7 +296,7 @@ func (h *Handler) dispatch(w http.ResponseWriter, r *http.Request) {
 		h.healthPage(w, r)
 		return
 	}
-	if settingsTab(r.URL.Path) != "" && r.Method == "GET" {
+	if adminweb.SettingsTab(r.URL.Path) != "" && r.Method == "GET" {
 		// Resolve an administrative session before reading any configuration.
 		identity, err := adminweb.SessionIdentity(r, h.store)
 		if errors.Is(err, admin.ErrUnauthorized) && r.Header.Get("Authorization") == "" {

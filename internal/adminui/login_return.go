@@ -42,7 +42,7 @@ func (h *Handler) canReturnToRead(r *http.Request, actor *models.User, u *url.UR
 	if webassets.IsAccountPath(u.Path) {
 		return u.RawQuery == "" && admin.AuthorizeAction(actor, admin.ManageAccount, nil) == nil
 	}
-	if settingsTab(u.Path) != "" {
+	if adminweb.SettingsTab(u.Path) != "" {
 		return admin.AuthorizeAction(actor, admin.ManageServer, nil) == nil
 	}
 	switch u.Path {
