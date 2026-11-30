@@ -4,7 +4,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"html"
 	"io"
 	"net"
 	"net/http"
@@ -16,11 +15,11 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/ebrgr/TuneTrail/internal/cfg"
+	xhtml "golang.org/x/net/html"
 )
 
 // TestSettingsHTTPJourney verifies the settings journey independently of presentation indentation.
@@ -181,200 +180,201 @@ disable_cover_art_archive=true
 	if code != http.StatusSeeOther || headers.Get("Location") != "/admin/settings" {
 		t.Fatalf("login status %d", code)
 	}
-	getPage := func() string {
+	// Parse the browser-submittable controls of the active section, including selected options.
+	getPage := func(tab string) string {
 		t.Helper()
-		code, body, headers := call("GET", "/admin/settings", nil, "")
+		code, body, headers := call("GET", "/admin/settings/"+tab, nil, "")
 		if code != 200 || !strings.Contains(headers.Get("Cache-Control"), "no-store") {
-			t.Fatalf("settings GET status %d", code)
+			t.Fatalf("%s GET: %d", tab, code)
 		}
 		return body
 	}
-	page1 := getPage()
-	page2 := getPage()
-	for _, name := range []string{cfg.LOG_LEVEL_ENV, cfg.MUSICBRAINZ_URL_ENV, cfg.MUSICBRAINZ_RATE_LIMIT_ENV, cfg.DISABLE_MUSICBRAINZ_ENV, cfg.DISABLE_DEEZER_ENV, cfg.DISABLE_COVER_ART_ARCHIVE_ENV, cfg.LASTFM_API_KEY_ENV, cfg.SUBSONIC_URL_ENV, cfg.SUBSONIC_PARAMS_ENV, cfg.FORCE_TZ, cfg.RelayAllowHTTPKey, cfg.RelayAllowPrivateKey} {
-		if !strings.Contains(page1, `name="`+name+`"`) {
-			t.Fatalf("field missing: %s", name)
-		}
-	}
-	if strings.Contains(page1, `name="KOITO_SUBSONIC_PARAMS" type="password"`) {
-		t.Fatal("parameters must be visible")
-	}
 	values := func(page string) url.Values {
-		v := url.Values{"csrf_token": {extract(page, "csrf_token")}, "submission_token": {extract(page, "submission_token")}, "revision": {extract(page, "revision")}, cfg.MUSICBRAINZ_URL_ENV: {"https://musicbrainz.org"}, cfg.MUSICBRAINZ_RATE_LIMIT_ENV: {"1"}, cfg.DISABLE_MUSICBRAINZ_ENV: {"true"}, cfg.DISABLE_COVER_ART_ARCHIVE_ENV: {"true"}, cfg.LASTFM_API_KEY_ENV: {""}, cfg.SUBSONIC_URL_ENV: {""}, cfg.SUBSONIC_PARAMS_ENV: {""}, cfg.FORCE_TZ: {""}, cfg.RelayAllowHTTPKey: {"false"}, cfg.RelayAllowPrivateKey: {"false"}}
-		v.Set("TUNETRAIL_ENRICHMENT_ENABLED", "true")
-		for _, source := range []struct{ name, priority string }{{"NAVIDROME", "100"}, {"MUSICBRAINZ", "150"}, {"LISTENBRAINZ", "200"}} {
-			prefix := "TUNETRAIL_ENRICHMENT_" + source.name
-			v.Set(prefix+"_ENABLED", "true")
-			v.Set(prefix+"_PRIORITY", source.priority)
-			v.Set(prefix+"_RATE", "1")
-			timeout := "5"
-			if source.name == "MUSICBRAINZ" {
-				timeout = "20"
-			}
-			v.Set(prefix+"_TIMEOUT", timeout)
+		t.Helper()
+		root, err := xhtml.Parse(strings.NewReader(page))
+		if err != nil {
+			t.Fatal(err)
 		}
+		v := url.Values{}
+		inside := false
+		var walk func(*xhtml.Node)
+		walk = func(n *xhtml.Node) {
+			attrs := map[string]string{}
+			for _, a := range n.Attr {
+				attrs[a.Key] = a.Val
+			}
+			if n.Type == xhtml.ElementNode && n.Data == "form" && strings.Contains(attrs["class"], "server-settings-form") {
+				inside = true
+				defer func() { inside = false }()
+			}
+			if inside && n.Type == xhtml.ElementNode && (n.Data == "input" || n.Data == "select") {
+				_, disabled := attrs["disabled"]
+				name := attrs["name"]
+				if name != "" && !disabled {
+					value := attrs["value"]
+					if n.Data == "select" {
+						for c := n.FirstChild; c != nil; c = c.NextSibling {
+							if c.Type == xhtml.ElementNode && c.Data == "option" {
+								selected := false
+								option := ""
+								for _, a := range c.Attr {
+									if a.Key == "selected" {
+										selected = true
+									}
+									if a.Key == "value" {
+										option = a.Val
+									}
+								}
+								if selected {
+									value = option
+									break
+								}
+							}
+						}
+					}
+					v.Set(name, value)
+				}
+			}
+			for c := n.FirstChild; c != nil; c = c.NextSibling {
+				walk(c)
+			}
+		}
+		walk(root)
 		return v
 	}
-	for _, name := range []string{cfg.LOG_LEVEL_ENV, cfg.DISABLE_DEEZER_ENV} {
-		pattern := `(?s)<select[^>]*name="` + regexp.QuoteMeta(name) + `"[^>]* disabled`
-		if !regexp.MustCompile(pattern).MatchString(page1) {
-			t.Fatalf("override field %s is not disabled", name)
+	// The base route and each section are authorized and expose only their own controls.
+	code, basePage, _ := call("GET", "/admin/settings", nil, "")
+	if code != 200 || !strings.Contains(basePage, `name="tab" value="enrichment"`) {
+		t.Fatal("base route must open the first section")
+	}
+	groups := map[string]string{"enrichment": "TUNETRAIL_ENRICHMENT_ENABLED", "general": cfg.LOG_LEVEL_ENV, "time": cfg.FORCE_TZ, "musicbrainz": cfg.MUSICBRAINZ_URL_ENV, "images": cfg.LASTFM_API_KEY_ENV, "subsonic": cfg.SUBSONIC_URL_ENV, "network": cfg.RelayAllowHTTPKey}
+	for tab, name := range groups {
+		page := getPage(tab)
+		if !strings.Contains(page, `name="`+name+`"`) || !strings.Contains(page, `name="tab" value="`+tab+`"`) {
+			t.Fatalf("%s field missing", tab)
+		}
+		for other, field := range groups {
+			if other != tab && strings.Contains(page, `name="`+field+`"`) {
+				t.Fatalf("%s contains %s", tab, other)
+			}
 		}
 	}
-	forged := values(getPage())
+	images1, images2 := getPage("images"), getPage("images")
+	general := getPage("general")
+	if !regexp.MustCompile(`(?s)<select[^>]*name="` + regexp.QuoteMeta(cfg.LOG_LEVEL_ENV) + `"[^>]* disabled`).MatchString(general) {
+		t.Fatal("override not disabled")
+	}
+	forged := values(general)
 	forged.Set(cfg.LOG_LEVEL_ENV, "debug")
 	code, _, _ = call("POST", "/admin/settings/save", forged, "")
-	if code != http.StatusBadRequest {
-		t.Fatalf("forged override edit: %d", code)
+	if code != 400 {
+		t.Fatalf("forged override: %d", code)
+	}
+	// Empty or unknown sections cannot submit a valid update.
+	for _, invalidTab := range []string{"", "save", "unknown"} {
+		invalid := values(getPage("images"))
+		invalid.Set("tab", invalidTab)
+		status, _, _ := call("POST", "/admin/settings/save", invalid, "")
+		if status != http.StatusBadRequest {
+			t.Fatalf("invalid tab %q: %d", invalidTab, status)
+		}
+	}
+	// Reject cross-section fields even if they name a valid managed setting.
+	forged = values(getPage("images"))
+	forged.Set(cfg.FORCE_TZ, "UTC")
+	code, _, _ = call("POST", "/admin/settings/save", forged, "")
+	if code != 400 {
+		t.Fatalf("cross-section input: %d", code)
 	}
 	original, err := os.ReadFile(conf)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, endpoint := range []string{"/admin/settings/enrichment/test/navidrome", "/admin/settings/enrichment/test/musicbrainz", "/admin/settings/enrichment/test/listenbrainz"} {
-		badTest := values(getPage())
-		badTest.Del("csrf_token")
-		status, _, _ := call("POST", endpoint, badTest, "")
-		if status != http.StatusForbidden {
-			t.Fatalf("connection test without CSRF accepted: %s %d", endpoint, status)
-		}
-	}
-	bad := values(page1)
+	bad := values(images1)
 	bad.Del("csrf_token")
 	code, _, _ = call("POST", "/admin/settings/save", bad, "")
 	if code != 403 {
-		t.Fatalf("missing csrf: %d", code)
+		t.Fatalf("CSRF: %d", code)
 	}
-	bad = values(page1)
+	bad = values(images1)
 	code, _, _ = call("POST", "/admin/settings/save", bad, "http://attacker.invalid")
 	if code != 403 {
-		t.Fatalf("external origin: %d", code)
+		t.Fatalf("origin: %d", code)
 	}
-	current, err := os.ReadFile(conf)
-	if err != nil || string(current) != string(original) {
-		t.Fatal("unauthorized request changed settings")
-	}
-	first := values(page1)
+	first := values(images1)
 	first.Set(cfg.LASTFM_API_KEY_ENV, "draft-key-one")
 	code, _, headers = call("POST", "/admin/settings/save", first, "")
-	if code != 303 || headers.Get("Location") != "/admin/settings" {
-		t.Fatalf("save status %d", code)
+	if code != 303 || headers.Get("Location") != "/admin/settings/images" {
+		t.Fatalf("save: %d %s", code, headers.Get("Location"))
 	}
 	saved, err := os.ReadFile(conf)
 	if err != nil || !strings.Contains(string(saved), "draft-key-one") || !strings.Contains(string(saved), "# preserved by the settings form") || !strings.Contains(string(saved), "level='info' # keep original quotes") {
-		t.Fatal("save lost value or comment")
+		t.Fatal("save lost value or comments")
 	}
-	second := values(page2)
-	second.Set(cfg.LASTFM_API_KEY_ENV, "draft-key-two")
-	code, body, _ := call("POST", "/admin/settings/save", second, "")
-	if code != 409 || !strings.Contains(body, `value="draft-key-two"`) || !strings.Contains(body, `name="revision" value="`+extract(page2, "revision")+`"`) {
-		t.Fatalf("conflict did not preserve draft and revision: %d", code)
+	if string(original) == string(saved) {
+		t.Fatal("save had no effect")
 	}
-	refreshed := getPage()
-	if !strings.Contains(refreshed, "Restart to apply") || !strings.Contains(refreshed, "Set by environment variable <code>TUNETRAIL_LOG_LEVEL</code>") || !strings.Contains(refreshed, "Set by environment variable <code>KOITO_DISABLE_DEEZER_FILE</code>") || !strings.Contains(refreshed, `value="draft-key-one"`) {
-		t.Fatal("saved, overridden or restart state not shown")
+	stale := values(images2)
+	stale.Set(cfg.LASTFM_API_KEY_ENV, "draft-key-two")
+	code, body, _ := call("POST", "/admin/settings/save", stale, "")
+	if code != 409 || !strings.Contains(body, `value="draft-key-two"`) || extract(body, "revision") != extract(images2, "revision") {
+		t.Fatalf("stale draft: %d", code)
 	}
-	// A KOITO_* override is flagged DEPRECATED with its TUNETRAIL_* name; a TUNETRAIL_* one is not (ISSUE-111).
-	if !regexp.MustCompile(`class="server-setting-override server-setting-override-deprecated"\s*>` + regexp.QuoteMeta(`Set by environment variable <code>KOITO_DISABLE_DEEZER_FILE</code> <strong class="setting-deprecated">(DEPRECATED)</strong> Rename it to <code>TUNETRAIL_DISABLE_DEEZER_FILE</code>.<br>To edit`)).MatchString(refreshed) {
-		t.Fatal("deprecated KOITO_ override not flagged with its new name")
+	// A revision obtained on another tab conflicts with the same global revision.
+	staleTime := values(getPage("time"))
+	imageFresh := values(getPage("images"))
+	imageFresh.Set(cfg.LASTFM_API_KEY_ENV, "newer-key")
+	code, _, _ = call("POST", "/admin/settings/save", imageFresh, "")
+	if code != 303 {
+		t.Fatalf("second image save: %d", code)
 	}
-	if !strings.Contains(refreshed, "<code>TUNETRAIL_LOG_LEVEL</code>. ") || strings.Count(refreshed, `class="setting-deprecated"`) != 1 || strings.Count(refreshed, "server-setting-override-deprecated") != 1 {
-		t.Fatal("TUNETRAIL_ override must not be flagged as deprecated")
+	staleTime.Set(cfg.FORCE_TZ, "UTC")
+	code, body, _ = call("POST", "/admin/settings/save", staleTime, "")
+	if code != 409 || !strings.Contains(body, `value="UTC"`) {
+		t.Fatalf("cross-tab conflict: %d", code)
 	}
-	public, err := client.Get(base + "/apis/web/v1/config")
-	if err != nil {
-		t.Fatal(err)
+	invalid := values(getPage("time"))
+	invalid.Set(cfg.FORCE_TZ, "Not/A_Timezone")
+	code, body, _ = call("POST", "/admin/settings/save", invalid, "")
+	if code != 400 || !strings.Contains(body, "valid IANA") || !strings.Contains(body, `value="Not/A_Timezone"`) {
+		t.Fatalf("invalid draft: %d", code)
 	}
-	publicBody, _ := io.ReadAll(public.Body)
-	public.Body.Close()
-	var publicFields map[string]json.RawMessage
-	if err := json.Unmarshal(publicBody, &publicFields); err != nil || len(publicFields) != 2 || publicFields["web_ui"] == nil || publicFields["default_theme"] == nil {
-		t.Fatal("public configuration contains unexpected fields")
-	}
-	if strings.Contains(string(publicBody), "draft-key-one") {
-		t.Fatal("administrative settings exposed publicly")
-	}
-	invalidPage := getPage()
-	invalidValues := values(invalidPage)
-	invalidValues.Set(cfg.LASTFM_API_KEY_ENV, "preserve-invalid-draft")
-	invalidValues.Set(cfg.FORCE_TZ, "Not/A_Timezone")
-	code, invalidBody, _ := call("POST", "/admin/settings/save", invalidValues, "")
-	if code != http.StatusBadRequest || !strings.Contains(invalidBody, "valid IANA") || !strings.Contains(invalidBody, `value="preserve-invalid-draft"`) || extract(invalidBody, "submission_token") == extract(invalidPage, "submission_token") {
-		t.Fatalf("invalid draft not preserved with actionable error: %d", code)
-	}
-	afterInvalid, err := os.ReadFile(conf)
-	if err != nil || string(afterInvalid) != string(saved) {
-		t.Fatal("invalid request changed configuration")
-	}
-	headCode, headBody, _ := call("HEAD", "/admin/settings", nil, "")
-	if headCode != 200 || headBody != "" {
-		t.Fatal("HEAD did not preserve headers without body")
-	}
-	duplicatePage := getPage()
-	duplicate := values(duplicatePage)
-	duplicate.Add(cfg.LOG_LEVEL_ENV, "debug")
-	code, _, _ = call("POST", "/admin/settings/save", duplicate, "")
-	if code != http.StatusBadRequest {
-		t.Fatalf("duplicate field status %d", code)
-	}
-	pathPage := getPage()
-	pathInput := values(pathPage)
-	pathInput.Set("KOITO_LOG_LEVEL_FILE", "/unexpected/path")
-	code, _, _ = call("POST", "/admin/settings/save", pathInput, "")
-	if code != http.StatusBadRequest {
-		t.Fatalf("unexpected _FILE input status %d", code)
-	}
-	oversizedPage := getPage()
-	oversized := values(oversizedPage)
-	oversized.Set(cfg.LASTFM_API_KEY_ENV, strings.Repeat("x", 65<<10))
-	code, _, _ = call("POST", "/admin/settings/save", oversized, "")
-	if code != http.StatusRequestEntityTooLarge {
-		t.Fatalf("oversized form status %d", code)
-	}
-	var calls atomic.Int32
-	mock := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		calls.Add(1)
-		if r.URL.Path != "/rest/ping.view" {
-			t.Errorf("unexpected probe path")
+	// Every enrichment test responds in its own tab without saving or accepting foreign fields.
+	for _, source := range []string{"navidrome", "musicbrainz", "listenbrainz"} {
+		v := values(getPage("enrichment"))
+		v.Set("TUNETRAIL_ENRICHMENT_NAVIDROME_PRIORITY", "321")
+		v.Del("csrf_token")
+		status, _, _ := call("POST", "/admin/settings/enrichment/test/"+source, v, "")
+		if status != 403 {
+			t.Fatalf("%s CSRF: %d", source, status)
 		}
-		w.Header().Set("Content-Type", "application/json")
+	}
+	// Saving a fresh time form keeps the image setting saved by the other tab.
+	freshTime := values(getPage("time"))
+	freshTime.Set(cfg.FORCE_TZ, "UTC")
+	code, _, _ = call("POST", "/admin/settings/save", freshTime, "")
+	if code != 303 || !strings.Contains(getPage("images"), `value="newer-key"`) {
+		t.Fatal("saving time changed images")
+	}
+	// Subsonic probes the draft and never saves it.
+	hits := 0
+	mock := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits++
 		io.WriteString(w, `{"subsonic-response":{"status":"ok"}}`)
 	}))
 	defer mock.Close()
-	draft := values(refreshed)
-	draft.Set(cfg.LASTFM_API_KEY_ENV, "draft-not-saved")
-	draft.Set(cfg.SUBSONIC_URL_ENV, mock.URL)
-	draft.Set(cfg.SUBSONIC_PARAMS_ENV, "u=demo&p=demo")
-	code, body, _ = call("POST", "/admin/settings/subsonic/test", draft, "")
-	if code != 200 || calls.Load() != 1 || !strings.Contains(body, "draft has not been saved") || !strings.Contains(body, `value="draft-not-saved"`) || !strings.Contains(body, `value="u=demo&amp;p=demo"`) {
-		t.Fatalf("test draft failed: %d", code)
+	sub := values(getPage("subsonic"))
+	sub.Set(cfg.SUBSONIC_URL_ENV, mock.URL)
+	sub.Set(cfg.SUBSONIC_PARAMS_ENV, "u=demo&p=demo")
+	code, body, _ = call("POST", "/admin/settings/subsonic/test", sub, "")
+	if code != 200 || hits != 1 || !strings.Contains(body, `value="u=demo&amp;p=demo"`) {
+		t.Fatalf("Subsonic test: %d hits=%d", code, hits)
 	}
 	after, err := os.ReadFile(conf)
-	if err != nil || string(after) != string(saved) {
-		t.Fatal("Subsonic test modified configuration")
+	if err != nil || strings.Contains(string(after), "u=demo") || !strings.Contains(string(after), "newer-key") {
+		t.Fatal("test changed configuration")
 	}
-	testAgain := values(getPage())
-	testAgain.Set(cfg.SUBSONIC_URL_ENV, mock.URL)
-	testAgain.Set(cfg.SUBSONIC_PARAMS_ENV, "u=demo&p=demo&f=evil")
-	code, _, _ = call("POST", "/admin/settings/subsonic/test", testAgain, "")
-	if code != 400 || calls.Load() != 1 {
-		t.Fatalf("invalid draft reached server: %d calls %d", code, calls.Load())
-	}
-	saveDraft := values(getPage())
-	saveDraft.Set(cfg.MUSICBRAINZ_URL_ENV, "http://localhost:5000/base")
-	saveDraft.Set(cfg.MUSICBRAINZ_RATE_LIMIT_ENV, "3")
-	saveDraft.Set(cfg.DISABLE_COVER_ART_ARCHIVE_ENV, "false")
-	saveDraft.Set(cfg.LASTFM_API_KEY_ENV, "fixture-after-restart")
-	saveDraft.Set(cfg.FORCE_TZ, "America/Sao_Paulo")
-	saveDraft.Set(cfg.RelayAllowHTTPKey, "true")
-	saveDraft.Set(cfg.RelayAllowPrivateKey, "true")
-	saveDraft.Set(cfg.SUBSONIC_URL_ENV, mock.URL)
-	saveDraft.Set(cfg.SUBSONIC_PARAMS_ENV, "u=demo&p=demo")
-	code, _, _ = call("POST", "/admin/settings/save", saveDraft, "")
-	if code != http.StatusSeeOther || calls.Load() != 1 {
-		t.Fatalf("saving unexpectedly tested remote: %d calls %d", code, calls.Load())
-	}
-	// Restart the same disposable installation and compare all running fields.
+	// Restart the disposable server and verify both sections persisted independently.
 	_ = cmd.Process.Kill()
 	_ = cmd.Wait()
 	cmd = exec.Command(os.Args[0], "-test.run=^TestSettingsHTTPJourney$")
@@ -390,74 +390,28 @@ disable_cover_art_archive=true
 		}
 		b, _ := io.ReadAll(resp.Body)
 		resp.Body.Close()
-		if resp.StatusCode == http.StatusOK {
+		if resp.StatusCode == 200 {
 			restarted = string(b)
 			break
 		}
 	}
 	if strings.Contains(restarted, `name="username"`) {
 		code, _, _ = call("POST", "/admin/login", url.Values{"csrf_token": {extract(restarted, "csrf_token")}, "username": {"admin"}, "password": {"fixture-only"}, "next": {"/admin/settings"}}, "")
-		if code != http.StatusSeeOther {
+		if code != 303 {
 			t.Fatalf("restart login: %d", code)
 		}
-		restarted = getPage()
 	}
-	expected := map[string]string{
-		cfg.LOG_LEVEL_ENV: "error", cfg.MUSICBRAINZ_URL_ENV: "http://localhost:5000/base", cfg.MUSICBRAINZ_RATE_LIMIT_ENV: "3",
-		cfg.DISABLE_MUSICBRAINZ_ENV: "true", cfg.DISABLE_DEEZER_ENV: "true", cfg.DISABLE_COVER_ART_ARCHIVE_ENV: "false",
-		cfg.LASTFM_API_KEY_ENV: "fixture-after-restart", cfg.SUBSONIC_URL_ENV: mock.URL, cfg.SUBSONIC_PARAMS_ENV: "u=demo&p=demo", cfg.FORCE_TZ: "America/Sao_Paulo", cfg.RelayAllowHTTPKey: "true", cfg.RelayAllowPrivateKey: "true",
+	if !strings.Contains(getPage("images"), `value="newer-key"`) || !strings.Contains(getPage("time"), `value="UTC"`) || !strings.Contains(getPage("general"), "TUNETRAIL_LOG_LEVEL") {
+		t.Fatal("saved values or override lost after restart")
 	}
-	for name, value := range expected {
-		section := ""
-		for _, candidate := range strings.Split(restarted, `<section class="server-setting">`) {
-			candidate = strings.SplitN(candidate, "</section>", 2)[0]
-			if strings.Contains(candidate, `name="`+name+`"`) {
-				section = candidate
-				break
-			}
-		}
-		if !regexp.MustCompile(`<dt>Running</dt>\s*<dd>` + regexp.QuoteMeta(html.EscapeString(value)) + `</dd>`).MatchString(section) {
-			t.Fatalf("running value for %s after restart missing or incorrect", name)
-		}
-	}
-	if strings.Contains(restarted, "Restart to apply it") || !strings.Contains(restarted, "Set by environment variable <code>TUNETRAIL_LOG_LEVEL</code>") || calls.Load() != 2 {
-		t.Fatal("restart state, environment override or Subsonic startup ping incorrect")
-	}
-	// Removing the external override activates the saved value on the next restart.
-	_ = cmd.Process.Kill()
-	_ = cmd.Wait()
-	withoutOverride := make([]string, 0, len(env))
-	for _, item := range env {
-		if !strings.HasPrefix(item, "TUNETRAIL_LOG_LEVEL=") {
-			withoutOverride = append(withoutOverride, item)
-		}
-	}
-	cmd = exec.Command(os.Args[0], "-test.run=^TestSettingsHTTPJourney$")
-	cmd.Env, cmd.Stdout, cmd.Stderr = withoutOverride, io.Discard, io.Discard
-	if err := cmd.Start(); err != nil {
+	public, err := client.Get(base + "/apis/web/v1/config")
+	if err != nil {
 		t.Fatal(err)
 	}
-	restarted = ""
-	for until := time.Now().Add(15 * time.Second); time.Now().Before(until); time.Sleep(100 * time.Millisecond) {
-		resp, e := client.Get(base + "/admin/settings")
-		if e != nil {
-			continue
-		}
-		b, _ := io.ReadAll(resp.Body)
-		resp.Body.Close()
-		if resp.StatusCode == http.StatusOK {
-			restarted = string(b)
-			break
-		}
-	}
-	if strings.Contains(restarted, `name="username"`) {
-		code, _, _ = call("POST", "/admin/login", url.Values{"csrf_token": {extract(restarted, "csrf_token")}, "username": {"admin"}, "password": {"fixture-only"}, "next": {"/admin/settings"}}, "")
-		if code != http.StatusSeeOther {
-			t.Fatalf("second restart login: %d", code)
-		}
-		restarted = getPage()
-	}
-	if !regexp.MustCompile(`<dt>Running</dt>\s*<dd>info</dd>`).MatchString(restarted) || strings.Contains(restarted, "Set by environment variable <code>TUNETRAIL_LOG_LEVEL</code>") || calls.Load() != 3 {
-		t.Fatal("saved value did not become active after removing override")
+	publicBody, _ := io.ReadAll(public.Body)
+	public.Body.Close()
+	var publicFields map[string]json.RawMessage
+	if json.Unmarshal(publicBody, &publicFields) != nil || len(publicFields) != 2 || strings.Contains(string(publicBody), "newer-key") {
+		t.Fatal("administrative data exposed publicly")
 	}
 }

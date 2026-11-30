@@ -125,8 +125,6 @@ func TestConnectionResultCanBeSavedWithoutChangingCredentials(t *testing.T) {
 	snap.Effective[cfg.SUBSONIC_URL_ENV] = "http://fixture.example"
 	snap.Saved[cfg.SUBSONIC_PARAMS_ENV] = credential
 	snap.Effective[cfg.SUBSONIC_PARAMS_ENV] = credential
-	form.Values.Set(cfg.SUBSONIC_URL_ENV, "http://fixture.example")
-	form.Values.Set(cfg.SUBSONIC_PARAMS_ENV, credential)
 	store := &correctionStore220{snap: snap}
 	h, err := New(successfulSync220{db}, Options{Settings: store, DisableRateLimit: true, SubsonicTest: func(context.Context, string, string) error { return nil }, EnrichmentTest: func(context.Context, string) error { return nil }})
 	if err != nil {
@@ -142,8 +140,8 @@ func TestConnectionResultCanBeSavedWithoutChangingCredentials(t *testing.T) {
 				t.Fatalf("test status %d", w.Code)
 			}
 			submitted, _, _ := renderedSettings220(t, w.Body.String())
-			if submitted.Get(cfg.SUBSONIC_PARAMS_ENV) != credential {
-				t.Fatal("saved parameters were omitted or changed")
+			if submitted.Get(cfg.SUBSONIC_PARAMS_ENV) != "" {
+				t.Fatal("other tab credentials must not be submitted")
 			}
 			submitted.Del("csrf_token")
 			submitted.Del("submission_token")
@@ -168,7 +166,6 @@ func TestConnectionResultPreservesAllDraftFieldsAndRevision(t *testing.T) {
 	defer db.Close(context.Background())
 	snap, form := fixture220("http://127.0.0.1:1234")
 	form.Values.Set("revision", strings.Repeat("b", 64))
-	form.Values.Set(cfg.LASTFM_API_KEY_ENV, "unsaved-images-value")
 	form.Values.Set("TUNETRAIL_ENRICHMENT_NAVIDROME_PRIORITY", "321")
 	saved := false
 	h, err := New(db, Options{Settings: savedSettings220{snap, &saved}, DisableRateLimit: true, EnrichmentTest: func(context.Context, string) error { return nil }})
@@ -183,7 +180,7 @@ func TestConnectionResultPreservesAllDraftFieldsAndRevision(t *testing.T) {
 		t.Error("draft revision was not preserved")
 	}
 	for _, spec := range settingsFields {
-		if values.Get(spec.Name) != form.Values.Get(spec.Name) {
+		if spec.Group == "enrichment" && values.Get(spec.Name) != form.Values.Get(spec.Name) {
 			t.Errorf("draft %s was not preserved", spec.Name)
 		}
 	}
@@ -202,7 +199,7 @@ func TestSettingsImplicitSubmitSaves(t *testing.T) {
 			t.Fatalf("missing %s button", source)
 		}
 	}
-	if !strings.Contains(body, `formaction="/admin/settings/subsonic/test"`) {
+	if !strings.Contains(settingsPageTab(t, "subsonic", snap), `formaction="/admin/settings/subsonic/test"`) {
 		t.Fatal("missing Subsonic test button")
 	}
 }

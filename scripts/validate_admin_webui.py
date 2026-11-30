@@ -69,7 +69,7 @@ class Forms:
 def approve_saved_relay(server, profile):
     forms = Forms(server)
     path = '/admin/settings/relay'
-    fields = {'csrf_token': forms.token('/admin/settings'), 'profile': profile}
+    fields = {'csrf_token': forms.token('/admin/settings/network'), 'profile': profile}
     preview, _ = forms.request('POST', path, dict(fields, operation='preview'))
     match = re.search(rb'name="fence" value="([a-f0-9]+)"', preview)
     assert match, 'Missing network approval confirmation'
@@ -127,20 +127,20 @@ def validate(server):
     with relay_server() as origin:
         host_port = origin.removeprefix("http://")
         relay_settings = '/admin/settings/relay'
-        panel = f.request('GET', '/admin/settings')[0]
+        panel = f.request('GET', '/admin/settings/network')[0]
         assert b'RELAY_ALLOW_HTTP' in panel and b'RELAY_ALLOW_PRIVATE_NETWORK' in panel
         assert b'Allow this relay' not in panel and b'Reserved CIDR' not in panel
         form = {'csrf_token': csrf(panel), 'profile': p['id']}
         draft = dict(common, url=origin, token='fictional-token')
         for endpoint, forbidden in (('http://169.254.169.254', True), ('https://203.0.114.2', False)):
             f.request('POST', prefix+'relay/save', dict(draft, url=endpoint), expected=303)
-            page = f.request('GET', '/admin/settings')[0]
+            page = f.request('GET', '/admin/settings/network')[0]
             assert b'Awaiting network approval' in page
             if forbidden:
                 assert b'Allow this relay' not in page
                 assert b'permanently forbidden' in page
         f.request('POST', prefix+'relay/save', draft, expected=303)
-        panel = f.request('GET', '/admin/settings')[0]
+        panel = f.request('GET', '/admin/settings/network')[0]
         assert b'Allow this relay' in panel and b'HTTP and private network' in panel
         f.request('POST', relay_settings, dict(form, operation='preview'), expected=403,
                   headers={'Origin': 'https://untrusted.example'})
@@ -148,6 +148,7 @@ def validate(server):
         def preview():
             page = f.request('POST', relay_settings, dict(form, operation='preview'))[0]
             assert b'Confirm relay permission' in page and b'loopback or link-local' in page
+            assert b'href="/admin/settings/network#relay-exceptions"' in page
             assert b'fictional-token' not in page
             fence = re.search(rb'name="fence" value="([a-f0-9]+)"', page)
             assert fence
@@ -156,22 +157,22 @@ def validate(server):
         stale = preview()
         f.request('POST', prefix+'relay/save', dict(draft, url=origin+'/changed'), expected=303)
         f.request('POST', relay_settings, stale, expected=303)
-        panel = f.request('GET', '/admin/settings')[0]
+        panel = f.request('GET', '/admin/settings/network')[0]
         assert b'confirm again' in panel and b'127.0.0.1/32' not in panel
         f.request('POST', prefix+'relay/save', draft, expected=303)
         f.request('POST', relay_settings, preview(), expected=303)
-        panel = f.request('GET', '/admin/settings')[0]
+        panel = f.request('GET', '/admin/settings/network')[0]
         assert b'127.0.0.1/32' in panel and b'fictional-token' not in panel
         assert b'Allow this relay' not in panel
         f.request('POST', relay_settings, dict(form, operation='resume'), expected=303)
         f.request('POST', relay_settings, dict(form, operation='remove', old_host=host_port,
                   old_cidr='127.0.0.1/32', old_origin='manual'), expected=303)
-        panel = f.request('GET', '/admin/settings')[0]
+        panel = f.request('GET', '/admin/settings/network')[0]
         assert b'Allow this relay' in panel and b'127.0.0.1/32' not in panel
         server.request('PUT', WEB+'/profiles/mara/relay/permissions',
                        {'host_port': host_port, 'cidr': '127.0.0.0/24', 'allow_private': True},
                        admin=True, expected=204)
-        assert b'127.0.0.0/24' in f.request('GET', '/admin/settings')[0]
+        assert b'127.0.0.0/24' in f.request('GET', '/admin/settings/network')[0]
         f.request('POST', prefix+'relay/remove', common, expected=303)
     # Five fictional source formats; file identity cannot change the target.
     fixtures={

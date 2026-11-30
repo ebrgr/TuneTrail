@@ -44,7 +44,7 @@ func TestAdministrationLanguages(t *testing.T) {
 	require.Contains(t, pt.Header().Get("Cache-Control"), "no-store")
 	actions := regexp.MustCompile(`action="[^"]+"`)
 	require.Equal(t, actions.FindAllString(en.Body.String(), -1), actions.FindAllString(pt.Body.String(), -1))
-	config := get("/admin/settings", "pt-BR", true)
+	config := get("/admin/settings/general", "pt-BR", true)
 	require.Equal(t, 200, config.Code)
 	require.Contains(t, config.Body.String(), "Nível de log")
 	require.Contains(t, config.Body.String(), `name="KOITO_LOG_LEVEL"`)

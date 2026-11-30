@@ -37,7 +37,7 @@ func (s failedSync220) SyncEnrichmentProviderSettings(context.Context, []cfg.Enr
 // fixture220 supplies a complete form, including all managed fields.
 func fixture220(endpoint string) (cfg.SettingsSnapshot, *adminweb.PreparedForm) {
 	snap := cfg.SettingsSnapshot{Revision: strings.Repeat("a", 64), Saved: map[string]string{}, Effective: map[string]string{}, Active: map[string]string{}, Origins: map[string]cfg.Origin{}, SavedOrigins: map[string]cfg.Origin{}}
-	v := url.Values{"revision": {snap.Revision}}
+	v := url.Values{"revision": {snap.Revision}, "tab": {"enrichment"}}
 	for _, spec := range settingsFields {
 		value := ""
 		if spec.Kind == "bool" {
@@ -48,11 +48,13 @@ func fixture220(endpoint string) (cfg.SettingsSnapshot, *adminweb.PreparedForm) 
 		}
 		snap.Saved[spec.Name] = value
 		snap.Effective[spec.Name] = value
-		v.Set(spec.Name, value)
+		if spec.Group == "enrichment" {
+			v.Set(spec.Name, value)
+		}
 	}
 	snap.Saved[cfg.MUSICBRAINZ_URL_ENV] = endpoint
 	snap.Effective[cfg.MUSICBRAINZ_URL_ENV] = endpoint
-	v.Set(cfg.MUSICBRAINZ_URL_ENV, "http://attacker.invalid")
+	v.Set("TUNETRAIL_ENRICHMENT_NAVIDROME_PRIORITY", "321")
 	return snap, &adminweb.PreparedForm{Values: v, Files: map[string]adminweb.Upload{}}
 }
 
@@ -78,7 +80,7 @@ func TestEnrichmentConnectionUsesConfiguredEndpoint(t *testing.T) {
 	if w.Code != 200 || hits != 1 || saved {
 		t.Fatalf("status=%d hits=%d saved=%t", w.Code, hits, saved)
 	}
-	if !strings.Contains(w.Body.String(), "attacker.invalid") {
+	if !strings.Contains(w.Body.String(), "321") {
 		t.Fatal("the submitted draft must be preserved")
 	}
 }
@@ -142,8 +144,6 @@ func TestEnrichmentConnectionTargetsStayServerControlled(t *testing.T) {
 	snap.Effective[cfg.SUBSONIC_URL_ENV] = "http://fixture.example"
 	snap.Saved[cfg.SUBSONIC_PARAMS_ENV] = "u=fixture&t=token&s=salt"
 	snap.Effective[cfg.SUBSONIC_PARAMS_ENV] = "u=fixture&t=token&s=salt"
-	form.Values.Set(cfg.SUBSONIC_URL_ENV, "http://attacker.invalid")
-	form.Values.Set(cfg.SUBSONIC_PARAMS_ENV, "u=other&p=other")
 	saved := false
 	var target, params string
 	h, err := New(store, Options{Settings: savedSettings220{snap, &saved}, DisableRateLimit: true,
@@ -164,7 +164,7 @@ func TestEnrichmentConnectionTargetsStayServerControlled(t *testing.T) {
 		if tc.source == "navidrome" && params != "u=fixture&t=token&s=salt" {
 			t.Fatal("request supplied credentials were used")
 		}
-		if !strings.Contains(w.Body.String(), "attacker.invalid") {
+		if !strings.Contains(w.Body.String(), "321") {
 			t.Fatal("submitted draft was lost")
 		}
 	}

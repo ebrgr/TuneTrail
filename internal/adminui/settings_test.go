@@ -37,9 +37,11 @@ func TestSettingsDurabilityWarning(t *testing.T) {
 		t.Fatal(err)
 	}
 	identity := admin.Identity{User: &models.User{ID: 1, Username: "admin", Role: models.UserRoleAdmin}, SessionID: uuid.New()}
-	values := url.Values{"revision": {strings.Repeat("a", 64)}}
+	values := url.Values{"revision": {strings.Repeat("a", 64)}, "tab": {"images"}}
 	for _, spec := range settingsFields {
-		values.Set(spec.Name, "")
+		if spec.Group == "images" {
+			values.Set(spec.Name, "")
+		}
 	}
 	f := &adminweb.PreparedForm{Values: values, Files: map[string]adminweb.Upload{}}
 	w := httptest.NewRecorder()
@@ -71,17 +73,18 @@ func TestSettingsPreservesInvalidDraftWhenStateUnavailable(t *testing.T) {
 		t.Fatal(err)
 	}
 	identity := admin.Identity{User: &models.User{ID: 1, Username: "admin", Role: models.UserRoleAdmin}, SessionID: uuid.New()}
-	values := url.Values{"revision": {strings.Repeat("a", 64)}}
+	values := url.Values{"revision": {strings.Repeat("a", 64)}, "tab": {"general"}}
 	for _, spec := range settingsFields {
-		values.Set(spec.Name, "")
+		if spec.Group == "general" {
+			values.Set(spec.Name, "")
+		}
 	}
 	values.Set(cfg.LOG_LEVEL_ENV, "verbose")
-	values.Set(cfg.DISABLE_DEEZER_ENV, "maybe")
 	f := &adminweb.PreparedForm{Values: values, Files: map[string]adminweb.Upload{}}
 	w := httptest.NewRecorder()
 	h.settingsAction(w, httptest.NewRequest("POST", "/admin/settings/save", nil), identity, f, "settings/save")
 	body := w.Body.String()
-	if w.Code != 503 || !strings.Contains(body, `<option value="verbose" selected>Invalid: verbose</option>`) || !strings.Contains(body, `<option value="maybe" selected>Invalid: maybe</option>`) || strings.Contains(body, "server-setting-state") || !strings.Contains(body, "temporarily unavailable") {
+	if w.Code != 503 || !strings.Contains(body, `<option value="verbose" selected>Invalid: verbose</option>`) || strings.Contains(body, "server-setting-state") || !strings.Contains(body, "temporarily unavailable") {
 		t.Fatalf("invalid draft or unavailable state not preserved: %d", w.Code)
 	}
 }
@@ -89,11 +92,16 @@ func TestSettingsPreservesInvalidDraftWhenStateUnavailable(t *testing.T) {
 // subsonicPage renders the settings page for the credentials dialog tests (ISSUE-127).
 func subsonicPage(t *testing.T, origins map[string]cfg.Origin) string {
 	t.Helper()
-	return settingsPage(t, cfg.SettingsSnapshot{Revision: strings.Repeat("c", 64), Saved: map[string]string{}, Effective: map[string]string{}, Active: map[string]string{}, Origins: origins, SavedOrigins: map[string]cfg.Origin{}})
+	return settingsPageTab(t, "subsonic", cfg.SettingsSnapshot{Revision: strings.Repeat("c", 64), Saved: map[string]string{}, Effective: map[string]string{}, Active: map[string]string{}, Origins: origins, SavedOrigins: map[string]cfg.Origin{}})
 }
 
 // settingsPage renders the server configuration for a given snapshot (ISSUE-127).
 func settingsPage(t *testing.T, snap cfg.SettingsSnapshot) string {
+	return settingsPageTab(t, "enrichment", snap)
+}
+
+// settingsPageTab renders one configuration section.
+func settingsPageTab(t *testing.T, tab string, snap cfg.SettingsSnapshot) string {
 	t.Helper()
 	store, err := sqlite.NewInMemory()
 	if err != nil {
@@ -106,7 +114,7 @@ func settingsPage(t *testing.T, snap cfg.SettingsSnapshot) string {
 	}
 	identity := admin.Identity{User: &models.User{ID: 1, Username: "admin", Role: models.UserRoleAdmin}, SessionID: uuid.New()}
 	w := httptest.NewRecorder()
-	h.renderSettings(httptest.NewRequest("GET", "/admin/settings", nil), w, identity, snap, nil, snap.Revision, "", "", 200, nil)
+	h.renderSettings(httptest.NewRequest("GET", "/admin/settings/"+tab, nil), w, identity, snap, nil, snap.Revision, "", "", 200, nil)
 	return w.Body.String()
 }
 
@@ -160,36 +168,18 @@ func cardOf(t *testing.T, body, id string) string {
 
 // TestSettingsCardsGroupFields checks the six cards, their order and the field that belongs to each (ISSUE-127).
 func TestSettingsCardsGroupFields(t *testing.T) {
-	body := settingsPage(t, cfg.SettingsSnapshot{Revision: strings.Repeat("d", 64), Saved: map[string]string{}, Effective: map[string]string{}, Active: map[string]string{}, Origins: map[string]cfg.Origin{}, SavedOrigins: map[string]cfg.Origin{}})
-	order := []string{"general", "time", "musicbrainz", "images", "subsonic", "network"}
-	last := -1
-	for _, id := range order {
-		at := strings.Index(body, `id="settings-`+id+`" class="settings-card"`)
-		if at <= last {
-			t.Fatalf("card %q is missing or out of order", id)
-		}
-		last = at
-	}
-	want := map[string][]string{
-		"general": {cfg.LOG_LEVEL_ENV}, "time": {cfg.FORCE_TZ}, "musicbrainz": {cfg.MUSICBRAINZ_URL_ENV, cfg.MUSICBRAINZ_RATE_LIMIT_ENV, cfg.DISABLE_MUSICBRAINZ_ENV},
-		"images": {cfg.DISABLE_DEEZER_ENV, cfg.DISABLE_COVER_ART_ARCHIVE_ENV, cfg.LASTFM_API_KEY_ENV}, "subsonic": {cfg.SUBSONIC_URL_ENV, cfg.SUBSONIC_PARAMS_ENV},
-		"network": {cfg.RelayAllowHTTPKey, cfg.RelayAllowPrivateKey},
-	}
-	for id, names := range want {
-		card := cardOf(t, body, id)
-		for _, name := range names {
-			if !strings.Contains(card, `name="`+name+`"`) {
-				t.Errorf("card %q lacks %s", id, name)
+	snap := cfg.SettingsSnapshot{Revision: strings.Repeat("d", 64), Saved: map[string]string{}, Effective: map[string]string{}, Active: map[string]string{}, Origins: map[string]cfg.Origin{}, SavedOrigins: map[string]cfg.Origin{}}
+	for _, group := range settingGroups {
+		body := settingsPageTab(t, group.ID, snap)
+		card := cardOf(t, body, group.ID)
+		for _, spec := range settingsFields {
+			present := strings.Contains(card, `name="`+spec.Name+`"`)
+			if present != (spec.Group == group.ID) {
+				t.Errorf("%s in %s: %t", spec.Name, group.ID, present)
 			}
 		}
-		if got := strings.Count(card, `<section class="server-setting"`); got != len(names) {
-			t.Errorf("card %q has %d fields, want %d", id, got, len(names))
-		}
 	}
-	// The save and test actions live in one bar after every card, inside the form.
-	if bar := strings.Index(body, `class="settings-actions`); bar < last || !strings.Contains(body[bar:], "/admin/settings/subsonic/test") {
-		t.Fatal("the action bar must follow the cards and carry Save and Test")
-	}
+
 }
 
 // TestSettingsCardRestartNotice marks only the card whose effective value differs from the running one.
@@ -199,8 +189,12 @@ func TestSettingsCardRestartNotice(t *testing.T) {
 		Saved:    map[string]string{cfg.LOG_LEVEL_ENV: "debug"}, Effective: map[string]string{cfg.LOG_LEVEL_ENV: "debug"}, Active: map[string]string{cfg.LOG_LEVEL_ENV: "info"},
 		Origins: map[string]cfg.Origin{cfg.LOG_LEVEL_ENV: cfg.OriginTOML}, SavedOrigins: map[string]cfg.Origin{cfg.LOG_LEVEL_ENV: cfg.OriginTOML}, RestartRequired: true,
 	}
-	body := settingsPage(t, snap)
-	general, mb := cardOf(t, body, "general"), cardOf(t, body, "musicbrainz")
+	other := settingsPageTab(t, "enrichment", snap)
+	if !strings.Contains(other, `href="/admin/settings/general"`) || !strings.Contains(other, "General and log · Restart needed") {
+		t.Fatal("the navigation must identify the section requiring restart")
+	}
+	body := settingsPageTab(t, "general", snap)
+	general, mb := cardOf(t, body, "general"), cardOf(t, settingsPageTab(t, "musicbrainz", snap), "musicbrainz")
 	if !strings.Contains(general, `id="settings-restart-general"`) || !strings.Contains(general, "origin-restart") {
 		t.Fatal("the general card must announce the restart")
 	}
@@ -214,12 +208,12 @@ func TestSettingsCardRestartNotice(t *testing.T) {
 
 // TestSettingsLockedFieldIsMarked shows the lock beside an environment-controlled field and keeps it disabled.
 func TestSettingsLockedFieldIsMarked(t *testing.T) {
-	body := subsonicPage(t, map[string]cfg.Origin{cfg.LOG_LEVEL_ENV: cfg.OriginEnvironment})
+	body := settingsPageTab(t, "general", cfg.SettingsSnapshot{Revision: strings.Repeat("c", 64), Origins: map[string]cfg.Origin{cfg.LOG_LEVEL_ENV: cfg.OriginEnvironment}})
 	general := cardOf(t, body, "general")
 	if !strings.Contains(general, "server-setting-override") || !strings.Contains(general, "origin-locked") || !strings.Contains(general, "disabled") {
 		t.Fatal("an environment-controlled field must be locked, tagged and disabled")
 	}
-	if strings.Contains(cardOf(t, body, "musicbrainz"), "origin-locked") {
+	if strings.Contains(cardOf(t, settingsPageTab(t, "musicbrainz", cfg.SettingsSnapshot{}), "musicbrainz"), "origin-locked") {
 		t.Fatal("only the environment-controlled field is locked")
 	}
 }
@@ -263,5 +257,18 @@ func TestSettingsButtonsUseCommonStates(t *testing.T) {
 	}
 	if strings.Contains(body, "Legacy and shadow") || strings.Contains(body, "legacy_warning") {
 		t.Fatal("the legacy and shadow forwarding notice must not be shown")
+	}
+}
+
+// TestSettingsMusicBrainzAvailability explains the shared connection and its disabled state.
+func TestSettingsMusicBrainzAvailability(t *testing.T) {
+	snap := cfg.SettingsSnapshot{Revision: strings.Repeat("a", 64), Saved: map[string]string{}, Effective: map[string]string{cfg.DISABLE_MUSICBRAINZ_ENV: "true"}, Active: map[string]string{}, Origins: map[string]cfg.Origin{}, SavedOrigins: map[string]cfg.Origin{}}
+	body := settingsPageTab(t, "enrichment", snap)
+	if !strings.Contains(body, `href="/admin/settings/musicbrainz"`) || !strings.Contains(body, "Unavailable because MusicBrainz is disabled") {
+		t.Fatal("disabled connection was not explained")
+	}
+	snap.Effective[cfg.DISABLE_MUSICBRAINZ_ENV] = "false"
+	if strings.Contains(settingsPageTab(t, "enrichment", snap), "Unavailable because MusicBrainz is disabled") {
+		t.Fatal("enabled connection reported unavailable")
 	}
 }

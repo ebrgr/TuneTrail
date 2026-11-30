@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Server configuration is organized into separate sections with clearer MusicBrainz settings (ISSUE-259).
+
 ## [0.111] - 2026-11-30
 
 ### Fixed

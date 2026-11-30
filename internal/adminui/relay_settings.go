@@ -84,7 +84,7 @@ func (h *Handler) relaySettingsAction(w http.ResponseWriter, r *http.Request, id
 	default:
 		h.putNoticeData(identity.SessionID, 0, "admin.relay.saved", "Relay policy updated.", nil)
 	}
-	http.Redirect(w, r, "/admin/settings#relay-exceptions", http.StatusSeeOther)
+	http.Redirect(w, r, "/admin/settings/network#relay-exceptions", http.StatusSeeOther)
 }
 
 // renderRelayGrant issues a fresh form ticket for the root-only confirmation.

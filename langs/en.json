@@ -1,4 +1,7 @@
 {
+  "admin.settings.sections": "Server configuration sections",
+  "admin.enrichment.musicbrainz_connection": "Uses the connection configured in the MusicBrainz section.",
+  "admin.enrichment.musicbrainz_unavailable": "Unavailable because MusicBrainz is disabled.",
   "admin.enrichment.effective": "Effective",
   "admin.settings.card.enrichment": "Metadata sources",
   "admin.enrichment.test_help": "Connection tests use the saved server addresses.",
@@ -573,7 +576,7 @@
   "admin.setting.MUSICBRAINZ_RATE_LIMIT.label": "MusicBrainz rate limit",
   "admin.setting.MUSICBRAINZ_RATE_LIMIT.description": "Requests per second; the official server requires 1.",
   "admin.setting.DISABLE_MUSICBRAINZ.label": "Disable MusicBrainz",
-  "admin.setting.DISABLE_MUSICBRAINZ.description": "Disables MusicBrainz metadata lookups.",
+  "admin.setting.DISABLE_MUSICBRAINZ.description": "Disables all uses of MusicBrainz.",
   "admin.setting.DISABLE_DEEZER.label": "Disable Deezer images",
   "admin.setting.DISABLE_DEEZER.description": "Disables the Deezer artwork provider.",
   "admin.setting.DISABLE_COVER_ART_ARCHIVE.label": "Disable Cover Art Archive",

@@ -16,7 +16,7 @@ func IsPage(path string) bool {
 		return false
 	}
 	// The ingestion health document shares the protected administration dispatcher.
-	if path == "/admin/health" || path == "/admin" || webassets.IsAccountPath(path) || path == "/admin/settings" || path == "/admin/redeem" || path == "/admin/sign-out" || path == webassets.LoginDestination {
+	if settingsTab(path) != "" || path == "/admin/health" || path == "/admin" || webassets.IsAccountPath(path) || path == "/admin/settings" || path == "/admin/redeem" || path == "/admin/sign-out" || path == webassets.LoginDestination {
 		return true
 	}
 	p := strings.Split(strings.Trim(path, "/"), "/")

@@ -46,7 +46,15 @@ func (s referenceStore) GetInterest(ctx context.Context, o db.GetInterestOpts) (
 type referenceSettings struct{}
 
 func (referenceSettings) Read(context.Context) (cfg.SettingsSnapshot, error) {
-	return cfg.SettingsSnapshot{Revision: strings.Repeat("a", 64), Saved: map[string]string{}, Effective: map[string]string{}, Active: map[string]string{}, Origins: map[string]cfg.Origin{}, SavedOrigins: map[string]cfg.Origin{}}, nil
+	values := map[string]string{"TUNETRAIL_ENRICHMENT_ENABLED": "true"}
+	for _, source := range []string{"NAVIDROME", "MUSICBRAINZ", "LISTENBRAINZ"} {
+		prefix := "TUNETRAIL_ENRICHMENT_" + source
+		values[prefix+"_ENABLED"] = "true"
+		values[prefix+"_PRIORITY"] = "100"
+		values[prefix+"_RATE"] = "1"
+		values[prefix+"_TIMEOUT"] = "5"
+	}
+	return cfg.SettingsSnapshot{Revision: strings.Repeat("a", 64), Saved: values, Effective: values, Active: values, Origins: map[string]cfg.Origin{}, SavedOrigins: map[string]cfg.Origin{}}, nil
 }
 func (referenceSettings) Save(context.Context, string, map[string]string) (cfg.SettingsSnapshot, error) {
 	return referenceSettings{}.Read(context.Background())

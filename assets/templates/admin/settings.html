@@ -29,14 +29,21 @@
               "admin.text.the_effective_configuration_differs_from_the_running_server_restart_to_apply_it"
               "The effective configuration differs from the running server. Restart to apply it."))}}
           {{end}}
+          <nav class="account-tabs" aria-label="{{tr "admin.settings.sections" "Server configuration sections"}}">
+            {{- range .Cards}}
+              <a href="/admin/settings/{{.ID}}" {{if eq .ID $.Tab}}aria-current="page"{{end}}>
+                {{- .Title}}{{if .Pending}} · {{tr "admin.settings.restart_tag" "Restart needed"}}{{end}}</a>
+            {{- end}}
+          </nav>
           <form method="post" action="/admin/settings/save" class="server-settings-form">
             <input type="hidden" name="csrf_token" value="{{.CSRF}}">
             <input type="hidden" name="submission_token" value="{{.Submission}}">
             <input type="hidden" name="revision" value="{{.Revision}}">
+            <input type="hidden" name="tab" value="{{.Tab}}">
             {{/* The first submitter owns implicit Enter submission even when tests come first visually. */}}
             <button type="submit" class="settings-implicit-save" tabindex="-1" aria-hidden="true">Save</button>
             <div class="settings-grid">
-              {{range .Cards}}
+              {{range .Cards}}{{if eq .ID $.Tab}}
                 {{/* ISSUE-127: one card per area; the restart notice and the fields belong to the card. */}}
                 <section id="settings-{{.ID}}" class="settings-card" aria-labelledby="settings-{{.ID}}-title">
                   <h2 id="settings-{{.ID}}-title">{{.Title}}</h2>
@@ -70,7 +77,14 @@
                     <div class="enrichment-sources">
                       {{range .Sources}}
                         <fieldset class="enrichment-source" data-source="{{.ID}}">
-                          <legend>{{.Title}}</legend>
+                          <legend>{{.Title}}</legend>{{if eq .ID "musicbrainz"}}
+                            <p>{{tr "admin.enrichment.musicbrainz_connection" "Uses the connection configured in the MusicBrainz section."}}
+                              <a href="/admin/settings/musicbrainz">MusicBrainz</a>.</p>
+                            {{- if $.MusicBrainzDisabled}}
+                              {{template "admin/message" (msg "warning" "musicbrainz-unavailable" (tr
+                                "admin.enrichment.musicbrainz_unavailable" "Unavailable because MusicBrainz is disabled."))}}
+                            {{- end}}
+                          {{- end}}
                           {{range .Fields}}{{template "admin/settings-field" .}}{{end}}
                           <button type="submit" class="account-secondary" formaction="/admin/settings/enrichment/test/{{.ID}}">
                             {{- if eq .ID "navidrome"}}{{tr "admin.enrichment.test_navidrome" "Test Navidrome"}}
@@ -87,16 +101,16 @@
                     }}</p>
                   {{end}}
                 </section>
-              {{end}}
+              {{end}}{{end}}
             </div>
             <div class="settings-actions server-settings-actions">
               <button type="submit" class="account-action">{{tr "admin.text.save_configuration" "Save configuration"}}</button>
-              <button type="submit" class="account-secondary" formaction="/admin/settings/subsonic/test">
-                {{- tr "admin.text.test_subsonic_without_saving" "Test Subsonic without saving"}}</button>
+              {{if eq .Tab "subsonic"}}<button type="submit" class="account-secondary" formaction="/admin/settings/subsonic/test">
+                {{- tr "admin.text.test_subsonic_without_saving" "Test Subsonic without saving"}}</button>{{end}}
             </div>
           </form>
           {{/* ISSUE-127: outside the form, so the password can never be part of a submission. No field has a name. */}}
-          <dialog
+          {{if eq .Tab "subsonic"}}<dialog
             id="subsonic-credentials"
             class="subsonic-dialog"
             aria-labelledby="subsonic-title"
@@ -128,9 +142,9 @@
               <button type="button" class="account-secondary" data-subsonic-cancel>{{tr "admin.subsonic.cancel" "Cancel"}}</button>
             </div>
           </dialog>
-          <script defer src="{{asset "subsonic-credentials.js"}}"></script>
-          {{template "admin/relay-exceptions" .}}
-          <p><a href="/admin/settings">{{tr "admin.text.reload_saved_configuration" "Reload saved configuration"}}</a> · <a href="/admin">
+          <script defer src="{{asset "subsonic-credentials.js"}}"></script>{{end}}
+          {{if eq .Tab "network"}}{{template "admin/relay-exceptions" .}}{{end}}
+          <p><a href="/admin/settings/{{.Tab}}">{{tr "admin.text.reload_saved_configuration" "Reload saved configuration"}}</a> · <a href="/admin">
             {{- tr "admin.text.back_to_administration" "Back to administration"}}</a></p>
         </main>
         <footer class="admin-footer">
@@ -236,7 +250,7 @@
             <input type="hidden" name="profile" value="{{.RelayGrant.Profile}}">
             <input type="hidden" name="fence" value="{{.RelayGrant.Fence}}">
             <button name="operation" value="allow">{{tr "admin.relay.confirm" "Confirm relay permission"}}</button>
-            <a href="/admin/settings#relay-exceptions">{{tr "admin.relay.cancel" "Cancel"}}</a>
+            <a href="/admin/settings/network#relay-exceptions">{{tr "admin.relay.cancel" "Cancel"}}</a>
           </form>
         </main>
       </div>

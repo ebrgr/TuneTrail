@@ -42,6 +42,9 @@ func (h *Handler) canReturnToRead(r *http.Request, actor *models.User, u *url.UR
 	if webassets.IsAccountPath(u.Path) {
 		return u.RawQuery == "" && admin.AuthorizeAction(actor, admin.ManageAccount, nil) == nil
 	}
+	if settingsTab(u.Path) != "" {
+		return admin.AuthorizeAction(actor, admin.ManageServer, nil) == nil
+	}
 	switch u.Path {
 	case "/admin":
 		return h.authorizePage(read, admin.Identity{User: actor}) == nil && h.returnProfileExists(read)

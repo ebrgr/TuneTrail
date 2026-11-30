@@ -66,6 +66,8 @@ type settingsView struct {
 	RelayProfiles                                            []relay.ProfileView
 	RelayGrant                                               relay.Grant
 	RestartRequired, StateAvailable                          bool
+	Tab                                                      string
+	MusicBrainzDisabled                                      bool
 }
 
 var settingsFields = []settingSpec{
@@ -88,7 +90,7 @@ var settingsFields = []settingSpec{
 	{cfg.LOG_LEVEL_ENV, "Log level", "Controls the detail written to the application log.", "level", "general"},
 	{cfg.MUSICBRAINZ_URL_ENV, "MusicBrainz URL", "Base URL of the MusicBrainz server.", "text", "musicbrainz"},
 	{cfg.MUSICBRAINZ_RATE_LIMIT_ENV, "MusicBrainz rate limit", "Requests per second; the official server requires 1.", "number", "musicbrainz"},
-	{cfg.DISABLE_MUSICBRAINZ_ENV, "Disable MusicBrainz", "Disables MusicBrainz metadata lookups.", "bool", "musicbrainz"},
+	{cfg.DISABLE_MUSICBRAINZ_ENV, "Disable MusicBrainz", "Disables all uses of MusicBrainz.", "bool", "musicbrainz"},
 	{cfg.DISABLE_DEEZER_ENV, "Disable Deezer images", "Disables the Deezer artwork provider.", "bool", "images"},
 	{cfg.DISABLE_COVER_ART_ARCHIVE_ENV, "Disable Cover Art Archive", "Disables the Cover Art Archive provider.", "bool", "images"},
 	{cfg.LASTFM_API_KEY_ENV, "Last.fm API key", "Enables Last.fm artwork lookup when set.", "text", "images"},
@@ -101,6 +103,19 @@ var settingsFields = []settingSpec{
 var settingGroups = []struct{ ID, Title string }{
 	{"enrichment", "Metadata sources"}, {"general", "General and log"}, {"time", "Time"}, {"musicbrainz", "MusicBrainz"},
 	{"images", "Images"}, {"subsonic", "Subsonic"}, {"network", "Network and relay"},
+}
+
+// settingsTab resolves only known server configuration pages.
+func settingsTab(path string) string {
+	if path == "/admin/settings" {
+		return "enrichment"
+	}
+	for _, group := range settingGroups {
+		if path == "/admin/settings/"+group.ID {
+			return group.ID
+		}
+	}
+	return ""
 }
 
 // originLabel presents where the effective setting was obtained.
@@ -155,11 +170,16 @@ func (h *Handler) renderSettings(r *http.Request, w http.ResponseWriter, id admi
 	zone, _ := now.Zone()
 	local := fmt.Sprintf("%s (%s, UTC%s)", now.Location(), zone, now.Format("-07:00"))
 	v := settingsView{Nav: h.navigation(r, id, profile, "settings"), Locale: i18n.ViewOf(w), User: id.User, Profile: profile, CSRF: token, Submission: ticket, Revision: revision, Notice: notice, Error: message, LocalTimezone: local, RestartRequired: snap.RestartRequired, StateAvailable: len(snap.Revision) == 64}
+	v.Tab = settingsTab(r.URL.Path)
+	if v.Tab == "" {
+		v.Tab = "enrichment"
+	}
+	v.MusicBrainzDisabled = snap.Effective[cfg.DISABLE_MUSICBRAINZ_ENV] == "true"
 	fieldsByGroup := make(map[string][]settingField, len(settingGroups))
 	for _, spec := range settingsFields {
 		value := snap.Saved[spec.Name]
-		if draft != nil {
-			value = draft[spec.Name]
+		if submitted, ok := draft[spec.Name]; ok {
+			value = submitted
 		}
 		// Translation keys are prefix-neutral (admin.setting.LOG_LEVEL.label), ISSUE-111.
 		key := "admin.setting." + strings.TrimPrefix(spec.Name, "KOITO_")
@@ -328,9 +348,21 @@ func (h *Handler) settingsAction(w http.ResponseWriter, r *http.Request, id admi
 		textError(w, "Configuration is unavailable.", http.StatusServiceUnavailable)
 		return
 	}
-	names := []string{"revision"}
+	tab := f.SingleValue("tab")
+	if tab == "" || len(f.Values["tab"]) != 1 || settingsTab("/admin/settings/"+tab) != tab || (strings.HasPrefix(path, "settings/enrichment/test/") && tab != "enrichment") || (path == "settings/subsonic/test" && tab != "subsonic") {
+		h.fail(w, db.ErrInvalidInput)
+		return
+	}
+	// Render every response on the submitted section, including failed drafts.
+	r = r.Clone(r.Context())
+	u := *r.URL
+	u.Path = "/admin/settings/" + tab
+	r.URL = &u
+	names := []string{"revision", "tab"}
 	for _, spec := range settingsFields {
-		names = append(names, spec.Name)
+		if spec.Group == tab {
+			names = append(names, spec.Name)
+		}
 	}
 	if !fields(f, names...) {
 		h.fail(w, db.ErrInvalidInput)
@@ -354,6 +386,9 @@ func (h *Handler) settingsAction(w http.ResponseWriter, r *http.Request, id admi
 		return
 	}
 	for _, spec := range settingsFields {
+		if spec.Group != tab {
+			continue
+		}
 		values, present := f.Values[spec.Name]
 		overridden := current.Origins[spec.Name] == cfg.OriginEnvironment || current.Origins[spec.Name] == cfg.OriginFile
 		if overridden {
@@ -460,7 +495,7 @@ func (h *Handler) settingsAction(w http.ResponseWriter, r *http.Request, id admi
 			notice = "Configuration saved. Restart TuneTrail to apply effective changes."
 		}
 		h.putNotice(id.SessionID, 0, notice)
-		http.Redirect(w, r, "/admin/settings", http.StatusSeeOther)
+		http.Redirect(w, r, "/admin/settings/"+tab, http.StatusSeeOther)
 		return
 	}
 	if errors.Is(err, cfg.ErrSettingsDurability) {
