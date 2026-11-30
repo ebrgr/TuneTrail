@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.111] - 2026-11-30
+
 ### Fixed
 
 - Image errors, such as a busy server right after an import, are no longer cached for 30 days by browsers and proxies; copies already stored stay until that cache is cleared (ISSUE-258).
