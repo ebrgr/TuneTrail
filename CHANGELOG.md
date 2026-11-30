@@ -2,7 +2,9 @@
 
 ## [Unreleased]
 
-- Fixed: an image that could not be produced, for example while the server was busy right after an import, is no longer cached for 30 days by browsers and caching proxies; the next visit asks for it again. Errors already stored by a proxy or a browser stay until that cache is cleared (ISSUE-258).
+### Fixed
+
+- Image errors, such as a busy server right after an import, are no longer cached for 30 days by browsers and proxies; copies already stored stay until that cache is cleared (ISSUE-258).
 
 ## [0.110] - 2026-11-29
 
