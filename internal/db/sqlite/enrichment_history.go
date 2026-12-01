@@ -33,9 +33,11 @@ func (s *Sqlite) QueueHistoricalEnrichment(ctx context.Context) (bool, error) {
 	}
 	var profile int32
 	var occurrence int64
-	err := s.db.QueryRowContext(ctx, `SELECT DISTINCT profile_id,track_id FROM listens
- WHERE (profile_id,track_id)>(?1,?2)
- ORDER BY profile_id,track_id LIMIT 1`, s.historyProfile, s.historyOccurrence).Scan(&profile, &occurrence)
+	err := s.db.QueryRowContext(ctx, `SELECT DISTINCT l.profile_id,l.track_id FROM listens l
+ WHERE (l.profile_id,l.track_id)>(?1,?2) AND NOT EXISTS(
+ SELECT 1 FROM ingest_events e JOIN enrichment_jobs j USING(receipt_id)
+ WHERE e.profile_id=l.profile_id AND e.occurrence_id=l.track_id AND j.state<>'disabled')
+ ORDER BY l.profile_id,l.track_id LIMIT 1`, s.historyProfile, s.historyOccurrence).Scan(&profile, &occurrence)
 	if errors.Is(err, sql.ErrNoRows) {
 		s.historyProfile, s.historyOccurrence = 0, 0
 		s.historyScanAfter = time.Now().Add(time.Minute)
@@ -44,12 +46,8 @@ func (s *Sqlite) QueueHistoricalEnrichment(ctx context.Context) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	s.historyProfile, s.historyOccurrence = profile, occurrence
-	// Existing foreground work covers this occurrence too. Never create another historical job.
-	var exists bool
-	if err := s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM ingest_events e JOIN enrichment_jobs j USING(receipt_id) WHERE e.profile_id=? AND e.occurrence_id=? AND j.state<>'disabled')`, profile, occurrence).Scan(&exists); err != nil || exists {
-		return true, err
-	}
+	// Covered occurrences are skipped by the read query, so restarting never delays new work
+	// by one polling interval for every already completed occurrence.
 	receipt := fmt.Sprintf("history:%d:%d", profile, occurrence)
 	err = s.withIngestWriter(ctx, func(tx *sql.Conn) error {
 		if !s.enrichmentHistory.Load() {
@@ -103,6 +101,9 @@ func (s *Sqlite) QueueHistoricalEnrichment(ctx context.Context) (bool, error) {
 		}
 		return reopenEnrichmentJob(ctx, tx, receipt)
 	})
+	if err == nil {
+		s.historyProfile, s.historyOccurrence = profile, occurrence
+	}
 	return true, err
 }
 

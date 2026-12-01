@@ -41,6 +41,10 @@ func TestHistoricalEnrichmentResumeAndIsolation(t *testing.T) {
 	require.Equal(t, 2, scalar(t, s, `SELECT count(*) FROM enrichment_jobs`))
 	// A restart loses only the in-memory scan cursor, never its durable jobs.
 	s.historyProfile, s.historyOccurrence = 0, 0
+	foundAfterRestart, err := s.QueueHistoricalEnrichment(t.Context())
+	require.NoError(t, err)
+	require.True(t, foundAfterRestart)
+	require.Equal(t, 3, scalar(t, s, `SELECT count(*) FROM enrichment_jobs`), "restart skips all covered occurrences in one scan")
 	for range 4 {
 		_, err := s.QueueHistoricalEnrichment(t.Context())
 		require.NoError(t, err)
