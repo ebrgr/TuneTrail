@@ -88,6 +88,7 @@ func (h *Handler) canReturnToRead(r *http.Request, actor *models.User, u *url.UR
 		}
 		return h.returnMediaExists(ctx, parts[1], int32(n))
 	}
+	// Metadata rankings use the same scoped read and filter policy as other rankings.
 	opts, _, err := webquery.HTML(read, section == "")
 	return err == nil && webquery.RankingFiltersAllowed(section, opts)
 }

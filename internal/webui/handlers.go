@@ -185,10 +185,14 @@ func (h *Pages) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		// brand; the shared head template appends the " - TuneTrail" suffix.
 		p.Title = p.Profile.Name
 		h.loadHome(ctx, &p)
-	case "chart/top/artists", "chart/top/albums", "chart/top/tracks":
+	case "chart/top/artists", "chart/top/albums", "chart/top/tracks", "chart/top/genres", "chart/top/decades", "chart/top/countries":
 		kind := strings.TrimPrefix(p.Section, "chart/top/")
 		p.Title = "Top " + strings.ToUpper(kind[:1]) + kind[1:]
-		p.Items, p.Pager, err = h.ranking(ctx, slug, kind, p.Options)
+		if metadataKind(kind) {
+			err = h.loadMetadataRanking(ctx, &p, kind)
+		} else {
+			p.Items, p.Pager, err = h.ranking(ctx, slug, kind, p.Options)
+		}
 	case "search":
 		p.Title = "Search"
 		p.Search = strings.TrimSpace(r.URL.Query().Get("q"))
@@ -299,7 +303,7 @@ func (h *Pages) render(w http.ResponseWriter, p LivePage) {
 			p.Title = p.Error
 		}
 	} else {
-		key := map[string]string{"profiles": "page.profiles", "search": "page.search", "listens": "page.listens", "chart/top/artists": "page.top_artists", "chart/top/albums": "page.top_albums", "chart/top/tracks": "page.top_tracks"}[p.Section]
+		key := map[string]string{"profiles": "page.profiles", "search": "page.search", "listens": "page.listens", "chart/top/artists": "page.top_artists", "chart/top/albums": "page.top_albums", "chart/top/tracks": "page.top_tracks", "chart/top/genres": "page.top_genres", "chart/top/decades": "page.top_decades", "chart/top/countries": "page.top_countries"}[p.Section]
 		if key != "" {
 			p.Title = translated(p.Locale, key, p.Title)
 		}
@@ -444,13 +448,15 @@ func localizedRelativeTime(locale *i18n.View, now, t time.Time) string {
 	}
 	return locale.Quantity("quantity.ago_minutes", int64(d/time.Minute))
 }
+
+// safeNext accepts only known legacy read destinations.
 func safeNext(raw string) string {
 	u, e := url.Parse(raw)
 	if e != nil || !strings.HasPrefix(raw, "/") || u.IsAbs() || u.Host != "" || strings.HasPrefix(raw, "//") {
 		return ""
 	}
 	p := strings.Trim(u.Path, "/")
-	if p == "listens" || p == "rewind" || p == "chart/top/artists" || p == "chart/top/albums" || p == "chart/top/tracks" {
+	if p == "listens" || p == "rewind" || p == "chart/top/artists" || p == "chart/top/albums" || p == "chart/top/tracks" || p == "chart/top/genres" || p == "chart/top/decades" || p == "chart/top/countries" {
 		return raw
 	}
 	parts := strings.Split(p, "/")

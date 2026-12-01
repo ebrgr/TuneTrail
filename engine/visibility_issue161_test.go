@@ -67,7 +67,7 @@ func TestListeningVisibility161(t *testing.T) {
 	require.Equal(t, publicCache, public304.Header().Get("Cache-Control"))
 
 	readPaths := []string{
-		prefix, prefix + "/listens", prefix + "/chart/top/artists", prefix + "/track/12", prefix + "/rewind",
+		prefix, prefix + "/listens", prefix + "/chart/top/artists", prefix + "/chart/top/genres", prefix + "/chart/top/decades", prefix + "/chart/top/countries", prefix + "/track/12", prefix + "/rewind",
 		prefix + "/search?q=Source", prefix + "/search?partial=1&q=Source",
 		api + "/listens", api + "/stats", api + "/listen-activity", api + "/summary",
 		api + "/track/12", api + "/search?q=Source", api + "/now-playing", scopedImage,

@@ -80,7 +80,7 @@ func SafeReturn(raw string) string {
 		case "admin", "account", "login", "apis", "image", "assets", "public", "web-assets", "preview-assets", "theme-helper", "artist", "album", "track", "chart", "listens", "rewind":
 			return ""
 		}
-		valid := len(p) == 1 || len(p) == 2 && (p[1] == "listens" || p[1] == "rewind" || p[1] == "search") || len(p) == 4 && p[1] == "chart" && p[2] == "top" && (p[3] == "artists" || p[3] == "albums" || p[3] == "tracks")
+		valid := len(p) == 1 || len(p) == 2 && (p[1] == "listens" || p[1] == "rewind" || p[1] == "search") || len(p) == 4 && p[1] == "chart" && p[2] == "top" && (p[3] == "artists" || p[3] == "albums" || p[3] == "tracks" || p[3] == "genres" || p[3] == "decades" || p[3] == "countries")
 		if len(p) == 3 && (p[1] == "artist" || p[1] == "album" || p[1] == "track") {
 			valid = positive(p[2], 2147483647)
 		}

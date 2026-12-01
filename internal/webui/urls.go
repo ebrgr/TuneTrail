@@ -23,13 +23,15 @@ func cloneQuery(q url.Values) url.Values {
 	}
 	return v
 }
+
+// switchURL preserves supported ranking destinations when changing profiles.
 func switchURL(slug, path string, q url.Values) string {
 	parts := strings.Split(strings.Trim(path, "/"), "/")
 	suffix := ""
 	if len(parts) > 1 {
 		candidate := strings.Join(parts[1:], "/")
 		switch candidate {
-		case "listens", "rewind", "chart/top/artists", "chart/top/albums", "chart/top/tracks":
+		case "listens", "rewind", "chart/top/artists", "chart/top/albums", "chart/top/tracks", "chart/top/genres", "chart/top/decades", "chart/top/countries":
 			suffix = "/" + candidate
 		}
 	}

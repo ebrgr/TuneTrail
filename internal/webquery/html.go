@@ -178,7 +178,7 @@ func RankingFiltersAllowed(section string, opts db.GetItemsOpts) bool {
 		return false
 	}
 	switch section {
-	case "chart/top/artists":
+	case "chart/top/artists", "chart/top/genres", "chart/top/decades", "chart/top/countries":
 		return opts.ArtistID == 0 && opts.AlbumID == 0 && opts.TrackID == 0
 	case "chart/top/albums":
 		return opts.AlbumID == 0 && opts.TrackID == 0

@@ -1,0 +1,76 @@
+package webui
+
+import (
+	"context"
+	"fmt"
+	"github.com/ebrgr/TuneTrail/internal/db"
+	"golang.org/x/text/language"
+	"golang.org/x/text/language/display"
+)
+
+type MetadataRanking struct {
+	Rows           []db.MetadataChartRow
+	Covered, Total int64
+	Kind           string
+}
+
+// metadataKind keeps descriptive rankings distinct from catalog entity rankings.
+func metadataKind(kind string) bool {
+	return kind == "genres" || kind == "decades" || kind == "countries"
+}
+
+// loadMetadataRanking retains profile scope and translates country labels without a new dependency.
+func (h *Pages) loadMetadataRanking(ctx context.Context, p *LivePage, kind string) error {
+	store, ok := h.store.(interface {
+		MetadataCharts(context.Context, db.Timeframe) ([]db.MetadataChartRow, error)
+	})
+	if !ok {
+		return fmt.Errorf("metadata ranking store unavailable")
+	}
+	// Resolve one interval for both category counts and the coverage denominator.
+	from, to := db.TimeframeToTimeRangeAt(p.Options.Timeframe, h.options.Now())
+	p.Options.Timeframe.From, p.Options.Timeframe.To, p.Options.Timeframe.Resolved = from, to, true
+	rows, err := store.MetadataCharts(ctx, p.Options.Timeframe)
+	if err != nil {
+		return err
+	}
+	total, err := h.store.CountListens(ctx, p.Options.Timeframe)
+	if err != nil {
+		return err
+	}
+	ranking := &MetadataRanking{Kind: kind, Total: total}
+	tag := language.English
+	if p.Locale != nil {
+		tag = language.Make(p.Locale.Tag)
+	}
+	for _, row := range rows {
+		if row.Chart != kind {
+			continue
+		}
+		ranking.Covered = row.Covered
+		if kind == "decades" && row.Value == "Pre-1960" {
+			row.Value = translated(p.Locale, "metadata.pre1960", "Before 1960")
+		}
+		if kind == "countries" {
+			if region, e := language.ParseRegion(row.Value); e == nil {
+				row.Value = display.Regions(tag).Name(region)
+			}
+		}
+		ranking.Rows = append(ranking.Rows, row)
+	}
+	// Pagination uses the same page and limit contract as catalog rankings.
+	count := len(ranking.Rows)
+	start := int(p.Options.Page-1) * int(p.Options.Limit)
+	if start < 0 {
+		start = 0
+	}
+	end := min(start+int(p.Options.Limit), count)
+	p.Pager = pageInfo(int32(p.Options.Page), int64(count), end < count)
+	if start >= count {
+		ranking.Rows = nil
+	} else {
+		ranking.Rows = ranking.Rows[start:end]
+	}
+	p.MetadataRanking = ranking
+	return nil
+}

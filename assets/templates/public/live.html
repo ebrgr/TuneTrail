@@ -427,6 +427,16 @@
 {{define "page/listing"}}
   <main class="listing">
     <h1>{{.Title}}</h1>
+    {{if ne .Section "listens"}}
+      <nav class="card period-selector" aria-label="{{tr "ui.rankings" "Rankings"}}">
+        <a href="/{{.Profile.Slug}}/chart/top/artists?period={{.Period}}&amp;tz={{.Timezone}}">{{tr "ui.artists" "Artists"}}</a>
+        <a href="/{{.Profile.Slug}}/chart/top/albums?period={{.Period}}&amp;tz={{.Timezone}}">{{tr "ui.albums" "Albums"}}</a>
+        <a href="/{{.Profile.Slug}}/chart/top/tracks?period={{.Period}}&amp;tz={{.Timezone}}">{{tr "ui.tracks" "Tracks"}}</a>
+        <a href="/{{.Profile.Slug}}/chart/top/genres?period={{.Period}}&amp;tz={{.Timezone}}">{{tr "ui.genres" "Genres"}}</a>
+        <a href="/{{.Profile.Slug}}/chart/top/decades?period={{.Period}}&amp;tz={{.Timezone}}">{{tr "ui.decades" "Decades"}}</a>
+        <a href="/{{.Profile.Slug}}/chart/top/countries?period={{.Period}}&amp;tz={{.Timezone}}">{{tr "ui.countries" "Countries"}}</a>
+      </nav>
+    {{end}}
     {{template "partial/periods" .}}
     <p class="date-range">{{.DateRange}}</p>
     {{template "partial/filters" .}}
@@ -440,6 +450,8 @@
     {{template "partial/pager" .Pager}}
     {{if eq .Section "listens"}}
       {{template "partial/listens" .}}
+    {{else if .MetadataRanking}}
+      {{template "partial/metadata-ranking" .MetadataRanking}}
     {{else}}
       {{template "partial/ranking" .Items}}
     {{end}}
@@ -504,4 +516,18 @@
   {"not":{"selector_matches":"[download], [target], [rel~=external]"}}
 ]}}]}
 </script>
+{{end}}
+
+{{define "partial/metadata-ranking"}}
+  <p>{{tr2 "metadata.coverage" "Based on {{.Covered}} of {{.Total}} listens" "Covered" (number .Covered) "Total" (number .Total)}}</p>
+  <div class="graph-table-scroll"><table>
+    <caption>{{tr (printf "ui.%s" .Kind) .Kind}}</caption>
+    <thead><tr><th scope="col">{{tr "metadata.category" "Category"}}</th><th scope="col">{{tr "ui.plays" "Plays"}}</th></tr></thead>
+    <tbody>{{range .Rows}}<tr><th scope="row">{{.Value}}</th><td>{{number .Count}}</td></tr>{{else}}
+      <tr><td colspan="2">{{tr "metadata.empty_interval" "No metadata available for this interval."}}</td></tr>{{end}}</tbody>
+  </table></div>
+  {{if eq .Kind "genres"}}
+    <p>{{tr "metadata.credit" "Genres and tags from MusicBrainz are available under CC BY-NC-SA 3.0."}}
+      <a href="https://musicbrainz.org/doc/MusicBrainz_Database/License">MusicBrainz</a></p>
+  {{end}}
 {{end}}

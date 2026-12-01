@@ -78,6 +78,7 @@ type LivePage struct {
 	MediaActions                               []mediaAction
 	Media                                      *MediaPage
 	Rewind                                     *RewindPage
+	MetadataRanking                            *MetadataRanking
 	Hours                                      *HourGraph
 }
 

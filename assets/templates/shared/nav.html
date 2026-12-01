@@ -27,7 +27,8 @@
       </a>
       {{if .Profile}}
         <a class="nav-button" href="{{if eq .Kind "preview"}}/{{.Profile.Slug}}{{.Query}}#rankings{{else}}/{{.Profile.Slug}}/chart/top/artists{{.Query}}{{end}}"
-          {{if or (eq .Section "chart/top/artists") (eq .Section "chart/top/albums") (eq .Section "chart/top/tracks")}}aria-current="true"{{end}}
+          {{if or (eq .Section "chart/top/artists") (eq .Section "chart/top/albums") (eq .Section "chart/top/tracks")
+            (eq .Section "chart/top/genres") (eq .Section "chart/top/decades") (eq .Section "chart/top/countries")}}aria-current="true"{{end}}
           aria-label="{{tr "ui.rankings" "Rankings"}}" data-tip="{{tr "ui.rankings" "Rankings"}}">
           {{icon "Music2"}}<span class="nav-label">{{tr "ui.rankings" "Rankings"}}</span>
         </a>
