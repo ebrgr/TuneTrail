@@ -78,6 +78,7 @@ type LivePage struct {
 	MediaActions                               []mediaAction
 	Media                                      *MediaPage
 	Rewind                                     *RewindPage
+	Hours                                      *HourGraph
 }
 
 // ManageListening controls listen actions independently of catalog management.

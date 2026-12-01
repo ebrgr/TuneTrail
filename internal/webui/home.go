@@ -26,6 +26,17 @@ func (h *Pages) loadHome(ctx context.Context, p *LivePage) {
 	p.Options.Timeframe = db.Timeframe{From: from.Truncate(time.Second), To: to.Truncate(time.Second), Timezone: loc, Resolved: true}
 	p.KPIs, _, err = readHomeKPIs(ctx, h.store, p.Options.Timeframe)
 	fail("kpis", err)
+	// The listening clock is independent of metadata enrichment.
+	if store, ok := h.store.(interface {
+		ListenHours(context.Context, db.Timeframe) ([24]int64, error)
+	}); ok {
+		counts, hourErr := store.ListenHours(ctx, p.Options.Timeframe)
+		if !fail("hours", hourErr) {
+			p.Hours = buildHourGraph(counts)
+		}
+	} else {
+		p.Errors["hours"] = true
+	}
 	// The all-time totals keep their historical universe; only the daily
 	// average follows the civil-day denominator of the selected semantics.
 	p.Stats, err = listening.ReadStatsAt(ctx, h.store, all, h.options.Now())

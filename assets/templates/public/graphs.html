@@ -1,3 +1,26 @@
+{{define "partial/listening-hours"}}
+  <div class="card listening-hours-card">
+    <svg viewBox="0 0 200 200" class="listening-hours-svg" aria-hidden="true">
+      {{range .Rows}}
+        <line x1="{{.X1}}" y1="{{.Y1}}" x2="{{.X2}}" y2="{{.Y2}}"
+          stroke="var(--color-primary)" stroke-width="15" stroke-opacity="{{.Opacity}}"/>
+      {{end}}
+    </svg>
+    <div>
+      {{if .Empty}}<p>{{tr "ui.no_listens_in_this_interval" "No listens in this interval."}}</p>{{else}}
+        <p>{{tr "ui.busiest_hour" "Busiest hour"}}: <strong>{{.Peak}}</strong></p>
+        <p>{{tr "ui.listens_this_hour" "Listens during this hour"}}: <strong>{{number .PeakCount}}</strong></p>
+      {{end}}
+    </div>
+  </div>
+  <details class="graph-values"><summary>{{tr "ui.hour_values" "Hourly values"}}</summary>
+    <div class="graph-table-scroll"><table><caption>{{tr "ui.listening_hours" "Listening hours"}}</caption>
+      <thead><tr><th scope="col">{{tr "ui.hour" "Hour"}}</th><th scope="col">{{tr "ui.plays" "Plays"}}</th></tr></thead>
+      <tbody>{{range .Rows}}<tr><td>{{.Label}}</td><td>{{number .Count}}</td></tr>{{end}}</tbody>
+    </table></div>
+  </details>
+{{end}}
+
 {{define "partial/activity-grid"}}
   <div class="card activity-card">
     <div class="activity-calendar" aria-hidden="true">

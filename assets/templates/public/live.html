@@ -230,6 +230,14 @@
             {{end}}
           {{end}}
         </section>
+        <section class="listening-hours">
+          <h2 class="section-title">{{tr "ui.listening_hours" "Listening hours"}}</h2>
+          {{if index .Errors "hours"}}
+            <p class="error">{{tr "ui.hours_unavailable" "Listening hours unavailable."}}</p>
+          {{else if .Hours}}
+            {{template "partial/listening-hours" .Hours}}
+          {{end}}
+        </section>
         <section class="last-played">
           <h2 class="section-title"><a href="/{{.Profile.Slug}}/listens?period=all_time">{{tr "ui.last_played_arrow" "Last played →"}}</a></h2>
           {{if index .Errors "listens"}}

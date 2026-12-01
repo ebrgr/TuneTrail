@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- View listening activity by hour on your profile (ISSUE-212).
+
 ## [0.112] - 2026-11-30
 
 ### Changed
