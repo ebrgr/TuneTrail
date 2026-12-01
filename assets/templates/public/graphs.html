@@ -183,7 +183,8 @@
     <ul class="card metadata-bars">
       {{range .Bars}}
         <li>
-          <div class="metadata-bar-label"><span>{{.Label}}</span><strong>{{number .Count}}</strong></div>
+          <div class="metadata-bar-label"><span>
+            {{template "partial/country-flag" .Flag}}{{.Label}}</span><strong>{{number .Count}}</strong></div>
           <svg viewBox="0 0 100 8" preserveAspectRatio="none" class="metadata-bar" aria-hidden="true">
             <rect width="100" height="8" rx="4" fill="var(--color-bg-tertiary)"/>
             <rect width="{{.Width}}" height="8" rx="4" class="metadata-bar-fill" opacity="{{.Opacity}}"/>
@@ -197,7 +198,8 @@
       <div class="graph-table-scroll"><table>
         <caption>{{tr (printf "ui.%s" .Kind) .Kind}}</caption>
         <thead><tr><th scope="col">{{tr "metadata.category" "Category"}}</th><th scope="col">{{tr "ui.plays" "Plays"}}</th></tr></thead>
-        <tbody>{{range .Bars}}<tr><th scope="row">{{.Label}}</th><td>{{number .Count}}</td></tr>{{end}}</tbody>
+        <tbody>{{range .Bars}}<tr><th scope="row">
+          {{template "partial/country-flag" .Flag}}{{.Label}}</th><td>{{number .Count}}</td></tr>{{end}}</tbody>
       </table></div>
     </details>
     {{else}}<p>{{tr "metadata.empty_interval" "No metadata available for this interval."}}</p>{{end}}
@@ -214,4 +216,9 @@
     <p><a class="text-link" href="{{.URL}}">{{.Title}}</a>
       {{if or .Artists .Various}} — {{template "partial/artists" .}}{{end}}</p>
   </div>
+{{end}}
+
+{{define "partial/country-flag"}}
+  {{if .}}<img class="country-flag" src="{{.}}" width="24" height="18"
+    alt="" loading="lazy" decoding="async">{{end}}
 {{end}}

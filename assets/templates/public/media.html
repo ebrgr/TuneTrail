@@ -71,7 +71,8 @@
           <dl>
             {{range $media.Metadata}}
               <dt>{{tr (printf "metadata.kind.%s" .Kind) .Kind}}</dt>
-              <dd>{{.Value}} <span>({{.Source}})</span></dd>
+              <dd>
+                {{template "partial/country-flag" .Flag}}{{.Value}} <span>({{.Source}})</span></dd>
             {{end}}
           </dl>
           {{if $media.MetadataMusicBrainz}}

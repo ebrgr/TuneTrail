@@ -151,8 +151,10 @@ func (h *Pages) loadMedia(ctx context.Context, p *LivePage, kind string, id int3
 			for _, value := range values {
 				switch value.Kind {
 				case "genre", "tag", "recording_year", "release_date", "first_release_date", "first_recording_date", "artist_origin_country":
+					flag := ""
 					// Present country names and source names while preserving source identity for attribution.
 					if value.Kind == "artist_origin_country" {
+						flag = countryFlagURL(value.Value)
 						tag := language.English
 						if p.Locale != nil {
 							tag = language.Make(p.Locale.Tag)
@@ -170,7 +172,7 @@ func (h *Pages) loadMedia(ctx context.Context, p *LivePage, kind string, id int3
 					case "musicbrainz", "musicbrainz-search":
 						value.Source = "MusicBrainz"
 					}
-					m.Metadata = append(m.Metadata, value)
+					m.Metadata = append(m.Metadata, MediaMetadataValue{DescriptiveValue: value, Flag: flag})
 					if (value.Kind == "genre" || value.Kind == "tag") && strings.HasPrefix(source, "musicbrainz") {
 						m.MetadataMusicBrainz = true
 					}

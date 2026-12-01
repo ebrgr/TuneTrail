@@ -5,6 +5,11 @@ import (
 	"time"
 )
 
+type MediaMetadataValue struct {
+	db.DescriptiveValue
+	Flag string
+}
+
 // MediaPage contains public catalog metadata and statistics of the resolved profile.
 type MediaPage struct {
 	Item
@@ -18,7 +23,7 @@ type MediaPage struct {
 	AlbumsURL, HistoryURL         string
 	AlbumsMore                    bool
 	Interest                      *InterestGraph
-	Metadata                      []db.DescriptiveValue
+	Metadata                      []MediaMetadataValue
 	MetadataMusicBrainz           bool
 }
 

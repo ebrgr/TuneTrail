@@ -8,8 +8,13 @@ import (
 	"golang.org/x/text/language/display"
 )
 
+type MetadataRankingRow struct {
+	db.MetadataChartRow
+	Flag string
+}
+
 type MetadataRanking struct {
-	Rows           []db.MetadataChartRow
+	Rows           []MetadataRankingRow
 	Covered, Total int64
 	Kind           string
 	Graph          *MetadataGraph
@@ -68,6 +73,10 @@ func (h *Pages) loadMetadataRanking(ctx context.Context, p *LivePage, kind strin
 			continue
 		}
 		ranking.Covered = row.Covered
+		flag := ""
+		if kind == "countries" {
+			flag = countryFlagURL(row.Value)
+		}
 		if kind == "decades" && row.Value == "Pre-1960" {
 			row.Value = translated(p.Locale, "metadata.pre1960", "Before 1960")
 		}
@@ -76,7 +85,7 @@ func (h *Pages) loadMetadataRanking(ctx context.Context, p *LivePage, kind strin
 				row.Value = display.Regions(tag).Name(region)
 			}
 		}
-		ranking.Rows = append(ranking.Rows, row)
+		ranking.Rows = append(ranking.Rows, MetadataRankingRow{MetadataChartRow: row, Flag: flag})
 	}
 	// Pagination uses the same page and limit contract as catalog rankings.
 	count := len(ranking.Rows)

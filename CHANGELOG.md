@@ -4,7 +4,7 @@
 
 ### Added
 
-- View music metadata and listening hours, with genre, decade and country charts and rankings, including the top album per decade, when enrichment is enabled (ISSUE-212).
+- View music metadata and listening hours, with genre, decade and country charts and rankings, including top albums per decade and local country flags, when enrichment is enabled (ISSUE-212).
 
 ## [0.112] - 2026-11-30
 

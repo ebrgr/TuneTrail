@@ -58,6 +58,10 @@ Available genres, tags and dates appear on track, album and artist pages with th
 
 The profile home shows listening hours in the request time zone, even when enrichment is disabled. When enrichment is enabled on the running server, it also shows genre, decade and country charts before the recent listening history. Rankings includes separate tabs for those categories, using the same period and time zone. Each category reports coverage as “based on X of Y listens”. A listen can count toward multiple distinct genres or countries, so category totals can exceed the number of listens. Decades use the first available date in this order: first recording date, recording year, first release date, release date; partial dates are supported.
 
+The home hides decades with no listens, while the decade ranking keeps the standard decade bins. Under each populated decade, the most-played album in that period is shown with its existing 64 px cover, album link and artist. Ties use the most recent listen within that decade and period. Standalone recordings without an album still count toward the decade, without an invented album entry.
+
+Country names can include decorative local 4×3 SVG flags from [flag-icons 7.6.0](https://github.com/lipis/flag-icons/tree/0d8909b00aa8418802a5abf2afa82356b129a7ef), licensed under [MIT](https://github.com/lipis/flag-icons/blob/0d8909b00aa8418802a5abf2afa82356b129a7ef/LICENSE). Only the referenced flag is requested by the browser; no CDN or flag stylesheet is used. Unknown country codes have no flag. Exact provenance and the license are included with the assets in the repository.
+
 With enrichment disabled, the home and category rankings show a short notice instead of those metadata charts. Administrators also get a link to **Metadata sources** in server configuration. The notice follows the running server's applied setting. Existing imported history may have no metadata: file import does not currently schedule historical enrichment (ISSUE-213).
 
 ## Optional `conf.toml`

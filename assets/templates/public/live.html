@@ -533,7 +533,8 @@
   <div class="graph-table-scroll"><table>
     <caption>{{tr (printf "ui.%s" .Kind) .Kind}}</caption>
     <thead><tr><th scope="col">{{tr "metadata.category" "Category"}}</th><th scope="col">{{tr "ui.plays" "Plays"}}</th></tr></thead>
-    <tbody>{{range .Rows}}<tr><th scope="row">{{.Value}}</th><td>{{number .Count}}</td></tr>{{else}}
+    <tbody>{{range .Rows}}<tr><th scope="row">
+      {{template "partial/country-flag" .Flag}}{{.Value}}</th><td>{{number .Count}}</td></tr>{{else}}
       <tr><td colspan="2">{{tr "metadata.empty_interval" "No metadata available for this interval."}}</td></tr>{{end}}</tbody>
   </table></div>
   {{if eq .Kind "genres"}}

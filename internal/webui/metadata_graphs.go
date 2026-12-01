@@ -10,9 +10,9 @@ import (
 )
 
 type MetadataBar struct {
-	Label, Width, Opacity string
-	Count                 int64
-	Album                 *Item
+	Label, Width, Opacity, Flag string
+	Count                       int64
+	Album                       *Item
 }
 type MetadataGraph struct {
 	Kind, URL      string
@@ -112,6 +112,9 @@ func buildMetadataGraph(p *LivePage, kind string, rows []db.MetadataChartRow, to
 			opacity = max(0.72, 0.90-float64(i-3)*0.03)
 		}
 		bar := MetadataBar{Label: label, Count: row.Count, Width: fmt.Sprintf("%.3f", width), Opacity: fmt.Sprintf("%.3f", opacity)}
+		if kind == "countries" {
+			bar.Flag = countryFlagURL(row.Value)
+		}
 		if row.Album != nil {
 			album := albumItem(p.Profile.Slug, row.Album, 0)
 			bar.Album = &album
