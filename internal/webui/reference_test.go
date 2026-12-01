@@ -23,6 +23,7 @@ import (
 	"github.com/ebrgr/TuneTrail/internal/cfg"
 	"github.com/ebrgr/TuneTrail/internal/db"
 	"github.com/ebrgr/TuneTrail/internal/db/sqlite"
+	"github.com/ebrgr/TuneTrail/internal/i18n"
 	"github.com/ebrgr/TuneTrail/internal/models"
 	"github.com/ebrgr/TuneTrail/internal/version"
 )
@@ -102,6 +103,13 @@ func TestUIReference(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Descriptive fixtures are fictional and remain isolated to the reference database.
+	if err := s.Exec(`INSERT INTO metadata_sources VALUES(101,'manual','fixture'),(102,'musicbrainz','fixture');
+ INSERT INTO descriptive_metadata(profile_id,occurrence_id,source_id,kind,value,observed_at) VALUES(1,1,102,'genre','Rock','2024'),(1,1,101,'recording_year','1985','2024'),(1,2,101,'genre','Jazz','2024'),(1,2,101,'recording_year','2021','2024');
+ INSERT INTO descriptive_metadata(profile_id,release_id,source_id,kind,value,observed_at) VALUES(1,1,102,'tag','Instrumental','2024'),(1,1,102,'first_release_date','1985-03','2024'),(1,1,102,'release_date','2001-04-12','2024');
+ INSERT INTO descriptive_metadata(profile_id,artist_id,source_id,kind,value,observed_at) VALUES(1,1,101,'artist_origin_country','BR','2024'),(1,1,102,'genre','Alternative','2024')`); err != nil {
+		t.Fatal(err)
+	}
 	// Preserve the reference slug and show its protected entry in the public directory.
 	if err := s.Exec(`UPDATE listening_profiles SET slug='user-1',require_login=1 WHERE display_name='reference-admin'`); err != nil {
 		t.Fatal(err)
@@ -157,6 +165,18 @@ func TestUIReference(t *testing.T) {
 	}
 	for name, route := range map[string]string{"profiles": "/", "home": "/alpha?period=all_time&tz=UTC", "genres": "/alpha/chart/top/genres?period=all_time&tz=UTC", "decades": "/alpha/chart/top/decades?period=all_time&tz=UTC", "countries": "/alpha/chart/top/countries?period=all_time&tz=UTC", "artists": "/alpha/chart/top/artists?period=all_time&tz=UTC", "albums": "/alpha/chart/top/albums?period=all_time&tz=UTC", "tracks": "/alpha/chart/top/tracks?period=all_time&tz=UTC", "listens": "/alpha/listens?period=all_time&tz=UTC", "artist": "/alpha/artist/1?tz=UTC", "album": "/alpha/album/1?tz=UTC", "track": "/alpha/track/1?tz=UTC", "rewind": "/alpha/rewind?year=2024&month=5&tz=UTC", "rewind-year": "/alpha/rewind?year=2024&tz=UTC", "empty": "/empty?tz=UTC"} {
 		save("public/"+name, route, live, nil)
+	}
+	catalog, localeErr := i18n.Load("../../langs")
+	if localeErr != nil {
+		t.Fatal(localeErr)
+	}
+	localized, localeErr := NewHandler(referenceStore{s}, Options{Languages: catalog, Now: func() time.Time { return now }})
+	if localeErr != nil {
+		t.Fatal(localeErr)
+	}
+	languageCookie := &http.Cookie{Name: "tunetrail_language", Value: "pt-BR"}
+	for name, route := range map[string]string{"home": "/alpha?period=all_time&tz=America%2FSao_Paulo", "artist": "/alpha/artist/1", "album": "/alpha/album/1", "track": "/alpha/track/1", "genres": "/alpha/chart/top/genres?period=all_time", "decades": "/alpha/chart/top/decades?period=all_time", "countries": "/alpha/chart/top/countries?period=all_time"} {
+		save("public/"+name+"-pt-BR", route, localized, languageCookie)
 	}
 	// Preview calendar cells use the same fixed date as the public fixture.
 	save("preview/profiles", "/", preview, nil)
