@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.113] - 2026-12-01
+
 ### Added
 
 - View music metadata and listening hours, with genre, decade and country charts and rankings, with bars colored by tied ranking position, top albums per decade and local country flags, when enrichment is enabled (ISSUE-212).
