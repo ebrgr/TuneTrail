@@ -30,6 +30,8 @@ type ReadStore interface {
 	db.ProfileStore
 }
 type Options struct {
+	// EnrichmentEnabled reads the active server switch, not a pending saved value.
+	EnrichmentEnabled func(context.Context) (bool, error)
 	// Sessions resolves account cookies independently of role.
 	Sessions       admin.SessionReader
 	Languages      *i18n.Catalog

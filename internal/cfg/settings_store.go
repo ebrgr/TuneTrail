@@ -569,3 +569,12 @@ func syncSettingsDir(dir string) error {
 
 // SettingsPath is intended for diagnostics, not for accepting user-selected paths.
 func (s *SettingsStore) SettingsPath() string { return strings.Clone(s.path) }
+
+// ActiveEnrichmentEnabled reads the running switch without consulting saved settings on disk.
+func (s *SettingsStore) ActiveEnrichmentEnabled(ctx context.Context) (bool, error) {
+	if err := acquireSettingsGate(ctx); err != nil {
+		return false, err
+	}
+	defer releaseSettingsGate()
+	return s.active["TUNETRAIL_ENRICHMENT_ENABLED"] == "true", nil
+}

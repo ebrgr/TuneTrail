@@ -21,6 +21,14 @@ func metadataKind(kind string) bool {
 
 // loadMetadataRanking retains profile scope and translates country labels without a new dependency.
 func (h *Pages) loadMetadataRanking(ctx context.Context, p *LivePage, kind string) error {
+	enabled, enabledErr := h.metadataEnabled(ctx)
+	if enabledErr != nil {
+		return enabledErr
+	}
+	if !enabled {
+		p.MetadataDisabled = true
+		return nil
+	}
 	store, ok := h.store.(interface {
 		MetadataCharts(context.Context, db.Timeframe) ([]db.MetadataChartRow, error)
 	})
@@ -73,4 +81,12 @@ func (h *Pages) loadMetadataRanking(ctx context.Context, p *LivePage, kind strin
 	}
 	p.MetadataRanking = ranking
 	return nil
+}
+
+// metadataEnabled defaults to enabled for isolated previews; production supplies the active settings reader.
+func (h *Pages) metadataEnabled(ctx context.Context) (bool, error) {
+	if h.options.EnrichmentEnabled == nil {
+		return true, nil
+	}
+	return h.options.EnrichmentEnabled(ctx)
 }

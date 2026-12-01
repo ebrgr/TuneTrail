@@ -238,7 +238,9 @@
             {{template "partial/listening-hours" .Hours}}
           {{end}}
         </section>
-        {{if index .Errors "metadata"}}
+        {{if .MetadataDisabled}}
+          {{template "partial/metadata-disabled" .}}
+        {{else if index .Errors "metadata"}}
           <p class="error">{{tr "metadata.unavailable" "Metadata unavailable."}}</p>
         {{else}}
           {{range .MetadataGraphs}}{{template "partial/metadata-graph" .}}{{end}}
@@ -455,6 +457,8 @@
     {{template "partial/pager" .Pager}}
     {{if eq .Section "listens"}}
       {{template "partial/listens" .}}
+    {{else if .MetadataDisabled}}
+      {{template "partial/metadata-disabled" .}}
     {{else if .MetadataRanking}}
       {{template "partial/metadata-ranking" .MetadataRanking}}
     {{else}}
@@ -535,4 +539,9 @@
     <p>{{tr "metadata.credit" "Genres and tags from MusicBrainz are available under CC BY-NC-SA 3.0."}}
       <a href="https://musicbrainz.org/doc/MusicBrainz_Database/License">MusicBrainz</a></p>
   {{end}}
+{{end}}
+
+{{define "partial/metadata-disabled"}}
+  <p class="metadata-notice">{{tr "metadata.disabled" "Genres, decades and countries appear when metadata enrichment is enabled."}}
+    {{if .Admin}}<a href="/admin/settings/enrichment">{{tr "admin.settings.card.enrichment" "Metadata sources"}}</a>{{end}}</p>
 {{end}}

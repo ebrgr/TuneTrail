@@ -167,6 +167,7 @@
   <section class="metadata-graph">
     <h2 class="section-title"><a href="{{.URL}}">{{tr (printf "ui.%s" .Kind) .Kind}} →</a></h2>
     <p>{{tr2 "metadata.coverage" "Based on {{.Covered}} of {{.Total}} listens" "Covered" (number .Covered) "Total" (number .Total)}}</p>
+    {{if .Covered}}
     <div class="card graph-table-scroll"><table>
       <caption>{{tr (printf "ui.%s" .Kind) .Kind}}</caption>
       <thead><tr><th scope="col">{{tr "metadata.category" "Category"}}</th><td aria-hidden="true"></td>
@@ -179,6 +180,7 @@
           </svg></td><td>{{number .Count}}</td></tr>
       {{else}}<tr><td colspan="3">{{tr "metadata.empty_interval" "No metadata available for this interval."}}</td></tr>{{end}}</tbody>
     </table></div>
+    {{else}}<p>{{tr "metadata.empty_interval" "No metadata available for this interval."}}</p>{{end}}
     {{if eq .Kind "genres"}}
       <p>{{tr "metadata.credit" "Genres and tags from MusicBrainz are available under CC BY-NC-SA 3.0."}}
         <a href="https://musicbrainz.org/doc/MusicBrainz_Database/License">MusicBrainz</a></p>

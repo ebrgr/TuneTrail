@@ -134,3 +134,27 @@ func TestMusicBrainzEnrichmentRateDefaultAndOverride(t *testing.T) {
 		t.Fatalf("explicit limit: %v", err)
 	}
 }
+
+// TestActiveEnrichmentReader212 distinguishes saved values from successfully applied running values.
+func TestActiveEnrichmentReader212(t *testing.T) {
+	store, _ := testSettingsStore(t, "", nil)
+	state, err := store.Read(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved, err := store.Save(t.Context(), state.Revision, map[string]string{"TUNETRAIL_ENRICHMENT_ENABLED": "false"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	enabled, err := store.ActiveEnrichmentEnabled(t.Context())
+	if err != nil || !enabled {
+		t.Fatal("saved settings changed active reader", err)
+	}
+	if err := store.MarkEnrichmentApplied(t.Context(), saved.Effective); err != nil {
+		t.Fatal(err)
+	}
+	enabled, err = store.ActiveEnrichmentEnabled(t.Context())
+	if err != nil || enabled {
+		t.Fatal("applied setting missing", err)
+	}
+}
