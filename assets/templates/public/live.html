@@ -238,6 +238,11 @@
             {{template "partial/listening-hours" .Hours}}
           {{end}}
         </section>
+        {{if index .Errors "metadata"}}
+          <p class="error">{{tr "metadata.unavailable" "Metadata unavailable."}}</p>
+        {{else}}
+          {{range .MetadataGraphs}}{{template "partial/metadata-graph" .}}{{end}}
+        {{end}}
         <section class="last-played">
           <h2 class="section-title"><a href="/{{.Profile.Slug}}/listens?period=all_time">{{tr "ui.last_played_arrow" "Last played →"}}</a></h2>
           {{if index .Errors "listens"}}

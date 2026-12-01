@@ -24,8 +24,11 @@ func (h *Pages) loadHome(ctx context.Context, p *LivePage) {
 	now := h.options.Now().In(loc)
 	from, to := db.TimeframeToTimeRangeAt(db.Timeframe{Period: db.Period(p.Period), Timezone: loc}, now)
 	p.Options.Timeframe = db.Timeframe{From: from.Truncate(time.Second), To: to.Truncate(time.Second), Timezone: loc, Resolved: true}
-	p.KPIs, _, err = readHomeKPIs(ctx, h.store, p.Options.Timeframe)
-	fail("kpis", err)
+	var periodListens int64
+	p.KPIs, periodListens, err = readHomeKPIs(ctx, h.store, p.Options.Timeframe)
+	if !fail("kpis", err) {
+		fail("metadata", h.loadMetadataGraphs(ctx, p, periodListens))
+	}
 	// The listening clock is independent of metadata enrichment.
 	if store, ok := h.store.(interface {
 		ListenHours(context.Context, db.Timeframe) ([24]int64, error)

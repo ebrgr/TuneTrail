@@ -124,6 +124,8 @@
 /* Let columns adapt to the available reading space. */
 /* ISSUE-154: the last-played list spans the whole grid row again instead of one 22rem column. */
 .home-blocks>.last-played { grid-column:1 / -1; }
+.metadata-graph { min-width:0; }
+.metadata-bar { display:block; width:100%; min-width:5rem; height:1rem; }
 .listening-hours { grid-column:1 / -1; }
 .listening-hours-card { display:flex; align-items:center; flex-wrap:wrap; gap:var(--space-5); padding:var(--space-5); }
 .listening-hours-svg { width:min(100%, 13rem); height:auto; }

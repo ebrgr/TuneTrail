@@ -4,7 +4,7 @@
 
 ### Added
 
-- View listening activity by hour, music metadata, and genre, decade and country rankings on your profile (ISSUE-212).
+- View listening activity by hour, music metadata, and genre, decade and country charts and rankings on your profile (ISSUE-212).
 
 ## [0.112] - 2026-11-30
 
