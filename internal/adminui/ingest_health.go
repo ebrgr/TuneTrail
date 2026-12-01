@@ -108,6 +108,11 @@ func (h *Handler) healthPage(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, err)
 		return
 	}
+	progress, err := h.store.EnrichmentProgress(r.Context(), profile.ID)
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
 	// Apply the Inbox filters only after authorizing the selected profile.
 	days := 1
 	switch r.URL.Query().Get("days") {
@@ -166,7 +171,7 @@ func (h *Handler) healthPage(w http.ResponseWriter, r *http.Request) {
 		profiles = nil
 	}
 	h.render(w, http.StatusOK, view{
-		Nav: h.navigation(r, identity, profile, "health"), Health: &health, Absences: &absences,
+		Nav: h.navigation(r, identity, profile, "health"), Health: &health, Absences: &absences, Enrichment: &progress,
 		Profile: profile, Profiles: profiles, User: identity.User, CSRF: token,
 		Discard: discard, DiscardTarget: discardTarget,
 		Inbox: inbox, InboxKeys: keys, InboxDays: days, InboxKey: key, InboxMetadataIssues: metadataIssues,

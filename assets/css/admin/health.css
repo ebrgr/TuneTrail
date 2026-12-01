@@ -82,7 +82,8 @@
   display:list-item; list-style-position:inside; min-height:44px; padding:10px 12px; line-height:24px;
   font-weight:400; overflow-wrap:anywhere; transition:background-color .1s;
 }
-.admin-main .ingestion-health details dl,.admin-main details.ingestion-diagnostics dl {
+.admin-main .ingestion-health details dl,.admin-main details.ingestion-diagnostics dl,
+.admin-main .ingestion-enrichment-metrics {
   display:grid; grid-template-columns:minmax(0,1fr); gap:2px; margin:0; padding:var(--space-2) 12px var(--space-3);
 }
 .admin-main .ingestion-health dt,.admin-main details.ingestion-diagnostics dt { color:var(--color-fg-secondary); }
@@ -90,7 +91,8 @@
 .admin-main .ingestion-health .graph-values { margin:var(--space-3) 0 0; }
 .admin-main .ingestion-health form button { width:100%; }
 @media(min-width:40rem) {
-  .admin-main .ingestion-health details dl,.admin-main details.ingestion-diagnostics dl {
+  .admin-main .ingestion-health details dl,.admin-main details.ingestion-diagnostics dl,
+.admin-main .ingestion-enrichment-metrics {
     grid-template-columns:minmax(0,max-content) minmax(0,1fr); gap:6px var(--space-4);
   }
   .admin-main .ingestion-health dd,.admin-main details.ingestion-diagnostics dd { margin:0; }

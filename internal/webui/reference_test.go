@@ -24,6 +24,7 @@ import (
 	"github.com/ebrgr/TuneTrail/internal/cfg"
 	"github.com/ebrgr/TuneTrail/internal/db"
 	"github.com/ebrgr/TuneTrail/internal/db/sqlite"
+	"github.com/ebrgr/TuneTrail/internal/enrichment"
 	"github.com/ebrgr/TuneTrail/internal/i18n"
 	"github.com/ebrgr/TuneTrail/internal/models"
 	"github.com/ebrgr/TuneTrail/internal/version"
@@ -48,12 +49,13 @@ func (s referenceStore) GetInterest(ctx context.Context, o db.GetInterestOpts) (
 type referenceSettings struct{}
 
 func (referenceSettings) Read(context.Context) (cfg.SettingsSnapshot, error) {
-	values := map[string]string{"TUNETRAIL_ENRICHMENT_ENABLED": "true"}
+	values := map[string]string{"TUNETRAIL_ENRICHMENT_ENABLED": "true", "TUNETRAIL_ENRICHMENT_HISTORY_ENABLED": "true"}
 	for _, source := range []string{"NAVIDROME", "MUSICBRAINZ", "LISTENBRAINZ"} {
 		prefix := "TUNETRAIL_ENRICHMENT_" + source
 		values[prefix+"_ENABLED"] = "true"
 		values[prefix+"_PRIORITY"] = "100"
 		values[prefix+"_RATE"] = "1"
+		values[prefix+"_PER_MINUTE"] = "60"
 		values[prefix+"_TIMEOUT"] = "5"
 	}
 	return cfg.SettingsSnapshot{Revision: strings.Repeat("a", 64), Saved: values, Effective: values, Active: values, Origins: map[string]cfg.Origin{}, SavedOrigins: map[string]cfg.Origin{}}, nil
@@ -273,7 +275,32 @@ func TestUIReference(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// Regenerate historical progress and provider controls on isolated fictional data.
+	registry := enrichment.NewRegistry()
+	for _, descriptor := range []enrichment.Descriptor{enrichment.SubsonicDescriptor, enrichment.MusicBrainzDescriptor, enrichment.ListenBrainzDescriptor} {
+		if err := registry.Register(descriptor, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.ConfigureEnrichmentProviders(t.Context(), registry); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Exec(`INSERT INTO enrichment_jobs(receipt_id,state) VALUES('reference-active','failed');
+ INSERT INTO enrichment_provider_runs(receipt_id,provider,chain,state,finished_at) VALUES('reference-active','musicbrainz','metadata','failed',1714564860)`); err != nil {
+		t.Fatal(err)
+	}
 	save("admin/ingest-health", "/admin/health?profile=1", admin, session)
+	save("admin/settings-enrichment", "/admin/settings/enrichment", admin, session)
+	localizedAdmin, err := adminui.New(s, adminui.Options{Languages: catalog, DisableRateLimit: true, Settings: referenceSettings{}, Now: func() time.Time { return now }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	portuguese := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.AddCookie(languageCookie)
+		localizedAdmin.ServeHTTP(w, r)
+	})
+	save("admin/ingest-health-pt-BR", "/admin/health?profile=1", portuguese, session)
+	save("admin/settings-enrichment-pt-BR", "/admin/settings/enrichment", portuguese, session)
 	save("admin/listen", "/alpha/manage/track/1/listen?listen_at=1714564800&tz=UTC", admin, session)
 	flagDigests := map[string]string{}
 	if err := fs.WalkDir(files, "static", func(p string, d fs.DirEntry, e error) error {

@@ -72,17 +72,21 @@ type settingsView struct {
 
 var settingsFields = []settingSpec{
 	{"TUNETRAIL_ENRICHMENT_ENABLED", "Enable enrichment", "Enables identification and metadata enrichment.", "bool", "enrichment"},
+	{"TUNETRAIL_ENRICHMENT_HISTORY_ENABLED", "Enrich listening history", "Starts automatically; turn off to pause historical enrichment.", "bool", "enrichment"},
 	{"TUNETRAIL_ENRICHMENT_NAVIDROME_ENABLED", "Navidrome enabled", "Enable this enrichment source.", "bool", "enrichment"},
 	{"TUNETRAIL_ENRICHMENT_NAVIDROME_PRIORITY", "Navidrome order", "Lower values run first.", "number", "enrichment"},
 	{"TUNETRAIL_ENRICHMENT_NAVIDROME_RATE", "Navidrome request limit", "Maximum requests per second.", "number", "enrichment"},
+	{"TUNETRAIL_ENRICHMENT_NAVIDROME_PER_MINUTE", "Navidrome requests per minute", "Maximum requests per minute, within the service limit. Restart to apply.", "number", "enrichment"},
 	{"TUNETRAIL_ENRICHMENT_NAVIDROME_TIMEOUT", "Navidrome timeout", "Timeout in seconds.", "number", "enrichment"},
 	{"TUNETRAIL_ENRICHMENT_MUSICBRAINZ_ENABLED", "MusicBrainz enabled", "Enable this enrichment source.", "bool", "enrichment"},
 	{"TUNETRAIL_ENRICHMENT_MUSICBRAINZ_PRIORITY", "MusicBrainz order", "Lower values run first.", "number", "enrichment"},
 	{"TUNETRAIL_ENRICHMENT_MUSICBRAINZ_RATE", "MusicBrainz request limit", "0 uses musicbrainz.rate_limit; a positive value adds a ceiling within that shared limit. Restart to apply.", "number", "enrichment"},
+	{"TUNETRAIL_ENRICHMENT_MUSICBRAINZ_PER_MINUTE", "MusicBrainz requests per minute", "Maximum requests per minute, within the service limit. Restart to apply.", "number", "enrichment"},
 	{"TUNETRAIL_ENRICHMENT_MUSICBRAINZ_TIMEOUT", "MusicBrainz timeout", "Timeout in seconds.", "number", "enrichment"},
 	{"TUNETRAIL_ENRICHMENT_LISTENBRAINZ_ENABLED", "ListenBrainz enabled", "Enable this enrichment source.", "bool", "enrichment"},
 	{"TUNETRAIL_ENRICHMENT_LISTENBRAINZ_PRIORITY", "ListenBrainz order", "Lower values run first.", "number", "enrichment"},
 	{"TUNETRAIL_ENRICHMENT_LISTENBRAINZ_RATE", "ListenBrainz request limit", "Maximum requests per second.", "number", "enrichment"},
+	{"TUNETRAIL_ENRICHMENT_LISTENBRAINZ_PER_MINUTE", "ListenBrainz requests per minute", "Maximum requests per minute, within the service limit. Restart to apply.", "number", "enrichment"},
 	{"TUNETRAIL_ENRICHMENT_LISTENBRAINZ_TIMEOUT", "ListenBrainz timeout", "Timeout in seconds.", "number", "enrichment"},
 
 	{cfg.RelayAllowHTTPKey, "Allow relay over HTTP", "Allows HTTP for durable relay and validation for every profile, including non-root owners. Prefer destination exceptions. Restart to apply.", "bool", "network"},
@@ -231,10 +235,10 @@ func (h *Handler) renderSettings(r *http.Request, w http.ResponseWriter, id admi
 		card := settingCard{ID: group.ID, Title: adminText(v.Locale, "admin.settings.card."+group.ID, group.Title), Fields: fieldsByGroup[group.ID]}
 		// Keep the global switch separate and group each provider's controls together.
 		if group.ID == "enrichment" {
-			card.Fields = fieldsByGroup[group.ID][:1]
+			card.Fields = fieldsByGroup[group.ID][:2]
 			for _, source := range []struct{ id, title string }{{"navidrome", "Navidrome"}, {"musicbrainz", "MusicBrainz"}, {"listenbrainz", "ListenBrainz"}} {
 				block := settingSource{ID: source.id, Title: source.title}
-				for _, field := range fieldsByGroup[group.ID][1:] {
+				for _, field := range fieldsByGroup[group.ID][2:] {
 					if strings.HasPrefix(field.Name, "TUNETRAIL_ENRICHMENT_"+strings.ToUpper(source.id)+"_") {
 						block.Fields = append(block.Fields, field)
 					}

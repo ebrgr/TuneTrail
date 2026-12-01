@@ -211,10 +211,10 @@ func TestEnrichmentFieldsAreGroupedBySource(t *testing.T) {
 	_, _, blocks := renderedSettings220(t, body)
 	for _, source := range []string{"navidrome", "musicbrainz", "listenbrainz"} {
 		items := blocks[source]
-		if len(items) != 5 {
+		if len(items) != 6 {
 			t.Fatalf("%s has %d controls", source, len(items))
 		}
-		for _, key := range []string{"ENABLED", "PRIORITY", "RATE", "TIMEOUT"} {
+		for _, key := range []string{"ENABLED", "PRIORITY", "RATE", "PER_MINUTE", "TIMEOUT"} {
 			want := "TUNETRAIL_ENRICHMENT_" + strings.ToUpper(source) + "_" + key
 			found := false
 			for _, item := range items {

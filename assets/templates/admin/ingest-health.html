@@ -29,6 +29,7 @@
     <a href="#health-receipts"{{if .InboxMetadataIssues}} data-tone="warning"{{end}}>
       {{icon "TriangleAlert"}} <span>{{tr "admin.health.metadata_issues" "Missing or incomplete metadata"}}: {{.InboxMetadataIssues}}</span>
     </a>
+    <a href="#health-enrichment">{{icon "Music2"}} <span>{{tr "admin.enrichment.progress" "Listening history enrichment"}}</span></a>
     <a href="#health-absences"{{if .Absences.Count}} data-tone="warning"{{end}}>
       {{icon "Music2"}} <span>{{tr "admin.health.absence_nav" "No identity or metadata answers"}}: {{.Absences.Count}}</span>
     </a>
@@ -180,6 +181,31 @@
       <p>{{tr "admin.health.no_failures" "No permanent failures."}}</p>
     {{- end}}
   </section>
+    {{- if .Enrichment}}
+  <section class="card ingestion-diagnostics" aria-labelledby="health-enrichment">
+    <h3 id="health-enrichment">{{tr "admin.enrichment.progress" "Listening history enrichment"}}</h3>
+    <p>{{tr "admin.enrichment.automatic"
+      "History is enriched automatically, after new listens. Counts refer to distinct tracks in this profile. Reload to update."}}</p>
+    {{if .Enrichment.Paused}}<p>{{tr "admin.enrichment.paused" "Historical enrichment is paused."}}</p>{{end}}
+    <dl class="ingestion-enrichment-metrics">
+      <dt>{{tr "admin.enrichment.completed" "Completed"}}</dt><dd>{{.Enrichment.Completed}} / {{.Enrichment.Total}}</dd>
+      <dt>{{tr "admin.enrichment.pending" "Pending"}}</dt><dd>{{.Enrichment.Pending}}</dd>
+      <dt>{{tr "admin.enrichment.working" "Processing"}}</dt><dd>{{.Enrichment.Working}}</dd>
+      <dt>{{tr "admin.enrichment.waiting" "Waiting for provider limit"}}</dt><dd>{{.Enrichment.Waiting}}</dd>
+      <dt>{{tr "admin.enrichment.failed" "Failed; awaiting retry"}}</dt><dd>{{.Enrichment.Failed}}</dd>
+    </dl>
+    <ul>
+    {{range .Enrichment.Providers}}<li>{{.Name}} —
+      {{if not .Enabled}}{{tr "admin.enrichment.disabled" "Disabled"}}
+      {{else if not .Available}}{{tr "admin.enrichment.unavailable" "Unavailable"}}
+      {{else if .Waiting}}{{tr "admin.enrichment.waiting" "Waiting for provider limit"}}
+      {{else}}{{tr "admin.enrichment.available" "Available"}}{{end}};
+      {{tr "admin.enrichment.failures" "Failures"}}: {{.Failed}}</li>{{end}}
+    </ul>
+    {{if eq .User.Role "admin"}}<p><a href="/admin/settings/enrichment">{{tr "admin.enrichment.manage_history"
+      "Pause or resume in Metadata sources"}}</a></p>{{end}}
+  </section>
+    {{- end}}
   <section class="card ingestion-diagnostics" aria-labelledby="health-absences">
     <h3 id="health-absences">{{tr "admin.health.absence_title" "No identity or metadata answers"}} <span>({{.Absences.Count}})</span></h3>
     {{- if .Absences.Items}}
