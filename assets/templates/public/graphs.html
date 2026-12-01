@@ -185,9 +185,9 @@
         <li>
           <div class="metadata-bar-label"><span>
             {{template "partial/country-flag" .Flag}}{{.Label}}</span><strong>{{number .Count}}</strong></div>
-          <svg viewBox="0 0 100 8" preserveAspectRatio="none" class="metadata-bar" aria-hidden="true">
-            <rect width="100" height="8" rx="4" fill="var(--color-bg-tertiary)"/>
-            <rect width="{{.Width}}" height="8" rx="4" class="metadata-bar-fill" opacity="{{.Opacity}}"/>
+          <svg class="metadata-bar" aria-hidden="true">
+            <rect width="100%" height="100%" rx="4" fill="var(--color-bg-tertiary)"/>
+            <rect width="{{.Width}}%" height="100%" rx="4" class="metadata-bar-fill" opacity="{{.Opacity}}"/>
           </svg>
           {{with .Album}}{{template "partial/decade-album" .}}{{end}}
         </li>

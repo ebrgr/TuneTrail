@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"github.com/ebrgr/TuneTrail/internal/db"
-	"strconv"
 	"strings"
 	"testing"
 )
@@ -33,41 +32,78 @@ func TestMetadataHomeGraphs(t *testing.T) {
 	}
 }
 
-// rankedBars212 supplies enough categories to exercise the bounded fade.
+// rankedBars212 supplies ties, a small value and an empty bin in every metadata chart.
 type rankedBars212 struct{ ReadStore }
 
+// MetadataCharts returns deliberately unsorted counts so rank cannot determine bar intensity.
 func (r rankedBars212) MetadataCharts(context.Context, db.Timeframe) ([]db.MetadataChartRow, error) {
 	var rows []db.MetadataChartRow
-	for i := 0; i < 10; i++ {
-		rows = append(rows, db.MetadataChartRow{Chart: "genres", Value: fmt.Sprintf("genre-%d", i), Count: int64(10 - i), Covered: 10})
+	for _, kind := range []string{"genres", "decades", "countries"} {
+		for i, count := range []int64{25, 100, 25, 1, 0} {
+			label := fmt.Sprintf("category-%d", i)
+			if kind == "decades" {
+				label = []string{"1960s", "1970s", "1980s", "1990s", "2000s"}[i]
+			}
+			rows = append(rows, db.MetadataChartRow{Chart: kind, Value: label, Count: count, Covered: 151})
+		}
 	}
 	return rows, nil
 }
 
-// TestMetadataBarEmphasis212 keeps the first three strong and the rest progressively muted.
-func TestMetadataBarEmphasis212(t *testing.T) {
-	h := &Pages{store: rankedBars212{}}
+// TestMetadataBarIntensity212 checks value-based intensity, ties, contrast floor and empty graphs in both views.
+func TestMetadataBarIntensity212(t *testing.T) {
+	rows, _ := (rankedBars212{}).MetadataCharts(t.Context(), db.Timeframe{})
 	p := &LivePage{Page: Page{Profile: &Profile{Slug: "fictional"}, Period: "all_time"}, Timezone: "UTC"}
-	if err := h.loadMetadataGraphs(t.Context(), p, 10); err != nil {
+	for _, kind := range []string{"genres", "decades", "countries"} {
+		for _, ranking := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/ranking=%v", kind, ranking), func(t *testing.T) {
+				graph := buildMetadataGraph(p, kind, rows, 151, ranking)
+				for _, bar := range graph.Bars {
+					expected := map[int64]string{100: "1.000", 25: "0.790", 1: "0.723", 0: "0.720"}[bar.Count]
+					if bar.Opacity != expected {
+						t.Fatalf("count %d: opacity %s, want %s", bar.Count, bar.Opacity, expected)
+					}
+				}
+			})
+		}
+	}
+	// A tiny positive value must remain distinguishable from the track at the contrast floor.
+	small := buildMetadataGraph(p, "genres", []db.MetadataChartRow{{Chart: "genres", Value: "peak", Count: 100000}, {Chart: "genres", Value: "small", Count: 1}}, 100001, false)
+	if small.Bars[1].Opacity != "0.720" {
+		t.Fatal("tiny count lost contrast floor")
+	}
+	empty := buildMetadataGraph(p, "decades", nil, 0, true)
+	for _, bar := range empty.Bars {
+		if bar.Opacity != "0.720" || bar.Width != "0.000" {
+			t.Fatal("invalid empty bar", bar)
+		}
+	}
+	// Ranking intensity is relative to the full result, before pagination; home keeps its compact limit.
+	var many []db.MetadataChartRow
+	for i := 0; i < 12; i++ {
+		many = append(many, db.MetadataChartRow{Chart: "genres", Value: fmt.Sprint(i), Count: 1, Covered: 12})
+	}
+	if len(buildMetadataGraph(p, "genres", many, 12, false).Bars) != 10 || len(buildMetadataGraph(p, "genres", many, 12, true).Bars) != 12 {
+		t.Fatal("wrong home/ranking limit")
+	}
+}
+
+// TestMetadataBarsInRankings212 keeps all categories on the same SVG and accessible Values contract as home.
+func TestMetadataBarsInRankings212(t *testing.T) {
+	h, err := NewHandler(rankedBars212{pageStore(t)}, Options{})
+	if err != nil {
 		t.Fatal(err)
 	}
-	bars := p.MetadataGraphs[0].Bars
-	if len(bars) != 10 {
-		t.Fatal("bars missing")
-	}
-	previous := 1.0
-	for i, bar := range bars {
-		value, err := strconv.ParseFloat(bar.Opacity, 64)
-		if err != nil {
-			t.Fatal(err)
+	for _, path := range []string{"/alpha?period=all_time", "/alpha/chart/top/genres?period=all_time", "/alpha/chart/top/decades?period=all_time", "/alpha/chart/top/countries?period=all_time"} {
+		body := pageRequest(h, path).Body.String()
+		for _, fragment := range []string{`<svg class="metadata-bar" aria-hidden="true">`, `width="100%" height="100%" rx="4"`, `opacity="1.000"`, `opacity="0.790"`, `opacity="0.723"`, `<summary>Values</summary>`} {
+			if !strings.Contains(body, fragment) {
+				t.Fatalf("%s missing %s", path, fragment)
+			}
 		}
-		if i < 3 && value != 1 {
-			t.Fatal("top three not emphasized")
+		if strings.Contains(body, `viewBox="0 0 100 8"`) {
+			t.Fatal("radius must not stretch with the bar")
 		}
-		if i >= 3 && (value >= previous || value < 0.72) {
-			t.Fatal("invalid fade", i, value)
-		}
-		previous = value
 	}
 }
 

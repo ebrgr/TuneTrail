@@ -25,7 +25,7 @@ func metadataKind(kind string) bool {
 	return kind == "genres" || kind == "decades" || kind == "countries"
 }
 
-// loadMetadataRanking retains profile scope and translates country labels without a new dependency.
+// loadMetadataRanking shares count-scaled graphs with home while retaining scoped pagination and labels.
 func (h *Pages) loadMetadataRanking(ctx context.Context, p *LivePage, kind string) error {
 	enabled, enabledErr := h.metadataEnabled(ctx)
 	if enabledErr != nil {
@@ -52,10 +52,9 @@ func (h *Pages) loadMetadataRanking(ctx context.Context, p *LivePage, kind strin
 	if err != nil {
 		return err
 	}
-	ranking := &MetadataRanking{Kind: kind, Total: total}
+	graph := buildMetadataGraph(p, kind, rows, total, true)
+	ranking := &MetadataRanking{Kind: kind, Total: total, Graph: &graph}
 	if kind == "decades" {
-		graph := buildMetadataGraph(p, kind, rows, total, true)
-		ranking.Graph = &graph
 		var decades []db.MetadataChartRow
 		for _, row := range rows {
 			if row.Chart == kind {

@@ -528,20 +528,7 @@
 {{end}}
 
 {{define "partial/metadata-ranking"}}
-  {{if .Graph}}{{template "partial/metadata-graph" .Graph}}{{else}}
-  <p>{{tr2 "metadata.coverage" "Based on {{.Covered}} of {{.Total}} listens" "Covered" (number .Covered) "Total" (number .Total)}}</p>
-  <div class="graph-table-scroll"><table>
-    <caption>{{tr (printf "ui.%s" .Kind) .Kind}}</caption>
-    <thead><tr><th scope="col">{{tr "metadata.category" "Category"}}</th><th scope="col">{{tr "ui.plays" "Plays"}}</th></tr></thead>
-    <tbody>{{range .Rows}}<tr><th scope="row">
-      {{template "partial/country-flag" .Flag}}{{.Value}}</th><td>{{number .Count}}</td></tr>{{else}}
-      <tr><td colspan="2">{{tr "metadata.empty_interval" "No metadata available for this interval."}}</td></tr>{{end}}</tbody>
-  </table></div>
-  {{if eq .Kind "genres"}}
-    <p>{{tr "metadata.credit" "Genres and tags from MusicBrainz are available under CC BY-NC-SA 3.0."}}
-      <a href="https://musicbrainz.org/doc/MusicBrainz_Database/License">MusicBrainz</a></p>
-  {{end}}
-{{end}}
+  {{with .Graph}}{{template "partial/metadata-graph" .}}{{end}}
 {{end}}
 
 {{define "partial/metadata-disabled"}}

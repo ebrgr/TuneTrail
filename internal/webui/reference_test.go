@@ -2,6 +2,7 @@ package webui
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"github.com/ebrgr/TuneTrail/internal/webassets"
@@ -61,7 +62,7 @@ func (referenceSettings) Save(context.Context, string, map[string]string) (cfg.S
 	return referenceSettings{}.Read(context.Background())
 }
 
-// TestUIReference exports real handlers against an isolated, fixed-time fixture when explicitly requested.
+// TestUIReference exports isolated handlers and hashes flag assets instead of duplicating the vendored package.
 func TestUIReference(t *testing.T) {
 	out := os.Getenv("TUNETRAIL_UI_REFERENCE")
 	if out == "" {
@@ -105,7 +106,7 @@ func TestUIReference(t *testing.T) {
 	}
 	// Descriptive fixtures are fictional and remain isolated to the reference database.
 	if err := s.Exec(`INSERT INTO metadata_sources VALUES(101,'manual','fixture'),(102,'musicbrainz','fixture');
- INSERT INTO descriptive_metadata(profile_id,occurrence_id,source_id,kind,value,observed_at) VALUES(1,1,102,'genre','Rock','2024'),(1,1,101,'recording_year','1985','2024'),(1,2,101,'genre','Jazz','2024'),(1,2,101,'genre','Ambient','2024'),(1,2,101,'genre','Electronic','2024'),(1,2,101,'genre','Folk','2024'),(1,2,101,'recording_year','2021','2024');
+ INSERT INTO descriptive_metadata(profile_id,occurrence_id,source_id,kind,value,observed_at) VALUES(1,1,102,'genre','Rock','2024'),(1,1,101,'recording_year','1985','2024'),(1,2,101,'genre','Rock','2024'),(1,2,101,'genre','Jazz','2024'),(1,2,101,'genre','Ambient','2024'),(1,2,101,'genre','Electronic','2024'),(1,2,101,'genre','Folk','2024'),(1,2,101,'recording_year','2021','2024');
  INSERT INTO descriptive_metadata(profile_id,release_id,source_id,kind,value,observed_at) VALUES(1,1,102,'tag','Instrumental','2024'),(1,1,102,'first_release_date','1985-03','2024'),(1,1,102,'release_date','2001-04-12','2024');
  INSERT INTO descriptive_metadata(profile_id,artist_id,source_id,kind,value,observed_at) VALUES(1,1,101,'artist_origin_country','BR','2024'),(1,1,102,'genre','Alternative','2024')`); err != nil {
 		t.Fatal(err)
@@ -266,6 +267,7 @@ func TestUIReference(t *testing.T) {
 
 	save("admin/ingest-health", "/admin/health?profile=1", admin, session)
 	save("admin/listen", "/alpha/manage/track/1/listen?listen_at=1714564800&tz=UTC", admin, session)
+	flagDigests := map[string]string{}
 	if err := fs.WalkDir(files, "static", func(p string, d fs.DirEntry, e error) error {
 		if e != nil {
 			return e
@@ -287,6 +289,11 @@ func TestUIReference(t *testing.T) {
 				return err
 			}
 		}
+		// Preserve byte-level verification of every flag and its license without storing two copies.
+		if strings.HasPrefix(p, "static/flag-icons/") {
+			flagDigests[strings.TrimPrefix(p, "static/")] = fmt.Sprintf("%x", sha256.Sum256(b))
+			return nil
+		}
 		write("web-assets/"+strings.TrimPrefix(p, "static/"), b)
 		if strings.HasPrefix(p, "static/public/") {
 			write(strings.TrimPrefix(p, "static/"), b)
@@ -296,6 +303,11 @@ func TestUIReference(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	digests, err := json.MarshalIndent(flagDigests, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	write("flag-icons.sha256.json", digests)
 	avatar, err := files.ReadFile("static/avatar.webp")
 	if err != nil {
 		t.Fatal(err)

@@ -65,9 +65,9 @@ func allDecadeRows(rows []db.MetadataChartRow) []db.MetadataChartRow {
 	return result
 }
 
-// buildMetadataGraph shares ordering, labels, contrast and album links between home and decade rankings.
-func buildMetadataGraph(p *LivePage, kind string, rows []db.MetadataChartRow, total int64, allDecades bool) MetadataGraph {
-	graph := MetadataGraph{Kind: kind, Total: total, AllDecades: allDecades, URL: queryURL("/"+p.Profile.Slug+"/chart/top/"+kind, url.Values{"period": {p.Period}, "tz": {p.Timezone}})}
+// buildMetadataGraph shares ordering, labels, contrast and album links between home and all metadata rankings.
+func buildMetadataGraph(p *LivePage, kind string, rows []db.MetadataChartRow, total int64, allRows bool) MetadataGraph {
+	graph := MetadataGraph{Kind: kind, Total: total, AllDecades: kind == "decades" && allRows, URL: queryURL("/"+p.Profile.Slug+"/chart/top/"+kind, url.Values{"period": {p.Period}, "tz": {p.Timezone}})}
 	var selected []db.MetadataChartRow
 	var peak int64
 	for _, row := range rows {
@@ -81,18 +81,18 @@ func buildMetadataGraph(p *LivePage, kind string, rows []db.MetadataChartRow, to
 		ordered := allDecadeRows(selected)
 		selected = nil
 		for _, row := range ordered {
-			if allDecades || row.Count > 0 {
+			if allRows || row.Count > 0 {
 				selected = append(selected, row)
 			}
 		}
-	} else if len(selected) > 10 {
+	} else if !allRows && len(selected) > 10 {
 		selected = selected[:10]
 	}
 	tag := language.English
 	if p.Locale != nil {
 		tag = language.Make(p.Locale.Tag)
 	}
-	for i, row := range selected {
+	for _, row := range selected {
 		label := row.Value
 		if kind == "countries" {
 			if region, err := language.ParseRegion(label); err == nil {
@@ -106,11 +106,8 @@ func buildMetadataGraph(p *LivePage, kind string, rows []db.MetadataChartRow, to
 		if peak > 0 {
 			width = 100 * float64(row.Count) / float64(peak)
 		}
-		// Keep the three leading bars strong and bound the fade for both light and dark themes.
-		opacity := 1.0
-		if i >= 3 {
-			opacity = max(0.72, 0.90-float64(i-3)*0.03)
-		}
+		// Scale intensity by listen count, retaining a contrast floor in both themes.
+		opacity := 0.72 + 0.28*width/100
 		bar := MetadataBar{Label: label, Count: row.Count, Width: fmt.Sprintf("%.3f", width), Opacity: fmt.Sprintf("%.3f", opacity)}
 		if kind == "countries" {
 			bar.Flag = countryFlagURL(row.Value)
