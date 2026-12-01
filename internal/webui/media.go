@@ -17,6 +17,8 @@ import (
 	"github.com/ebrgr/TuneTrail/internal/models"
 	"github.com/ebrgr/TuneTrail/internal/webquery"
 	"github.com/google/uuid"
+	"golang.org/x/text/language"
+	"golang.org/x/text/language/display"
 )
 
 func isMediaKind(kind string) bool { return kind == "artist" || kind == "album" || kind == "track" }
@@ -149,8 +151,27 @@ func (h *Pages) loadMedia(ctx context.Context, p *LivePage, kind string, id int3
 			for _, value := range values {
 				switch value.Kind {
 				case "genre", "tag", "recording_year", "release_date", "first_release_date", "first_recording_date", "artist_origin_country":
+					// Present country names and source names while preserving source identity for attribution.
+					if value.Kind == "artist_origin_country" {
+						tag := language.English
+						if p.Locale != nil {
+							tag = language.Make(p.Locale.Tag)
+						}
+						if region, countryErr := language.ParseRegion(value.Value); countryErr == nil {
+							value.Value = display.Regions(tag).Name(region)
+						}
+					}
+					source := value.Source
+					switch source {
+					case "manual":
+						value.Source = translated(p.Locale, "metadata.source.manual", "Manual")
+					case "navidrome-subsonic":
+						value.Source = "Navidrome"
+					case "musicbrainz", "musicbrainz-search":
+						value.Source = "MusicBrainz"
+					}
 					m.Metadata = append(m.Metadata, value)
-					if (value.Kind == "genre" || value.Kind == "tag") && strings.HasPrefix(value.Source, "musicbrainz") {
+					if (value.Kind == "genre" || value.Kind == "tag") && strings.HasPrefix(source, "musicbrainz") {
 						m.MetadataMusicBrainz = true
 					}
 				}

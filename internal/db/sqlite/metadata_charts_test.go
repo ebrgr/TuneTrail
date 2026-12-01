@@ -37,4 +37,40 @@ func TestMetadataChartsDistinctValues(t *testing.T) {
 		require.Contains(t, rows, row)
 	}
 	require.Len(t, rows, 5)
+	bounded, err := s.MetadataCharts(db.WithProfile(t.Context(), 1), db.Timeframe{FromUnix: 100, ToUnix: 100})
+	require.NoError(t, err)
+	require.Len(t, bounded, 5)
+	for _, row := range bounded {
+		require.EqualValues(t, 1, row.Count)
+		require.EqualValues(t, 1, row.Covered)
+	}
+}
+
+// TestMetadataLevelFallback212 exercises level precedence independently of manual-source precedence.
+func TestMetadataLevelFallback212(t *testing.T) {
+	s := mergeFixture(t)
+	execSQL(t, s, `INSERT INTO metadata_sources VALUES(101,'automatic','test');
+ INSERT INTO descriptive_metadata(profile_id,occurrence_id,source_id,kind,value,observed_at) VALUES(1,1,101,'genre','Recording','2026');
+ INSERT INTO descriptive_metadata(profile_id,release_id,source_id,kind,value,observed_at) VALUES(1,1,101,'genre','Album','2026');
+ INSERT INTO descriptive_metadata(profile_id,artist_id,source_id,kind,value,observed_at) VALUES(1,1,101,'genre','Artist','2026')`)
+	for _, level := range []struct{ value, column string }{{"recording", "occurrence_id"}, {"album", "release_id"}, {"artist", "artist_id"}} {
+		rows, err := s.MetadataCharts(db.WithProfile(t.Context(), 1), db.Timeframe{Period: db.PeriodAllTime})
+		require.NoError(t, err)
+		require.Equal(t, []db.MetadataChartRow{{Chart: "genres", Value: level.value, Count: 1, Covered: 1}}, rows)
+		execSQL(t, s, `DELETE FROM descriptive_metadata WHERE `+level.column+`=1`)
+	}
+}
+
+// TestMetadataDateFallback212 checks manual precedence and every supported partial-date fallback.
+func TestMetadataDateFallback212(t *testing.T) {
+	s := mergeFixture(t)
+	execSQL(t, s, `INSERT INTO metadata_sources VALUES(101,'automatic','test'),(102,'manual','test');
+ INSERT INTO descriptive_metadata(profile_id,occurrence_id,source_id,kind,value,observed_at) VALUES(1,1,101,'first_recording_date','1985-02-03','2026'),(1,1,101,'recording_year','1995','2026');
+ INSERT INTO descriptive_metadata(profile_id,release_id,source_id,kind,value,observed_at) VALUES(1,1,101,'first_release_date','2005-02','2026'),(1,1,101,'release_date','2015','2026'),(1,1,102,'release_date','2025','2026')`)
+	for _, step := range []struct{ decade, remove string }{{"2020s", "source_id=102"}, {"1980s", "kind='first_recording_date'"}, {"1990s", "kind='recording_year'"}, {"2000s", "kind='first_release_date'"}, {"2010s", "kind='release_date'"}} {
+		rows, err := s.MetadataCharts(db.WithProfile(t.Context(), 1), db.Timeframe{Period: db.PeriodAllTime})
+		require.NoError(t, err)
+		require.Equal(t, []db.MetadataChartRow{{Chart: "decades", Value: step.decade, Count: 1, Covered: 1}}, rows)
+		execSQL(t, s, `DELETE FROM descriptive_metadata WHERE `+step.remove)
+	}
 }
