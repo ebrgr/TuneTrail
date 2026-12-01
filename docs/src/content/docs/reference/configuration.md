@@ -54,7 +54,11 @@ For identification, a source that completes a search without resolving any open 
 
 ListenBrainz is used for identifiers only. Tags are kept apart from genres, and a date may be a year, a year and month, or a full date. A failed lookup removes nothing and is tried again; a source that answers it has no data is not asked again for the same item (the health center can ask it again). MusicBrainz genres and tags are supplementary data under CC BY-NC-SA 3.0, which allows non-commercial use only.
 
-These values are not shown in the interface yet, and profile export files do not carry them: only a database backup preserves them.
+Available genres, tags and dates appear on track, album and artist pages with their source, separately for each profile. MusicBrainz genres and tags include attribution to MusicBrainz and its CC BY-NC-SA 3.0 license. Profile export files do not carry these values: only a database backup preserves them.
+
+The profile home shows listening hours in the request time zone, even when enrichment is disabled. When enrichment is enabled on the running server, it also shows genre, decade and country charts before the recent listening history. Rankings includes separate tabs for those categories, using the same period and time zone. Each category reports coverage as “based on X of Y listens”. A listen can count toward multiple distinct genres or countries, so category totals can exceed the number of listens. Decades use the first available date in this order: first recording date, recording year, first release date, release date; partial dates are supported.
+
+With enrichment disabled, the home and category rankings show a short notice instead of those metadata charts. Administrators also get a link to **Metadata sources** in server configuration. The notice follows the running server's applied setting. Existing imported history may have no metadata: file import does not currently schedule historical enrichment (ISSUE-213).
 
 ## Optional `conf.toml`
 
