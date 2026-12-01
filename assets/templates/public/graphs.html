@@ -179,7 +179,7 @@
   <section class="metadata-graph">
     <h2 class="section-title"><a href="{{.URL}}">{{tr (printf "ui.%s" .Kind) .Kind}} →</a></h2>
     <p>{{tr2 "metadata.coverage" "Based on {{.Covered}} of {{.Total}} listens" "Covered" (number .Covered) "Total" (number .Total)}}</p>
-    {{if .Covered}}
+    {{if and (or .Covered .AllDecades) .Bars}}
     <ul class="card metadata-bars">
       {{range .Bars}}
         <li>
@@ -188,6 +188,7 @@
             <rect width="100" height="8" rx="4" fill="var(--color-bg-tertiary)"/>
             <rect width="{{.Width}}" height="8" rx="4" class="metadata-bar-fill" opacity="{{.Opacity}}"/>
           </svg>
+          {{with .Album}}{{template "partial/decade-album" .}}{{end}}
         </li>
       {{end}}
     </ul>
@@ -205,4 +206,12 @@
         <a href="https://musicbrainz.org/doc/MusicBrainz_Database/License">MusicBrainz</a></p>
     {{end}}
   </section>
+{{end}}
+
+{{define "partial/decade-album"}}
+  <div class="metadata-decade-album">
+    <img src="{{.Image.XS}}" width="64" height="64" loading="lazy" alt="" data-cover>
+    <p><a class="text-link" href="{{.URL}}">{{.Title}}</a>
+      {{if or .Artists .Various}} — {{template "partial/artists" .}}{{end}}</p>
+  </div>
 {{end}}

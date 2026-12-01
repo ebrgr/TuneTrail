@@ -20,10 +20,13 @@ func TestMetadataHomeGraphs(t *testing.T) {
 		t.Fatal(err)
 	}
 	body := pageRequest(h, "/alpha?period=all_time&tz=UTC").Body.String()
-	for _, text := range []string{"fictional rock", "1980s", "2020s", "Before 1960", "Based on 2 of 3 listens", "metadata-bar", `<ul class="card metadata-bars">`, `<summary>Values</summary>`, `rx="4"`} {
+	for _, text := range []string{"fictional rock", "1980s", "Based on 2 of 3 listens", "metadata-bar", `<ul class="card metadata-bars">`, `<summary>Values</summary>`, `rx="4"`} {
 		if !strings.Contains(body, text) {
 			t.Fatal("missing", text)
 		}
+	}
+	if strings.Contains(body, "Before 1960") || strings.Contains(body, "2020s") {
+		t.Fatal("empty home decades should be hidden")
 	}
 	if strings.Index(body, "metadata-graph") > strings.Index(body, `class="last-played"`) {
 		t.Fatal("graphs after history")
@@ -65,5 +68,40 @@ func TestMetadataBarEmphasis212(t *testing.T) {
 			t.Fatal("invalid fade", i, value)
 		}
 		previous = value
+	}
+}
+
+// TestDecadeAlbumViews212 keeps empty decades only in rankings and uses the existing scoped 64px cover.
+func TestDecadeAlbumViews212(t *testing.T) {
+	s := pageStore(t)
+	err := s.Exec(`INSERT INTO metadata_sources VALUES(101,'manual','test');
+ INSERT INTO descriptive_metadata(profile_id,occurrence_id,source_id,kind,value,observed_at) VALUES(1,1,101,'recording_year','1985','2026'),(1,2,101,'recording_year','2021','2026')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, err := NewHandler(s, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"/alpha?period=all_time&tz=UTC", "/alpha/chart/top/decades?period=all_time&tz=UTC"} {
+		body := pageRequest(h, path).Body.String()
+		for _, value := range []string{`class="metadata-decade-album"`, `width="64" height="64"`, `/64x64.webp`, `href="/alpha/album/1"`, `Shared Album`} {
+			if !strings.Contains(body, value) {
+				t.Fatal("album presentation missing", path, value)
+			}
+		}
+		if strings.Contains(body, "Before 1960") != strings.Contains(path, "/chart/") {
+			t.Fatal("wrong empty decade visibility", path)
+		}
+	}
+	body := pageRequest(h, "/beta?period=all_time&tz=UTC").Body.String()
+	if strings.Contains(body, `class="metadata-decade-album"`) {
+		t.Fatal("another profile's metadata exposed")
+	}
+	empty := pageRequest(h, "/empty/chart/top/decades?period=all_time&tz=UTC").Body.String()
+	for _, decade := range []string{"Before 1960", "1960s", "1970s", "1980s", "1990s", "2000s", "2010s", "2020s"} {
+		if !strings.Contains(empty, decade) {
+			t.Fatal("empty ranking decade missing", decade)
+		}
 	}
 }

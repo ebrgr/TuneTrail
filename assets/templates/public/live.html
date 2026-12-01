@@ -528,6 +528,7 @@
 {{end}}
 
 {{define "partial/metadata-ranking"}}
+  {{if .Graph}}{{template "partial/metadata-graph" .Graph}}{{else}}
   <p>{{tr2 "metadata.coverage" "Based on {{.Covered}} of {{.Total}} listens" "Covered" (number .Covered) "Total" (number .Total)}}</p>
   <div class="graph-table-scroll"><table>
     <caption>{{tr (printf "ui.%s" .Kind) .Kind}}</caption>
@@ -539,6 +540,7 @@
     <p>{{tr "metadata.credit" "Genres and tags from MusicBrainz are available under CC BY-NC-SA 3.0."}}
       <a href="https://musicbrainz.org/doc/MusicBrainz_Database/License">MusicBrainz</a></p>
   {{end}}
+{{end}}
 {{end}}
 
 {{define "partial/metadata-disabled"}}

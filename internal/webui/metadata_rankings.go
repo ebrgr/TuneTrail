@@ -12,6 +12,7 @@ type MetadataRanking struct {
 	Rows           []db.MetadataChartRow
 	Covered, Total int64
 	Kind           string
+	Graph          *MetadataGraph
 }
 
 // metadataKind keeps descriptive rankings distinct from catalog entity rankings.
@@ -47,6 +48,17 @@ func (h *Pages) loadMetadataRanking(ctx context.Context, p *LivePage, kind strin
 		return err
 	}
 	ranking := &MetadataRanking{Kind: kind, Total: total}
+	if kind == "decades" {
+		graph := buildMetadataGraph(p, kind, rows, total, true)
+		ranking.Graph = &graph
+		var decades []db.MetadataChartRow
+		for _, row := range rows {
+			if row.Chart == kind {
+				decades = append(decades, row)
+			}
+		}
+		rows = allDecadeRows(decades)
+	}
 	tag := language.English
 	if p.Locale != nil {
 		tag = language.Make(p.Locale.Tag)
@@ -76,8 +88,14 @@ func (h *Pages) loadMetadataRanking(ctx context.Context, p *LivePage, kind strin
 	p.Pager = pageInfo(int32(p.Options.Page), int64(count), end < count)
 	if start >= count {
 		ranking.Rows = nil
+		if ranking.Graph != nil {
+			ranking.Graph.Bars = nil
+		}
 	} else {
 		ranking.Rows = ranking.Rows[start:end]
+		if ranking.Graph != nil {
+			ranking.Graph.Bars = ranking.Graph.Bars[start:end]
+		}
 	}
 	p.MetadataRanking = ranking
 	return nil

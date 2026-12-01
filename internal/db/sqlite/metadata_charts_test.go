@@ -12,8 +12,7 @@ func TestMetadataChartsPrecedence(t *testing.T) {
 	execSQL(t, s, `INSERT INTO metadata_sources VALUES(101,'manual','test'),(102,'musicbrainz','test');
  INSERT INTO descriptive_metadata(profile_id,occurrence_id,source_id,kind,value,observed_at) VALUES(1,1,102,'genre','Rock','2026'),(1,1,102,'genre','Jazz','2026'),(1,1,101,'genre','Manual','2026'),(2,1,102,'genre','Other profile','2026'),(1,1,102,'first_recording_date','1985-02','2026');
  INSERT INTO descriptive_metadata(profile_id,release_id,source_id,kind,value,observed_at) VALUES(1,1,102,'genre','Album','2026'),(1,1,102,'release_date','2001','2026')`)
-	rows, err := s.MetadataCharts(db.WithProfile(t.Context(), 1), db.Timeframe{Period: db.PeriodAllTime})
-	require.NoError(t, err)
+	rows := metadataCounts212(t, s, db.Timeframe{Period: db.PeriodAllTime})
 	require.Contains(t, rows, db.MetadataChartRow{Chart: "genres", Value: "manual", Count: 1, Covered: 1})
 	require.Contains(t, rows, db.MetadataChartRow{Chart: "decades", Value: "1980s", Count: 1, Covered: 1})
 	for _, row := range rows {
@@ -31,8 +30,7 @@ func TestMetadataChartsDistinctValues(t *testing.T) {
  INSERT INTO descriptive_metadata(profile_id,occurrence_id,source_id,kind,value,observed_at) VALUES(1,1,101,'genre','Rock','2026'),(1,1,102,'genre','rock','2026'),(1,1,101,'genre','Jazz','2026'),(1,1,101,'tag','Not a genre','2026');
  INSERT INTO descriptive_metadata(profile_id,artist_id,source_id,kind,value,observed_at) VALUES(1,1,101,'artist_origin_country','BR','2026'),(1,2,101,'artist_origin_country','BR','2026'),(1,2,102,'artist_origin_country','US','2026');
  INSERT INTO descriptive_metadata(profile_id,release_id,source_id,kind,value,observed_at) VALUES(1,1,101,'first_release_date','1959','2026'),(1,1,101,'release_date','2020-02','2026')`)
-	rows, err := s.MetadataCharts(db.WithProfile(t.Context(), 1), db.Timeframe{Period: db.PeriodAllTime})
-	require.NoError(t, err)
+	rows := metadataCounts212(t, s, db.Timeframe{Period: db.PeriodAllTime})
 	for _, row := range []db.MetadataChartRow{{Chart: "genres", Value: "rock", Count: 2, Covered: 2}, {Chart: "genres", Value: "jazz", Count: 2, Covered: 2}, {Chart: "countries", Value: "BR", Count: 2, Covered: 2}, {Chart: "countries", Value: "US", Count: 2, Covered: 2}, {Chart: "decades", Value: "Pre-1960", Count: 2, Covered: 2}} {
 		require.Contains(t, rows, row)
 	}
@@ -54,8 +52,7 @@ func TestMetadataLevelFallback212(t *testing.T) {
  INSERT INTO descriptive_metadata(profile_id,release_id,source_id,kind,value,observed_at) VALUES(1,1,101,'genre','Album','2026');
  INSERT INTO descriptive_metadata(profile_id,artist_id,source_id,kind,value,observed_at) VALUES(1,1,101,'genre','Artist','2026')`)
 	for _, level := range []struct{ value, column string }{{"recording", "occurrence_id"}, {"album", "release_id"}, {"artist", "artist_id"}} {
-		rows, err := s.MetadataCharts(db.WithProfile(t.Context(), 1), db.Timeframe{Period: db.PeriodAllTime})
-		require.NoError(t, err)
+		rows := metadataCounts212(t, s, db.Timeframe{Period: db.PeriodAllTime})
 		require.Equal(t, []db.MetadataChartRow{{Chart: "genres", Value: level.value, Count: 1, Covered: 1}}, rows)
 		execSQL(t, s, `DELETE FROM descriptive_metadata WHERE `+level.column+`=1`)
 	}
@@ -68,9 +65,19 @@ func TestMetadataDateFallback212(t *testing.T) {
  INSERT INTO descriptive_metadata(profile_id,occurrence_id,source_id,kind,value,observed_at) VALUES(1,1,101,'first_recording_date','1985-02-03','2026'),(1,1,101,'recording_year','1995','2026');
  INSERT INTO descriptive_metadata(profile_id,release_id,source_id,kind,value,observed_at) VALUES(1,1,101,'first_release_date','2005-02','2026'),(1,1,101,'release_date','2015','2026'),(1,1,102,'release_date','2025','2026')`)
 	for _, step := range []struct{ decade, remove string }{{"2020s", "source_id=102"}, {"1980s", "kind='first_recording_date'"}, {"1990s", "kind='recording_year'"}, {"2000s", "kind='first_release_date'"}, {"2010s", "kind='release_date'"}} {
-		rows, err := s.MetadataCharts(db.WithProfile(t.Context(), 1), db.Timeframe{Period: db.PeriodAllTime})
-		require.NoError(t, err)
+		rows := metadataCounts212(t, s, db.Timeframe{Period: db.PeriodAllTime})
 		require.Equal(t, []db.MetadataChartRow{{Chart: "decades", Value: step.decade, Count: 1, Covered: 1}}, rows)
 		execSQL(t, s, `DELETE FROM descriptive_metadata WHERE `+step.remove)
 	}
+}
+
+// metadataCounts212 isolates count assertions from the separately tested winner-header presentation.
+func metadataCounts212(t *testing.T, s *Sqlite, tf db.Timeframe) []db.MetadataChartRow {
+	t.Helper()
+	rows, err := s.MetadataCharts(db.WithProfile(t.Context(), 1), tf)
+	require.NoError(t, err)
+	for i := range rows {
+		rows[i].Album = nil
+	}
+	return rows
 }

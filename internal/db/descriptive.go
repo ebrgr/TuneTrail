@@ -1,5 +1,7 @@
 package db
 
+import "github.com/ebrgr/TuneTrail/internal/models"
+
 // DescriptiveValue retains the source needed to attribute displayed metadata.
 type DescriptiveValue struct {
 	Kind, Value, Source string
@@ -9,4 +11,5 @@ type DescriptiveValue struct {
 type MetadataChartRow struct {
 	Chart, Value   string
 	Count, Covered int64
+	Album          *models.Album
 }
