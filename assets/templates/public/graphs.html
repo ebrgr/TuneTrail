@@ -58,8 +58,10 @@
     <div class="activity-footer">
       <span>{{tr "ui.streak" "Streak"}} · <span class="primary">{{.Streak}}</span></span>
       <span class="legend" aria-hidden="true">
-        {{- tr "ui.less" "Less"}} <i style="opacity:.28"></i><i style="opacity:.46"></i><i style="opacity:.64"></i><i style="opacity:.82"></i><i></i> {{tr
-        "ui.more" "More"}}</span>
+        {{- tr "ui.less" "Less"}}
+        <i class="activity-level-5"></i><i class="activity-level-4"></i><i class="activity-level-3"></i>
+        <i class="activity-level-2"></i><i class="activity-level-1"></i>
+        {{tr "ui.more" "More"}}</span>
     </div>
   </div>
   <details class="graph-values">
@@ -187,7 +189,7 @@
             {{template "partial/country-flag" .Flag}}{{.Label}}</span><strong>{{number .Count}}</strong></div>
           <svg class="metadata-bar" aria-hidden="true">
             <rect width="100%" height="100%" rx="4" fill="var(--color-bg-tertiary)"/>
-            <rect width="{{.Width}}%" height="100%" rx="4" class="metadata-bar-fill" opacity="{{.Opacity}}"/>
+            <rect width="{{.Width}}%" height="100%" rx="4" class="metadata-bar-fill activity-level-{{.Level}}"/>
           </svg>
           {{with .Album}}{{template "partial/decade-album" .}}{{end}}
         </li>

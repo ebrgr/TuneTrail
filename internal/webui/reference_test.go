@@ -111,6 +111,14 @@ func TestUIReference(t *testing.T) {
  INSERT INTO descriptive_metadata(profile_id,artist_id,source_id,kind,value,observed_at) VALUES(1,1,101,'artist_origin_country','BR','2024'),(1,1,102,'genre','Alternative','2024')`); err != nil {
 		t.Fatal(err)
 	}
+	// Extra fictional counts expose four distinct legend positions and tied lower bars in captures.
+	if err := s.Exec(`INSERT INTO tracks(id,release_id,duration) VALUES(4,1,180),(5,1,180);
+ INSERT INTO track_aliases VALUES(4,'Fictional Dawn','User',1),(5,'Fictional Dusk','User',1);
+ INSERT INTO artist_tracks VALUES(1,4,1),(1,5,1);
+ INSERT INTO listens(profile_id,track_id,listened_at) VALUES(1,4,1714564801),(1,4,1714564802),(1,4,1714564803),(1,4,1714564804),(1,5,1714564805),(1,5,1714564806),(1,5,1714564807);
+ INSERT INTO descriptive_metadata(profile_id,occurrence_id,source_id,kind,value,observed_at) VALUES(1,4,101,'genre','Synth-pop','2024'),(1,5,101,'genre','Post-rock','2024'),(1,4,101,'recording_year','1995','2024'),(1,5,101,'recording_year','2005','2024')`); err != nil {
+		t.Fatal(err)
+	}
 	// Preserve the reference slug and show its protected entry in the public directory.
 	if err := s.Exec(`UPDATE listening_profiles SET slug='user-1',require_login=1 WHERE display_name='reference-admin'`); err != nil {
 		t.Fatal(err)

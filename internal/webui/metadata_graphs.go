@@ -7,12 +7,14 @@ import (
 	"golang.org/x/text/language"
 	"golang.org/x/text/language/display"
 	"net/url"
+	"slices"
 )
 
 type MetadataBar struct {
-	Label, Width, Opacity, Flag string
-	Count                       int64
-	Album                       *Item
+	Label, Width, Flag string
+	Level              int
+	Count              int64
+	Album              *Item
 }
 type MetadataGraph struct {
 	Kind, URL      string
@@ -65,17 +67,31 @@ func allDecadeRows(rows []db.MetadataChartRow) []db.MetadataChartRow {
 	return result
 }
 
-// buildMetadataGraph shares ordering, labels, contrast and album links between home and all metadata rankings.
+// buildMetadataGraph assigns dense positions by distinct count before limits and preserves chronological decade order.
 func buildMetadataGraph(p *LivePage, kind string, rows []db.MetadataChartRow, total int64, allRows bool) MetadataGraph {
 	graph := MetadataGraph{Kind: kind, Total: total, AllDecades: kind == "decades" && allRows, URL: queryURL("/"+p.Profile.Slug+"/chart/top/"+kind, url.Values{"period": {p.Period}, "tz": {p.Timezone}})}
 	var selected []db.MetadataChartRow
 	var peak int64
+	counts := map[int64]bool{}
 	for _, row := range rows {
 		if row.Chart == kind {
 			selected = append(selected, row)
 			graph.Covered = row.Covered
 			peak = max(peak, row.Count)
+			if row.Count > 0 {
+				counts[row.Count] = true
+			}
 		}
+	}
+	// Dense positions are independent of row order: equal counts share the same legend step.
+	distinct := make([]int64, 0, len(counts))
+	for count := range counts {
+		distinct = append(distinct, count)
+	}
+	slices.Sort(distinct)
+	levels := map[int64]int{}
+	for i, count := range distinct {
+		levels[count] = min(len(distinct)-i, 4)
 	}
 	if kind == "decades" {
 		ordered := allDecadeRows(selected)
@@ -106,9 +122,11 @@ func buildMetadataGraph(p *LivePage, kind string, rows []db.MetadataChartRow, to
 		if peak > 0 {
 			width = 100 * float64(row.Count) / float64(peak)
 		}
-		// Scale intensity by listen count, retaining a contrast floor in both themes.
-		opacity := 0.72 + 0.28*width/100
-		bar := MetadataBar{Label: label, Count: row.Count, Width: fmt.Sprintf("%.3f", width), Opacity: fmt.Sprintf("%.3f", opacity)}
+		level := levels[row.Count]
+		if level == 0 {
+			level = 4
+		}
+		bar := MetadataBar{Label: label, Count: row.Count, Width: fmt.Sprintf("%.3f", width), Level: level}
 		if kind == "countries" {
 			bar.Flag = countryFlagURL(row.Value)
 		}

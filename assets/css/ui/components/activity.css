@@ -91,13 +91,24 @@
   gap: 4px
 }
 
+/* Activity legend and metadata rankings share the same theme-owned accent steps. */
+.activity-level-1 { --activity-level-opacity:1; }
+.activity-level-2 { --activity-level-opacity:.82; }
+.activity-level-3 { --activity-level-opacity:.64; }
+.activity-level-4 { --activity-level-opacity:.46; }
+.activity-level-5 { --activity-level-opacity:.28; }
+
+.activity-level-1,.activity-level-2,.activity-level-3,.activity-level-4,.activity-level-5 {
+  --activity-level-color:color-mix(in srgb,var(--color-primary) calc(var(--activity-level-opacity) * 100%),var(--color-bg-secondary));
+}
+
 /* Constrain this region without requiring a fixed layout width. */
 .legend i {
   display: inline-block;
   width: 8px;
   height: 8px;
   border-radius: 3px;
-  background: var(--color-primary);
+  background: var(--activity-level-color);
   border: .5px solid var(--color-bg-tertiary)
 }
 .legend i:first-of-type {

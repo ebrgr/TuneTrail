@@ -35,14 +35,14 @@ func TestMetadataHomeGraphs(t *testing.T) {
 // rankedBars212 supplies ties, a small value and an empty bin in every metadata chart.
 type rankedBars212 struct{ ReadStore }
 
-// MetadataCharts returns deliberately unsorted counts so rank cannot determine bar intensity.
+// MetadataCharts returns unsorted dense-rank ties and enough distinct values to cap at the fourth legend step.
 func (r rankedBars212) MetadataCharts(context.Context, db.Timeframe) ([]db.MetadataChartRow, error) {
 	var rows []db.MetadataChartRow
 	for _, kind := range []string{"genres", "decades", "countries"} {
-		for i, count := range []int64{25, 100, 25, 1, 0} {
+		for i, count := range []int64{30, 100, 100, 30, 100, 20, 5, 1, 0} {
 			label := fmt.Sprintf("category-%d", i)
 			if kind == "decades" {
-				label = []string{"1960s", "1970s", "1980s", "1990s", "2000s"}[i]
+				label = []string{"Pre-1960", "1960s", "1970s", "1980s", "1990s", "2000s", "2010s", "2020s", "2030s"}[i]
 			}
 			rows = append(rows, db.MetadataChartRow{Chart: kind, Value: label, Count: count, Covered: 151})
 		}
@@ -50,7 +50,7 @@ func (r rankedBars212) MetadataCharts(context.Context, db.Timeframe) ([]db.Metad
 	return rows, nil
 }
 
-// TestMetadataBarIntensity212 checks value-based intensity, ties, contrast floor and empty graphs in both views.
+// TestMetadataBarIntensity212 checks dense positions, ties and capped legend steps in home and all rankings.
 func TestMetadataBarIntensity212(t *testing.T) {
 	rows, _ := (rankedBars212{}).MetadataCharts(t.Context(), db.Timeframe{})
 	p := &LivePage{Page: Page{Profile: &Profile{Slug: "fictional"}, Period: "all_time"}, Timezone: "UTC"}
@@ -59,26 +59,26 @@ func TestMetadataBarIntensity212(t *testing.T) {
 			t.Run(fmt.Sprintf("%s/ranking=%v", kind, ranking), func(t *testing.T) {
 				graph := buildMetadataGraph(p, kind, rows, 151, ranking)
 				for _, bar := range graph.Bars {
-					expected := map[int64]string{100: "1.000", 25: "0.790", 1: "0.723", 0: "0.720"}[bar.Count]
-					if bar.Opacity != expected {
-						t.Fatalf("count %d: opacity %s, want %s", bar.Count, bar.Opacity, expected)
+					expected := map[int64]int{100: 1, 30: 2, 20: 3, 5: 4, 1: 4, 0: 4}[bar.Count]
+					if bar.Level != expected {
+						t.Fatalf("count %d: level %d, want %d", bar.Count, bar.Level, expected)
 					}
 				}
 			})
 		}
 	}
-	// A tiny positive value must remain distinguishable from the track at the contrast floor.
+	// A huge count gap still advances only one distinct position.
 	small := buildMetadataGraph(p, "genres", []db.MetadataChartRow{{Chart: "genres", Value: "peak", Count: 100000}, {Chart: "genres", Value: "small", Count: 1}}, 100001, false)
-	if small.Bars[1].Opacity != "0.720" {
-		t.Fatal("tiny count lost contrast floor")
+	if small.Bars[1].Level != 2 {
+		t.Fatal("small count skipped a position")
 	}
 	empty := buildMetadataGraph(p, "decades", nil, 0, true)
 	for _, bar := range empty.Bars {
-		if bar.Opacity != "0.720" || bar.Width != "0.000" {
+		if bar.Level != 4 || bar.Width != "0.000" {
 			t.Fatal("invalid empty bar", bar)
 		}
 	}
-	// Ranking intensity is relative to the full result, before pagination; home keeps its compact limit.
+	// Positions use the full result before pagination; home keeps its compact limit.
 	var many []db.MetadataChartRow
 	for i := 0; i < 12; i++ {
 		many = append(many, db.MetadataChartRow{Chart: "genres", Value: fmt.Sprint(i), Count: 1, Covered: 12})
@@ -96,7 +96,7 @@ func TestMetadataBarsInRankings212(t *testing.T) {
 	}
 	for _, path := range []string{"/alpha?period=all_time", "/alpha/chart/top/genres?period=all_time", "/alpha/chart/top/decades?period=all_time", "/alpha/chart/top/countries?period=all_time"} {
 		body := pageRequest(h, path).Body.String()
-		for _, fragment := range []string{`<svg class="metadata-bar" aria-hidden="true">`, `width="100%" height="100%" rx="4"`, `opacity="1.000"`, `opacity="0.790"`, `opacity="0.723"`, `<summary>Values</summary>`} {
+		for _, fragment := range []string{`<svg class="metadata-bar" aria-hidden="true">`, `width="100%" height="100%" rx="4"`, `class="metadata-bar-fill activity-level-1"`, `class="metadata-bar-fill activity-level-2"`, `class="metadata-bar-fill activity-level-3"`, `class="metadata-bar-fill activity-level-4"`, `<summary>Values</summary>`} {
 			if !strings.Contains(body, fragment) {
 				t.Fatalf("%s missing %s", path, fragment)
 			}
