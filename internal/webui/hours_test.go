@@ -1,6 +1,12 @@
 package webui
 
 import (
+	"context"
+	"fmt"
+	"github.com/ebrgr/TuneTrail/internal/db"
+	"github.com/ebrgr/TuneTrail/internal/i18n"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 )
@@ -16,5 +22,47 @@ func TestListeningClockShowsValues(t *testing.T) {
 	body := response.Body.String()
 	if response.Code != 200 || strings.Count(body, "<line x1=") != 24 || !strings.Contains(body, "Hourly values") || !strings.Contains(body, "Busiest hour") {
 		t.Fatalf("missing listening clock: status %d", response.Code)
+	}
+}
+
+// fixedHours212 makes the tooltip rendering test independent of the wall clock.
+type fixedHours212 struct{ ReadStore }
+
+func (s fixedHours212) ListenHours(context.Context, db.Timeframe) ([24]int64, error) {
+	var counts [24]int64
+	counts[22] = 14
+	return counts, nil
+}
+
+// TestHourTooltips212 covers localized focus targets, axis labels and the retained table.
+func TestHourTooltips212(t *testing.T) {
+	store := pageStore(t)
+	catalog, err := i18n.Load("../../langs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, err := NewHandler(fixedHours212{store}, Options{Languages: catalog, EnrichmentEnabled: func(context.Context) (bool, error) { return false, nil }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for lang, tip := range map[string]string{"en": "22h · 14 plays", "pt-BR": "22h · 14 reproduções"} {
+		r := httptest.NewRequest("GET", "/alpha?period=all_time&tz=UTC", nil)
+		r.AddCookie(&http.Cookie{Name: "tunetrail_language", Value: lang})
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		body := w.Body.String()
+		for _, label := range []string{">0h</text>", ">12h</text>", ">6h</text>", ">18h</text>", `data-tip="` + tip + `"`, `aria-label="` + tip + `"`} {
+			if !strings.Contains(body, label) {
+				t.Fatal("missing", label)
+			}
+		}
+		for hour := 0; hour < 24; hour++ {
+			if !strings.Contains(body, fmt.Sprintf(`data-tip="%dh ·`, hour)) {
+				t.Fatal("missing hour", hour)
+			}
+		}
+		if strings.Count(body, `class="activity-slot hour-slot" tabindex="0"`) != 24 || !strings.Contains(body, "22:00</td>") {
+			t.Fatal("keyboard targets or table missing")
+		}
 	}
 }

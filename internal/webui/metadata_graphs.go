@@ -10,8 +10,8 @@ import (
 )
 
 type MetadataBar struct {
-	Label, Width string
-	Count        int64
+	Label, Width, Opacity string
+	Count                 int64
 }
 type MetadataGraph struct {
 	Kind, URL      string
@@ -68,7 +68,8 @@ func (h *Pages) loadMetadataGraphs(ctx context.Context, p *LivePage, total int64
 		} else if len(selected) > 10 {
 			selected = selected[:10]
 		}
-		for _, row := range selected {
+		// The first three bars retain full emphasis; later bars fade within a bounded contrast range.
+		for i, row := range selected {
 			label := row.Value
 			if kind == "countries" {
 				if region, e := language.ParseRegion(label); e == nil {
@@ -82,7 +83,11 @@ func (h *Pages) loadMetadataGraphs(ctx context.Context, p *LivePage, total int64
 			if peak > 0 {
 				width = 100 * float64(row.Count) / float64(peak)
 			}
-			graph.Bars = append(graph.Bars, MetadataBar{Label: label, Width: fmt.Sprintf("%.3f", width), Count: row.Count})
+			opacity := 1.0
+			if i >= 3 {
+				opacity = max(0.72, 0.90-float64(i-3)*0.03)
+			}
+			graph.Bars = append(graph.Bars, MetadataBar{Label: label, Width: fmt.Sprintf("%.3f", width), Opacity: fmt.Sprintf("%.3f", opacity), Count: row.Count})
 		}
 		p.MetadataGraphs = append(p.MetadataGraphs, graph)
 	}

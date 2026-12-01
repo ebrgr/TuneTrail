@@ -39,7 +39,7 @@ func TestEnrichmentViews212(t *testing.T) {
 				require.Equal(t, 200, response.Code)
 				body := response.Body.String()
 				if strings.HasPrefix(path, "/alpha?") {
-					clock := strings.SplitN(strings.SplitN(body, `class="listening-hours-svg"`, 2)[1], "</svg>", 2)[0]
+					clock := strings.SplitN(strings.SplitN(body, `class="listening-clock"`, 2)[1], "</div>", 2)[0]
 					require.Equal(t, 24, strings.Count(clock, "<line x1="))
 					require.Equal(t, state, strings.Contains(body, `class="metadata-graph"`))
 				}

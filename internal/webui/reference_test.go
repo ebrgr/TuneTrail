@@ -105,7 +105,7 @@ func TestUIReference(t *testing.T) {
 	}
 	// Descriptive fixtures are fictional and remain isolated to the reference database.
 	if err := s.Exec(`INSERT INTO metadata_sources VALUES(101,'manual','fixture'),(102,'musicbrainz','fixture');
- INSERT INTO descriptive_metadata(profile_id,occurrence_id,source_id,kind,value,observed_at) VALUES(1,1,102,'genre','Rock','2024'),(1,1,101,'recording_year','1985','2024'),(1,2,101,'genre','Jazz','2024'),(1,2,101,'recording_year','2021','2024');
+ INSERT INTO descriptive_metadata(profile_id,occurrence_id,source_id,kind,value,observed_at) VALUES(1,1,102,'genre','Rock','2024'),(1,1,101,'recording_year','1985','2024'),(1,2,101,'genre','Jazz','2024'),(1,2,101,'genre','Ambient','2024'),(1,2,101,'genre','Electronic','2024'),(1,2,101,'genre','Folk','2024'),(1,2,101,'recording_year','2021','2024');
  INSERT INTO descriptive_metadata(profile_id,release_id,source_id,kind,value,observed_at) VALUES(1,1,102,'tag','Instrumental','2024'),(1,1,102,'first_release_date','1985-03','2024'),(1,1,102,'release_date','2001-04-12','2024');
  INSERT INTO descriptive_metadata(profile_id,artist_id,source_id,kind,value,observed_at) VALUES(1,1,101,'artist_origin_country','BR','2024'),(1,1,102,'genre','Alternative','2024')`); err != nil {
 		t.Fatal(err)
