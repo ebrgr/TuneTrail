@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/ebrgr/TuneTrail/imagecache"
@@ -138,6 +139,23 @@ func (h *Pages) loadMedia(ctx context.Context, p *LivePage, kind string, id int3
 		p.Errors[block] = true
 		log.Printf("HTML media %s/%d %s failed: %v", kind, id, block, err)
 		return true
+	}
+	// Metadata is always read in the visited profile, even on empty admin pages.
+	if store, ok := h.store.(interface {
+		DescriptiveValues(context.Context, string, int32) ([]db.DescriptiveValue, error)
+	}); ok {
+		values, metadataErr := store.DescriptiveValues(ctx, kind, id)
+		if !fail("metadata", metadataErr) {
+			for _, value := range values {
+				switch value.Kind {
+				case "genre", "tag", "recording_year", "release_date", "first_release_date", "first_recording_date", "artist_origin_country":
+					m.Metadata = append(m.Metadata, value)
+					if (value.Kind == "genre" || value.Kind == "tag") && strings.HasPrefix(value.Source, "musicbrainz") {
+						m.MetadataMusicBrainz = true
+					}
+				}
+			}
+		}
 	}
 	o := db.GetItemsOpts{Page: 1, Limit: 11, Timeframe: p.Options.Timeframe}
 	q := url.Values{"period": {"all_time"}, kind + "_id": {strconv.FormatInt(int64(id), 10)}}

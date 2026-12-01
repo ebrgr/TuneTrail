@@ -63,6 +63,25 @@
       <a href="#graphs">{{tr "media.graphs" "Graphs"}}</a>
     </nav>
     <div class="media-reading-blocks">
+      <section class="media-metadata">
+        <h2 class="section-title">{{tr "metadata.heading" "Music metadata"}}</h2>
+        {{if index .Errors "metadata"}}
+          <p class="error">{{tr "metadata.unavailable" "Metadata unavailable."}}</p>
+        {{else if $media.Metadata}}
+          <dl>
+            {{range $media.Metadata}}
+              <dt>{{tr (printf "metadata.kind.%s" .Kind) .Kind}}</dt>
+              <dd>{{.Value}} <span>({{.Source}})</span></dd>
+            {{end}}
+          </dl>
+          {{if $media.MetadataMusicBrainz}}
+            <p>{{tr "metadata.credit" "Genres and tags from MusicBrainz are available under CC BY-NC-SA 3.0."}}
+              <a href="https://musicbrainz.org/doc/MusicBrainz_Database/License">MusicBrainz</a></p>
+          {{end}}
+        {{else}}
+          <p>{{tr "metadata.empty" "No music metadata available for this profile."}}</p>
+        {{end}}
+      </section>
       {{if ne $media.Kind "track"}}
         <section id="tracks" class="media-top-tracks" aria-label="{{tr "ui.top_tracks" "Top tracks"}}">
           <h2 class="section-title"><a href="{{$media.TopTracks.URL}}">{{tr "ui.top_tracks_arrow" "Top tracks →"}}</a></h2>

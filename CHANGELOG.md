@@ -4,7 +4,7 @@
 
 ### Added
 
-- View listening activity by hour on your profile (ISSUE-212).
+- View listening activity by hour and music metadata on your profile (ISSUE-212).
 
 ## [0.112] - 2026-11-30
 

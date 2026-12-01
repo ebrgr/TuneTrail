@@ -1,6 +1,9 @@
 package webui
 
-import "time"
+import (
+	"github.com/ebrgr/TuneTrail/internal/db"
+	"time"
+)
 
 // MediaPage contains public catalog metadata and statistics of the resolved profile.
 type MediaPage struct {
@@ -15,6 +18,8 @@ type MediaPage struct {
 	AlbumsURL, HistoryURL         string
 	AlbumsMore                    bool
 	Interest                      *InterestGraph
+	Metadata                      []db.DescriptiveValue
+	MetadataMusicBrainz           bool
 }
 
 // mediaAction carries the approved destination and its rendering metadata.
