@@ -93,6 +93,9 @@ func (s *Sqlite) ResolveNextEnrichmentChain(ctx context.Context, registry *enric
 			return true, err
 		}
 		for _, descriptor := range order {
+			if ingest.IsHistoricalEnrichment(ctx) && !s.enrichmentHistory.Load() {
+				return true, nil
+			}
 			provider, _ := registry.Provider(descriptor.ID)
 			// Subsonic obtains the same metadata while resolving identity, so avoid a second
 			// network lookup in this pass. Recovered legacy runs must still get a metadata pass.
@@ -325,7 +328,28 @@ func (s *Sqlite) runEnrichmentStep(ctx context.Context, c *enrichmentClaim, d en
 		}
 	}
 	attempt, cancel := context.WithTimeout(ctx, target.timeout)
-	result := p.Lookup(attempt, target.request)
+	waiting := false
+	observe := func(value bool) {
+		s.enrichmentMu.Lock()
+		defer s.enrichmentMu.Unlock()
+		if waiting == value {
+			return
+		}
+		waiting = value
+		if s.enrichmentWaiting == nil {
+			s.enrichmentWaiting = make(map[int32]map[string]int)
+		}
+		if s.enrichmentWaiting[c.profile] == nil {
+			s.enrichmentWaiting[c.profile] = make(map[string]int)
+		}
+		if value {
+			s.enrichmentWaiting[c.profile][d.ID]++
+		} else {
+			s.enrichmentWaiting[c.profile][d.ID]--
+		}
+	}
+	result := p.Lookup(ingest.WithWaitObserver(attempt, observe), target.request)
+	observe(false)
 	attemptErr := attempt.Err()
 	cancel()
 	if attemptErr != nil {
@@ -435,10 +459,14 @@ func (s *Sqlite) enrichmentPrior(ctx context.Context, c enrichmentClaim, exceptS
 func (s *Sqlite) claimEnrichment(ctx context.Context) (enrichmentClaim, error) {
 	var c enrichmentClaim
 	now := time.Now().Unix()
-	const due = `(state='pending' OR (state='working' AND lease_until<=?))`
+	const due = `((state='found' AND lease='metadata-retry' AND lease_until<=?1) OR state='pending' OR (state='working' AND lease_until<=?1) OR (state IN ('failed','found') AND (lease_until IS NULL OR lease_until<=?1) AND EXISTS(SELECT 1 FROM enrichment_provider_runs r WHERE r.receipt_id=enrichment_jobs.receipt_id AND r.state='failed' AND r.finished_at<=?1-60)))`
+	class := ` AND EXISTS (SELECT 1 FROM ingest_events e WHERE e.receipt_id=enrichment_jobs.receipt_id AND e.source_type='enrichment-history')`
+	if !ingest.IsHistoricalEnrichment(ctx) {
+		class = ` AND EXISTS (SELECT 1 FROM ingest_events e WHERE e.receipt_id=enrichment_jobs.receipt_id AND e.source_type<>'enrichment-history')`
+	}
 	// An idle poll must not compete with application writers for the SQLite lock.
 	var next string
-	err := s.db.QueryRowContext(ctx, `SELECT receipt_id FROM enrichment_jobs WHERE `+due+` ORDER BY rowid LIMIT 1`, now).Scan(&next)
+	err := s.db.QueryRowContext(ctx, `SELECT receipt_id FROM enrichment_jobs WHERE `+due+class+` ORDER BY rowid LIMIT 1`, now).Scan(&next)
 	if errors.Is(err, sql.ErrNoRows) {
 		return c, nil
 	}
@@ -448,12 +476,12 @@ func (s *Sqlite) claimEnrichment(ctx context.Context) (enrichmentClaim, error) {
 	lease := uuid.NewString()
 	err = s.withIngestWriter(ctx, func(tx *sql.Conn) error {
 		err := tx.QueryRowContext(ctx, `UPDATE enrichment_jobs SET
-        state=CASE WHEN attempts>=2 THEN 'failed' ELSE 'working' END,
-        lease=CASE WHEN attempts>=2 THEN NULL ELSE ? END,
-        lease_until=CASE WHEN attempts>=2 THEN NULL ELSE ? END,
-        attempts=attempts+(attempts<2)
-        WHERE receipt_id=? AND `+due+`
-        RETURNING receipt_id,coalesce(lease,'')`, lease, now+enrichmentLease, next, now).Scan(&c.receipt, &c.lease)
+        state=CASE WHEN state='working' AND attempts>=2 THEN 'failed' ELSE 'working' END,
+        lease=CASE WHEN state='working' AND attempts>=2 THEN NULL ELSE ?2 END,
+        lease_until=CASE WHEN state='working' AND attempts>=2 THEN NULL ELSE ?3 END,
+        attempts=CASE WHEN state IN ('failed','found') THEN 1 ELSE attempts+1 END
+        WHERE receipt_id=?4 AND `+due+`
+        RETURNING receipt_id,coalesce(lease,'')`, now, lease, now+enrichmentLease, next).Scan(&c.receipt, &c.lease)
 		if err != nil {
 			return err
 		}
@@ -867,6 +895,12 @@ func finishClaimedEnrichment(ctx context.Context, tx *sql.Conn, c enrichmentClai
 	}
 	n, err := result.RowsAffected()
 	if err != nil || n == 0 {
+		return err
+	}
+	// Keep partial successes resumable; metadata_retries identifies unfinished source work.
+	if _, err := tx.ExecContext(ctx, `UPDATE enrichment_jobs SET lease='metadata-retry',lease_until=?
+ WHERE receipt_id=? AND state='found' AND EXISTS(
+ SELECT 1 FROM metadata_retries WHERE profile_id=? AND occurrence_id=?)`, time.Now().Unix()+60, c.receipt, c.profile, c.occurrence); err != nil {
 		return err
 	}
 	return deleteSuccessfulRuns(ctx, tx, c.receipt)

@@ -329,8 +329,9 @@ type EnrichmentProviderSetting struct {
 	ID       string
 	Enabled  bool
 	Priority int
-	// GlobalEnabled is nil only for legacy callers that do not apply the global switch.
-	GlobalEnabled *bool
+	// HistoryEnabled and GlobalEnabled are optional only for legacy configuration callers.
+	HistoryEnabled *bool
+	GlobalEnabled  *bool
 }
 
 // EnrichmentSettings converts validated managed values into the registry mirror.
@@ -339,11 +340,12 @@ func EnrichmentSettings(values map[string]string) []EnrichmentProviderSetting {
 		values = managedDefaults
 	}
 	global := values["TUNETRAIL_ENRICHMENT_ENABLED"] == "true"
+	history := values["TUNETRAIL_ENRICHMENT_HISTORY_ENABLED"] == "true"
 	var out []EnrichmentProviderSetting
 	for _, p := range []struct{ key, id string }{{"NAVIDROME", "navidrome-subsonic"}, {"MUSICBRAINZ", "musicbrainz"}, {"LISTENBRAINZ", "listenbrainz"}} {
 		prefix := "TUNETRAIL_ENRICHMENT_" + p.key
 		priority, _ := strconv.Atoi(values[prefix+"_PRIORITY"])
-		out = append(out, EnrichmentProviderSetting{ID: p.id, Enabled: global && values[prefix+"_ENABLED"] == "true", Priority: priority, GlobalEnabled: &global})
+		out = append(out, EnrichmentProviderSetting{ID: p.id, Enabled: global && values[prefix+"_ENABLED"] == "true", Priority: priority, GlobalEnabled: &global, HistoryEnabled: &history})
 	}
 	return out
 }

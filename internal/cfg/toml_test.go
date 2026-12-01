@@ -306,6 +306,10 @@ allow_private_network = true
 force_tz = "UTC"
 [enrichment]
 enabled = true
+history_enabled = true
+navidrome_per_minute = 60
+musicbrainz_per_minute = 60
+listenbrainz_per_minute = 60
 navidrome_enabled = true
 navidrome_priority = 1
 navidrome_rate = 1

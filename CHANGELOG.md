@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- Listening history is enriched automatically with resumable processing, provider request limits, priority for new listens, and progress monitoring in the Health center (ISSUE-213)
+
 ## [0.113] - 2026-12-01
 
 ### Added

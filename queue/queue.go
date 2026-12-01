@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ebrgr/TuneTrail/internal/ingest"
 	"golang.org/x/time/rate"
 )
 
@@ -24,21 +25,22 @@ type request struct {
 }
 
 type RequestQueue struct {
-	client  *http.Client
-	limiter *rate.Limiter
-	queue   chan *request
-	wg      sync.WaitGroup
-	ctx     context.Context
-	cancel  context.CancelFunc
-	mu      sync.Mutex
-	stopped bool
-	pending map[*request]struct{}
+	client     *http.Client
+	limiter    *rate.Limiter
+	queue      chan *request
+	background chan *request
+	wg         sync.WaitGroup
+	ctx        context.Context
+	cancel     context.CancelFunc
+	mu         sync.Mutex
+	stopped    bool
+	pending    map[*request]struct{}
 }
 
 // NewRequestQueue creates a rate-limited queue whose pending requests can be cancelled.
 func NewRequestQueue(rps int, burst int) *RequestQueue {
 	ctx, cancel := context.WithCancel(context.Background())
-	q := &RequestQueue{client: &http.Client{Timeout: 10 * time.Second}, limiter: rate.NewLimiter(rate.Every(time.Second/time.Duration(rps)), burst), queue: make(chan *request, 100), ctx: ctx, cancel: cancel, pending: make(map[*request]struct{})}
+	q := &RequestQueue{client: &http.Client{Timeout: 10 * time.Second}, limiter: rate.NewLimiter(rate.Every(time.Second/time.Duration(rps)), burst), queue: make(chan *request, 100), background: make(chan *request, 100), ctx: ctx, cancel: cancel, pending: make(map[*request]struct{})}
 	q.start()
 	return q
 }
@@ -53,24 +55,31 @@ func (q *RequestQueue) finish(r *request, result RequestResult) {
 		if stop != nil {
 			stop()
 		}
+		ingest.ObserveWait(r.ctx, false)
 		r.result <- result
 	})
 }
 
 // EnqueueContext returns one result for success, caller cancellation or shutdown.
 func (q *RequestQueue) EnqueueContext(ctx context.Context, job func(context.Context, *http.Client) RequestResult) <-chan RequestResult {
+	ingest.ObserveWait(ctx, true)
 	r := &request{ctx: ctx, run: job, result: make(chan RequestResult, 1)}
 	q.mu.Lock()
 	if q.stopped {
 		q.mu.Unlock()
+		ingest.ObserveWait(ctx, false)
 		r.result <- RequestResult{Err: context.Canceled}
 		return r.result
 	}
 	q.pending[r] = struct{}{}
 	r.stop = context.AfterFunc(ctx, func() { q.finish(r, RequestResult{Err: ctx.Err()}) })
 	q.mu.Unlock()
+	target := q.queue
+	if ingest.IsHistoricalEnrichment(ctx) {
+		target = q.background
+	}
 	select {
-	case q.queue <- r:
+	case target <- r:
 	case <-ctx.Done():
 		q.finish(r, RequestResult{Err: ctx.Err()})
 	case <-q.ctx.Done():
@@ -93,40 +102,54 @@ func (q *RequestQueue) Enqueue(job RequestFunc) <-chan RequestResult {
 	})
 }
 
-// start dispatches only live work and uses cancellation for queued and running jobs.
+// start selects foreground work again after waiting for a slot, so a historical request
+// cannot reserve the next slot ahead of a resolver or a newly received listen.
 func (q *RequestQueue) start() {
 	q.wg.Add(1)
 	go func() {
 		defer q.wg.Done()
+		var held *request
 		for {
+			var r *request
 			select {
 			case <-q.ctx.Done():
 				return
-			case r := <-q.queue:
-				if err := q.ctx.Err(); err != nil {
-					q.finish(r, RequestResult{Err: err})
-					continue
-				}
-				if err := r.ctx.Err(); err != nil {
-					q.finish(r, RequestResult{Err: err})
-					continue
-				}
-				jobCtx, cancel := context.WithCancel(r.ctx)
-				stop := context.AfterFunc(q.ctx, cancel)
-				if err := q.limiter.Wait(jobCtx); err != nil {
-					stop()
-					cancel()
-					q.finish(r, RequestResult{Err: err})
-					continue
-				}
-				if err := jobCtx.Err(); err != nil {
-					stop()
-					cancel()
-					q.finish(r, RequestResult{Err: err})
-					continue
-				}
-				go func() { defer cancel(); defer stop(); q.finish(r, r.run(jobCtx, q.client)) }()
+			case r = <-q.queue:
+			default:
 			}
+			if r == nil && held != nil {
+				r, held = held, nil
+			}
+			if r == nil {
+				select {
+				case <-q.ctx.Done():
+					return
+				case r = <-q.queue:
+				case r = <-q.background:
+				}
+			}
+			if err := r.ctx.Err(); err != nil {
+				q.finish(r, RequestResult{Err: err})
+				continue
+			}
+			if err := q.limiter.Wait(q.ctx); err != nil {
+				return
+			}
+			if ingest.IsHistoricalEnrichment(r.ctx) {
+				select {
+				case foreground := <-q.queue:
+					held, r = r, foreground
+				default:
+				}
+			}
+			if err := r.ctx.Err(); err != nil {
+				q.finish(r, RequestResult{Err: err})
+				continue
+			}
+			ingest.ObserveWait(r.ctx, false)
+			jobCtx, cancel := context.WithCancel(r.ctx)
+			stop := context.AfterFunc(q.ctx, cancel)
+			go func(r *request) { defer cancel(); defer stop(); q.finish(r, r.run(jobCtx, q.client)) }(r)
 		}
 	}()
 }

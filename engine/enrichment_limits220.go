@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/ebrgr/TuneTrail/internal/enrichment"
+	"github.com/ebrgr/TuneTrail/internal/ingest"
 )
 
 // enrichmentLimit applies a separate request budget without changing the shared service budget.
@@ -20,21 +21,27 @@ type enrichmentLimit struct {
 
 // Do reserves a request slot before entering the shared MusicBrainz queue.
 func (l *enrichmentLimit) Do(ctx context.Context, job func(context.Context, *http.Client) ([]byte, error)) ([]byte, error) {
-	l.mu.Lock()
-	wait := time.Until(l.next)
-	if wait < 0 {
-		wait = 0
+	ingest.ObserveWait(ctx, true)
+	defer ingest.ObserveWait(ctx, false)
+	for {
+		l.mu.Lock()
+		wait := time.Until(l.next)
+		if wait <= 0 {
+			l.next = time.Now().Add(l.interval)
+			l.mu.Unlock()
+			ingest.ObserveWait(ctx, false)
+			return l.budget.Do(ctx, job)
+		}
+		l.mu.Unlock()
+		timer := time.NewTimer(wait)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return nil, ctx.Err()
+		case <-timer.C:
+		}
 	}
-	l.next = time.Now().Add(wait + l.interval)
-	l.mu.Unlock()
-	timer := time.NewTimer(wait)
-	defer timer.Stop()
-	select {
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	case <-timer.C:
-	}
-	return l.budget.Do(ctx, job)
+
 }
 
 // enrichmentTimeout limits one lookup without affecting other consumers of a service.
@@ -61,9 +68,23 @@ func enrichmentNumber(values map[string]string, key string, fallback int) int {
 
 // musicBrainzEnrichmentBudget adds a separate limit only when explicitly configured.
 func musicBrainzEnrichmentBudget(values map[string]string, budget enrichment.Budget) enrichment.Budget {
-	n, err := strconv.Atoi(values["TUNETRAIL_ENRICHMENT_MUSICBRAINZ_RATE"])
-	if err != nil || n <= 0 {
+	n, _ := strconv.Atoi(values["TUNETRAIL_ENRICHMENT_MUSICBRAINZ_RATE"])
+	interval := time.Duration(0)
+	if n > 0 {
+		interval = time.Second / time.Duration(n)
+	}
+	interval = enrichmentInterval(values, "MUSICBRAINZ", interval)
+	if interval == 0 {
 		return budget
 	}
-	return &enrichmentLimit{budget: budget, interval: time.Second / time.Duration(n)}
+	return &enrichmentLimit{budget: budget, interval: interval}
+}
+
+// enrichmentInterval combines the per-second service rate with a paced per-minute ceiling.
+func enrichmentInterval(values map[string]string, provider string, interval time.Duration) time.Duration {
+	n, err := strconv.Atoi(values["TUNETRAIL_ENRICHMENT_"+provider+"_PER_MINUTE"])
+	if err == nil && n > 0 && time.Minute/time.Duration(n) > interval {
+		return time.Minute / time.Duration(n)
+	}
+	return interval
 }

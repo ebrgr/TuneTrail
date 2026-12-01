@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"sync"
 	"time"
 
 	"github.com/ebrgr/TuneTrail/internal/cfg"
@@ -23,7 +24,7 @@ func enrichmentRegistry(ctx context.Context, mbzc mbz.MusicBrainzCaller) *enrich
 	values := cfg.StartupManagedSettings()
 	var subsonic enrichment.Provider
 	if cfg.SubsonicEnabled() {
-		client, err := enrichment.NewSubsonic(cfg.SubsonicUrl(), cfg.SubsonicParams(), cfg.UserAgent(), time.Duration(enrichmentNumber(values, "NAVIDROME_TIMEOUT", 5))*time.Second, time.Second/time.Duration(enrichmentNumber(values, "NAVIDROME_RATE", 1)))
+		client, err := enrichment.NewSubsonic(cfg.SubsonicUrl(), cfg.SubsonicParams(), cfg.UserAgent(), time.Duration(enrichmentNumber(values, "NAVIDROME_TIMEOUT", 5))*time.Second, enrichmentInterval(values, "NAVIDROME", time.Second/time.Duration(enrichmentNumber(values, "NAVIDROME_RATE", 1))))
 		if err == nil {
 			subsonic = client
 		} else {
@@ -34,7 +35,7 @@ func enrichmentRegistry(ctx context.Context, mbzc mbz.MusicBrainzCaller) *enrich
 	_ = registry.Register(enrichment.SubsonicDescriptor, subsonic)
 	// Relay approval is per receipt and may change without restarting the engine.
 	lb := enrichment.NewListenBrainz(cfg.UserAgent(), nil)
-	lb.SetLimits(time.Duration(enrichmentNumber(values, "LISTENBRAINZ_TIMEOUT", 5))*time.Second, time.Second/time.Duration(enrichmentNumber(values, "LISTENBRAINZ_RATE", 1)))
+	lb.SetLimits(time.Duration(enrichmentNumber(values, "LISTENBRAINZ_TIMEOUT", 5))*time.Second, enrichmentInterval(values, "LISTENBRAINZ", time.Second/time.Duration(enrichmentNumber(values, "LISTENBRAINZ_RATE", 1))))
 	_ = registry.Register(enrichment.ListenBrainzDescriptor, enrichment.NewListenBrainzProvider(lb))
 	// The resolver and every MusicBrainz provider draw from the one queue of the real client.
 	if budget, ok := mbzc.(enrichment.Budget); ok {
@@ -91,8 +92,36 @@ func startEnrichment(ctx context.Context, store any, mbzc mbz.MusicBrainzCaller)
 		close(done)
 		return done
 	}
+	var workers sync.WaitGroup
+	workers.Add(1)
+	if history, ok := store.(interface {
+		QueueHistoricalEnrichment(context.Context) (bool, error)
+		ResolveNextHistoricalEnrichmentChain(context.Context, *enrichment.Registry) (bool, error)
+	}); ok {
+		workers.Add(1)
+		go func() {
+			defer workers.Done()
+			ticker := time.NewTicker(time.Second)
+			defer ticker.Stop()
+			for ctx.Err() == nil {
+				found, err := history.ResolveNextHistoricalEnrichmentChain(ctx, registry)
+				if err == nil && !found {
+					_, err = history.QueueHistoricalEnrichment(ctx)
+				}
+				if err != nil && ctx.Err() == nil {
+					logger.FromContext(ctx).Warn().Msg("Historical enrichment could not be stored")
+				}
+				select {
+				case <-ctx.Done():
+					return
+				case <-ticker.C:
+				}
+			}
+		}()
+	}
+	go func() { workers.Wait(); close(done) }()
 	go func() {
-		defer close(done)
+		defer workers.Done()
 		timer := time.NewTicker(time.Second)
 		defer timer.Stop()
 		for ctx.Err() == nil {

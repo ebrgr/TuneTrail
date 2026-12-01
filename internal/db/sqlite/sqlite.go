@@ -25,10 +25,16 @@ type Sqlite struct {
 	ingestAlertMu        sync.Mutex
 	ingestAlerts         map[ingestAlertKey]time.Time
 	enrichmentReady      atomic.Bool
+	enrichmentHistory    atomic.Bool
+	historyMu            sync.Mutex
+	historyProfile       int32
+	historyOccurrence    int64
+	historyScanAfter     time.Time
 	// enrichmentSourceLabels maps each provider id of this process to the source label it writes;
 	// enrichmentInstances holds the current instance per source label. Both are set when the
 	// enrichment registry is configured, so the health center can compute "sem dado" at read time.
 	enrichmentMu           sync.RWMutex
+	enrichmentWaiting      map[int32]map[string]int
 	enrichmentSourceLabels map[string]string
 	enrichmentInstances    map[string]string
 	enrichmentDefaults     map[string]cfg.EnrichmentProviderSetting

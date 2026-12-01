@@ -3,6 +3,7 @@ package enrichment
 import (
 	"context"
 	"encoding/json"
+	"github.com/ebrgr/TuneTrail/internal/ingest"
 	"io"
 	"net/http"
 	"net/url"
@@ -12,7 +13,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/ebrgr/TuneTrail/internal/ingest"
 	"github.com/ebrgr/TuneTrail/internal/relay"
 	"github.com/google/uuid"
 )
@@ -145,6 +145,8 @@ func (c *ListenBrainz) fetch(ctx context.Context, token string, key listenBrainz
 		return cachedListenBrainzMatch{}, false
 	}
 	if wait := time.Until(c.next); wait > 0 {
+		ingest.ObserveWait(ctx, true)
+		defer ingest.ObserveWait(ctx, false)
 		timer := time.NewTimer(wait)
 		defer timer.Stop()
 		select {
@@ -153,6 +155,7 @@ func (c *ListenBrainz) fetch(ctx context.Context, token string, key listenBrainz
 			return cachedListenBrainzMatch{}, false
 		}
 	}
+	ingest.ObserveWait(ctx, false)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.endpoint+"?"+key.query, nil)
 	if err != nil {
 		return cachedListenBrainzMatch{}, false

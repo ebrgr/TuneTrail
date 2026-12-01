@@ -44,7 +44,7 @@ func (s *Sqlite) SyncEnrichmentProviderSettings(ctx context.Context, settings []
 			}
 		}
 	}
-	return s.withIngestWriter(ctx, func(tx *sql.Conn) error {
+	err := s.withIngestWriter(ctx, func(tx *sql.Conn) error {
 		seen := make(map[string]bool, len(settings))
 		for _, setting := range settings {
 			if setting.ID == "" || setting.Priority < 0 || seen[setting.ID] {
@@ -65,6 +65,10 @@ func (s *Sqlite) SyncEnrichmentProviderSettings(ctx context.Context, settings []
 		}
 		return nil
 	})
+	if err == nil && len(settings) > 0 && settings[0].HistoryEnabled != nil && settings[0].GlobalEnabled != nil {
+		s.enrichmentHistory.Store(*settings[0].HistoryEnabled && *settings[0].GlobalEnabled)
+	}
+	return err
 }
 
 // enrichmentProviderState pairs a descriptor with the process's availability for it and, when the
@@ -204,6 +208,17 @@ func (s *Sqlite) configureEnrichment(ctx context.Context, choices map[string]cfg
 			_, _ = s.db.ExecContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)")
 		}
 		s.enrichmentReady.Store(true)
+		history := true
+		for _, choice := range choices {
+			if choice.HistoryEnabled != nil {
+				history = *choice.HistoryEnabled
+				if choice.GlobalEnabled != nil {
+					history = history && *choice.GlobalEnabled
+				}
+			}
+			break
+		}
+		s.enrichmentHistory.Store(history)
 		// Keep the source labels and instances of this process for the health-center "sem dado"
 		// computation. Availability can change at runtime through SetEnrichmentProvider, so the
 		// enabled and available flags stay in the registry rows and are read at query time.

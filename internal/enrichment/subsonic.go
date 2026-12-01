@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/ebrgr/TuneTrail/internal/ingest"
+	"golang.org/x/time/rate"
 	"io"
 	"math"
 	"net/http"
@@ -17,7 +19,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/ingest"
 	"github.com/google/uuid"
 )
 
@@ -38,7 +39,7 @@ type Subsonic struct {
 	timeout   time.Duration
 	interval  time.Duration
 	mu        sync.Mutex
-	next      time.Time
+	limiter   *rate.Limiter
 	cache     map[string]cachedResult
 }
 
@@ -58,7 +59,7 @@ func NewSubsonic(endpoint, params, userAgent string, timeout, interval time.Dura
 	u.Path = strings.TrimRight(u.Path, "/")
 	fingerprint := sha256.Sum256([]byte(u.String() + "\x00" + auth.Encode()))
 	return &Subsonic{endpoint: u.String(), params: auth, instance: hex.EncodeToString(fingerprint[:]), userAgent: userAgent,
-		timeout: timeout, interval: interval, cache: make(map[string]cachedResult),
+		timeout: timeout, interval: interval, limiter: rate.NewLimiter(rate.Every(interval), 1), cache: make(map[string]cachedResult),
 		client: &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}, nil
 }
 
@@ -141,21 +142,13 @@ type subsonicResponse struct {
 // call serializes rate reservations and bounds both time and response size.
 func (c *Subsonic) call(ctx context.Context, endpoint string, args url.Values) (subsonicResponse, error) {
 	var result subsonicResponse
-	c.mu.Lock()
-	now := time.Now()
-	start := c.next
-	if start.Before(now) {
-		start = now
+	ingest.ObserveWait(ctx, true)
+	defer ingest.ObserveWait(ctx, false)
+	// Canceled waits release their reservations instead of pushing later retries further away.
+	if err := c.limiter.Wait(ctx); err != nil {
+		return result, err
 	}
-	c.next = start.Add(c.interval)
-	c.mu.Unlock()
-	timer := time.NewTimer(time.Until(start))
-	defer timer.Stop()
-	select {
-	case <-ctx.Done():
-		return result, ctx.Err()
-	case <-timer.C:
-	}
+	ingest.ObserveWait(ctx, false)
 	form := url.Values{}
 	for k, values := range c.params {
 		form[k] = append([]string(nil), values...)

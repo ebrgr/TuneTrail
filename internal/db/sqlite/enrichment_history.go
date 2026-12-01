@@ -1,0 +1,115 @@
+package sqlite
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/ebrgr/TuneTrail/internal/enrichment"
+	"github.com/ebrgr/TuneTrail/internal/ingest"
+)
+
+const historicalSource = "enrichment-history"
+
+// QueueHistoricalEnrichment scans a bounded keyset outside the writer lock. The deterministic
+// receipt links an existing listen as a duplicate, never as a newly accepted ingestion. It
+// is the durable checkpoint, including for archive restores which have no ingest receipt.
+// Only one occurrence is admitted per call; the worker drains it before scanning further.
+func (s *Sqlite) QueueHistoricalEnrichment(ctx context.Context) (bool, error) {
+	if !s.enrichmentHistory.Load() {
+		return false, nil
+	}
+	var available bool
+	if err := s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM enrichment_providers WHERE enabled=1 AND available=1 AND (eligibility='configured' OR eligibility='profile-relay' AND EXISTS(SELECT 1 FROM relay_destinations WHERE awaiting_approval=0 AND token<>'' AND url=? AND (pause_class IS NULL OR paused_until<=unixepoch()))))`, enrichment.ListenBrainzBase).Scan(&available); err != nil || !available {
+		return false, err
+	}
+	s.historyMu.Lock()
+	defer s.historyMu.Unlock()
+	if time.Now().Before(s.historyScanAfter) {
+		return false, nil
+	}
+	var profile int32
+	var occurrence int64
+	err := s.db.QueryRowContext(ctx, `SELECT DISTINCT profile_id,track_id FROM listens
+ WHERE (profile_id,track_id)>(?1,?2)
+ ORDER BY profile_id,track_id LIMIT 1`, s.historyProfile, s.historyOccurrence).Scan(&profile, &occurrence)
+	if errors.Is(err, sql.ErrNoRows) {
+		s.historyProfile, s.historyOccurrence = 0, 0
+		s.historyScanAfter = time.Now().Add(time.Minute)
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	s.historyProfile, s.historyOccurrence = profile, occurrence
+	// Existing foreground work covers this occurrence too. Never create another historical job.
+	var exists bool
+	if err := s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM ingest_events e JOIN enrichment_jobs j USING(receipt_id) WHERE e.profile_id=? AND e.occurrence_id=? AND j.state<>'disabled')`, profile, occurrence).Scan(&exists); err != nil || exists {
+		return true, err
+	}
+	receipt := fmt.Sprintf("history:%d:%d", profile, occurrence)
+	err = s.withIngestWriter(ctx, func(tx *sql.Conn) error {
+		if !s.enrichmentHistory.Load() {
+			return nil
+		}
+		// Recheck under the lock so admission racing with the scan wins without duplicate work.
+		var eligible bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM enrichment_providers WHERE enabled=1 AND available=1 AND (eligibility='configured' OR eligibility='profile-relay' AND EXISTS(SELECT 1 FROM relay_destinations WHERE profile_id=? AND awaiting_approval=0 AND token<>'' AND url=? AND (pause_class IS NULL OR paused_until<=unixepoch()))))`, profile, enrichment.ListenBrainzBase).Scan(&eligible); err != nil || !eligible {
+			return err
+		}
+		var covered bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM ingest_events e JOIN enrichment_jobs j USING(receipt_id) WHERE e.profile_id=? AND e.occurrence_id=? AND j.state<>'disabled')`, profile, occurrence).Scan(&covered); err != nil || covered {
+			return err
+		}
+		var event, title, artist, release string
+		var stamp, recording int64
+		err := tx.QueryRowContext(ctx, `SELECT l.event_id,l.listened_at,o.recording_id,coalesce(o.presented_title,(SELECT alias FROM track_aliases WHERE track_id=o.id ORDER BY is_primary DESC,alias LIMIT 1),''),
+   coalesce((SELECT group_concat(name, ' / ') FROM (SELECT name FROM occurrence_credits WHERE occurrence_id=o.id ORDER BY position)),
+   (SELECT group_concat(alias, ' / ') FROM artist_tracks a JOIN artist_aliases n ON n.artist_id=a.artist_id AND n.is_primary=1 WHERE a.track_id=o.id),''),
+   coalesce((SELECT alias FROM release_aliases WHERE release_id=o.release_id ORDER BY is_primary DESC,alias LIMIT 1),'')
+   FROM listens l JOIN occurrences o ON o.id=l.track_id WHERE l.profile_id=? AND l.track_id=? LIMIT 1`, profile, occurrence).Scan(&event, &stamp, &recording, &title, &artist, &release)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		var namesJSON string
+		if err := tx.QueryRowContext(ctx, `SELECT json_group_array(name) FROM (
+ SELECT name FROM occurrence_credits WHERE occurrence_id=?1
+ UNION SELECT n.alias FROM artist_tracks a JOIN artist_aliases n ON n.artist_id=a.artist_id AND n.is_primary=1 WHERE a.track_id=?1
+ AND NOT EXISTS(SELECT 1 FROM occurrence_credits WHERE occurrence_id=?1)
+ )`, occurrence).Scan(&namesJSON); err != nil {
+			return err
+		}
+		var names []string
+		if err := json.Unmarshal([]byte(namesJSON), &names); err != nil {
+			return err
+		}
+		snapshot, err := json.Marshal(ingest.Snapshot{Title: title, Artist: artist, ArtistNames: names, Release: release})
+		if err != nil {
+			return err
+		}
+		integration := fmt.Sprintf("history:%d", profile)
+		if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO integrations(id,profile_id,source_type,display_name,created_at) VALUES(?,?,?,'Listening history',unixepoch())`, integration, profile, historicalSource); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO ingest_events(receipt_id,profile_id,source_instance_id,schema_version,source_type,adapter_version,batch_id,item_ordinal,operation,received_at,listened_at,time_precision,time_semantics,original_snapshot,snapshot_digest,digest_version,state,identity_status,resolution_version,event_id,occurrence_id,recording_id,relay_admission_generation)
+   VALUES(?,?,?,1,?,'1',?,0,'enrichment',unixepoch(),?,'second','unknown',?,?,'history-v1','duplicate','resolved',1,?,?,?,(SELECT generation FROM relay_destinations WHERE profile_id=? AND awaiting_approval=0 AND url=? AND token<>''))`, receipt, profile, integration, historicalSource, receipt, stamp, string(snapshot), receipt, event, occurrence, recording, profile, enrichment.ListenBrainzBase); err != nil {
+			return err
+		}
+		return reopenEnrichmentJob(ctx, tx, receipt)
+	})
+	return true, err
+}
+
+// ResolveNextHistoricalEnrichmentChain shares all fencing and absence rules with live work.
+func (s *Sqlite) ResolveNextHistoricalEnrichmentChain(ctx context.Context, registry *enrichment.Registry) (bool, error) {
+	if !s.enrichmentHistory.Load() {
+		return false, nil
+	}
+	return s.ResolveNextEnrichmentChain(ingest.WithHistoricalEnrichment(ctx), registry)
+}

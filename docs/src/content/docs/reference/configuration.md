@@ -33,6 +33,8 @@ All settings below have corresponding environment variables named `TUNETRAIL_ENR
 | `conf.toml` key under `[enrichment]` | Default | Meaning |
 | --- | --- | --- |
 | `enabled` | `true` | Global enrichment switch |
+| `history_enabled` | `true` | Automatically enrich existing history; turn off to pause the batch without stopping new listens |
+| `navidrome_per_minute`, `musicbrainz_per_minute`, `listenbrainz_per_minute` | `60` | Paced request ceiling per provider, 1–6000 per minute, within the service rate |
 | `navidrome_enabled`, `musicbrainz_enabled`, `listenbrainz_enabled` | `true` | Per-source switch |
 | `navidrome_priority`, `musicbrainz_priority`, `listenbrainz_priority` | `100`, `150`, `200` | Order in both chains; lower comes first |
 | `navidrome_rate`, `listenbrainz_rate` | `1` | Maximum enrichment requests per second, 1–100 |
@@ -62,7 +64,9 @@ The home hides decades with no listens, while the decade ranking keeps the stand
 
 Country names can include decorative local 4×3 SVG flags from [flag-icons 7.6.0](https://github.com/lipis/flag-icons/tree/0d8909b00aa8418802a5abf2afa82356b129a7ef), licensed under [MIT](https://github.com/lipis/flag-icons/blob/0d8909b00aa8418802a5abf2afa82356b129a7ef/LICENSE). Only the referenced flag is requested by the browser; no CDN or flag stylesheet is used. Unknown country codes have no flag. Exact provenance and the license are included with the assets in the repository.
 
-With enrichment disabled, the home and category rankings show a short notice instead of those metadata charts. Administrators also get a link to **Metadata sources** in server configuration. The notice follows the running server's applied setting. Existing imported history may have no metadata: file import does not currently schedule historical enrichment (ISSUE-213).
+With enrichment disabled, the home and category rankings show a short notice instead of those metadata charts. Administrators also get a link to **Metadata sources** in server configuration. The notice follows the running server's applied setting. Existing history, including TuneTrail JSON restores and other importers, is enriched automatically while enrichment and historical processing are enabled. The Health center shows completed and pending tracks, failures, provider availability and waits for the request budget for the authorized profile. Counts refer to distinct catalog occurrences, so repeated listens share the same historical work.
+
+Historical requests have lower priority than new listens and the resolver in the shared MusicBrainz queue. Jobs resume after a restart; transient failures, including queue timeouts, retry after a one-minute backoff. Conclusive missing answers remain marked and are only queried again through the existing explicit reconsult action. Pause or resume history in **Server configuration → Metadata sources**; disabling enrichment also stops the batch. A lookup already running may finish, but disabled sources cannot commit their response. Rate ceilings and timeouts apply after restart; switches apply when saved. No action is needed after importing history.
 
 ## Optional `conf.toml`
 

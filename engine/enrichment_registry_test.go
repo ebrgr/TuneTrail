@@ -5,6 +5,7 @@ import (
 	"context"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/ebrgr/TuneTrail/internal/cfg"
 	"github.com/ebrgr/TuneTrail/internal/enrichment"
@@ -75,5 +76,57 @@ func TestEnrichmentRegistrySharesTheMusicBrainzQueue(t *testing.T) {
 	require.True(t, enabled.Available(enrichment.MusicBrainzDescriptor.ID))
 	budget, ok := enabled.Budget(enrichment.BudgetMusicBrainz)
 	require.True(t, ok)
-	require.Same(t, client, budget, "the default uses the shared queue without another limit")
+	limited, ok := budget.(*enrichmentLimit)
+	require.True(t, ok, "the per-minute ceiling wraps the shared budget")
+	require.Same(t, client, limited.budget, "all requests still use the same MusicBrainz queue")
+}
+
+// concurrentHistoryFixture holds the historical source while the foreground worker continues.
+type concurrentHistoryFixture struct {
+	history chan struct{}
+	live    chan struct{}
+}
+
+func (f *concurrentHistoryFixture) ConfigureEnrichmentProviders(context.Context, *enrichment.Registry) error {
+	return nil
+}
+func (f *concurrentHistoryFixture) ResolveNextEnrichmentChain(ctx context.Context, _ *enrichment.Registry) (bool, error) {
+	select {
+	case <-ctx.Done():
+		return false, ctx.Err()
+	case <-f.history:
+	}
+	select {
+	case f.live <- struct{}{}:
+	default:
+	}
+	return false, nil
+}
+func (f *concurrentHistoryFixture) QueueHistoricalEnrichment(context.Context) (bool, error) {
+	return false, nil
+}
+func (f *concurrentHistoryFixture) ResolveNextHistoricalEnrichmentChain(ctx context.Context, _ *enrichment.Registry) (bool, error) {
+	close(f.history)
+	<-ctx.Done()
+	return false, ctx.Err()
+}
+
+// TestHistoricalWorkerNeverSerializesNewListens proves network waits stay outside the live worker.
+func TestHistoricalWorkerNeverSerializesNewListens(t *testing.T) {
+	f := &concurrentHistoryFixture{history: make(chan struct{}), live: make(chan struct{}, 1)}
+	ctx, cancel := context.WithCancel(t.Context())
+	done := startEnrichment(ctx, f, &mbz.MbzErrorCaller{})
+	select {
+	case <-f.live:
+	case <-time.After(time.Second):
+		cancel()
+		<-done
+		t.Fatal("new listens waited for the historical source")
+	}
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("enrichment workers failed to stop")
+	}
 }

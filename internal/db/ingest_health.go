@@ -8,6 +8,7 @@ import (
 
 // IngestHealthStore provides profile diagnostics and manual recovery.
 type IngestHealthStore interface {
+	EnrichmentProgress(context.Context, int32) (EnrichmentProgress, error)
 	IngestHealth(context.Context, int32, ...int) (IngestHealth, error)
 	IngestInbox(context.Context, int32, *int64, time.Time, time.Time) ([]IngestInboxGroup, error)
 	ReprocessIngest(context.Context, int32, int32, string) error
