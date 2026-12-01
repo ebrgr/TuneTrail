@@ -356,7 +356,13 @@ func (s *Sqlite) DeleteAlbum(ctx context.Context, id int32) error {
 	if id <= 0 {
 		return db.ErrInvalidInput
 	}
-	result, err := s.db.ExecContext(ctx, `DELETE FROM releases WHERE id=?`, id)
+	// Retire empty historical identities atomically with the catalog cascades.
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	result, err := tx.ExecContext(ctx, `DELETE FROM releases WHERE id=?`, id)
 	if err != nil {
 		return err
 	}
@@ -367,7 +373,10 @@ func (s *Sqlite) DeleteAlbum(ctx context.Context, id int32) error {
 	if n == 0 {
 		return db.ErrNotFound
 	}
-	return nil
+	if err := deleteHistoricalIntegrations(ctx, tx, 0); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // DeleteAlbumAlias never removes a primary alias or reports success for a missing alias.

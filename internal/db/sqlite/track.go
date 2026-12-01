@@ -490,6 +490,10 @@ func (s *Sqlite) DeleteTrack(ctx context.Context, id int32) error {
 	if n == 0 {
 		return db.ErrNotFound
 	}
+	// Catalog cascades can remove the last historical receipt of several profiles.
+	if err := deleteHistoricalIntegrations(ctx, tx, 0); err != nil {
+		return err
+	}
 	return tx.Commit()
 }
 

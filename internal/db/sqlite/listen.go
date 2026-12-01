@@ -74,6 +74,9 @@ func (s *Sqlite) DeleteListen(ctx context.Context, trackId int32, listenedAt tim
 	if n > 1 {
 		return db.ErrConflict
 	}
+	if err := deleteHistoricalIntegrations(ctx, tx, profile); err != nil {
+		return err
+	}
 	return tx.Commit()
 }
 
@@ -83,8 +86,13 @@ func (s *Sqlite) DeleteListenEvent(ctx context.Context, event string) error {
 	if profile <= 0 || event == "" {
 		return db.ErrInvalidInput
 	}
-	// The event cascade removes its receipts and relay work in the same statement.
-	result, err := s.db.ExecContext(ctx, `DELETE FROM listens WHERE profile_id=? AND event_id=?`, profile, event)
+	// Keep event cascades and historical-identity cleanup in one transaction.
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	result, err := tx.ExecContext(ctx, `DELETE FROM listens WHERE profile_id=? AND event_id=?`, profile, event)
 	if err != nil {
 		return err
 	}
@@ -95,7 +103,10 @@ func (s *Sqlite) DeleteListenEvent(ctx context.Context, event string) error {
 	if n == 0 {
 		return db.ErrNotFound
 	}
-	return nil
+	if err := deleteHistoricalIntegrations(ctx, tx, profile); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // listenRow is an intermediate scan target used to decouple the main rows

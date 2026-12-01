@@ -33,6 +33,22 @@ func deleteShadowIntegrations(ctx context.Context, tx *sql.Tx, profile int32) er
 		query += ` AND profile_id=?`
 		args = append(args, profile)
 	}
+	if _, err := tx.ExecContext(ctx, query, args...); err != nil {
+		return err
+	}
+	return deleteHistoricalIntegrations(ctx, tx, profile)
+}
+
+// deleteHistoricalIntegrations retires only empty identities owned by the historical worker.
+// It runs in the listen-deletion transaction, after the existing event/job cascades have fired.
+func deleteHistoricalIntegrations(ctx context.Context, tx *sql.Tx, profile int32) error {
+	query := `DELETE FROM integrations WHERE source_type='enrichment-history' AND id='history:'||profile_id
+ AND NOT EXISTS(SELECT 1 FROM ingest_events e WHERE e.profile_id=integrations.profile_id AND e.source_instance_id=integrations.id)`
+	var args []any
+	if profile != 0 {
+		query += ` AND profile_id=?`
+		args = append(args, profile)
+	}
 	_, err := tx.ExecContext(ctx, query, args...)
 	return err
 }

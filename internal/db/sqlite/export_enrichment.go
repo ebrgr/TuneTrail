@@ -96,7 +96,8 @@ func singleExportClaim(values []models.MBIDDeclaration) (exportDeclaration, bool
 	return exportDeclaration{id: first.MBID, source: first.Source, at: first.DeclaredAt}, true
 }
 
-// applyExportDeclarations reads each page in batches and overlays claims per event.
+// applyExportDeclarations reads received observations and overlays claims per event, excluding
+// internal enrichment snapshots that carry catalog text rather than received evidence.
 func applyExportDeclarations(ctx context.Context, tx *sql.Tx, profile int32, items []*db.ExportItem) error {
 	if len(items) == 0 {
 		return nil
@@ -116,7 +117,7 @@ func applyExportDeclarations(ctx context.Context, tx *sql.Tx, profile int32, ite
 	// The recorded correction only realigns received artist IDs with the corrected credit (ISSUE-193).
 	rows, err := tx.QueryContext(ctx, `SELECT e.event_id,e.original_snapshot,e.received_at,coalesce(n.result,'')
 		FROM ingest_events e LEFT JOIN ingest_normalizations n ON n.receipt_id=e.receipt_id AND n.received_used=0
-		WHERE e.profile_id=? AND e.event_id IN (SELECT value FROM json_each(?))`, profile, string(encoded))
+		WHERE e.profile_id=? AND e.source_type<>'enrichment-history' AND e.event_id IN (SELECT value FROM json_each(?))`, profile, string(encoded))
 	if err != nil {
 		return err
 	}

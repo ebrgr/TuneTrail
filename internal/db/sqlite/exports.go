@@ -12,6 +12,7 @@ import (
 
 // exportPageQuery seeks one profile's events in event_id order. The insertion boundary is the row key of
 // listens (export_sequence), so it filters without a join; TestExportPagePlan guards the seek (ISSUE-206).
+// Internal enrichment checkpoints are not evidence of how a listen was ingested.
 const exportPageQuery = `
 	SELECT l.event_id, COALESCE(a.source_event_id,l.event_id),
 	       COALESCE(a.namespace,n.namespace), n.namespace, COALESCE(a.origin,l.origin),
@@ -23,6 +24,7 @@ const exportPageQuery = `
 	               'resolution_version',e.resolution_version,'decision',e.duplicate_decision,
 	               'reason_codes',json(e.reason_codes)))
 	           FROM ingest_events e WHERE (e.profile_id,e.event_id)=(l.profile_id,l.event_id)
+ AND e.source_type<>'enrichment-history'
 	       )),
 	       l.listened_at, l.client, o.id, o.recording_id, o.presented_title, o.legacy_track_id,
 	       COALESCE(o.track_mbid,''), COALESCE(o.disc_number,0), COALESCE(o.track_number,0),

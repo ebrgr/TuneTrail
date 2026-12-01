@@ -91,7 +91,7 @@ func (s *Sqlite) healthFailures(ctx context.Context, profile int32) ([]db.Ingest
 
 const healthSourcePageSize = 100
 
-// healthSourcesSQL uses one row per source dimension, with the live state of its last receipt.
+// healthSourcesSQL uses one row per ingestion source dimension, excluding internal checkpoints.
 func healthSourcesSQL() string {
 	delivery, join := healthDeliverySQL()
 	return `SELECT coalesce(nullif(i.display_name,''),x.source_instance_id),x.source,x.client,x.received_at,e.time_precision,
@@ -99,7 +99,7 @@ func healthSourcesSQL() string {
 		FROM ingest_source_summary x
 		CROSS JOIN ingest_events e ON e.profile_id=x.profile_id AND e.receipt_id=x.receipt_id
 		JOIN integrations i ON i.profile_id=x.profile_id AND i.id=x.source_instance_id
-		` + join + ` WHERE x.profile_id=? ORDER BY x.received_at DESC,x.receipt_id DESC LIMIT 101 OFFSET ?`
+		` + join + ` WHERE x.profile_id=? AND e.source_type<>'enrichment-history' ORDER BY x.received_at DESC,x.receipt_id DESC LIMIT 101 OFFSET ?`
 }
 
 // healthSources projects the latest receipt per integration, format and client.
@@ -132,7 +132,7 @@ const healthDecisionsSQL = `SELECT e.duplicate_decision,
 		CASE json_type(e.evidence,'$.recording_mbid_match') WHEN 'true' THEN '1' WHEN 'false' THEN '0' ELSE '' END,
 		CASE json_type(e.evidence,'$.musicbrainz.release_title_differs') WHEN 'true' THEN '1' WHEN 'false' THEN '0' ELSE '' END,
 		e.external_id_trusted,coalesce(e.resolved_at,e.received_at)
-		FROM ingest_events e WHERE e.profile_id=? AND e.duplicate_decision IS NOT NULL
+		FROM ingest_events e WHERE e.profile_id=? AND e.source_type<>'enrichment-history' AND e.duplicate_decision IS NOT NULL
 		ORDER BY coalesce(e.resolved_at,e.received_at) DESC,e.receipt_id DESC LIMIT 25`
 
 // healthDecisions reads the newest twenty-five decisions for the selected profile.

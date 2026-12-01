@@ -416,5 +416,11 @@ func (s *Sqlite) ApplyCatalogMutation(ctx context.Context, p db.CatalogPlan) err
 	if err != nil {
 		return staleWriteConflict(fmt.Errorf("catalog operation: %w", err))
 	}
+	// Confirmed deletes use the same historical-identity cleanup as direct catalog deletion.
+	if p.Action == "delete" {
+		if err := deleteHistoricalIntegrations(ctx, tx, 0); err != nil {
+			return staleWriteConflict(err)
+		}
+	}
 	return staleWriteConflict(tx.Commit())
 }
