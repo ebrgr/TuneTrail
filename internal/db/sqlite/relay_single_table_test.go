@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"net/netip"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/db"
 	"github.com/ebrgr/TuneTrail/internal/enrichment"
 	"github.com/ebrgr/TuneTrail/internal/ingest"
 	"github.com/ebrgr/TuneTrail/internal/mbz"
@@ -88,8 +88,16 @@ const dirtyRelayState = `UPDATE relay_destinations SET open_count=7,paused_until
 	lease_owner='worker',lease_until=888,work_version=5,last_claim_at=6,generation=generation+3,config_version=config_version+4
 	WHERE profile_id=?`
 
+// withoutDraft drops the approval flag, which saving no longer sets (ISSUE-268).
+func withoutDraft(states []string) []string {
+	for i, state := range states {
+		states[i] = strings.NewReplacer(" draft=0", "", " draft=1", "").Replace(state)
+	}
+	return states
+}
+
 // TestRelaySingleTableTransitions compares every save and removal, from every kind of starting state,
-// with what the schema 29 triggers did.
+// with what the schema 29 triggers did, apart from the approval flag.
 func TestRelaySingleTableTransitions(t *testing.T) {
 	const url, token = "https://relay.test/a", "fictional-one"
 	configure := func(t *testing.T, w relayWriter, profile int, url, token string, approved bool) {
@@ -165,7 +173,7 @@ func TestRelaySingleTableTransitions(t *testing.T) {
 				require.NoError(t, w.save(t, profile, operation.url, operation.token), name)
 				states[side] = append(states[side], relayState(t, w.store, w.state, profile))
 			}
-			require.Equal(t, states["before"], states["after"], name)
+			require.Equal(t, withoutDraft(states["before"]), withoutDraft(states["after"]), name)
 		}
 	}
 	// A relay cannot be saved for a profile that does not exist, and removing one is harmless.
@@ -178,15 +186,14 @@ func TestRelaySingleTableFirstSave(t *testing.T) {
 	s, _, _ := migrationDB(t, currentSchemaVersion)
 	testfixtures.Profile(t, s, 1, "one", "One", 0)
 	require.NoError(t, s.SetProfileRelay(t.Context(), 1, "https://relay.test/a", "fictional"))
-	require.Equal(t, "gen=1 config=2 open=0 until=<nil> pause=<nil> backoff=0 lease=<nil>/<nil> work=0 claim=0 draft=1 url=https://relay.test/a token=fictional",
+	require.Equal(t, "gen=1 config=2 open=0 until=<nil> pause=<nil> backoff=0 lease=<nil>/<nil> work=0 claim=0 draft=0 url=https://relay.test/a token=fictional",
 		relayState(t, s, relayState30, 1))
 	execSQL(t, s, dirtyRelayState, 1)
-	execSQL(t, s, `UPDATE relay_destinations SET awaiting_approval=0`)
 	require.NoError(t, s.SetProfileRelay(t.Context(), 1, "https://relay.test/b", "fictional"))
-	require.Equal(t, "gen=5 config=7 open=0 until=<nil> pause=<nil> backoff=0 lease=worker/888 work=5 claim=6 draft=1 url=https://relay.test/b token=fictional",
+	require.Equal(t, "gen=5 config=7 open=0 until=<nil> pause=<nil> backoff=0 lease=worker/888 work=5 claim=6 draft=0 url=https://relay.test/b token=fictional",
 		relayState(t, s, relayState30, 1))
 	require.NoError(t, s.SetProfileRelay(t.Context(), 1, "", ""))
-	require.Equal(t, "gen=6 config=8 open=0 until=<nil> pause=<nil> backoff=0 lease=worker/888 work=5 claim=6 draft=1 url=<nil> token=<nil>",
+	require.Equal(t, "gen=6 config=8 open=0 until=<nil> pause=<nil> backoff=0 lease=worker/888 work=5 claim=6 draft=0 url=<nil> token=<nil>",
 		relayState(t, s, relayState30, 1))
 }
 
@@ -200,50 +207,24 @@ func TestRelaySingleTableReaders(t *testing.T) {
 	require.NoError(t, s.SetRelayPermission(ctx, 1, RelayPermission{HostPort: "relay.test:80", HTTP: true}))
 	require.NoError(t, s.SetProfileRelay(ctx, 2, "https://relay.test", "fictional"))
 	require.NoError(t, s.SetProfileRelay(ctx, 2, "", ""))
-	require.Equal(t, 1, scalar(t, s, `SELECT awaiting_approval FROM relay_destinations WHERE profile_id=2`))
-	root, err := s.SaveSession(ctx, 1, time.Now().Add(time.Hour), false)
-	require.NoError(t, err)
 	for _, profile := range []int32{1, 2, 3} {
 		url, token, err := s.GetProfileRelay(ctx, profile)
 		require.NoError(t, err)
 		require.Empty(t, url+token)
-		draft, err := s.RelayAwaitingApproval(ctx, profile)
+		status, err := s.RelayStatus(ctx, profile)
 		require.NoError(t, err)
-		require.False(t, draft)
-		_, _, err = s.relayGrantEndpoint(ctx, profile)
-		require.ErrorIs(t, err, db.ErrNotFound)
-		_, err = s.RelayGrant(ctx, root.ID, profile)
-		require.ErrorIs(t, err, db.ErrNotFound)
-		approved, err := s.RelayTestApproved(ctx, profile, "", "")
-		require.NoError(t, err)
-		require.False(t, approved)
+		require.Equal(t, relay.Status{}, status)
 	}
 	// A claim that matches the fences of a profile without a relay finds no target.
 	execSQL(t, s, `UPDATE relay_destinations SET lease_owner='owner',lease_until=1 WHERE profile_id=1`)
 	batch := relay.Batch{Profile: 1, Generation: 1, ConfigVersion: int64(scalar(t, s, `SELECT config_version FROM relay_destinations WHERE profile_id=1`)), Owner: "owner"}
-	_, _, _, err = s.RelayTarget(ctx, batch)
+	_, _, _, err := s.RelayTarget(ctx, batch)
 	require.ErrorIs(t, err, sql.ErrNoRows)
-	panel, err := s.RelayPolicyProfiles(ctx, root.ID, 0)
-	require.NoError(t, err)
-	require.Len(t, panel, 2)
-	for _, profile := range panel {
-		require.False(t, profile.Configured)
-	}
-	// A saved relay shows as configured, and only its approval makes the exact credential testable.
+	// A saved relay is on at once.
 	require.NoError(t, s.SetProfileRelay(ctx, 2, "https://relay.test", "fictional"))
-	panel, err = s.RelayPolicyProfiles(ctx, root.ID, 2)
+	status, err := s.RelayStatus(ctx, 2)
 	require.NoError(t, err)
-	require.Len(t, panel, 1)
-	require.True(t, panel[0].Configured)
-	require.True(t, panel[0].Draft)
-	for _, approval := range []int{0, 1} {
-		execSQL(t, s, `UPDATE relay_destinations SET awaiting_approval=? WHERE profile_id=2`, 1-approval)
-		for token, matches := range map[string]bool{"fictional": approval == 1, "another": false} {
-			approved, err := s.RelayTestApproved(ctx, 2, "https://relay.test", token)
-			require.NoError(t, err)
-			require.Equal(t, matches, approved, "%d %s", approval, token)
-		}
-	}
+	require.True(t, status.Configured && status.Enabled && !status.Paused)
 }
 
 // TestRelaySingleTableEmptyToken keeps the empty token condition of every delivery query on its own:

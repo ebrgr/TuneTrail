@@ -15,7 +15,6 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from roadmap05_fixture import BASE, disposable_fixture
-from validate_admin_webui import approve_saved_relay
 from validate_multiuser import LBZ, WEB, Server
 from validate_admin_webui import Forms
 
@@ -205,8 +204,6 @@ def run_import_relay_and_cache(binary,root):
                 server.request('PUT', permissions, {'host_port': host, 'cidr': '127.0.0.1/32', 'allow_private': True}, admin=True, expected=204)
             server.request('PUT',WEB+'/profiles/alpha/relay',{'url':url_a,'token':'fictional-relay-alpha'},admin=True,expected=204)
             server.request('PUT',WEB+'/profiles/beta/relay',{'url':url_b,'token':'fictional-relay-beta'},admin=True,expected=204)
-            approve_saved_relay(server, 1)
-            approve_saved_relay(server, 2)
             server.request('POST',LBZ+'/submit-listens',scrobble('Faixa comum',BASE+20),token='fixture-alpha-key')
             server.request('POST',LBZ+'/submit-listens',scrobble('Faixa comum',BASE+21),token='fixture-beta-key')
             header_a,payload_a=msg_a.get(timeout=5);header_b,payload_b=msg_b.get(timeout=5)

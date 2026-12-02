@@ -248,7 +248,6 @@ func TestProfileImportAndRelay(t *testing.T) {
 	relayBody := fmt.Sprintf(`{"url":%q,"token":"external-token"}`, relay.URL)
 	require.Equal(t, 401, a.request("PUT", "/apis/web/v1/profiles/default/relay", relayBody, "first-key", false).Code)
 	require.Equal(t, 204, a.request("PUT", "/apis/web/v1/profiles/default/relay", relayBody, "", true).Code)
-	approveFixtureRelay(t, a, 1)
 	ts := time.Now().Add(-time.Hour).Unix()
 	require.Equal(t, 200, a.request("POST", "/apis/listenbrainz/1/submit-listens", listenBody("single", "Relay Track", ts), "first-key", false).Code)
 	resolveFixtureHistory(t, a)

@@ -10,7 +10,6 @@ import time
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
 
-from validate_admin_webui import approve_saved_relay
 from validate_multiuser import Server,WEB,LBZ,scrobble
 
 
@@ -40,7 +39,6 @@ def main():
                 server.request('PUT',path+'/relay/permissions',{'host_port':host,'allow_http':True},admin=True,expected=204)
                 server.request('PUT',path+'/relay/permissions',{'host_port':host,'cidr':'127.0.0.1/32','allow_private':True},admin=True,expected=204)
                 server.request('PUT',path+'/relay',{'url':f'http://{host}','token':'fictional-relay-token'},admin=True,expected=204)
-                approve_saved_relay(server, 1)
                 stamp=int(time.time())-60;server.request('POST',LBZ+'/submit-listens',scrobble(stamp),token=key)
                 assert entered.wait(5),'relay request did not reach local receiver'
                 start=time.monotonic();server.process.send_signal(signal.SIGTERM)

@@ -3,6 +3,7 @@ package relay
 import (
 	"bytes"
 	"errors"
+	"net"
 	"net/netip"
 	"strings"
 	"testing"
@@ -39,25 +40,41 @@ func TestPolicyDiagnosticSanitizesAndRatesByReason(t *testing.T) {
 	require.Equal(t, "metadata_endpoint", denial.code)
 }
 
-// TestGlobalPrivatePolicyKeepsLocalExceptionsRequired checks both IP families.
-func TestGlobalPrivatePolicyKeepsLocalExceptionsRequired(t *testing.T) {
-	policy := NetworkPolicy{AllowHTTP: true, AllowPrivate: true}
-	for _, raw := range []string{"192.168.1.1", "10.1.2.3", "172.16.1.1", "172.31.1.1", "100.64.1.1"} {
-		require.True(t, policy.Allows("http", "relay.test:80", netip.MustParseAddr(raw)), raw)
+// TestGlobalPolicyMatrix268 covers each address kind with the two global options on and off, through the
+// check that runs on the address the kernel dials.
+func TestGlobalPolicyMatrix268(t *testing.T) {
+	const hostPort = "relay.test:8080"
+	public := []string{"8.8.8.8", "2606:4700::1111"}
+	private := []string{"192.168.1.1", "10.1.2.3", "172.16.1.1", "172.31.1.1", "100.64.1.1", "fd12::1",
+		"127.0.0.1", "127.1.2.3", "::1", "::ffff:127.0.0.1", "169.254.8.3", "fe80::1"}
+	metadata := []string{"169.254.169.254", "::ffff:169.254.169.254", "169.254.0.23", "169.254.170.2", "169.254.170.23",
+		"100.100.100.200", "192.0.0.192", "168.63.129.16", "fd00:ec2::254", "fd00:ec2::23", "fd20:ce::254",
+		"64:ff9b::a9fe:a9fe", "2002:a9fe:a9fe::", "0.0.0.0", "224.0.0.1"}
+	for _, allowHTTP := range []bool{false, true} {
+		for _, allowPrivate := range []bool{false, true} {
+			policy := NetworkPolicy{AllowHTTP: allowHTTP, AllowPrivate: allowPrivate}
+			for _, plain := range []bool{false, true} {
+				check := func(addresses []string, want bool) {
+					t.Helper()
+					for _, raw := range addresses {
+						require.Equal(t, want, dialAllowed(hostPort, net.JoinHostPort(raw, "8080"), policy, plain),
+							"%s http=%v private=%v plain=%v", raw, allowHTTP, allowPrivate, plain)
+					}
+				}
+				check(public, !plain || allowHTTP)
+				check(private, allowPrivate && (!plain || allowHTTP))
+				check(metadata, false)
+			}
+		}
 	}
-	for _, raw := range []string{"127.1.2.3", "::1", "169.254.8.3", "fe80::1"} {
-		ip := netip.MustParseAddr(raw)
-		require.False(t, policy.Allows("http", "relay.test:80", ip), raw)
-		explicit := policy
-		explicit.Permissions = Permissions{{HostPort: "relay.test:80", Private: true, Prefix: netip.PrefixFrom(ip, ip.BitLen())}}
-		require.True(t, explicit.Allows("http", "relay.test:80", ip), raw)
-	}
-	for _, raw := range []string{"169.254.169.254", "fd00:ec2::254"} {
-		ip := netip.MustParseAddr(raw)
-		explicit := policy
-		explicit.Permissions = Permissions{{HostPort: "relay.test:80", Private: true, Prefix: netip.PrefixFrom(ip, ip.BitLen())}}
-		require.False(t, explicit.Allows("http", "relay.test:80", ip), raw)
-	}
+}
+
+// TestExceptionsOfEarlierVersionsStillApply268 keeps a relay approved before the global-only rules working.
+func TestExceptionsOfEarlierVersionsStillApply268(t *testing.T) {
+	ip := netip.MustParseAddr("127.0.0.1")
+	policy := NetworkPolicy{Permissions: Permissions{{HostPort: "relay.test:80", HTTP: true}, {HostPort: "relay.test:80", Private: true, Prefix: netip.PrefixFrom(ip, 32)}}}
+	require.True(t, policy.Allows("http", "relay.test:80", ip))
+	require.False(t, policy.Allows("http", "other.test:80", ip))
 }
 
 // TestDiagnosticHostSafety rejects control characters, Unicode and scoped addresses from logs.
@@ -102,5 +119,5 @@ func TestComposeRelayHostname(t *testing.T) {
 // TestLegacySeedPauseRemedies keeps old persisted policy denials understandable.
 func TestLegacySeedPauseRemedies(t *testing.T) {
 	require.Equal(t, "This destination is permanently forbidden.", Remedy("seed_skipped_resolves_forbidden"))
-	require.Equal(t, "Ask an instance administrator to add the required exception.", Remedy("seed_skipped_non_admin"))
+	require.Equal(t, "Ask an instance administrator to enable the required network setting.", Remedy("seed_skipped_non_admin"))
 }

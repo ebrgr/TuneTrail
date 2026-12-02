@@ -131,28 +131,48 @@ func (s *Sqlite) GetProfileRelay(ctx context.Context, id int32) (string, string,
 // hold the values from before the save.
 const relayRestarts = `(tt_relay_canonical(url) IS NOT tt_relay_canonical(excluded.url) OR token IS NOT excluded.token)`
 
+// relayTurnsOn is true when a save also leaves a state that needed the user: turned off, or paused
+// without a deadline. A pause with a deadline is the destination's wait and survives the save.
+const relayTurnsOn = `(pause_class IS NOT NULL AND paused_until IS NULL)`
+
+// relayDisabled marks a relay turned off by the user, together with awaiting_approval=1 (ISSUE-268).
+// The admission trigger and every delivery query already skip that flag, so no listen is queued or sent.
+const relayDisabled = "disabled"
+
 // saveProfileRelay writes the endpoint and moves the queue state in one statement (ISSUE-205).
-// A configuration that restarts becomes an unapproved draft, without pause or backoff, and fences
-// earlier snapshots. Replacing a configured relay also starts a new generation with an empty queue
+// Saving turns the relay on (ISSUE-268). A configuration that restarts loses its pause and backoff
+// and fences earlier snapshots. Replacing a configured relay also starts a new generation with an empty queue
 // count; a first relay keeps both. A running lease is never touched. A new row starts at
 // configuration version 2, as if the state had been created and then configured.
-const saveProfileRelay = `INSERT INTO relay_destinations(profile_id,url,token,awaiting_approval,config_version) VALUES(?,?,?,1,2)
+const saveProfileRelay = `INSERT INTO relay_destinations(profile_id,url,token,awaiting_approval,config_version) VALUES(?,?,?,0,2)
 	ON CONFLICT(profile_id) DO UPDATE SET url=excluded.url,token=excluded.token,
 		generation=generation+(url IS NOT NULL AND ` + relayRestarts + `),
 		open_count=iif(url IS NOT NULL AND ` + relayRestarts + `,0,open_count),
-		config_version=config_version+` + relayRestarts + `,
-		awaiting_approval=iif(` + relayRestarts + `,1,awaiting_approval),
-		pause_class=iif(` + relayRestarts + `,NULL,pause_class),
+		config_version=config_version+(` + relayRestarts + ` OR ` + relayTurnsOn + `),
+		awaiting_approval=0,
+		pause_class=iif(` + relayRestarts + ` OR ` + relayTurnsOn + `,NULL,pause_class),
 		paused_until=iif(` + relayRestarts + `,NULL,paused_until),
-		backoff_count=iif(` + relayRestarts + `,0,backoff_count)`
+		backoff_count=iif(` + relayRestarts + ` OR ` + relayTurnsOn + `,0,backoff_count)`
 
 // removeProfileRelay forgets the endpoint and token but keeps the queue state, so that queued items and
 // claims of the removed relay stay fenced. Removing an absent relay changes nothing.
 const removeProfileRelay = `UPDATE relay_destinations SET url=NULL,token=NULL,generation=generation+1,
-	config_version=config_version+1,open_count=0,pause_class=NULL,paused_until=NULL,backoff_count=0
+	config_version=config_version+1,open_count=0,awaiting_approval=0,pause_class=NULL,paused_until=NULL,backoff_count=0
 	WHERE profile_id=? AND url IS NOT NULL`
 
-// SetProfileRelay saves a changed endpoint as a draft awaiting approval.
+// disableProfileRelay keeps the endpoint and token, and fences the queue exactly like a removal: what
+// was waiting is not sent later (ISSUE-268). Turning off a relay that is already off changes nothing.
+const disableProfileRelay = `UPDATE relay_destinations SET awaiting_approval=1,pause_class='` + relayDisabled + `',paused_until=NULL,
+	generation=generation+1,config_version=config_version+1,open_count=0,backoff_count=0
+	WHERE profile_id=? AND url IS NOT NULL AND pause_class IS NOT '` + relayDisabled + `'`
+
+// DisableProfileRelay turns the relay off and keeps its configuration (ISSUE-268).
+func (s *Sqlite) DisableProfileRelay(ctx context.Context, id int32) error {
+	_, err := s.db.ExecContext(ctx, disableProfileRelay, id)
+	return err
+}
+
+// SetProfileRelay saves and turns on the relay, or removes it when both values are empty.
 func (s *Sqlite) SetProfileRelay(ctx context.Context, id int32, url, token string) error {
 	if url == "" && token == "" {
 		_, err := s.db.ExecContext(ctx, removeProfileRelay, id)

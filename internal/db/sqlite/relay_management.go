@@ -23,11 +23,12 @@ func (s *Sqlite) probeSavedRelay(ctx context.Context, profile int32) (int64, boo
 	if err != nil {
 		return 0, false, err
 	}
-	draft, err := s.RelayAwaitingApproval(ctx, profile)
+	// Only a save turns on a relay that the user turned off (ISSUE-268).
+	status, err := s.RelayStatus(ctx, profile)
 	if err != nil {
 		return version, false, err
 	}
-	if draft {
+	if status.Configured && !status.Enabled {
 		return version, false, db.ErrConflict
 	}
 	url, token, err := s.GetProfileRelay(ctx, profile)

@@ -95,7 +95,6 @@ func TestActiveIngestACK(t *testing.T) {
 
 	require.NoError(t, a.store.ActivateRelayDelivery(ctx))
 	require.NoError(t, a.store.SetProfileRelay(ctx, 1, "http://127.0.0.1:1", "fixture-token"))
-	approveFixtureRelay(t, a, 1)
 	response := a.request("POST", path, invalid, "first-key", false)
 	require.Equal(t, http.StatusBadRequest, response.Code, response.Body.String())
 	n, err := a.store.Count(`SELECT count(*) FROM ingest_events`)

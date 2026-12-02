@@ -246,41 +246,47 @@
 {{define "admin/card-profile-relay"}}
   {{$a := .AccountPage}}
   {{$mine := eq $a.Card "profile-relay"}}
+  {{/* ISSUE-268: one form with every action. The token is visible, so the tab is never cached. */}}
   <section id="profile-relay" class="account-card" data-section aria-labelledby="profile-relay-title">
     <h2 id="profile-relay-title">{{tr "admin.text.listenbrainz_relay" "ListenBrainz relay"}}</h2>
-    <p>{{tr "admin.text.enter_both_the_server_url_and_token_use_remove_relay_to_disable_it"
-      "Enter both the server URL and token. Use Remove relay to disable it."}}</p>
+    <p>{{tr "admin.relay.status" "Status"}}:
+      <strong>{{if not .RelayState.Configured}}{{tr "admin.relay.not_configured" "Not configured"}}
+        {{- else if .RelayState.Enabled}}{{tr "admin.relay.on" "On"}}
+        {{- else}}{{tr "admin.relay.off" "Off"}}{{end}}</strong></p>
     {{if $mine}}{{template "admin/message" (msg "success" "profile-relay-notice" $a.Notice "section")}}{{end}}
     {{if $mine}}{{template "admin/message" (msg "error" "profile-relay-error" $a.Error "section")}}{{end}}
-    {{with .RelayState}}
-      {{template "admin/relay-state" .}}
-      {{if or (and .Draft (ne .Diagnostic.Code "forbidden_range") (ne .Diagnostic.Code "metadata_endpoint")) .Grant.Available}}
-        <form method="post" class="account-form" action="/admin/settings/relay">
-          <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
-          <input type="hidden" name="submission_token" value="{{$.Submission}}">
-          <input type="hidden" name="profile" value="{{.ID}}">
-          <button class="account-action" name="operation" value="preview">{{tr "admin.relay.allow" "Allow this relay"}}</button>
-        </form>
-      {{end}}
+    {{if .RelayState.Paused}}
+      <p>{{tr "admin.relay.paused" "Sending is paused. Test the relay and save it to try again."}}
+        {{- if .ServerAdmin}} {{tr (printf "admin.relay.reason_%s" .RelayState.Diagnostic.Code) "Check the relay configuration and try again."}}{{end}}</p>
     {{end}}
-    <form method="post" class="account-form" data-enhance>
+    <form method="post" class="account-form" action="/admin/profile/{{.Profile.ID}}/relay/save" data-enhance>
       <input type="hidden" name="csrf_token" value="{{.CSRF}}">
       <input type="hidden" name="submission_token" value="{{.Submission}}">
       <input type="hidden" name="profile_slug" value="{{.Profile.Slug}}">
       <label>{{tr "admin.text.server_url" "Server URL"}}
-        <input name="url" value="{{.RelayURL}}" required {{if and $mine $a.Error}}aria-describedby="profile-relay-error"{{end}}>
+        <input name="url" value="{{.RelayURL}}" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" required
+          placeholder="https://api.listenbrainz.org/1"{{if and $mine $a.Error}} aria-describedby="profile-relay-error"{{end}}>
       </label>
-      <label>{{tr "admin.text.token" "Token"}} <input type="password" name="token" autocomplete="new-password"></label>
-      <button class="account-action" formaction="/admin/profile/{{.Profile.ID}}/relay/save">{{tr "admin.text.save_relay" "Save relay"}}</button>
-      <button class="account-secondary" formaction="/admin/profile/{{.Profile.ID}}/relay/test">
-        {{- tr "admin.relay.test_approved" "Test approved relay" -}}
-      </button>
-    </form>
-    <form method="post" class="account-form" action="/admin/profile/{{.Profile.ID}}/relay/remove" data-enhance>
-      <input type="hidden" name="csrf_token" value="{{.CSRF}}">
-      <input type="hidden" name="submission_token" value="{{.Submission}}">
-      <input type="hidden" name="profile_slug" value="{{.Profile.Slug}}">
-      <button class="account-secondary">{{tr "admin.text.remove_relay" "Remove relay"}}</button>
+      <label>{{tr "admin.text.token" "Token"}}
+        <input type="text" name="token" value="{{.RelayToken}}" autocomplete="off" autocapitalize="off" spellcheck="false" required
+          {{- if and $mine $a.Error}} aria-describedby="profile-relay-error"{{end}}>
+      </label>
+      <div class="account-actions">
+        <button class="account-action">{{tr "admin.relay.save" "Save"}}</button>
+        <button class="account-secondary" formaction="/admin/profile/{{.Profile.ID}}/relay/test">{{tr "admin.relay.test" "Test"}}</button>
+        {{if .RelayState.Configured}}
+          {{if .RelayState.Enabled}}
+            <button class="account-secondary" formnovalidate formaction="/admin/profile/{{.Profile.ID}}/relay/disable">
+              {{- tr "admin.relay.turn_off" "Turn off" -}}
+            </button>
+          {{end}}
+          <button class="account-secondary" formnovalidate formaction="/admin/profile/{{.Profile.ID}}/relay/remove">
+            {{- tr "admin.relay.delete" "Delete" -}}
+          </button>
+        {{end}}
+      </div>
+      <small class="form-help">{{tr "admin.relay.help"
+        "Saving turns the relay on. Turning it off or deleting it stops sending and discards queued listens."}}</small>
     </form>
   </section>
 {{end}}

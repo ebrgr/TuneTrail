@@ -18,7 +18,6 @@ import (
 	"github.com/ebrgr/TuneTrail/internal/enrichment"
 	"github.com/ebrgr/TuneTrail/internal/i18n"
 	"github.com/ebrgr/TuneTrail/internal/models"
-	"github.com/ebrgr/TuneTrail/internal/relay"
 	"github.com/ebrgr/TuneTrail/internal/webassets"
 )
 
@@ -63,8 +62,6 @@ type settingsView struct {
 	Profile                                                  *models.ListeningProfile
 	CSRF, Submission, Revision, Notice, Error, LocalTimezone string
 	Cards                                                    []settingCard
-	RelayProfiles                                            []relay.ProfileView
-	RelayGrant                                               relay.Grant
 	RestartRequired, StateAvailable                          bool
 	Tab                                                      string
 	MusicBrainzDisabled                                      bool
@@ -89,8 +86,8 @@ var settingsFields = []settingSpec{
 	{"TUNETRAIL_ENRICHMENT_LISTENBRAINZ_PER_MINUTE", "ListenBrainz requests per minute", "Maximum requests per minute, within the service limit. Restart to apply.", "number", "enrichment"},
 	{"TUNETRAIL_ENRICHMENT_LISTENBRAINZ_TIMEOUT", "ListenBrainz timeout", "Timeout in seconds.", "number", "enrichment"},
 
-	{cfg.RelayAllowHTTPKey, "Allow relay over HTTP", "Allows HTTP for durable relay and validation for every profile, including non-root owners. Prefer destination exceptions. Restart to apply.", "bool", "network"},
-	{cfg.RelayAllowPrivateKey, "Allow relay on private networks", "Allows all profile owners to reach the LAN through GET /validate-token and POST /submit-listens. Loopback and link-local require destination exceptions. Prefer exceptions. Restart to apply.", "bool", "network"},
+	{cfg.RelayAllowHTTPKey, "Allow relay over HTTP", "Lets every profile send its relay over unencrypted HTTP. Restart to apply.", "bool", "network"},
+	{cfg.RelayAllowPrivateKey, "Allow relay on private networks", "Lets every profile owner use a relay on this server or the local network, through GET /validate-token and POST /submit-listens. Cloud metadata addresses stay blocked. Restart to apply.", "bool", "network"},
 	{cfg.LOG_LEVEL_ENV, "Log level", "Controls the detail written to the application log.", "level", "general"},
 	{cfg.MUSICBRAINZ_URL_ENV, "MusicBrainz URL", "Base URL of the MusicBrainz server.", "text", "musicbrainz"},
 	{cfg.MUSICBRAINZ_RATE_LIMIT_ENV, "MusicBrainz rate limit", "Requests per second; the official server requires 1.", "number", "musicbrainz"},
@@ -250,12 +247,6 @@ func (h *Handler) renderSettings(r *http.Request, w http.ResponseWriter, id admi
 			card.Pending = card.Pending || field.Pending
 		}
 		v.Cards = append(v.Cards, card)
-	}
-	if store, ok := h.store.(relayPanelStore); ok {
-		profiles, err := store.RelayPolicyProfiles(r.Context(), id.SessionID, 0)
-		if err == nil {
-			v.RelayProfiles = profiles
-		}
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	var out strings.Builder

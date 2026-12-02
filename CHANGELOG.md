@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- The profile relay needs no approval and shows the token with Test, Save, Turn off and Delete buttons, while HTTP, private, loopback and link-local destinations follow only the two global relay options (ISSUE-268).
+
 ## [0.120] - 2026-12-02
 
 - No user-visible changes (ISSUE-228).

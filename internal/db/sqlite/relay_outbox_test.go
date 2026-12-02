@@ -19,15 +19,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-type lookupFixture map[string][]netip.Addr
-
-func (fixture lookupFixture) LookupNetIP(_ context.Context, _, host string) ([]netip.Addr, error) {
-	if ips, ok := fixture[host]; ok {
-		return ips, nil
-	}
-	return nil, errors.New("synthetic DNS failure")
-}
-
 // TestRelayOutboxClaims exercises accepted/duplicate decisions, fencing, ordering and both formats.
 func TestRelayOutboxClaims(t *testing.T) {
 	s, path := relayStoreFixture(t)
@@ -321,7 +312,7 @@ func TestRelayHistoryDeletion(t *testing.T) {
 	}
 }
 
-// TestRelayConfigurationTransitions checks canonical URL equivalence and draft fencing.
+// TestRelayConfigurationTransitions checks canonical URL equivalence and generation fencing.
 func TestRelayConfigurationTransitions(t *testing.T) {
 	s, _ := relayStoreFixture(t)
 	ctx := t.Context()
@@ -332,7 +323,7 @@ func TestRelayConfigurationTransitions(t *testing.T) {
 
 	require.NoError(t, s.SetProfileRelay(ctx, 1, "https://relay.test/prefix", "rotated"))
 	require.Zero(t, scalar(t, s, "SELECT open_count FROM relay_destinations WHERE profile_id=1"))
-	require.Equal(t, 2, scalar(t, s, "SELECT generation FROM relay_destinations WHERE profile_id=1 AND awaiting_approval=1"))
+	require.Equal(t, 2, scalar(t, s, "SELECT generation FROM relay_destinations WHERE profile_id=1 AND awaiting_approval=0"))
 	require.NoError(t, s.SetProfileRelay(ctx, 1, "https://relay.test/changed", "rotated"))
 	require.Equal(t, 3, scalar(t, s, "SELECT generation FROM relay_destinations WHERE profile_id=1"))
 	require.Equal(t, 1, scalar(t, s, "SELECT count(*) FROM outbox WHERE state='pending' AND relay_generation=1"))
@@ -366,8 +357,6 @@ func TestRelayGenerationFencesClaim(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, old.Items, 1)
 	require.NoError(t, s.SetProfileRelay(ctx, 1, "https://new.test/prefix", "fixture"))
-	// Model the destination after approval, without introducing DNS into the claim test.
-	execSQL(t, s, `UPDATE relay_destinations SET awaiting_approval=0 WHERE profile_id=1`)
 	relayReceipt(t, s, 1, "new", now.Add(time.Hour))
 	resolveOccurrenceFixture(t, s, nil)
 	page, err := s.RelayDeliveries(ctx, 1, "")
@@ -673,15 +662,16 @@ func TestRelayComposeHostname(t *testing.T) {
 	require.Equal(t, authority, key)
 }
 
-// TestRelayStartupKeepsLocalPauses verifies that global access only clears matching denials.
-func TestRelayStartupKeepsLocalPauses(t *testing.T) {
+// TestRelayStartupClearsGlobalDenials verifies that global access only clears matching denials (ISSUE-268).
+func TestRelayStartupClearsGlobalDenials(t *testing.T) {
 	s, _, _ := migrationDB(t, currentSchemaVersion)
 	cases := []struct {
 		pause string
 		keep  bool
 	}{
-		{"policy_blocked:private_network_not_allowed:loopback", true},
-		{"policy_blocked:private_network_not_allowed:link_local", true},
+		{"disabled", true},
+		{"policy_blocked:private_network_not_allowed:loopback", false},
+		{"policy_blocked:private_network_not_allowed:link_local", false},
 		{"policy_blocked:seed_skipped_non_admin:reserved", true},
 		{"policy_blocked:seed_skipped_resolves_forbidden:metadata", true},
 		{"policy_blocked:private_network_not_allowed:rfc1918", false},

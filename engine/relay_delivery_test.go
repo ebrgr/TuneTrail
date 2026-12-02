@@ -14,7 +14,6 @@ import (
 	"github.com/ebrgr/TuneTrail/internal/mbz"
 	"github.com/ebrgr/TuneTrail/internal/relay"
 	"github.com/ebrgr/TuneTrail/internal/relayoutbox"
-	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 )
 
@@ -81,8 +80,7 @@ func TestDurableRelayAdmission(t *testing.T) {
 	require.NoError(t, app.store.SetProfileRelay(ctx, 1, base, "fixture-relay"))
 	require.NoError(t, app.store.SetRelayPermission(ctx, 1, relay.Permission{HostPort: host, HTTP: true}))
 	require.NoError(t, app.store.SetRelayPermission(ctx, 1, relay.Permission{HostPort: host, Private: true, Prefix: netip.MustParsePrefix("127.0.0.1/32")}))
-	// Resolve the older receipt after approval to verify the admission fence.
-	approveFixtureRelay(t, app, 1)
+	// Resolve the older receipt after the relay is saved to verify the admission fence.
 	found, err := app.store.ResolveNextIngest(ctx, &mbz.MbzErrorCaller{})
 	require.NoError(t, err)
 	require.True(t, found)
@@ -149,7 +147,6 @@ func TestSlowRelayDoesNotBlockOtherProfile(t *testing.T) {
 		require.NoError(t, app.store.SetProfileRelay(ctx, profile, target, "fictional-token"))
 		require.NoError(t, app.store.SetRelayPermission(ctx, profile, relay.Permission{HostPort: host, HTTP: true}))
 		require.NoError(t, app.store.SetRelayPermission(ctx, profile, relay.Permission{HostPort: host, Private: true, Prefix: netip.MustParsePrefix("127.0.0.1/32")}))
-		approveFixtureRelay(t, app, profile)
 	}
 	submit := func(key string) {
 		w := app.request("POST", "/apis/listenbrainz/1/submit-listens", listenBody("single", "Fixture", 1700000000), key, false)
@@ -174,14 +171,4 @@ func TestSlowRelayDoesNotBlockOtherProfile(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("slow destination blocked the second profile")
 	}
-}
-
-// approveFixtureRelay uses the root confirmation path for a saved local destination.
-func approveFixtureRelay(t *testing.T, app *profileTestApp, profile int32) {
-	t.Helper()
-	session, err := uuid.Parse(app.cookie)
-	require.NoError(t, err)
-	grant, err := app.store.RelayGrant(t.Context(), session, profile)
-	require.NoError(t, err)
-	require.NoError(t, app.store.ConfirmRelayGrant(t.Context(), session, profile, grant.Fence))
 }

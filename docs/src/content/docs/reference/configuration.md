@@ -26,7 +26,7 @@ Compose, not to TuneTrail, and also keep their names until 2.0.
 
 ## Metadata enrichment sources
 
-The server configuration card controls identification and metadata enrichment independently of artwork, relay delivery and the ingestion resolver. The global switch disables both enrichment chains without changing the individual choices or deleting metadata. ListenBrainz lookups require the profile's approved relay. The three current sources are enabled by default; future commercial sources start disabled.
+The server configuration card controls identification and metadata enrichment independently of artwork, relay delivery and the ingestion resolver. The global switch disables both enrichment chains without changing the individual choices or deleting metadata. ListenBrainz lookups require the profile's relay to be on. The three current sources are enabled by default; future commercial sources start disabled.
 
 All settings below have corresponding environment variables named `TUNETRAIL_ENRICHMENT_` followed by the uppercase key, and accept the `_FILE` suffix. Direct environment values take precedence over `_FILE`, then an explicitly present TOML value, then the default. Environment-controlled fields are locked in the administration form. The database mirrors effective enablement and priority; after a save it is synchronized immediately. If synchronization fails the saved configuration remains authoritative and the next startup retries it.
 
@@ -106,7 +106,7 @@ allow_private_network = false
 force_tz = ""
 ```
 
-The `[relay]` section holds the two instance-wide network policies. `allow_http` permits relay delivery and token validation over HTTP, and `allow_private_network` lets any profile owner reach LAN services through GET `/validate-token` and POST `/submit-listens`. Both default to `false`, apply to every profile including non-root owners, and take effect only after a restart; loopback and link-local addresses always need per-destination exceptions, so prefer those. These two settings exist **only** in `conf.toml`: there are no environment variables for them — `RELAY_ALLOW_HTTP` and `RELAY_ALLOW_PRIVATE_NETWORK`, the names shown on the settings page, are internal identifiers, not variable names. See [active ingestion](/guides/active-ingestion/) for the permission order and the exact rules.
+The `[relay]` section holds the two instance-wide network policies. `allow_http` permits relay delivery and token validation over HTTP, and `allow_private_network` lets any profile owner reach LAN services through GET `/validate-token` and POST `/submit-listens`. Both default to `false`, apply to every profile including non-root owners, and take effect only after a restart; private networks include loopback and link-local addresses, and cloud metadata addresses stay blocked. These two settings exist **only** in `conf.toml`: there are no environment variables for them — `RELAY_ALLOW_HTTP` and `RELAY_ALLOW_PRIVATE_NETWORK`, the names shown on the settings page, are internal identifiers, not variable names. See [active ingestion](/guides/active-ingestion/) for the permission order and the exact rules.
 
 A nonempty direct environment variable takes priority over its `_FILE` value,
 then the TOML value, then the built-in default. An explicitly selected empty

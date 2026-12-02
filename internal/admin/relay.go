@@ -7,7 +7,7 @@ import (
 	"github.com/ebrgr/TuneTrail/internal/relay"
 )
 
-// Relay returns sensitive values only to an authenticated administrator.
+// Relay returns sensitive values only to the profile owner or an administrator.
 func Relay(ctx context.Context, store db.ProfileStore, user *models.User, id int32, slug string) (string, string, error) {
 	if _, err := Profile(ctx, store, user, id, slug); err != nil {
 		return "", "", err
@@ -29,6 +29,30 @@ func SaveRelay(ctx context.Context, store db.ProfileStore, user *models.User, id
 	return store.SetProfileRelay(ctx, id, raw, token)
 }
 
+// RelayStatus reports whether the profile relay is on, off or not configured (ISSUE-268).
+func RelayStatus(ctx context.Context, store db.ProfileStore, user *models.User, id int32, slug string) (relay.Status, error) {
+	if _, err := Profile(ctx, store, user, id, slug); err != nil {
+		return relay.Status{}, err
+	}
+	states, ok := store.(interface {
+		RelayStatus(context.Context, int32) (relay.Status, error)
+	})
+	if !ok {
+		return relay.Status{}, nil
+	}
+	return states.RelayStatus(ctx, id)
+}
+
+// DisableRelay stops forwarding and keeps the configuration (ISSUE-268).
+func DisableRelay(ctx context.Context, store db.ProfileStore, user *models.User, id int32, slug string) error {
+	profileMu.Lock()
+	defer profileMu.Unlock()
+	if _, err := Profile(ctx, store, user, id, slug); err != nil {
+		return err
+	}
+	return store.DisableProfileRelay(ctx, id)
+}
+
 // RemoveRelay prevents future submissions from loading the removed configuration.
 func RemoveRelay(ctx context.Context, store db.ProfileStore, user *models.User, id int32, slug string) error {
 	profileMu.Lock()
@@ -39,7 +63,8 @@ func RemoveRelay(ctx context.Context, store db.ProfileStore, user *models.User, 
 	return store.SetProfileRelay(ctx, id, "", "")
 }
 
-// TestRelay probes an approved destination without emitting a listening event.
+// TestRelay probes the typed destination, under the delivery network rules, without saving anything or
+// emitting a listening event (ISSUE-268).
 func TestRelay(ctx context.Context, store db.ProfileStore, user *models.User, id int32, slug, raw, token string, client relay.Client) (string, error) {
 	if _, err := Profile(ctx, store, user, id, slug); err != nil {
 		return "", err
@@ -47,17 +72,6 @@ func TestRelay(ctx context.Context, store db.ProfileStore, user *models.User, id
 	raw, token, err := relayDraft(ctx, store, id, raw, token)
 	if err != nil {
 		return "", err
-	}
-	if drafts, ok := store.(interface {
-		RelayTestApproved(context.Context, int32, string, string) (bool, error)
-	}); ok {
-		approved, err := drafts.RelayTestApproved(ctx, id, raw, token)
-		if err != nil {
-			return "", err
-		}
-		if !approved {
-			return "", db.ErrConflict
-		}
 	}
 	// A non-nil transport is a test seam and can bypass the policy dialer.
 	// Production adapters must pass the zero Client so DNS and IP checks stay active.

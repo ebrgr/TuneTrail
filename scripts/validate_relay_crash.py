@@ -10,7 +10,6 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from validate_admin_webui import approve_saved_relay
 from validate_multiuser import LBZ, WEB, Server, scrobble
 
 
@@ -63,7 +62,6 @@ def run_case(binary, directory, boundary):
                     {'host_port':host,'cidr':'127.0.0.1/32','allow_private':True}, admin=True, expected=204)
         app.request('PUT', profile+'/relay', {'url':'http://'+host,'token':'fictional-crash-token'},
                     admin=True, expected=204)
-        approve_saved_relay(app, 1)
         key = app.request('GET', profile+'/user/apikeys', admin=True)[0]['key']
         if boundary == 'admission':
             with sqlite3.connect(path) as db:

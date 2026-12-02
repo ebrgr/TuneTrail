@@ -43,7 +43,7 @@ func (h *Handler) authorizeAction(r *http.Request, id admin.Identity) error {
 		return admin.AuthorizeAction(id.User, admin.ManageAccount, nil)
 	case "profile/create":
 		return admin.AuthorizeAction(id.User, admin.ManageAccounts, nil)
-	case "settings/save", "settings/subsonic/test", "settings/relay", "settings/enrichment/test/navidrome", "settings/enrichment/test/musicbrainz", "settings/enrichment/test/listenbrainz":
+	case "settings/save", "settings/subsonic/test", "settings/enrichment/test/navidrome", "settings/enrichment/test/musicbrainz", "settings/enrichment/test/listenbrainz":
 		return admin.AuthorizeAction(id.User, admin.ManageServer, nil)
 	}
 	parts := strings.Split(path, "/")
@@ -70,7 +70,7 @@ func (h *Handler) authorizeAction(r *http.Request, id admin.Identity) error {
 		return err
 	case "delete":
 		return admin.AuthorizeAction(id.User, admin.ManageAccounts, nil)
-	case "save", "avatar", "avatar-clear", "import", "keys/create", "relay/save", "relay/test", "relay/remove":
+	case "save", "avatar", "avatar-clear", "import", "keys/create", "relay/save", "relay/test", "relay/disable", "relay/remove":
 	default:
 		if len(parts) != 5 || parts[2] != "keys" || (parts[4] != "label" && parts[4] != "revoke") {
 			return admin.ErrForbidden

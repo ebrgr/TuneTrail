@@ -241,6 +241,41 @@ func TestDeliverRechecksDNS(t *testing.T) {
 	require.EqualValues(t, 1, requests.Load())
 }
 
+// TestTestRechecksDNS268 proves that the Test button follows the delivery rules: a name that moves from a
+// permitted address to a forbidden one is refused before any request, even when both options are on.
+func TestTestRechecksDNS268(t *testing.T) {
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		requests.Add(1)
+		_, _ = io.WriteString(w, `{"valid":true,"user_name":"listener"}`)
+	}))
+	defer server.Close()
+	base, err := url.Parse(server.URL)
+	require.NoError(t, err)
+	var rebound atomic.Bool
+	resolver := &net.Resolver{PreferGo: true}
+	resolver.Dial = func(_ context.Context, _, _ string) (net.Conn, error) {
+		client, peer := net.Pipe()
+		go answerDNS(peer, &rebound, false)
+		return client, nil
+	}
+	// The second answer is 127.0.0.2, which this policy treats as forbidden.
+	allow := allowFunc(func(_ string, ip netip.Addr) bool {
+		return ip != netip.MustParseAddr("127.0.0.2") && (NetworkPolicy{AllowHTTP: true, AllowPrivate: true}).Allows("http", "relay.test:80", ip)
+	})
+	delivery := newDeliverer(allow, nil, resolver)
+	endpoint := "http://relay.test.:" + base.Port()
+	name, err := delivery.Test(t.Context(), endpoint, fixtureToken)
+	require.NoError(t, err)
+	require.Equal(t, "listener", name)
+	rebound.Store(true)
+	_, err = delivery.Test(t.Context(), endpoint, fixtureToken)
+	var denied *ValidationError
+	require.ErrorAs(t, err, &denied)
+	require.Equal(t, PolicyBlocked, denied.Class)
+	require.EqualValues(t, 1, requests.Load())
+}
+
 // TestDeliverNXDOMAIN exercises transient DNS diagnostics without external DNS.
 func TestDeliverNXDOMAIN(t *testing.T) {
 	resolver := &net.Resolver{PreferGo: true}

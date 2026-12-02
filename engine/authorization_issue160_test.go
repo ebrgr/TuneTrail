@@ -191,7 +191,7 @@ func TestHTMLManagementMatrix160(t *testing.T) {
 		require.Equal(t, 303, response.Code, op.suffix)
 		followed := taskRequest139(a, "GET", response.Header().Get("Location"), cookie, nil, nil)
 		require.Equal(t, 200, followed.Code, followed.Body.String())
-		require.Contains(t, followed.Body.String(), "Changes saved.")
+		require.Regexp(t, `Changes saved\.|Relay deleted;`, followed.Body.String())
 		require.Equal(t, 403, taskRequest139(a, "POST", "/admin/profile/1/"+op.suffix, cookie, form, nil).Code)
 	}
 	for _, field := range []string{"role", "status", "user_id"} {

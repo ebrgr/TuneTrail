@@ -23,6 +23,9 @@ type accountState struct {
 	// Preview selects the rules preview and Draft repopulates a refused rule form (ISSUE-193).
 	Preview string
 	Draft   ingest.Rule
+	// RelayDraft shows the typed relay instead of the saved one after a test or a refused save (ISSUE-268).
+	RelayDraft           bool
+	RelayURL, RelayToken string
 }
 
 // Fixed, non-secret card messages; their keys live in adminMessages.

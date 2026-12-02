@@ -45,6 +45,9 @@ var reservedPrefixes = [...]netip.Prefix{
 // are unavailable until the embedded IPv4 can be checked safely.
 var forbiddenPrefixes = [...]netip.Prefix{
 	netip.MustParsePrefix("169.254.169.254/32"),
+	netip.MustParsePrefix("169.254.0.23/32"),  // Tencent Cloud metadata.
+	netip.MustParsePrefix("168.63.129.16/32"), // Azure platform endpoint, outside the reserved ranges.
+	netip.MustParsePrefix("fd20:ce::254/128"), // Google Cloud IPv6 metadata.
 	netip.MustParsePrefix("169.254.170.2/32"),
 	netip.MustParsePrefix("169.254.170.23/32"),
 	netip.MustParsePrefix("fd00:ec2::23/128"),

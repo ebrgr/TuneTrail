@@ -66,16 +66,6 @@ class Forms:
         _, headers = self.request('POST', '/admin/login', {'csrf_token': token, 'username':'validation-admin', 'password':password, 'next':next_path}, expected=303)
         assert headers['Location'] == next_path
 
-def approve_saved_relay(server, profile):
-    forms = Forms(server)
-    path = '/admin/settings/relay'
-    fields = {'csrf_token': forms.token('/admin/settings/network'), 'profile': profile}
-    preview, _ = forms.request('POST', path, dict(fields, operation='preview'))
-    match = re.search(rb'name="fence" value="([a-f0-9]+)"', preview)
-    assert match, 'Missing network approval confirmation'
-    forms.request('POST', path, dict(fields, operation='allow', fence=match[1].decode()), expected=303)
-
-
 @contextlib.contextmanager
 def relay_server():
     class Handler(BaseHTTPRequestHandler):
@@ -125,55 +115,33 @@ def validate(server):
     f.request('POST',prefix+f'keys/{key["id"]}/revoke',dict(common,confirm='1'),expected=303)
     server.request('GET',LBZ+'/validate-token',token=key['key'],expected=401)
     with relay_server() as origin:
-        host_port = origin.removeprefix("http://")
-        relay_settings = '/admin/settings/relay'
         panel = f.request('GET', '/admin/settings/network')[0]
         assert b'RELAY_ALLOW_HTTP' in panel and b'RELAY_ALLOW_PRIVATE_NETWORK' in panel
-        assert b'Allow this relay' not in panel and b'Reserved CIDR' not in panel
-        form = {'csrf_token': csrf(panel), 'profile': p['id']}
-        draft = dict(common, url=origin, token='fictional-token')
-        for endpoint, forbidden in (('http://169.254.169.254', True), ('https://203.0.114.2', False)):
-            f.request('POST', prefix+'relay/save', dict(draft, url=endpoint), expected=303)
-            page = f.request('GET', '/admin/settings/network')[0]
-            assert b'Awaiting network approval' in page
-            if forbidden:
-                assert b'Allow this relay' not in page
-                assert b'permanently forbidden' in page
-        f.request('POST', prefix+'relay/save', draft, expected=303)
-        panel = f.request('GET', '/admin/settings/network')[0]
-        assert b'Allow this relay' in panel and b'HTTP and private network' in panel
-        f.request('POST', relay_settings, dict(form, operation='preview'), expected=403,
-                  headers={'Origin': 'https://untrusted.example'})
-
-        def preview():
-            page = f.request('POST', relay_settings, dict(form, operation='preview'))[0]
-            assert b'Confirm relay permission' in page and b'loopback or link-local' in page
-            assert b'href="/admin/settings/network#relay-exceptions"' in page
-            assert b'fictional-token' not in page
-            fence = re.search(rb'name="fence" value="([a-f0-9]+)"', page)
-            assert fence
-            return dict(form, operation='allow', fence=fence[1].decode())
-
-        stale = preview()
-        f.request('POST', prefix+'relay/save', dict(draft, url=origin+'/changed'), expected=303)
-        f.request('POST', relay_settings, stale, expected=303)
-        panel = f.request('GET', '/admin/settings/network')[0]
-        assert b'confirm again' in panel and b'127.0.0.1/32' not in panel
-        f.request('POST', prefix+'relay/save', draft, expected=303)
-        f.request('POST', relay_settings, preview(), expected=303)
-        panel = f.request('GET', '/admin/settings/network')[0]
-        assert b'127.0.0.1/32' in panel and b'fictional-token' not in panel
-        assert b'Allow this relay' not in panel
-        f.request('POST', relay_settings, dict(form, operation='resume'), expected=303)
-        f.request('POST', relay_settings, dict(form, operation='remove', old_host=host_port,
-                  old_cidr='127.0.0.1/32', old_origin='manual'), expected=303)
-        panel = f.request('GET', '/admin/settings/network')[0]
-        assert b'Allow this relay' in panel and b'127.0.0.1/32' not in panel
-        server.request('PUT', WEB+'/profiles/mara/relay/permissions',
-                       {'host_port': host_port, 'cidr': '127.0.0.0/24', 'allow_private': True},
-                       admin=True, expected=204)
-        assert b'127.0.0.0/24' in f.request('GET', '/admin/settings/network')[0]
+        assert b'relay-exceptions' not in panel and b'Allow this relay' not in panel
+        form = dict(common, url=origin, token='fictional-token')
+        page = '/admin?section=relay&profile=%d' % p['id']
+        # ISSUE-268: with the global options off, the test refuses a local HTTP server and saves nothing.
+        assert b'Enable allow_private_network' in f.request('POST', prefix+'relay/test', form, expected=422)[0]
+        f.request('POST', prefix+'relay/save', form, expected=303, headers={'Origin': server.origin})
+        assert b'<strong>On</strong>' in f.request('GET', page)[0]
         f.request('POST', prefix+'relay/remove', common, expected=303)
+        # With both options on, a loopback HTTP server is accepted; cloud metadata stays blocked.
+        server.stop()
+        (server.directory/'conf.toml').write_text('schema_version = 1\n\n[relay]\nallow_http = true\nallow_private_network = true\n')
+        server.start()  # The session survives the restart.
+        token = f.token('/account/profile')
+        common = {'csrf_token': token, 'profile_slug': 'mara'}
+        form = dict(common, url=origin, token='fictional-token')
+        assert b'fictional-token' in f.request('POST', prefix+'relay/test', form)[0]
+        f.request('POST', prefix+'relay/test', dict(form, token='wrong'), expected=422)
+        f.request('POST', prefix+'relay/test', dict(form, url='http://169.254.169.254'), expected=422)
+        f.request('POST', prefix+'relay/save', form, expected=303)
+        body, headers = f.request('GET', page)
+        assert b'<strong>On</strong>' in body and headers['Cache-Control'] == 'private, no-store'
+        f.request('POST', prefix+'relay/disable', common, expected=303)
+        assert b'<strong>Off</strong>' in f.request('GET', page)[0]
+        f.request('POST', prefix+'relay/remove', common, expected=303)
+        assert b'fictional-token' not in f.request('GET', page)[0]
     # Five fictional source formats; file identity cannot change the target.
     fixtures={
         'spotify':b'[{"ts":"2024-01-01T12:00:00Z","master_metadata_track_name":"S Track","master_metadata_album_artist_name":"S Artist","master_metadata_album_album_name":"S Album","reason_end":"trackdone"}]',

@@ -10,13 +10,11 @@ import (
 	"github.com/ebrgr/TuneTrail/internal/ingest"
 	"github.com/ebrgr/TuneTrail/internal/logger"
 	"github.com/ebrgr/TuneTrail/internal/models"
-	"github.com/ebrgr/TuneTrail/internal/relay"
 	"github.com/ebrgr/TuneTrail/internal/webassets"
 	"io"
 	"net/http"
 	"strconv"
 	"strings"
-	"time"
 )
 
 // action validates the complete body, including CSRF, before calling any service.
@@ -57,9 +55,6 @@ func (h *Handler) action(w http.ResponseWriter, r *http.Request, identity admin.
 		return
 	}
 	switch path {
-	case "settings/relay":
-		h.relaySettingsAction(w, r, identity, f)
-		return
 	case "settings/save", "settings/subsonic/test", "settings/enrichment/test/navidrome", "settings/enrichment/test/musicbrainz", "settings/enrichment/test/listenbrainz":
 		h.settingsAction(w, r, identity, f, path)
 		return
@@ -285,33 +280,10 @@ func (h *Handler) action(w http.ResponseWriter, r *http.Request, identity admin.
 			break
 		}
 		_, err = admin.CreateKey(r.Context(), h.store, identity.User, id, slug, f.SingleValue("label"))
-	case "relay/save", "relay/test", "relay/remove":
-		if !fields(f, "profile_slug", "url", "token") {
-			err = db.ErrInvalidInput
-			break
-		}
-		raw, token := f.SingleValue("url"), f.SingleValue("token")
-		if operation == "relay/save" {
-			err = admin.SaveRelay(r.Context(), h.store, identity.User, id, slug, raw, token)
-		} else if operation == "relay/remove" {
-			err = admin.RemoveRelay(r.Context(), h.store, identity.User, id, slug)
-		} else {
-			_, err = admin.TestRelay(r.Context(), h.store, identity.User, id, slug, raw, token, h.relayClient)
-			if err == nil {
-				h.putNotice(identity.SessionID, id, "Relay connection successful; configuration was not changed.")
-			}
-			var diagnostic *relay.ValidationError
-			if errors.As(err, &diagnostic) {
-				relay.LogDiagnostic(r.Context(), id, diagnostic.Diagnostic, time.Now())
-				if admin.AuthorizeAction(identity.User, admin.ManageServer, nil) == nil {
-					code := diagnostic.Diagnostic.Code
-					h.putNoticeData(identity.SessionID, id, "admin.relay.reason_"+code, relay.Remedy(code), nil)
-				} else {
-					class := diagnostic.PublicClass()
-					h.putNoticeData(identity.SessionID, id, "admin.relay.class_"+class, class, nil)
-				}
-				err = nil
-			}
+	case "relay/save", "relay/test", "relay/disable", "relay/remove":
+		var done bool
+		if done, err = h.relayAction(w, r, identity, f, profile, operation, self); done {
+			return
 		}
 	case "rules/save", "rules/active", "rules/move", "rules/delete":
 		h.rulesAction(w, r, identity, f, profile, operation)
@@ -348,9 +320,7 @@ func (h *Handler) action(w http.ResponseWriter, r *http.Request, identity admin.
 		h.fail(w, err)
 		return
 	}
-	if operation != "relay/test" {
-		h.putNotice(identity.SessionID, id, "Changes saved.")
-	}
+	h.putNotice(identity.SessionID, id, relayNotice(operation))
 	if fragment {
 		// Only the card is returned; its notice moves from the pending store into the card.
 		if fresh, e := h.store.GetListeningProfileByID(r.Context(), id); e == nil {

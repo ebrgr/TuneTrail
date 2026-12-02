@@ -163,7 +163,7 @@ func checkListenBrainz175Archive(t *testing.T, s *Sqlite, receipt string) {
 
 // TestListenBrainzEnrichmentAuthorization tests the receipt's profile and approval generation.
 func TestListenBrainzEnrichmentAuthorization(t *testing.T) {
-	for _, scenario := range []string{"no configured providers", "other profile", "custom relay", "draft", "new approval", "removed", "paused", "upstream failure", "wrong release", "empty result"} {
+	for _, scenario := range []string{"no configured providers", "other profile", "custom relay", "off", "new approval", "removed", "paused", "upstream failure", "wrong release", "empty result"} {
 		t.Run(scenario, func(t *testing.T) {
 			s := configuredEnrichmentFixture(t)
 			switch scenario {
@@ -171,8 +171,10 @@ func TestListenBrainzEnrichmentAuthorization(t *testing.T) {
 				approveListenBrainz175(t, s, 2, enrichment.ListenBrainzBase, "profile-two")
 			case "custom relay":
 				approveListenBrainz175(t, s, 1, "https://relay.example/1", "custom-token")
-			case "draft":
-				require.NoError(t, s.SetProfileRelay(t.Context(), 1, enrichment.ListenBrainzBase, "draft-token"))
+			case "off":
+				// A relay turned off lends no credential to enrichment (ISSUE-268).
+				require.NoError(t, s.SetProfileRelay(t.Context(), 1, enrichment.ListenBrainzBase, "off-token"))
+				require.NoError(t, s.DisableProfileRelay(t.Context(), 1))
 			case "new approval":
 			case "no configured providers":
 				require.NoError(t, s.ConfigureEnrichment(t.Context(), false))

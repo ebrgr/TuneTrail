@@ -20,6 +20,9 @@
    from its own token mixed with the text colour (no new colour). */
 .admin-main .account-action { align-self:flex-start; }
 .admin-main .account-action:disabled { opacity:.6; cursor:not-allowed; }
+/* ISSUE-268: the relay buttons share one wrapping row. */
+.admin-main .account-actions { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-2); }
+.admin-main .account-actions .account-secondary { margin-top:0; }
 .admin-main .account-warning {
   margin:var(--space-3) 0 0; padding:var(--space-3);
   border:1px solid var(--color-bg-tertiary); border-radius:var(--radius-md);

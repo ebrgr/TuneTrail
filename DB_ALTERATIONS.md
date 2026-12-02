@@ -155,8 +155,8 @@ Two parts of the schema prepare the optional cleanup of old content (not impleme
 
 ## Relay: sending listens elsewhere
 
-- `relay_destinations`: one row per profile with `url` and `token` (both `NULL` when no relay is configured) and the queue state: `generation`, `config_version`, `open_count`, pause and backoff fields, the worker lease and `awaiting_approval`.
-- `relay_allowlist`: exceptions to the network policy per host and port.
+- `relay_destinations`: one row per profile with `url` and `token` (both `NULL` when no relay is configured) and the queue state: `generation`, `config_version`, `open_count`, pause and backoff fields, the worker lease and `awaiting_approval`, which is 1 only for a relay turned off (`pause_class` is `disabled`).
+- `relay_allowlist`: exceptions to the network policy per host and port, saved by earlier versions; the settings pages no longer edit them.
 - `outbox`: the delivery queue, one row per `(profile, destination, event, operation)`.
 - `legacy_relay_binding`: one row that remembers which profile received the environment relay.
 
@@ -200,7 +200,7 @@ artists ── * artist_releases ── releases           artists ── * arti
 2. The server stores a receipt with state `received` and answers the client.
 3. The resolver takes a lease, applies the profile's rules, matches artist, release and recording, and decides whether the listen is new.
 4. A clear match becomes `accepted` and a row appears in `listens`; a repeat becomes `duplicate`; an unclear case waits for a person; repeated failures park the receipt.
-5. If the profile has an approved relay, an `outbox` row is created and delivered.
+5. If the profile has a relay that is on, an `outbox` row is created and delivered.
 
 ## Changing the schema from here
 

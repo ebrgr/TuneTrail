@@ -6,7 +6,6 @@ import (
 	"database/sql/driver"
 	"errors"
 	"net"
-	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
@@ -81,10 +80,6 @@ func normalizeRelayHostPort(raw string) (string, error) {
 	return net.JoinHostPort(host, strconv.FormatUint(n, 10)), nil
 }
 
-type relayResolver interface {
-	LookupNetIP(context.Context, string, string) ([]netip.Addr, error)
-}
-
 // ActivateRelayDelivery lifts startup-dependent pauses before the service accepts requests.
 func (s *Sqlite) ActivateRelayDelivery(ctx context.Context) error {
 	httpAllowed, privateAllowed := cfg.RelayNetworkPolicy()
@@ -98,15 +93,19 @@ func (s *Sqlite) activateRelayDelivery(ctx context.Context, httpAllowed, private
 		if _, err := tx.ExecContext(ctx, "UPDATE relay_destinations SET pause_class='transient:dns_resolution_failed:',paused_until=unixepoch()+30 WHERE pause_class LIKE 'policy_blocked:dns_resolution_failed:%'"); err != nil {
 			return err
 		}
+		// Saving turns a relay on without approval (ISSUE-268): drafts left by earlier versions are on too,
+		// under the same network rules, and relays turned off by the user stay off.
+		if _, err := tx.ExecContext(ctx, "UPDATE relay_destinations SET awaiting_approval=0 WHERE awaiting_approval=1 AND pause_class IS NOT '"+relayDisabled+"'"); err != nil {
+			return err
+		}
 		if !httpAllowed && !privateAllowed {
 			return nil
 		}
-		// Global private access does not authorize loopback, link-local, or unclassified seed ranges.
+		// Global private access covers loopback and link-local (ISSUE-268), not unclassified seed ranges.
 		_, err := tx.ExecContext(ctx, `UPDATE relay_destinations SET pause_class=NULL,paused_until=NULL,config_version=config_version+1
 			WHERE pause_class='policy_blocked'
 			OR (? AND (pause_class LIKE 'policy_blocked:http_not_allowed:%' OR pause_class='policy_blocked:seed_skipped_non_admin:'))
-			OR (? AND pause_class LIKE 'policy_blocked:private_network_not_allowed:%'
-			AND pause_class NOT IN ('policy_blocked:private_network_not_allowed:loopback','policy_blocked:private_network_not_allowed:link_local'))`, httpAllowed, privateAllowed)
+			OR (? AND pause_class LIKE 'policy_blocked:private_network_not_allowed:%')`, httpAllowed, privateAllowed)
 		return err
 	})
 }

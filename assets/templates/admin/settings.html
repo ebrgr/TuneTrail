@@ -58,7 +58,7 @@
                   {{if eq .ID "network"}}
                     <p>{{tr
                       "admin.relay.precedence"
-                      "Forbidden ranges stay blocked. Globals apply to all profiles. Loopback and link-local always require destination exceptions."
+                      "Public HTTPS is always allowed. The two options below apply to every profile. Cloud metadata addresses stay blocked."
                     }}</p>
                     <p>{{tr
                       "admin.text.listenbrainz_relay_is_configured_for_each_listening_profile"
@@ -143,7 +143,6 @@
             </div>
           </dialog>
           <script defer src="{{asset "subsonic-credentials.js"}}"></script>{{end}}
-          {{if eq .Tab "network"}}{{template "admin/relay-exceptions" .}}{{end}}
           <p><a href="/admin/settings/{{.Tab}}">{{tr "admin.text.reload_saved_configuration" "Reload saved configuration"}}</a> · <a href="/admin">
             {{- tr "admin.text.back_to_administration" "Back to administration"}}</a></p>
         </main>
@@ -151,108 +150,6 @@
           TuneTrail ·
           <a href="/">{{tr "admin.text.listening_profiles" "Listening profiles"}}</a>
         </footer>
-      </div>
-    </body>
-  </html>
-{{end}}
-
-{{define "admin/relay-grant-kind"}}
-  {{if .HTTP}}{{if .Private}}{{tr "admin.relay.grant_both" "HTTP and private network"}}
-    {{else}}{{tr "admin.relay.grant_http" "HTTP"}}{{end}}
-  {{else}}{{tr "admin.relay.grant_private" "Private network"}}{{end}}
-{{end}}
-
-{{define "admin/relay-state"}}
-  <p><code>{{.Diagnostic.Scheme}}://{{.Diagnostic.HostPort}}</code>
-    {{if .Draft}}
-      {{tr "admin.relay.awaiting_approval" "Awaiting network approval"}}
-    {{else if .Paused}}
-      {{tr "admin.relay.paused" "Paused"}}
-    {{else}}
-      {{tr "admin.relay.active" "Active"}}
-    {{end}}
-  </p>
-  {{if .Draft}}
-    <p>{{tr "admin.relay.no_backfill" "Only listens received after approval will be sent."}}</p>
-  {{end}}
-  {{if .Grant.Available}}
-    <p>{{tr "admin.relay.grant_required" "Permission required"}}
-      <strong>{{template "admin/relay-grant-kind" .Grant}}</strong></p>
-  {{else if or .Paused (eq .Diagnostic.Code "forbidden_range") (eq .Diagnostic.Code "metadata_endpoint")}}
-    <p>{{tr (printf "admin.relay.reason_%s" .Diagnostic.Code) "Check the relay configuration and try again."}}</p>
-  {{end}}
-{{end}}
-
-{{define "admin/relay-exceptions"}}
-  {{if .RelayProfiles}}
-    <section aria-labelledby="relay-exceptions">
-      <h2 id="relay-exceptions">{{tr "admin.relay.exceptions" "Relay exceptions by destination"}}</h2>
-      <p>{{tr "admin.relay.grant_scope" "Global settings apply to every profile. This button allows only this destination."}}</p>
-      {{range .RelayProfiles}}
-        <article class="server-setting">
-          <h3>{{.Name}}</h3>
-          {{if .Configured}}
-            {{template "admin/relay-state" .}}
-            <form method="post" action="/admin/settings/relay">
-              <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
-              <input type="hidden" name="submission_token" value="{{$.Submission}}">
-              <input type="hidden" name="profile" value="{{.ID}}">
-              {{if or (and .Draft (ne .Diagnostic.Code "forbidden_range") (ne .Diagnostic.Code "metadata_endpoint")) .Grant.Available}}
-                <button class="account-action" name="operation" value="preview">{{tr "admin.relay.allow" "Allow this relay"}}</button>
-              {{else}}
-                <button class="account-action" name="operation" value="resume">{{tr "admin.relay.resume" "Revalidate and resume"}}</button>
-              {{end}}
-            </form>
-          {{else}}<p>{{tr "admin.relay.not_configured" "No relay configured"}}</p>{{end}}
-          {{$profile := .ID}}
-          {{range .Exceptions}}
-            <form method="post" action="/admin/settings/relay">
-              <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
-              <input type="hidden" name="submission_token" value="{{$.Submission}}">
-              <input type="hidden" name="profile" value="{{$profile}}">
-              <input type="hidden" name="old_host" value="{{.HostPort}}">
-              <input type="hidden" name="old_cidr" value="{{.CIDR}}">
-              <input type="hidden" name="old_origin" value="{{.Origin}}">
-              <p>{{if eq .Origin "seeded"}}{{tr "admin.relay.seeded" "Seeded during setup"}}{{else}}{{tr "admin.relay.manual" "Added manually"}}{{end}}</p>
-              <p><code>{{.HostPort}}{{if .CIDR}} · {{.CIDR}}{{end}}</code> · {{template "admin/relay-grant-kind" .}}</p>
-              <div class="danger-zone">
-                <button class="account-secondary" name="operation" value="remove" formnovalidate>{{tr "admin.relay.remove" "Remove exception"}}</button>
-              </div>
-            </form>
-          {{end}}
-        </article>
-      {{end}}
-    </section>
-  {{end}}
-{{end}}
-
-{{define "admin/relay-grant"}}
-  <!doctype html>
-  <html lang="{{if .Locale}}{{.Locale.Tag}}{{else}}en{{end}}" data-theme="{{defaultTheme}}">
-    <head>{{template "partial/head" (head "admin" (tr "admin.relay.confirm" "Confirm relay permission"))}}</head>
-    <body data-admin-ui="go">
-      {{template "partial/sidebar" .Nav}}
-      <div class="admin-shell">
-        <main class="admin-main">
-          <h1>{{tr "admin.relay.confirm" "Confirm relay permission"}}</h1>
-          {{with .RelayGrant}}
-            <p><code>{{.Scheme}}://{{.Authority}}</code>{{if .Available}} · {{template "admin/relay-grant-kind" .}}{{end}}</p>
-            {{if and .Named .Addresses}}
-              <p>{{tr "admin.relay.resolves_now" "This name currently resolves to"}}</p>
-              <ul>{{range .Addresses}}<li><code>{{.}}</code></li>{{end}}</ul>
-              <p>{{tr "admin.relay.dns_scope" "If granted, HTTP permission follows this name. Private access is limited to the listed addresses."}}</p>
-            {{end}}
-            {{if .Local}}<p><strong>{{tr "admin.relay.local_warning" "This exception opens access to loopback or link-local addresses."}}</strong></p>{{end}}
-          {{end}}
-          <form method="post" action="/admin/settings/relay">
-            <input type="hidden" name="csrf_token" value="{{.CSRF}}">
-            <input type="hidden" name="submission_token" value="{{.Submission}}">
-            <input type="hidden" name="profile" value="{{.RelayGrant.Profile}}">
-            <input type="hidden" name="fence" value="{{.RelayGrant.Fence}}">
-            <button name="operation" value="allow">{{tr "admin.relay.confirm" "Confirm relay permission"}}</button>
-            <a href="/admin/settings/network#relay-exceptions">{{tr "admin.relay.cancel" "Cancel"}}</a>
-          </form>
-        </main>
       </div>
     </body>
   </html>

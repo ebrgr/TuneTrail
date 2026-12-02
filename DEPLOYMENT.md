@@ -97,8 +97,7 @@ logs before retrying. Plan free disk space of about six times the size of
 `koito.db`. Do not relabel entries in `goose_db_version`.
 
 Relay variables from Koito are no longer read. Save the relay address and token on
-the profile in the administration and allow the destination before reconnecting
-players.
+the profile in the administration before reconnecting players.
 
 Only a Koito database at schema 2 can be upgraded. A database written by an
 earlier TuneTrail version (schema 3 to 33) is refused with `unsupported schema

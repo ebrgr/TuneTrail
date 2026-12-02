@@ -28,23 +28,24 @@ for administration and upgrade details.
 
 ## Forward a profile to another server
 
-Under **Settings → Administration → Manage profile**, open **ListenBrainz forwarding**:
+Open **My account → Relay** (an administrator opens the profile in the administration):
 
-1. Enable forwarding for that profile.
-2. Enter the destination base URL, such as `https://api.listenbrainz.org/1` or
-   `https://another-koito.example/apis/listenbrainz/1`. Do not append `/submit-listens`.
-3. Enter that person's token from the destination server. This is a separate
-   credential from the Koito key supplied to the player; it is visible to administrators.
-4. Use **Test connection** to validate the current fields. The test does not save
-   credentials or submit a listen. Save using **Save forwarding**.
+1. Enter the destination base URL, such as `https://api.listenbrainz.org/1` or
+   `https://another-server.example/apis/listenbrainz/1`. Do not append `/submit-listens`.
+2. Enter that person's token from the destination server. This is a separate
+   credential from the key supplied to the player; the tab shows it to the profile
+   owner and to administrators.
+3. Use **Test** to check the address and the token. The test does not save or submit a listen.
+4. Choose **Save** to store both values and turn the relay on.
 
-The screen shows the saved state and unsaved changes. Each profile forwards only
+The tab shows whether the relay is on, off or not configured. Each profile forwards only
 its own incoming player submissions. Different people can use the same server
 with different external tokens; reusing one external token sends their listens
 to the same external account. Do not configure a loop between Koito instances.
 
-To stop forwarding, uncheck the option and save. This removes the saved URL/token
-and preserves local history. Enabling again requires entering the credentials.
+To stop forwarding, choose **Turn off**, which keeps the configuration, or
+**Delete**, which removes the saved URL and token. Both preserve local history and
+discard deliveries still in the queue. Save to turn the relay on again.
 Forwarding is asynchronous. Eligible listens use a persistent delivery queue;
 playing-now notices are sent once on a best-effort basis. Historical imports,
 edits and deletions are not synchronized to the destination.
@@ -55,8 +56,8 @@ see the [configuration reference](/reference/configuration). The former
 `ENABLE_LBZ_RELAY`, `LBZ_RELAY_URL` and `LBZ_RELAY_TOKEN` variables, with either
 prefix, were removed: the server ignores them and warns at startup. Relays already
 saved keep working. After upgrading from a Koito that used them, save the address and
-token on the profile and allow the destination before reconnecting players; listens
-received before that are not forwarded.
+token on the profile before reconnecting players; listens received before that are
+not forwarded.
 
 ## Fill in missing MusicBrainz IDs
 

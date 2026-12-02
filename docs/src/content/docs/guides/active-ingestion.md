@@ -156,11 +156,11 @@ on another profile's page.
 ## Durable ListenBrainz relay
 
 The submission acknowledgement means the local receipts are committed. Only
-eligible ListenBrainz API listens received after a relay destination is approved
+eligible ListenBrainz API listens received while the relay is on
 can create delivery intents. Pending, invalid and duplicate decisions, file
 imports, integrated sources, and playing-now updates do not create relay work.
 Playing-now notices are forwarded separately, once and without waiting for a
-response, only while the approved destination is available under the same network
+response, only while the relay is on and its destination is available under the same network
 policy.
 
 The worker sends up to 100 events at a time. A destination that is unavailable
@@ -185,34 +185,35 @@ an old URL that arrives after the change leaves the item failed as
 `destination_changed`, even if the old server accepted it. Explicit retry
 can send it to the new destination.
 
-Save the URL and token to create a draft. In the profile's relay settings or
-**Server → Relay exceptions by destination**, an instance administrator chooses
-**Allow this relay** and confirms the destination. The draft has no relay network
-traffic and creates no outbox entries. Only listens received after approval will
-be sent, including when older receipts are still awaiting resolution. Probe the
-destination with **Test approved relay** after approval.
+On the **Relay** tab of the profile, type the server URL and the token. The
+owner and administrators see the token on that tab, which is never cached.
+**Test** checks the address and the token without saving. **Save** stores both
+and turns the relay on; there is no approval step. **Turn off** keeps the
+configuration and stops sending. **Delete** removes it, and no listen is sent.
+The tab shows whether the relay is on, off or not configured.
 
-Loopback and link-local addresses need destination exceptions. A literal IP
-can be reviewed with the specific exceptions shown on the confirmation page.
-For named destinations, confirmation resolves the host and verifies all
-addresses against the existing policy. Add any required HTTP or private CIDR
-permissions for that host and port through the root relay permissions API before
-approving. Cloud metadata and other forbidden ranges stay blocked.
+Turning off or deleting discards the queue: waiting deliveries end as
+`destination_changed`. Listens received while the relay is off are not queued,
+and turning it on again sends only listens received from then on. A request
+already sent to the destination is not undone.
+
+Public HTTPS addresses are always allowed. HTTP and private, loopback and
+link-local addresses need the two global options below. Cloud metadata and
+other forbidden ranges stay blocked.
 
 **Relay from the Koito environment variables:** on the first start after the
 upgrade, a relay configured in the environment is associated with the profile
 when there is exactly one, owned by an administrator, and eligible HTTP or
 private network exceptions are seeded for it. A DNS lookup failure at startup
 postpones delivery briefly and does not seed an exception. The next attempt
-applies the current network policy. If the relay on the LAN needed a seeded
-exception, root must add it when the next attempt reports
-`private_network_not_allowed`.
+applies the current network policy. If it reports `private_network_not_allowed`,
+an administrator can enable the option below.
 
 Larger databases need more free disk space and may take longer to upgrade.
 Budget for the live database, WAL, and physical backup to coexist, and plan a
 maintenance window before serving requests.
 
-The **Relay** section above the exceptions offers two instance-wide permissions.
+**Server configuration → Network and relay** offers two instance-wide permissions.
 Each defaults to false and requires restart. The saved and running values and
 their origins are displayed in the panel. The file equivalent is:
 
@@ -224,25 +225,27 @@ allow_private_network = false
 
 Both flags apply to **every profile, including non-root owners**. With
 `allow_private_network` enabled, any profile owner can reach LAN services
-via GET `{base}/validate-token` and POST `{base}/submit-listens`. Prefer
-destination exceptions. Loopback and link-local addresses still need
-per-destination exceptions. Permanently forbidden ranges remain blocked.
+via GET `{base}/validate-token` and POST `{base}/submit-listens`, including
+loopback and link-local addresses. Permanently forbidden ranges remain blocked.
 
 The dialer checks permissions in this order:
 
 1. Forbidden endpoints and ranges always stay blocked, including cloud metadata
    and the blocked IPv6 translation ranges.
-2. A global permission applies to its corresponding restriction, except that loopback and link-local access always needs a destination exception.
-3. A matching host:port exception can allow HTTP or a specific reserved CIDR.
+2. A global permission applies to its corresponding restriction.
+3. An exception saved by an earlier version still allows HTTP or a reserved CIDR for its host and port.
 4. Without permission, cleartext and reserved networks stay blocked.
 
-The API also supports changing exceptions and resuming a saved, approved relay
-under `/apis/web/v1/profiles/{slug}/relay`.
+The settings pages no longer edit exceptions. Relays saved before this version keep
+working, and a relay that was waiting for approval is on after the upgrade, under
+the same network rules. The root API still changes saved exceptions and resumes a
+paused relay under `/apis/web/v1/profiles/{slug}/relay`; it never turns on a relay
+that was turned off.
 
 Relay warnings include the configured scheme, host and port, a stable reason,
 and the range category when applicable. They omit DNS answers, paths, queries
-and credentials. The root panel shows the last pause reason and an instruction
-after failed revalidation. Non-root users receive only the policy or network
+and credentials. The relay tab shows administrators the last pause reason and an
+instruction. Non-root users receive only the policy or network
 class.
 
 The saved token is omitted from the admin response and from the HTML field.

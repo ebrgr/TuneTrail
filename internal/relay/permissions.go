@@ -12,7 +12,7 @@ type Permission struct {
 // Permissions is an immutable, profile-scoped snapshot for a single claim.
 type Permissions []Permission
 
-// NetworkPolicy combines the profile exceptions with an instance configuration snapshot.
+// NetworkPolicy combines the instance configuration snapshot with the exceptions saved by earlier versions.
 type NetworkPolicy struct {
 	Permissions             Permissions
 	AllowHTTP, AllowPrivate bool
@@ -23,14 +23,14 @@ func (permissions Permissions) Allows(scheme, hostPort string, ip netip.Addr) bo
 	return (NetworkPolicy{Permissions: permissions}).Allows(scheme, hostPort, ip)
 }
 
-// Allows requires both permissions when cleartext reaches a reserved address.
+// Allows requires both permissions when cleartext reaches a reserved address. The global private
+// permission also covers loopback and link-local (ISSUE-268); forbidden addresses never pass.
 func (policy NetworkPolicy) Allows(scheme, hostPort string, ip netip.Addr) bool {
 	ip = ip.Unmap().WithZone("")
 	if IsForbiddenAddress(ip) {
 		return false
 	}
-	globalPrivate := policy.AllowPrivate && !ip.IsLoopback() && !ip.IsLinkLocalUnicast()
-	cleartext, reserved := scheme != "http" || policy.AllowHTTP, !IsReservedAddress(ip) || globalPrivate
+	cleartext, reserved := scheme != "http" || policy.AllowHTTP, !IsReservedAddress(ip) || policy.AllowPrivate
 	for _, p := range policy.Permissions {
 		if p.HostPort != hostPort {
 			continue
@@ -45,32 +45,10 @@ func (policy NetworkPolicy) Allows(scheme, hostPort string, ip netip.Addr) bool 
 	return cleartext && reserved
 }
 
-// Exception is the stored key and display state of a destination permission.
-type Exception struct {
-	HostPort, CIDR, Origin string
-	HTTP, Private          bool
-}
-
-// Grant describes a root-only preview tied to a specific destination and DNS answer.
-type Grant struct {
-	Draft                    bool
-	Profile                  int32
-	Version                  int64
-	Authority, Scheme, Fence string
-	Addresses, Private       []string
-	HTTP, Named, Local       bool
-}
-
-// Available reports whether the destination needs an exception.
-func (g Grant) Available() bool { return g.HTTP || len(g.Private) > 0 }
-
-// ProfileView contains only root-visible policy configuration and diagnostics.
-type ProfileView struct {
-	Draft              bool
-	ID                 int32
-	Name               string
-	Configured, Paused bool
-	Diagnostic         Diagnostic
-	Exceptions         []Exception
-	Grant              Grant
+// Status is the saved relay state shown on its profile, without the credential (ISSUE-268).
+type Status struct {
+	Configured, Enabled bool
+	// Paused reports an enabled relay that is not sending; Diagnostic holds its reason.
+	Paused     bool
+	Diagnostic Diagnostic
 }

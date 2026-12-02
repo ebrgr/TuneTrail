@@ -23,7 +23,6 @@ import urllib.request
 
 from rehearsal_support import SUBMIT, database, wait_for
 from validate_multiuser import Server, WEB, scrobble
-from validate_admin_webui import approve_saved_relay
 
 RELAY = "127.0.0.1:4121"
 SANDBOX = '''(version 1)
@@ -238,8 +237,6 @@ def main():
         server.login("ensaio-172", password)
         with database(directory) as db:
             assert db.execute("SELECT max(version_id) FROM goose_db_version WHERE is_applied").fetchone() == (21,)
-        for profile, _ in profiles:
-            approve_saved_relay(server, profile)
         print("occurrence ready", flush=True)
         result = load(server, directory, keys, first, args.total, 15, profiles[0][0])
         rows, counts, after_digest = snapshot(directory)

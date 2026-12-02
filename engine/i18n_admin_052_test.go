@@ -37,7 +37,7 @@ func TestAdministrationLanguages(t *testing.T) {
 	require.Equal(t, 200, pt.Code)
 	require.Contains(t, pt.Body.String(), "Importar")
 	require.Contains(t, pt.Body.String(), "Exportar")
-	require.Contains(t, get("/account/relay", "pt-BR", true).Body.String(), "Salvar relay")
+	require.Contains(t, get("/account/relay", "pt-BR", true).Body.String(), "Salvar liga o relay.")
 	require.Contains(t, pt.Body.String(), "Histórico")
 	require.Contains(t, pt.Body.String(), `aria-label="Navegação principal"`)
 	require.Contains(t, pt.Body.String(), `aria-label="Tema e idioma"`) // ISSUE-071: visible label in More.

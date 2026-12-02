@@ -134,7 +134,9 @@ type view struct {
 	InboxMetadataIssues                 int64
 	InboxDays                           int
 	InboxKey                            string
-	RelayState                          *relay.ProfileView
+	RelayToken                          string
+	RelayState                          relay.Status
+	ServerAdmin                         bool
 	Login, SignOut                      bool
 	Section                             string
 	Submission                          string

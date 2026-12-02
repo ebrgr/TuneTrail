@@ -150,6 +150,7 @@ type ProfileStore interface {
 	UpdateProfileApiKeyLabel(ctx context.Context, id, profileID int32, label string) error
 	GetProfileRelay(ctx context.Context, id int32) (string, string, error)
 	SetProfileRelay(ctx context.Context, id int32, url, token string) error
+	DisableProfileRelay(ctx context.Context, id int32) error
 }
 
 // ListeningImageStore checks image eligibility before serving a cached variant.

@@ -147,12 +147,16 @@ func (h *Handler) renderProfileTab(w http.ResponseWriter, r *http.Request, id ad
 	case webassets.TabKeys:
 		v.Keys, err = admin.Keys(r.Context(), h.store, id.User, profile.ID, profile.Slug)
 	case webassets.TabRelay:
-		v.RelayURL, _, err = admin.Relay(r.Context(), h.store, id.User, profile.ID, profile.Slug)
-		if store, ok := h.store.(relayPanelStore); err == nil && ok && admin.AuthorizeAction(id.User, admin.ManageServer, nil) == nil {
-			if states, _ := store.RelayPolicyProfiles(r.Context(), id.SessionID, profile.ID); len(states) != 0 && states[0].Configured {
-				v.RelayState = &states[0]
-			}
+		// The token is visible on this tab (ISSUE-268): no cache, shared or private, may keep the page.
+		w.Header().Set("Cache-Control", "private, no-store")
+		v.RelayURL, v.RelayToken, err = admin.Relay(r.Context(), h.store, id.User, profile.ID, profile.Slug)
+		if err == nil {
+			v.RelayState, err = admin.RelayStatus(r.Context(), h.store, id.User, profile.ID, profile.Slug)
 		}
+		if st.RelayDraft {
+			v.RelayURL, v.RelayToken = st.RelayURL, st.RelayToken
+		}
+		v.ServerAdmin = admin.AuthorizeAction(id.User, admin.ManageServer, nil) == nil
 	case webassets.TabRules:
 		v.Rules, err = h.rulesPage(r.Context(), id.User, profile.ID, st)
 	case webassets.TabAccount:
@@ -186,7 +190,9 @@ func (h *Handler) renderProfileTab(w http.ResponseWriter, r *http.Request, id ad
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-store")
+	if tab != webassets.TabRelay {
+		w.Header().Set("Cache-Control", "no-store")
+	}
 	w.Header().Set("X-TuneTrail-Submission", ticket)
 	w.Header().Set("X-TuneTrail-Fragment", fragment)
 	w.WriteHeader(status)

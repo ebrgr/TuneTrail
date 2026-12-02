@@ -214,17 +214,18 @@ func logDiagnostic(ctx context.Context, profile int32, d Diagnostic, now time.Ti
 
 func destinationID(profile int32) string { return "relay:" + strconv.FormatInt(int64(profile), 10) }
 
-// Remedy gives an operator instruction without disclosing DNS answers.
+// Remedy gives an operator instruction, based on the global settings (ISSUE-268), without disclosing
+// DNS answers.
 func Remedy(code string) string {
 	switch code {
 	case "http_not_allowed":
-		return "Enable allow_http or add an HTTP exception for this destination."
+		return "Enable allow_http in the server settings to use HTTP."
 	case "private_network_not_allowed":
-		return "Enable allow_private_network or add a private-network exception for this destination."
+		return "Enable allow_private_network in the server settings to use this address."
 	case "forbidden_range", "metadata_endpoint", "seed_skipped_resolves_forbidden":
 		return "This destination is permanently forbidden."
 	case "seed_skipped_non_admin":
-		return "Ask an instance administrator to add the required exception."
+		return "Ask an instance administrator to enable the required network setting."
 	case "dns_resolution_failed":
 		return "Check the configured hostname and DNS."
 	case "redirect_refused":

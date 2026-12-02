@@ -48,17 +48,22 @@ func decodeProfileRelay(w http.ResponseWriter, r *http.Request, diagnostic bool)
 	return body, true
 }
 
-// GetProfileRelayHandler returns saved state without the credential.
+// GetProfileRelayHandler returns saved state without the credential; a relay turned off is not enabled (ISSUE-268).
 func GetProfileRelayHandler(store db.ProfileStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		p := middleware.ProfileFromContext(r.Context())
-		url, token, err := admin.Relay(r.Context(), store, middleware.GetUserFromContext(r.Context()), p.ID, p.Slug)
+		user := middleware.GetUserFromContext(r.Context())
+		url, _, err := admin.Relay(r.Context(), store, user, p.ID, p.Slug)
+		var status relay.Status
+		if err == nil {
+			status, err = admin.RelayStatus(r.Context(), store, user, p.ID, p.Slug)
+		}
 		if err != nil {
 			utils.WriteError(w, adminweb.PublicError(err), adminweb.ErrorStatus(err))
 			return
 		}
-		utils.WriteJSON(w, 200, profileRelay{Enabled: url != "" && token != "", URL: url})
+		utils.WriteJSON(w, 200, profileRelay{Enabled: status.Enabled, URL: url})
 	}
 }
 
