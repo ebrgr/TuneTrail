@@ -1088,11 +1088,12 @@
   "admin.health.source_ambiguous": "needs review",
   "admin.health.identity_missing": "No identification",
   "admin.health.not_found": "Not found",
-  "admin.health.review_help": "One genre or tag per line. Dates: YYYY, YYYY-MM or YYYY-MM-DD. Country: two-letter code.",
+  "admin.health.review_help": "Dates: YYYY, YYYY-MM or YYYY-MM-DD. Country: two-letter code.",
   "metadata.review.recording_year": "Recording year",
   "metadata.review.first_recording_date": "First recording date",
   "metadata.review.release_date": "Release date",
   "metadata.review.first_release_date": "First release date",
   "metadata.review.country": "Country",
-  "admin.text.save": "Save"
+  "admin.text.save": "Save",
+  "admin.health.comma_help": "Separate with commas"
 }

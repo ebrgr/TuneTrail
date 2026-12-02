@@ -221,6 +221,8 @@ func TestMetadataReview265Authorization(t *testing.T) {
 	require.Equal(t, 200, w.Code)
 	require.Contains(t, w.Body.String(), `id="metadata-review-title">Fictional South`)
 	require.Contains(t, w.Body.String(), ">Salvar</button>")
+	require.Contains(t, w.Body.String(), "Separe por vírgula")
+	require.NotContains(t, strings.SplitN(strings.SplitN(w.Body.String(), `<form class="metadata-review-form"`, 2)[1], `</form>`, 2)[0], "<textarea")
 }
 
 // metadataReviewForm265 submits the actual fallback HTML, including its original-value markers.
@@ -281,14 +283,14 @@ func TestReview265SavesOnlyEditedFields(t *testing.T) {
 	require.Equal(t, 303, post(values))
 	require.Equal(t, 1, manualCount(), "a provider update after GET is not a user edit")
 	values = get()
-	values.Set("track:711:genre", "User Jazz")
+	values.Set("track:711:genre", " User Jazz ; MPB,user jazz,, ;mpb ")
 	require.Equal(t, 303, post(values))
-	require.Equal(t, 2, manualCount())
+	require.Equal(t, 3, manualCount())
 	values = get()
-	require.Equal(t, "User Jazz", values.Get("track:711:genre"))
+	require.Equal(t, "User Jazz, MPB", values.Get("track:711:genre"))
 	values.Set("track:711:tag", "")
 	require.Equal(t, 303, post(values))
-	require.Equal(t, 1, manualCount())
+	require.Equal(t, 2, manualCount())
 	require.Equal(t, "Mood", get().Get("track:711:tag"))
 	values = get()
 	values.Set("track:999:genre", "Foreign")

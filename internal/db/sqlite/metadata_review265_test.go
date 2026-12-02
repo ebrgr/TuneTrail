@@ -169,3 +169,39 @@ func TestReview265PrefillPrecedence(t *testing.T) {
 	require.Equal(t, "MB Genre", field(review, "genre").Value)
 	require.Equal(t, "Personal", field(review, "tag").Value)
 }
+
+// TestReview265ListOrderRoundTrip keeps the typed order after persistence and reopening.
+func TestReview265ListOrderRoundTrip(t *testing.T) {
+	s := convertedOccurrenceFixture(t)
+	_, track, _, _ := absenceAdmitTrack(t, s, "Fictional Lists", "Fictional Ensemble", "Fictional Album", 1700000000)
+	item := db.EnrichmentAbsenceRef{Kind: db.EnrichmentAbsenceTrack, ID: track}
+	require.NoError(t, s.SaveManualMetadata(t.Context(), 1, item, []db.MetadataReviewField{
+		{Entity: item, Kind: "genre", Value: " MPB; Rock,mpb ;;Jazz,ROCK, "},
+		{Entity: item, Kind: "tag", Value: " Live , calm ; LIVE; ;Calm"},
+	}))
+	review, err := s.MetadataReview(t.Context(), 1, item)
+	require.NoError(t, err)
+	found := map[string]string{}
+	for _, field := range review.Fields {
+		if field.Entity == item {
+			found[field.Kind] = field.Value
+		}
+	}
+	require.Equal(t, "MPB, Rock, Jazz", found["genre"])
+	require.Equal(t, "Live, calm", found["tag"])
+	var genres []string
+	for _, value := range review.Values {
+		if value.Entity == item && value.Kind == "genre" && value.Source == "manual" {
+			genres = append(genres, value.Value)
+		}
+	}
+	require.Equal(t, []string{"MPB", "Rock", "Jazz"}, genres)
+	require.NoError(t, s.SaveManualMetadata(t.Context(), 1, item, []db.MetadataReviewField{{Entity: item, Kind: "genre", Value: "Jazz,MPB,Rock"}}))
+	review, err = s.MetadataReview(t.Context(), 1, item)
+	require.NoError(t, err)
+	for _, field := range review.Fields {
+		if field.Entity == item && field.Kind == "genre" {
+			require.Equal(t, "Jazz, MPB, Rock", field.Value)
+		}
+	}
+}

@@ -521,16 +521,19 @@
  <fieldset><legend>{{template "admin/metadata-level" .Entity.Kind}} <span>{{.Name}}</span></legend>
  <div class="metadata-review-fields">
  {{range .Fields}}
+ {{$list := or (eq .Kind "genre") (eq .Kind "tag")}}
+ <div class="metadata-review-field">
  <label>{{template "admin/metadata-field" .Kind}}
  <input type="hidden" name="original:{{.Entity.Kind}}:{{.Entity.ID}}:{{.Kind}}" value="{{.Original}}">
- {{if or (eq .Kind "genre") (eq .Kind "tag")}}
- <textarea name="{{.Entity.Kind}}:{{.Entity.ID}}:{{.Kind}}" maxlength="2048" rows="2">{{.Value}}</textarea>
- {{else}}
- <input type="text" name="{{.Entity.Kind}}:{{.Entity.ID}}:{{.Kind}}" value="{{.Value}}" maxlength="200">
- {{end}}</label>
+ <input type="text" name="{{.Entity.Kind}}:{{.Entity.ID}}:{{.Kind}}" value="{{.Value}}"
+  maxlength="{{if $list}}2048{{else}}200{{end}}"{{if $list}} aria-describedby="list-help-{{.Entity.Kind}}-{{.Entity.ID}}-{{.Kind}}"{{end}}>
+ </label>
+ {{if $list}}<span class="form-help" id="list-help-{{.Entity.Kind}}-{{.Entity.ID}}-{{.Kind}}">
+ {{tr "admin.health.comma_help" "Separate with commas"}}</span>{{end}}
+ </div>
  {{end}}</div></fieldset>
  {{end}}
- <p class="form-help">{{tr "admin.health.review_help" "One genre or tag per line. Dates: YYYY, YYYY-MM or YYYY-MM-DD. Country: two-letter code."}}</p>
+ <p class="form-help">{{tr "admin.health.review_help" "Dates: YYYY, YYYY-MM or YYYY-MM-DD. Country: two-letter code."}}</p>
  <footer class="metadata-review-actions">
  <button type="submit" form="metadata-cancel" class="account-secondary" data-metadata-close>{{tr "admin.text.cancel" "Cancel"}}</button>
  <button type="submit" class="account-action admin-button">{{tr "admin.text.save" "Save"}}</button>

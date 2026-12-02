@@ -10,7 +10,7 @@
 
 ### Added
 
-- Review metadata in a compact summary with grouped, prefilled fields, and save only edited manual genres, tags, dates and countries from Health, including without JavaScript (ISSUE-265).
+- Review metadata with grouped, prefilled inputs and ordered genre/tag lists, and save only edited manual fields from Health, including without JavaScript (ISSUE-265).
 
 ## [0.114] - 2026-12-01
 

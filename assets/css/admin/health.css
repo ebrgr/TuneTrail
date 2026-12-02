@@ -122,10 +122,12 @@ html[data-theme="pearl"] #metadata-review .admin-button { color:var(--color-fg);
 html[data-theme="pearl"] .metadata-review-dialog { color-scheme:light; }
 #metadata-review { position:relative; padding:0; border:0; background:none; }
 #metadata-review .close-dialog {
-  top:0; right:0; min-width:44px; min-height:44px; padding:0;
-  background:transparent; border:0; color:var(--color-fg-secondary); font-weight:400;
+  top:4px; right:8px; display:inline-flex; align-items:center; justify-content:center;
+  width:44px; height:44px; min-width:44px; min-height:44px; padding:0;
+  background:transparent; border:0; color:var(--color-fg-tertiary); font-size:20px; line-height:1; font-weight:400;
 }
-#metadata-review .close-dialog:hover { color:var(--color-fg); background:var(--color-bg-tertiary); }
+#metadata-review .close-dialog:hover { color:var(--color-fg); background:transparent; }
+#metadata-review .close-dialog:focus-visible { outline:2px solid var(--color-fg); outline-offset:2px; }
 #metadata-review .metadata-review-heading { padding-right:var(--space-6); margin-bottom:var(--space-4); }
 #metadata-review-title { margin:0; font-size:var(--step-2); color:var(--color-fg); }
 #metadata-review .metadata-review-heading p { margin:var(--space-1) 0 0; color:var(--color-fg-secondary); }
@@ -145,12 +147,12 @@ html[data-theme="pearl"] .metadata-review-dialog { color-scheme:light; }
 #metadata-review legend { margin-bottom:var(--space-3); font-weight:600; }
 #metadata-review legend span { font-weight:400; color:var(--color-fg-secondary); }
 #metadata-review .metadata-review-fields { display:grid; grid-template-columns:minmax(0,1fr); gap:var(--space-3); }
+#metadata-review .metadata-review-field { display:grid; align-content:start; gap:6px; min-width:0; }
 #metadata-review label { display:grid; align-content:start; gap:6px; min-width:0; }
-#metadata-review :is(textarea,input[type=text]) {
+#metadata-review input[type=text] {
   width:100%; min-width:0; min-height:44px; height:44px; box-sizing:border-box; padding:10px 12px;
   border:1px solid var(--color-bg-tertiary); border-radius:6px; background:var(--color-bg); color:var(--color-fg);
 }
-#metadata-review .metadata-review-fields textarea { height:4.5rem; resize:vertical; }
 #metadata-review .form-help { margin:0; color:var(--color-fg-secondary); font-size:.875rem; }
 #metadata-review .metadata-review-actions {
   display:flex; justify-content:flex-end; gap:var(--space-2); padding:0; margin:0; color:var(--color-fg); font-size:inherit;

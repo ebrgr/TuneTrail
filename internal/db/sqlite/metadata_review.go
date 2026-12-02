@@ -96,7 +96,11 @@ func (s *Sqlite) MetadataReview(ctx context.Context, profile int32, item db.Enri
 			out.Title = name
 		}
 		column := absenceKindColumn[entity.Kind]
-		rows, err := s.db.QueryContext(ctx, `SELECT d.kind,d.value,src.source FROM descriptive_metadata d JOIN metadata_sources src ON src.id=d.source_id WHERE d.profile_id=?1 AND d.`+column+`=?2 UNION SELECT kind,value,source FROM metadata_values WHERE profile_id=?1 AND `+column+`=?2 ORDER BY 3,1,2`, profile, entity.ID)
+		// Collapse repeated event declarations while retaining the first observation order.
+		rows, err := s.db.QueryContext(ctx, `SELECT kind,value,source FROM (
+ SELECT d.kind,d.value,src.source,d.id position,0 legacy FROM descriptive_metadata d JOIN metadata_sources src ON src.id=d.source_id WHERE d.profile_id=?1 AND d.`+column+`=?2
+ UNION ALL SELECT kind,value,source,id,1 FROM metadata_values WHERE profile_id=?1 AND `+column+`=?2)
+ GROUP BY kind,value,source ORDER BY source,kind,min(legacy),min(position)`, profile, entity.ID)
 		if err != nil {
 			return out, err
 		}
@@ -146,7 +150,11 @@ func (s *Sqlite) MetadataReview(ctx context.Context, profile int32, item db.Enri
 					source = candidate
 				}
 			}
-			field := db.MetadataReviewField{Entity: entity, EntityName: name, Kind: kind, Value: strings.Join(bySource[kind][source], "\n"), Present: present[kind], Source: source}
+			value := strings.Join(bySource[kind][source], "\n")
+			if kind == "genre" || kind == "tag" {
+				value = strings.Join(db.MetadataReviewList(value), ", ")
+			}
+			field := db.MetadataReviewField{Entity: entity, EntityName: name, Kind: kind, Value: value, Present: present[kind], Source: source}
 			field.Original = db.MetadataReviewFingerprint(kind, field.Value)
 			out.Fields = append(out.Fields, field)
 			group.Fields = append(group.Fields, field)
@@ -233,13 +241,17 @@ func metadataReviewSummary(fields []db.MetadataReviewField, priorities map[strin
 	return out
 }
 
-// manualValues validates bounded text, real partial dates and ISO-shaped country codes.
+// manualValues validates bounded fields and parses genre/tag lists without changing their order.
 func manualValues(field db.MetadataReviewField) ([]string, error) {
 	if !slices.Contains(reviewKinds(field.Entity.Kind), field.Kind) || len(field.Value) > 2048 || !utf8.ValidString(field.Value) {
 		return nil, db.ErrInvalidInput
 	}
 	var values []string
-	for _, raw := range strings.Split(field.Value, "\n") {
+	parts := strings.Split(field.Value, "\n")
+	if field.Kind == "genre" || field.Kind == "tag" {
+		parts = db.MetadataReviewList(field.Value)
+	}
+	for _, raw := range parts {
 		value := strings.TrimSpace(raw)
 		if value == "" {
 			continue

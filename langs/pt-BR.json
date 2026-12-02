@@ -1088,11 +1088,12 @@
   "admin.health.source_ambiguous": "precisa de revisão",
   "admin.health.identity_missing": "Sem identificação",
   "admin.health.not_found": "Não encontrado",
-  "admin.health.review_help": "Um gênero ou tag por linha. Datas: AAAA, AAAA-MM ou AAAA-MM-DD. País: código de duas letras.",
+  "admin.health.review_help": "Datas: AAAA, AAAA-MM ou AAAA-MM-DD. País: código de duas letras.",
   "metadata.review.recording_year": "Ano da gravação",
   "metadata.review.first_recording_date": "Primeira gravação",
   "metadata.review.release_date": "Data de lançamento",
   "metadata.review.first_release_date": "Primeiro lançamento",
   "metadata.review.country": "País",
-  "admin.text.save": "Salvar"
+  "admin.text.save": "Salvar",
+  "admin.health.comma_help": "Separe por vírgula"
 }

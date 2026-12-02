@@ -70,7 +70,7 @@ type MetadataReviewValue struct {
 	Entity              EnrichmentAbsenceRef
 }
 
-// MetadataReviewField is one editable manual field; values are newline separated.
+// MetadataReviewField is one editable manual field; genre and tag values use comma-separated presentation.
 type MetadataReviewField struct {
 	Entity      EnrichmentAbsenceRef
 	Kind, Value string
@@ -99,17 +99,29 @@ type MetadataReview struct {
 	Fields          []MetadataReviewField
 }
 
-// MetadataReviewFingerprint compares the values shown by a form, not authorization or ownership.
+// MetadataReviewFingerprint compares normalized form values in displayed order, never authorization.
 // The server separately checks every submitted field against this profile's supported entities.
 func MetadataReviewFingerprint(kind, value string) string {
 	values := strings.Split(strings.ReplaceAll(value, "\r\n", "\n"), "\n")
-	for i := range values {
-		values[i] = strings.TrimSpace(values[i])
-	}
-	values = slices.DeleteFunc(values, func(value string) bool { return value == "" })
 	if kind == "genre" || kind == "tag" {
-		slices.Sort(values)
-		values = slices.Compact(values)
+		values = MetadataReviewList(value)
+	} else {
+		for i := range values {
+			values[i] = strings.TrimSpace(values[i])
+		}
+		values = slices.DeleteFunc(values, func(value string) bool { return value == "" })
 	}
 	return fmt.Sprintf("%x", sha256.Sum256([]byte(strings.Join(values, "\n"))))
+}
+
+// MetadataReviewList preserves the first spelling and input order while accepting legacy newlines.
+func MetadataReviewList(raw string) []string {
+	var values []string
+	for _, part := range strings.FieldsFunc(raw, func(r rune) bool { return r == ',' || r == ';' || r == '\n' || r == '\r' }) {
+		value := strings.TrimSpace(part)
+		if value != "" && !slices.ContainsFunc(values, func(prior string) bool { return strings.EqualFold(prior, value) }) {
+			values = append(values, value)
+		}
+	}
+	return values
 }
