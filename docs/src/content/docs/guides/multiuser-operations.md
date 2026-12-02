@@ -5,8 +5,8 @@ description: Manage accounts and listen visibility, upgrade a Koito database, an
 
 ## Accounts and permissions
 
-Each account owns one listening profile. The sign-in username is independent
-of the profile's public name and URL.
+Each account owns one listening profile. The sign-in username is also the
+profile's address (`/<username>`); the display name is separate and free text.
 
 | Who | Read listening history | Manage data |
 | --- | --- | --- |

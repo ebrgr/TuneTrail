@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- My account joins the Account and Profile tabs into one, where the username is also the profile address, so changing one changes both, the name accepts any text and a password change asks for the current password (ISSUE-269).
+
 ## [0.121] - 2026-12-02
 
 ### Changed
