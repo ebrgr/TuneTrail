@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/ebrgr/TuneTrail/internal/ingest"
+	"golang.org/x/text/unicode/norm"
 	"golang.org/x/time/rate"
 	"io"
 	"math"
@@ -18,6 +19,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/google/uuid"
 )
@@ -185,9 +187,74 @@ func (c *Subsonic) call(ctx context.Context, endpoint string, args url.Values) (
 	return result, nil
 }
 
-// equalMetadata requires exact trimmed metadata while allowing case differences.
+// normalizedSubsonicMetadata ignores accents, case and repeated whitespace, without dropping punctuation.
+func normalizedSubsonicMetadata(raw string) string {
+	var out strings.Builder
+	for _, r := range norm.NFD.String(strings.ToLower(raw)) {
+		if !unicode.Is(unicode.Mn, r) {
+			out.WriteRune(r)
+		}
+	}
+	return strings.Join(strings.Fields(out.String()), " ")
+}
+
+// equalMetadata retains the stricter comparison shared by the other identity providers.
 func equalMetadata(a, b string) bool {
 	return strings.EqualFold(strings.TrimSpace(a), strings.TrimSpace(b))
+}
+
+// equalMetadata permits presentation differences while retaining edition labels.
+func equalSubsonicMetadata(a, b string) bool {
+	return normalizedSubsonicMetadata(a) == normalizedSubsonicMetadata(b)
+}
+
+// artistCreditMatches accepts a complete artist name inside a longer collaboration credit.
+func artistCreditMatches(credit, artist string) bool {
+	credit, artist = normalizedSubsonicMetadata(credit), normalizedSubsonicMetadata(artist)
+	if artist == "" {
+		return false
+	}
+	if credit == artist {
+		return true
+	}
+	for offset := 0; offset < len(credit); {
+		i := strings.Index(credit[offset:], artist)
+		if i < 0 {
+			return false
+		}
+		i += offset
+		end := i + len(artist)
+		left := i == 0 || strings.ContainsRune(" ,;&/()", rune(credit[i-1]))
+		right := end == len(credit) || strings.ContainsRune(" ,;&/()", rune(credit[end]))
+		if left && right {
+			return true
+		}
+		offset = i + 1
+	}
+	return false
+}
+
+// songMismatch explains the first conflicting field without retaining catalog text.
+func songMismatch(s ingest.Snapshot, song subsonicSong) string {
+	if !equalSubsonicMetadata(s.Title, song.Title) {
+		return "title_not_found"
+	}
+	if !artistCreditMatches(s.Artist, song.Artist) {
+		return "artist_differs"
+	}
+	if !equalSubsonicMetadata(s.Release, song.Album) {
+		return "album_differs"
+	}
+	if s.DurationMS > 0 && (song.Duration <= 0 || song.Duration > math.MaxInt64/1000 || abs64(s.DurationMS-song.Duration*1000) > 2000) {
+		return "duration_differs"
+	}
+	if s.TrackNumber > 0 && s.TrackNumber != song.Track {
+		return "track_differs"
+	}
+	if s.DiscNumber > 0 && s.DiscNumber != song.Disc {
+		return "disc_differs"
+	}
+	return ""
 }
 
 // songMatches refuses missing fields and conflicting duration or position evidence.
@@ -196,10 +263,7 @@ func songMatches(s ingest.Snapshot, song subsonicSong) bool {
 		return false
 	}
 	if strings.TrimSpace(s.Title) == "" || strings.TrimSpace(s.Artist) == "" || strings.TrimSpace(s.Release) == "" ||
-		!equalMetadata(s.Title, song.Title) || !equalMetadata(s.Artist, song.Artist) || !equalMetadata(s.Release, song.Album) {
-		return false
-	}
-	if s.DurationMS > 0 && (song.Duration <= 0 || song.Duration > math.MaxInt64/1000 || abs64(s.DurationMS-song.Duration*1000) > 2000) {
+		songMismatch(s, song) != "" {
 		return false
 	}
 	// A returned recording ID must agree with every supplied recording declaration.
@@ -219,16 +283,10 @@ func songMatches(s ingest.Snapshot, song subsonicSong) bool {
 			continue
 		}
 		for _, artist := range song.Artists {
-			if equalMetadata(mapping.Name, artist.Name) && validUUID(artist.MBID) && !strings.EqualFold(mapping.MBID, artist.MBID) {
+			if equalSubsonicMetadata(mapping.Name, artist.Name) && validUUID(artist.MBID) && !strings.EqualFold(mapping.MBID, artist.MBID) {
 				return false
 			}
 		}
-	}
-	if s.TrackNumber > 0 && s.TrackNumber != song.Track {
-		return false
-	}
-	if s.DiscNumber > 0 && s.DiscNumber != song.Disc {
-		return false
 	}
 	return true
 }
@@ -288,17 +346,17 @@ func (c *Subsonic) Lookup(ctx context.Context, req Request) Result {
 			missingRecording = false
 		}
 		if prior.Entity == "artist" {
-			missingArtists = slices.DeleteFunc(missingArtists, func(name string) bool { return equalMetadata(name, prior.Name) })
+			missingArtists = slices.DeleteFunc(missingArtists, func(name string) bool { return equalSubsonicMetadata(name, prior.Name) })
 		}
 	}
 	if req.MetadataPresent && !missingRecording && len(missingArtists) == 0 {
-		return Result{Status: Absent}
+		return Result{Status: Absent, Reason: "not_needed"}
 	}
 	if !missingRecording && len(missingArtists) == 0 && req.Chain != ChainMetadata && req.Chain != ChainIdentity {
-		return Result{Status: Absent}
+		return Result{Status: Absent, Reason: "not_needed"}
 	}
 	if s.Title == "" || s.Artist == "" || s.Release == "" || s.TruncatedFields > 0 {
-		return Result{Status: Absent}
+		return Result{Status: Absent, Reason: "incomplete_input"}
 	}
 	// Key by the snapshot and unresolved fields, including those narrowed by prior declarations.
 	keyBytes, err := json.Marshal(struct {
@@ -311,7 +369,7 @@ func (c *Subsonic) Lookup(ctx context.Context, req Request) Result {
 		ArtistNames: s.ArtistNames, ArtistMBIDs: s.ArtistMBIDs, MappedArtistMBIDs: s.MappedArtistMBIDs, ArtistMbidMappings: s.ArtistMbidMappings,
 	}}, Recording: missingRecording, Artists: missingArtists})
 	if err != nil {
-		return Result{Status: Failed}
+		return Result{Status: Failed, Reason: "provider_failed"}
 	}
 	digest := sha256.Sum256(keyBytes)
 	key := hex.EncodeToString(digest[:])
@@ -365,26 +423,36 @@ func (c *Subsonic) lookup(ctx context.Context, s ingest.Snapshot, recording bool
 	const limit = 100
 	resp, err := c.call(ctx, "search3", url.Values{"query": {s.Title}, "artistCount": {"0"}, "albumCount": {"0"}, "songCount": {strconv.Itoa(limit)}})
 	if err != nil {
-		return Result{Status: Failed}
+		return Result{Status: Failed, Reason: "provider_failed"}
 	}
 	if len(resp.Response.Search.Songs) >= limit {
-		return Result{Status: Ambiguous}
+		return Result{Status: Ambiguous, Reason: "multiple_results"}
 	}
 	var matches []subsonicSong
+	reason := "title_not_found"
+	rank := map[string]int{"title_not_found": 0, "artist_differs": 1, "album_differs": 2, "duration_differs": 3, "track_differs": 4, "disc_differs": 5, "identity_differs": 6}
 	for _, song := range resp.Response.Search.Songs {
 		if songMatches(s, song) {
 			matches = append(matches, song)
+		} else {
+			mismatch := songMismatch(s, song)
+			if mismatch == "" {
+				mismatch = "identity_differs"
+			}
+			if rank[mismatch] > rank[reason] {
+				reason = mismatch
+			}
 		}
 	}
 	if len(matches) == 0 {
-		return Result{Status: Absent, IdentityAbsent: true}
+		return Result{Status: Absent, IdentityAbsent: true, Reason: reason}
 	}
 	if len(matches) != 1 {
-		return Result{Status: Ambiguous}
+		return Result{Status: Ambiguous, Reason: "multiple_results"}
 	}
 	song := matches[0]
 	at := time.Now().UTC()
-	result := Result{Status: Absent}
+	result := Result{Status: Absent, Reason: "no_requested_data"}
 	if recording && song.MediaType == "song" && validUUID(song.MBID) {
 		result.Declarations = append(result.Declarations, Declaration{Entity: "recording", Field: "musicbrainz_id", Value: uuid.MustParse(song.MBID).String(), Source: sourceSubsonic, ObservedAt: at})
 	}
@@ -396,7 +464,7 @@ func (c *Subsonic) lookup(ctx context.Context, s ingest.Snapshot, recording bool
 	for _, name := range names {
 		var matches []subsonicArtist
 		for _, artist := range artists {
-			if equalMetadata(name, artist.Name) {
+			if equalSubsonicMetadata(name, artist.Name) {
 				matches = append(matches, artist)
 			}
 		}
@@ -410,7 +478,7 @@ func (c *Subsonic) lookup(ctx context.Context, s ingest.Snapshot, recording bool
 				artistLookupFailed = true
 				continue
 			}
-			if !equalMetadata(name, response.Response.Artist.Name) || (response.Response.Artist.ID != "" && response.Response.Artist.ID != artist.ID) {
+			if !equalSubsonicMetadata(name, response.Response.Artist.Name) || (response.Response.Artist.ID != "" && response.Response.Artist.ID != artist.ID) {
 				continue
 			}
 			artist = response.Response.Artist
@@ -423,6 +491,12 @@ func (c *Subsonic) lookup(ctx context.Context, s ingest.Snapshot, recording bool
 	partial := func(status Status, retry bool) Result {
 		// A useful partial declaration must not turn an ambiguous response into a durable miss.
 		result.AmbiguousAnswer = status == Ambiguous
+		if status == Failed {
+			result.Reason = "provider_failed"
+		}
+		if status == Ambiguous {
+			result.Reason = "identity_differs"
+		}
 		if len(result.Declarations) > 0 {
 			result.Status = Found
 		} else {
@@ -464,7 +538,7 @@ func (c *Subsonic) lookup(ctx context.Context, s ingest.Snapshot, recording bool
 				return partial(Failed, true)
 			}
 			a := album.Response.Album
-			if a.ID != full.AlbumID || !equalMetadata(a.Name, s.Release) {
+			if a.ID != full.AlbumID || !equalSubsonicMetadata(a.Name, s.Release) {
 				return partial(Ambiguous, false)
 			}
 			for _, genre := range a.Genres {
@@ -476,6 +550,7 @@ func (c *Subsonic) lookup(ctx context.Context, s ingest.Snapshot, recording bool
 	}
 	if len(result.Declarations) > 0 {
 		result.Status = Found
+		result.Reason = "found"
 	}
 	// A complete unique match can lack all requested identifiers despite having metadata.
 	identityFound := false

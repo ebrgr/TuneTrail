@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Navidrome matching accepts safe artist credit, accent and whitespace differences and reports lookup rejection reasons (ISSUE-265).
+
 ## [0.114] - 2026-12-01
 
 ### Added

@@ -76,6 +76,8 @@ type Request struct {
 
 // Result carries field-level claims; this provider returns only missing identifiers.
 type Result struct {
+	// Reason is a bounded diagnostic code, never provider text or credentials.
+	Reason       string
 	Status       Status
 	Declarations []Declaration
 	// AmbiguousAnswer records ambiguity even when a partial response also has useful declarations.

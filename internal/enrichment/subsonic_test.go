@@ -60,13 +60,14 @@ func TestSubsonicConservativeMatch(t *testing.T) {
 		name     string
 		songs    []subsonicSong
 		expected Status
+		reason   string
 	}{
-		{"exact", []subsonicSong{base}, Found},
-		{"duplicate", []subsonicSong{base, base}, Ambiguous},
-		{"truncated", make([]subsonicSong, 100), Ambiguous},
-		{"different version", []subsonicSong{{Title: "Title (Live)", Artist: "Artist", Album: "Album", Duration: 200}}, Absent},
-		{"duration", []subsonicSong{{Title: "Title", Artist: "Artist", Album: "Album", Duration: 190}}, Absent},
-		{"missing album", []subsonicSong{{Title: "Title", Artist: "Artist", Duration: 200}}, Absent},
+		{"exact", []subsonicSong{base}, Found, "found"},
+		{"duplicate", []subsonicSong{base, base}, Ambiguous, "multiple_results"},
+		{"truncated", make([]subsonicSong, 100), Ambiguous, "multiple_results"},
+		{"different version", []subsonicSong{{Title: "Title (Live)", Artist: "Artist", Album: "Album", Duration: 200}}, Absent, "title_not_found"},
+		{"duration", []subsonicSong{{Title: "Title", Artist: "Artist", Album: "Album", Duration: 190}}, Absent, "duration_differs"},
+		{"missing album", []subsonicSong{{Title: "Title", Artist: "Artist", Duration: 200}}, Absent, "album_differs"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -80,6 +81,7 @@ func TestSubsonicConservativeMatch(t *testing.T) {
 			require.NoError(t, err)
 			result := c.Lookup(t.Context(), Request{ProfileID: 1, Snapshot: ingest.Snapshot{Title: "Title", Artist: "Artist", Release: "Album", DurationMS: 200000}})
 			require.Equal(t, tc.expected, result.Status)
+			require.Equal(t, tc.reason, result.Reason)
 		})
 	}
 }
