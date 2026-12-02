@@ -136,13 +136,9 @@ func count(t *testing.T, dir, table string) (value int) {
 // TestArchiveOverUpgradedKoito restores a full history over an upgraded Koito v2 database that has
 // part of it, through the admin upload and through the profile import folder (ISSUE-252).
 func TestArchiveOverUpgradedKoito(t *testing.T) {
-	dir := t.TempDir()
-	require.NoError(t, cfg.Load(func(key string) string {
-		if key == cfg.CONFIG_DIR_ENV {
-			return dir
-		}
-		return ""
-	}, "test"))
+	// The package TestMain already loaded the process-wide configuration; the
+	// fixture lives in the shared config directory (ISSUE-245).
+	dir := cfg.ConfigDir()
 	clear := func() {
 		entries, err := os.ReadDir(dir)
 		require.NoError(t, err)
