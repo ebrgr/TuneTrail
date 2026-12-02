@@ -13,8 +13,7 @@
     <div class="nav-profile">
       <a class="nav-button" href="/"
         aria-label="{{tr "ui.choose_listening_profile" "Choose listening profile"}}"
-        data-tip="{{tr "ui.choose_listening_profile" "Choose listening profile"}}"
-        {{if ne .Kind "admin"}}data-dialog="profiles-dialog"{{end}}>
+        data-tip="{{tr "ui.choose_listening_profile" "Choose listening profile"}}">
         {{if .Profile}}{{template "partial/avatar" .Profile}}{{else}}{{icon "UsersRound"}}{{end}}
         <span class="nav-label">{{tr "ui.choose_a_profile" "Choose a profile"}}</span>
       </a>
@@ -87,23 +86,13 @@
 {{define "partial/profile-header"}}
   {{if .Profile}}
     <header class="profile-header">
-      {{if .ProfileSettings}}
-        <a
-          class="admin-avatar-link"
-          href="{{.ProfileSettings.URL}}"
-          title="{{tr .ProfileSettings.Label .ProfileSettings.Fallback}}"
-        >
-          {{template "partial/avatar" .Profile}}
-          {{if .AdminBadge}}<span class="admin-badge" aria-hidden="true">{{icon "ShieldCheck"}}</span>{{end}}
-          <span class="sr-only">{{tr .ProfileSettings.Label .ProfileSettings.Fallback}}</span>
-        </a>
-      {{else}}
-        {{/* ISSUE-071: the compact mobile avatar remains a real profile-switching link. */}}
-        <a class="profile-switch" href="/" aria-label="{{tr "ui.choose_listening_profile" "Choose listening profile"}}"
-          {{if ne .Kind "admin"}}data-dialog="profiles-dialog"{{end}}>
-          {{template "partial/avatar" .Profile}}
-        </a>
-      {{end}}
+      {{/* ISSUE-267: the avatar always opens the listening-profile picker, signed in or not; without
+           scripts it is a link to the full list. My account stays in the More menu. */}}
+      <a class="profile-switch" href="/" aria-label="{{tr "ui.choose_listening_profile" "Choose listening profile"}}"
+        {{if ne .Kind "admin"}}data-dialog="profiles-dialog"{{end}}>
+        {{template "partial/avatar" .Profile}}
+        {{if .AdminBadge}}<span class="admin-badge" aria-hidden="true">{{icon "ShieldCheck"}}</span>{{end}}
+      </a>
       <div class="profile-identity">
         {{/* The home dashboard has no title of its own; the profile name is its h1. */}}
         {{if eq .Section "home"}}<h1 class="profile-name">{{.Profile.Name}}</h1>

@@ -34,7 +34,9 @@ func TestAdminBadgeOnlyForAdministratorSession(t *testing.T) {
 	require.Equal(t, "true", admin.Header().Get("X-TuneTrail-Admin"))
 	require.Contains(t, admin.Body.String(), `class="admin-badge"`)
 	require.Contains(t, admin.Body.String(), "data-admin\n")
-	require.Contains(t, admin.Body.String(), `href="/account/profile"`) // badge opens the own profile tab (ISSUE-123, ISSUE-126)
+	// ISSUE-267: the avatar no longer links to the account; My account stays in the More menu.
+	require.NotContains(t, admin.Body.String(), `class="admin-avatar-link"`)
+	require.Contains(t, admin.Body.String(), `href="/account"`)
 
 	for name, cookie := range map[string]string{
 		"visitor":     "",

@@ -58,9 +58,9 @@
   gap: var(--space-3);
   border-bottom: 1px solid var(--color-border)
 }
-/* ISSUE-109: administrator session badge. The link pads the 32px avatar to a 44px
+/* ISSUE-109/267: administrator session badge. The profile-switch link pads the 32px avatar to a 44px
    touch target without moving the header; the badge keeps 3:1 against the background. */
-.admin-avatar-link,.profile-switch {
+.profile-switch {
   position: relative;
   display: inline-flex;
   padding: 6px;
