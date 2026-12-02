@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.117] - 2026-12-02
+
 ### Changed
 
 - Rankings use underlined tabs, collapsible filters, a first-place highlight and responsive result columns (ISSUE-264).
