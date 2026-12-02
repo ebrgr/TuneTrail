@@ -224,8 +224,15 @@ func artistCreditMatches(credit, artist string) bool {
 		}
 		i += offset
 		end := i + len(artist)
-		left := i == 0 || strings.ContainsRune(" ,;&/()", rune(credit[i-1]))
-		right := end == len(credit) || strings.ContainsRune(" ,;&/()", rune(credit[end]))
+		before, after := strings.TrimSpace(credit[:i]), strings.TrimSpace(credit[end:])
+		left, right := i == 0, end == len(credit)
+		for _, separator := range []string{",", ";", "&", "/", " featuring", " feat.", " feat", " ft.", " ft", " with", " and", " x"} {
+			left = left || strings.HasSuffix(before, separator)
+			right = right || strings.HasPrefix(after, strings.TrimSpace(separator)+" ")
+		}
+		if after != "" && strings.ContainsRune(",;&/", rune(after[0])) {
+			right = true
+		}
 		if left && right {
 			return true
 		}
@@ -560,6 +567,9 @@ func (c *Subsonic) lookup(ctx context.Context, s ingest.Snapshot, recording bool
 		}
 	}
 	result.IdentityAbsent = !identityFound && !artistLookupFailed
+	if result.IdentityAbsent && result.Status == Found {
+		result.Reason = "identity_missing"
+	}
 	if artistLookupFailed {
 		result.Retryable = true
 		if len(result.Declarations) == 0 {

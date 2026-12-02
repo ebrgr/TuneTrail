@@ -43,6 +43,7 @@ var absenceKindColumn = map[db.EnrichmentAbsenceKind]string{
 // attendingSource is one enabled and available provider together with the current instance of its
 // source label, read from the process that configured the registry.
 type attendingSource struct {
+	provider string
 	source   string
 	instance string
 	kinds    map[db.EnrichmentAbsenceKind]bool
@@ -82,7 +83,7 @@ func (s *Sqlite) attendingSources(ctx context.Context) ([]attendingSource, error
 		if label == "" {
 			continue
 		}
-		source := attendingSource{source: label, instance: instances[label]}
+		source := attendingSource{provider: id, source: label, instance: instances[label]}
 		if len(kinds[label]) > 0 {
 			source.kinds = make(map[db.EnrichmentAbsenceKind]bool, len(kinds[label]))
 			for _, kind := range kinds[label] {
@@ -111,122 +112,139 @@ func attendingFor(attending []attendingSource, kind db.EnrichmentAbsenceKind) []
 	return out
 }
 
-// attendingLabelsJSON encodes the source labels for one kind as a JSON array for json_each.
-// Marshaling plain strings cannot fail.
+// attendingLabelsJSON binds both registry IDs and source labels to their active instance.
 func attendingLabelsJSON(sources []attendingSource) string {
-	labels := make([]string, 0, len(sources))
+	labels := make([]map[string]string, 0, len(sources))
 	for _, source := range sources {
-		labels = append(labels, source.source)
+		labels = append(labels, map[string]string{"provider": source.provider, "source": source.source, "instance": enrichment.InstanceKey(source.instance)})
 	}
 	return string(mustJSON(labels))
 }
 
 // EnrichmentAbsences lists, for one authorized profile, the tracks, releases and artists with no
-// recorded descriptive value and at least one definitive empty answer from a source that is enabled
-// and available today. "Sem dado em todas as fontes" is computed at read time: each row shows which
-// attending sources have a mark covering the current instance and which remain available.
+// recorded descriptive value or identity at any linked level. Partial coverage and failures have
+// their own bounded lists; a missing mark never implies that a provider found any data.
 func (s *Sqlite) EnrichmentAbsences(ctx context.Context, profile int32, page int) (db.EnrichmentAbsencePage, error) {
+	// All three categories use independent bounded windows with the same profile predicates.
 	out := db.EnrichmentAbsencePage{Page: page}
+	if profile <= 0 || page < 1 {
+		return out, db.ErrInvalidInput
+	}
 	attending, err := s.attendingSources(ctx)
 	if err != nil {
 		return out, err
 	}
 	labels := absenceLabels(attending)
-	counts, err := s.absenceKindCounts(ctx, profile, attending, labels)
-	if err != nil {
-		return out, err
+	for category := 0; category < 3; category++ {
+		counts := map[db.EnrichmentAbsenceKind]int64{}
+		var total int64
+		for _, kind := range absenceKindOrder {
+			query := absenceCategorySQL(kind, category)
+			var countsValue int64
+			if err := s.db.QueryRowContext(ctx, "SELECT count(*) FROM ("+strings.Replace(query, "LIMIT ?3 OFFSET ?4", "", 1)+")", profile, labels[kind]).Scan(&countsValue); err != nil {
+				return out, err
+			}
+			counts[kind] = countsValue
+			total += countsValue
+		}
+		items, err := s.absenceCategoryPage(ctx, profile, page, attending, labels, counts, category)
+		if err != nil {
+			return out, err
+		}
+		switch category {
+		case 0:
+			out.Count, out.Items = total, items
+		case 1:
+			out.PartialCount, out.Partial = total, items
+		case 2:
+			out.FailureCount, out.Failures = total, items
+		}
+		out.More = out.More || total > int64(page)*absencePageSize
 	}
-	var total int64
-	for _, count := range counts {
-		total += count
-	}
-	out.Count = total
-	if total == 0 {
-		return out, nil
-	}
-	out.More = total > int64(page)*absencePageSize
 	if out.More {
 		out.Next = page + 1
 	}
-	out.Items, err = s.absencePage(ctx, profile, page, attending, labels, counts)
-	return out, err
+	return out, nil
 }
 
-// absenceKindRowsSQL returns the per-kind page branch. A MATERIALIZED common table expression first
-// collects only this profile's marked entities through the profile-first partial index, so paging
-// never scans another profile's marks; the outer query sorts and filters that bounded set.
-func absenceKindRowsSQL(kind db.EnrichmentAbsenceKind) string {
+// absenceKindRowsSQL is the main-category projection used by plan verification.
+func absenceKindRowsSQL(kind db.EnrichmentAbsenceKind) string { return absenceCategorySQL(kind, 0) }
+
+// absenceCategorySQL builds count and page projections from the same candidate and data predicates.
+func absenceCategorySQL(kind db.EnrichmentAbsenceKind, category int) string {
 	column := absenceKindColumn[kind]
-	title, artist, from := "", `''`, ""
+	title, artist, from := `''`, `''`, ""
 	switch kind {
 	case db.EnrichmentAbsenceTrack:
-		title = `coalesce(nullif(trim(o.presented_title),''),
-			(SELECT min(alias) FROM track_aliases WHERE track_id=m.entity_id AND is_primary=1),'')`
+		title = `coalesce(nullif(trim(o.presented_title),''),(SELECT min(alias) FROM track_aliases WHERE track_id=m.entity_id AND is_primary=1),'')`
 		artist = `coalesce((SELECT group_concat(name, ', ') FROM (
-			SELECT name FROM occurrence_credits c WHERE c.occurrence_id=m.entity_id AND c.name<>''
-			UNION
-			SELECT alias FROM artist_tracks at JOIN artist_aliases aa ON aa.artist_id=at.artist_id AND aa.is_primary=1
-			WHERE at.track_id=m.entity_id)),'')`
+   SELECT name FROM occurrence_credits c WHERE c.occurrence_id=m.entity_id AND c.name<>''
+   UNION SELECT alias FROM artist_tracks at JOIN artist_aliases aa ON aa.artist_id=at.artist_id AND aa.is_primary=1 WHERE at.track_id=m.entity_id)),'')`
 		from = `JOIN occurrences o ON o.id=m.entity_id`
 	case db.EnrichmentAbsenceRelease:
 		title = `coalesce((SELECT alias FROM release_aliases WHERE release_id=m.entity_id AND is_primary=1),'')`
 	case db.EnrichmentAbsenceArtist:
 		title = `coalesce((SELECT alias FROM artist_aliases WHERE artist_id=m.entity_id AND is_primary=1),'')`
 	}
-	query := `WITH profile_marks AS MATERIALIZED (
-		SELECT ` + column + ` AS entity_id FROM enrichment_absences
-		WHERE profile_id=?1 AND ` + column + ` IS NOT NULL AND partial=0
-		  AND source_id IN (SELECT id FROM metadata_sources WHERE source IN (SELECT value FROM json_each(?2)))
-		GROUP BY ` + column + `IDENTITY_UNION)
-	SELECT m.entity_id, ` + title + ` AS title, ` + artist + ` AS artist
-	FROM profile_marks m ` + from + `
-	WHERE (NOT EXISTS (SELECT 1 FROM descriptive_metadata d WHERE d.profile_id=?1 AND d.` + column + `=m.entity_id) IDENTITY_CONDITION)
-	  AND EXISTS (SELECT 1 FROM listens l WHERE l.profile_id=?1 AND `
-	switch kind {
-	case db.EnrichmentAbsenceTrack:
-		query += `l.track_id=m.entity_id)`
-	case db.EnrichmentAbsenceRelease:
-		query += `l.track_id IN (SELECT id FROM occurrences WHERE release_id=m.entity_id))`
-	case db.EnrichmentAbsenceArtist:
-		query += `l.track_id IN (SELECT occurrence_id FROM occurrence_credits WHERE artist_id=m.entity_id
-			UNION SELECT track_id FROM artist_tracks WHERE artist_id=m.entity_id))`
-	}
+	candidates := `SELECT ` + column + ` AS entity_id FROM enrichment_absences
+ WHERE profile_id=?1 AND ` + column + ` IS NOT NULL
+ AND (partial=0 OR EXISTS(SELECT 1 FROM descriptive_metadata d WHERE d.profile_id=enrichment_absences.profile_id
+ AND d.source_id=enrichment_absences.source_id AND d.` + column + `=enrichment_absences.` + column + `))
+ AND source_id IN (SELECT id FROM metadata_sources WHERE source IN (SELECT json_extract(value,'$.source') FROM json_each(?2))) GROUP BY ` + column
+	failures := `SELECT e.occurrence_id AS entity_id FROM enrichment_provider_runs r JOIN ingest_events e ON e.receipt_id=r.receipt_id
+ WHERE e.profile_id=?1 AND r.state='failed' AND EXISTS(SELECT 1 FROM json_each(?2) configured WHERE json_extract(configured.value,'$.provider')=r.provider AND json_extract(configured.value,'$.instance')=instance_key(r.instance))
+ GROUP BY e.occurrence_id`
 	if kind == db.EnrichmentAbsenceTrack {
-		query = strings.Replace(query, "IDENTITY_UNION", ` UNION SELECT occurrence_id FROM identity_absences WHERE profile_id=?1 AND source_id IN (SELECT id FROM metadata_sources WHERE source IN (SELECT value FROM json_each(?2)))`, 1)
-		query = strings.Replace(query, "IDENTITY_CONDITION", ` OR EXISTS (SELECT 1 FROM identity_absences i WHERE i.profile_id=?1 AND i.occurrence_id=m.entity_id AND i.source_id IN (SELECT id FROM metadata_sources WHERE source IN (SELECT value FROM json_each(?2))))`, 1)
-	} else {
-		query = strings.ReplaceAll(query, "IDENTITY_UNION", "")
-		query = strings.ReplaceAll(query, "IDENTITY_CONDITION", "")
+		candidates += ` UNION SELECT occurrence_id FROM identity_absences WHERE profile_id=?1 AND source_id IN (
+   SELECT id FROM metadata_sources WHERE source IN (SELECT json_extract(value,'$.source') FROM json_each(?2)))
+   UNION SELECT e.occurrence_id FROM enrichment_provider_runs r JOIN ingest_events e ON e.receipt_id=r.receipt_id
+   WHERE e.profile_id=?1 AND r.state='ambiguous' AND EXISTS(SELECT 1 FROM json_each(?2) configured WHERE json_extract(configured.value,'$.provider')=r.provider AND json_extract(configured.value,'$.instance')=instance_key(r.instance))`
 	}
-	return query + `
-	ORDER BY m.entity_id
-	LIMIT ?3 OFFSET ?4`
+	predicate := "NOT " + absenceHasDataSQL(kind)
+	if category == 1 {
+		predicate = absenceHasDataSQL(kind)
+	}
+	if category == 2 {
+		if kind == db.EnrichmentAbsenceTrack {
+			candidates = failures
+			predicate = "1=1"
+		} else {
+			predicate = "0"
+		}
+	} else if kind == db.EnrichmentAbsenceTrack {
+		predicate += " AND m.entity_id NOT IN (SELECT entity_id FROM (" + failures + ") WHERE entity_id IS NOT NULL)"
+	}
+	// The visibility relation never depends on another profile's history.
+	relation := strings.Replace(absenceEntityCondition(kind), "?", "m.entity_id", 1)
+	return `WITH profile_marks AS MATERIALIZED (` + candidates + `)
+ SELECT m.entity_id,` + title + ` AS title,` + artist + ` AS artist FROM profile_marks m ` + from + `
+ WHERE ` + predicate + ` AND EXISTS(SELECT 1 FROM listens l WHERE l.profile_id=?1 AND ` + relation + `)
+ ORDER BY m.entity_id LIMIT ?3 OFFSET ?4`
 }
 
 // absenceKindCountSQL counts the listed entities of one kind with the same read-time conditions.
 func absenceKindCountSQL(kind db.EnrichmentAbsenceKind) string {
-	if kind == db.EnrichmentAbsenceTrack {
-		// The track count uses the same union and visibility predicates as its page.
-		rows := absenceKindRowsSQL(kind)
-		rows = strings.Replace(rows, "LIMIT ?3 OFFSET ?4", "", 1)
-		return "SELECT count(*) FROM (" + rows + ")"
+	// Count and page share the complete cross-level visibility predicate.
+	return "SELECT count(*) FROM (" + strings.Replace(absenceCategorySQL(kind, 0), "LIMIT ?3 OFFSET ?4", "", 1) + ")"
+}
+
+// absenceHasDataSQL checks metadata and identity supported by this profile at all linked levels.
+func absenceHasDataSQL(kind db.EnrichmentAbsenceKind) string {
+	relation := "o.id=m.entity_id"
+	if kind == db.EnrichmentAbsenceRelease {
+		relation = "o.release_id=m.entity_id"
 	}
-	column := absenceKindColumn[kind]
-	query := `SELECT count(DISTINCT a.` + column + `) FROM enrichment_absences a
-		WHERE a.profile_id=?1 AND a.` + column + ` IS NOT NULL AND a.partial=0
-		  AND a.source_id IN (SELECT id FROM metadata_sources WHERE source IN (SELECT value FROM json_each(?2)))
-		  AND NOT EXISTS (SELECT 1 FROM descriptive_metadata m WHERE m.profile_id=?1 AND m.` + column + `=a.` + column + `)
-		  AND EXISTS (SELECT 1 FROM listens l WHERE l.profile_id=?1 AND `
-	switch kind {
-	case db.EnrichmentAbsenceTrack:
-		query += `l.track_id=a.occurrence_id)`
-	case db.EnrichmentAbsenceRelease:
-		query += `l.track_id IN (SELECT id FROM occurrences WHERE release_id=a.release_id))`
-	case db.EnrichmentAbsenceArtist:
-		query += `l.track_id IN (SELECT occurrence_id FROM occurrence_credits WHERE artist_id=a.artist_id
-			UNION SELECT track_id FROM artist_tracks WHERE artist_id=a.artist_id))`
+	if kind == db.EnrichmentAbsenceArtist {
+		relation = "o.id IN (SELECT occurrence_id FROM occurrence_credits WHERE artist_id=m.entity_id UNION SELECT track_id FROM artist_tracks WHERE artist_id=m.entity_id)"
 	}
-	return query
+	return `EXISTS(SELECT 1 FROM occurrences o
+ WHERE ` + relation + ` AND EXISTS(SELECT 1 FROM listens l WHERE l.profile_id=?1 AND l.track_id=o.id) AND (
+ EXISTS(SELECT 1 FROM recordings r WHERE r.id=o.recording_id AND nullif(r.musicbrainz_id,'') IS NOT NULL)
+ OR EXISTS(SELECT 1 FROM descriptive_metadata d WHERE d.profile_id=?1 AND (d.occurrence_id=o.id OR d.release_id=o.release_id OR d.artist_id IN (SELECT artist_id FROM occurrence_credits WHERE occurrence_id=o.id UNION SELECT artist_id FROM artist_tracks WHERE track_id=o.id)))
+ OR EXISTS(SELECT 1 FROM releases r WHERE r.id=o.release_id AND nullif(r.musicbrainz_id,'') IS NOT NULL)
+ OR EXISTS(SELECT 1 FROM artists a WHERE nullif(a.musicbrainz_id,'') IS NOT NULL AND a.id IN (SELECT artist_id FROM occurrence_credits WHERE occurrence_id=o.id UNION SELECT artist_id FROM artist_tracks WHERE track_id=o.id))
+ OR EXISTS(SELECT 1 FROM metadata_values v WHERE v.profile_id=?1 AND (v.occurrence_id=o.id OR v.release_id=o.release_id OR v.artist_id IN (SELECT artist_id FROM occurrence_credits WHERE occurrence_id=o.id UNION SELECT artist_id FROM artist_tracks WHERE track_id=o.id)))
+ ))`
 }
 
 // absenceKindOrder is the fixed reading order of the listing: tracks, releases, artists.
@@ -244,6 +262,11 @@ func absenceLabels(attending []attendingSource) map[db.EnrichmentAbsenceKind]str
 // absencePage reads one page of entities. The page window is split across the kinds with their
 // counts, so each branch query stays on the profile-first index and keeps a stable order.
 func (s *Sqlite) absencePage(ctx context.Context, profile int32, page int, attending []attendingSource, labels map[db.EnrichmentAbsenceKind]string, counts map[db.EnrichmentAbsenceKind]int64) ([]db.EnrichmentAbsenceItem, error) {
+	// Compatibility wrapper shares the main category implementation.
+	return s.absenceCategoryPage(ctx, profile, page, attending, labels, counts, 0)
+}
+
+func (s *Sqlite) absenceCategoryPage(ctx context.Context, profile int32, page int, attending []attendingSource, labels map[db.EnrichmentAbsenceKind]string, counts map[db.EnrichmentAbsenceKind]int64, category int) ([]db.EnrichmentAbsenceItem, error) {
 	start := int64(page-1) * absencePageSize
 	var items []db.EnrichmentAbsenceItem
 	byKind := map[db.EnrichmentAbsenceKind][]int64{}
@@ -256,7 +279,7 @@ func (s *Sqlite) absencePage(ctx context.Context, profile int32, page int, atten
 		if overlapEnd <= overlapStart {
 			continue
 		}
-		rows, err := s.db.QueryContext(ctx, absenceKindRowsSQL(kind), profile, labels[kind], overlapEnd-overlapStart, overlapStart-cum+count)
+		rows, err := s.db.QueryContext(ctx, absenceCategorySQL(kind, category), profile, labels[kind], overlapEnd-overlapStart, overlapStart-cum+count)
 		if err != nil {
 			return nil, err
 		}
@@ -280,17 +303,41 @@ func (s *Sqlite) absencePage(ctx context.Context, profile int32, page int, atten
 	if err != nil {
 		return nil, err
 	}
+	// Read source values once per item and reuse them for every provider badge.
 	for i := range items {
+		review, err := s.MetadataReview(ctx, profile, db.EnrichmentAbsenceRef{Kind: items[i].Kind, ID: items[i].ID})
+		if err != nil {
+			return nil, err
+		}
 		for _, source := range attendingFor(attending, items[i].Kind) {
 			name := absenceSourceNames[source.source]
 			if name == "" {
 				name = source.source
 			}
-			items[i].Sources = append(items[i].Sources, db.EnrichmentAbsenceSource{
-				Source: source.source, Name: name, Marked: marked[items[i].Kind][items[i].ID][source.source],
-			})
+			mark := marked[items[i].Kind][items[i].ID][source.source]
+			state, reason, err := s.absenceSourceState(ctx, profile, db.EnrichmentAbsenceRef{Kind: items[i].Kind, ID: items[i].ID}, source, mark, review.Values)
+			if err != nil {
+				return nil, err
+			}
+			items[i].Sources = append(items[i].Sources, db.EnrichmentAbsenceSource{Source: source.source, Name: name, Marked: mark, State: state, Reason: reason})
+		}
+		// Keep contributors visible even if their provider is no longer configured.
+		for _, value := range review.Values {
+			known := false
+			for _, source := range items[i].Sources {
+				known = known || source.Source == value.Source
+			}
+			if known {
+				continue
+			}
+			name := absenceSourceNames[value.Source]
+			if name == "" {
+				name = value.Source
+			}
+			items[i].Sources = append(items[i].Sources, db.EnrichmentAbsenceSource{Source: value.Source, Name: name, State: "found"})
 		}
 	}
+
 	return items, nil
 }
 

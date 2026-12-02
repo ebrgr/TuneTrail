@@ -125,6 +125,7 @@ type view struct {
 	Problem                             bool
 	Health                              *db.IngestHealth
 	Absences                            *db.EnrichmentAbsencePage
+	MetadataReview                      *db.MetadataReview
 	Enrichment                          *db.EnrichmentProgress
 	Discard                             db.IngestDiscardPreview
 	DiscardTarget                       string
@@ -173,7 +174,7 @@ func New(store Store, opts Options) (*Handler, error) {
 	if err != nil {
 		return nil, err
 	}
-	tmpl, err := template.New("admin").Funcs(adminFuncs(nil)).Funcs(template.FuncMap{"msg": newMessage, "heading": newHeading, "asset": asset, "head": webassets.HeadFunc, "defaultTheme": func() string { return opts.DefaultTheme }, "initials": webassets.Initials, "strval": func(p *string) string {
+	tmpl, err := template.New("admin").Funcs(adminFuncs(nil)).Funcs(template.FuncMap{"absenceList": absenceList, "msg": newMessage, "heading": newHeading, "asset": asset, "head": webassets.HeadFunc, "defaultTheme": func() string { return opts.DefaultTheme }, "initials": webassets.Initials, "strval": func(p *string) string {
 		if p == nil {
 			return ""
 		}
@@ -796,4 +797,12 @@ func (h *Handler) rejectOrigin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.fail(w, adminweb.ErrCSRF)
+}
+
+// absenceList retains the authorized page context in each independently submitted category.
+func absenceList(items []db.EnrichmentAbsenceItem, root view) any {
+	return struct {
+		Items []db.EnrichmentAbsenceItem
+		Root  view
+	}{items, root}
 }

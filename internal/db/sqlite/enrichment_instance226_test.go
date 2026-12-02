@@ -154,7 +154,8 @@ func TestMusicBrainzLegacyRawRowsAreRecognized(t *testing.T) {
 	page, err := s.EnrichmentAbsences(t.Context(), 1, 1)
 	require.NoError(t, err)
 	marked := false
-	for _, item := range page.Items {
+	// Cross-level data moves this marked occurrence into partial coverage (ISSUE-265).
+	for _, item := range append(page.Items, page.Partial...) {
 		if item.ID != occurrence2 || item.Kind != db.EnrichmentAbsenceTrack {
 			continue
 		}

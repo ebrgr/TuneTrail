@@ -730,6 +730,15 @@ func (s *Sqlite) finishEnrichmentStep(ctx context.Context, c enrichmentClaim, d 
 		}
 		return err
 	})
+	// Publish diagnostics only after the claim was committed successfully.
+	if err == nil && !closed && result.Reason != "" {
+		s.enrichmentMu.Lock()
+		if s.enrichmentReasons == nil || len(s.enrichmentReasons) >= 4096 {
+			s.enrichmentReasons = make(map[enrichmentReasonKey]string)
+		}
+		s.enrichmentReasons[enrichmentReasonKey{c.profile, c.occurrence, d.Source, instanceKey}] = result.Reason
+		s.enrichmentMu.Unlock()
+	}
 	return answer, closed, err
 }
 

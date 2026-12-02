@@ -82,9 +82,10 @@ func TestAbsenceHealthPageListsAndReconsults(t *testing.T) {
 	body := rootPage.Body.String()
 	require.Contains(t, body, "No identity or metadata answers: 1")
 	require.Contains(t, body, "Engine one")
-	require.Contains(t, body, "No data from Navidrome")
-	require.Contains(t, body, "No data from MusicBrainz")
-	require.NotContains(t, body, "Engine valued", "a recorded value keeps the item out")
+	require.Contains(t, body, "has none")
+	require.Contains(t, body, "MusicBrainz:")
+	require.Contains(t, body, "Engine valued", "a recorded value moves the item into partial coverage")
+	require.Contains(t, body, "Found in part (1)")
 	require.NotContains(t, body, "Engine two", "another profile's items stay out")
 	require.Contains(t, body, `name="absence-track-101"`)
 
@@ -105,8 +106,8 @@ func TestAbsenceHealthPageListsAndReconsults(t *testing.T) {
 	ptPage := ptRequest(health + "?profile=1")
 	require.Equal(t, http.StatusOK, ptPage.Code)
 	require.Contains(t, ptPage.Body.String(), "Respostas sem identificação ou metadados: 1")
-	require.Contains(t, ptPage.Body.String(), "Sem dado do Navidrome")
-	require.Contains(t, ptPage.Body.String(), "Sem dado do MusicBrainz")
+	require.Contains(t, ptPage.Body.String(), "não tem")
+	require.Contains(t, ptPage.Body.String(), "Encontrados em parte (1)")
 	require.Contains(t, ptPage.Body.String(), "Reconsultar selecionados")
 
 	csrf := regexp.MustCompile(`name="csrf_token" value="([^"]+)"`)
@@ -149,4 +150,71 @@ func TestAbsenceHealthPageListsAndReconsults(t *testing.T) {
 	w = httptest.NewRecorder()
 	a.router.ServeHTTP(w, r)
 	require.Equal(t, http.StatusBadRequest, w.Code)
+}
+
+// TestMetadataReview265Authorization exercises the real GET/POST fallback without JavaScript.
+func TestMetadataReview265Authorization(t *testing.T) {
+	a := newProfileTestApp(t)
+	require.NoError(t, a.store.Exec(`INSERT INTO recordings(id) VALUES(701),(702);
+ INSERT INTO occurrences(id,recording_id,presented_title) VALUES(701,701,'Fictional North'),(702,702,'Fictional South');
+ INSERT INTO listens(profile_id,track_id,listened_at,event_id) VALUES(1,701,1700000000,'review-one'),(2,702,1700000000,'review-two');
+ UPDATE users SET status='active',password=(SELECT password FROM users WHERE id=1) WHERE id=2`))
+	// A collaboration with ten artists exceeds the ordinary 32-field form limit.
+	for i := 0; i < 10; i++ {
+		require.NoError(t, a.store.Exec(`INSERT INTO artists(id) VALUES(?)`, 800+i))
+		require.NoError(t, a.store.Exec(`INSERT INTO artist_aliases VALUES(?,?,'fixture',1)`, 800+i, fmt.Sprintf("Fictional Guest %d", i)))
+		require.NoError(t, a.store.Exec(`INSERT INTO occurrence_credits(occurrence_id,position,name,artist_id) VALUES(702,?,?,?)`, i, fmt.Sprintf("Fictional Guest %d", i), 800+i))
+	}
+	session, err := a.store.SaveSession(t.Context(), 2, time.Now().Add(time.Hour), false)
+	require.NoError(t, err)
+	owner := *a
+	owner.cookie = session.ID.String()
+	path := "/admin/health?profile=2&metadata_review=track:702"
+	page := owner.request(http.MethodGet, path, "", "", true)
+	require.Equal(t, 200, page.Code, page.Body.String())
+	require.Contains(t, page.Body.String(), "Review metadata")
+	require.Contains(t, page.Body.String(), "Missing from all sources")
+	require.Contains(t, page.Body.String(), `name="track:702:genre"`)
+	require.NotContains(t, page.Body.String(), "Fictional North")
+	csrf := regexp.MustCompile(`name="csrf_token" value="([^"]+)"`).FindStringSubmatch(page.Body.String())
+	require.Len(t, csrf, 2)
+	post := func(values url.Values) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(http.MethodPost, "/admin/health/metadata?profile=2", strings.NewReader(values.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r.AddCookie(&http.Cookie{Name: "tunetrail_session", Value: owner.cookie})
+		w := httptest.NewRecorder()
+		a.router.ServeHTTP(w, r)
+		return w
+	}
+	values := url.Values{"csrf_token": {csrf[1]}, "item": {"track:702"}, "track:702:genre": {"Fictional Ambient"}, "track:702:recording_year": {"2004"}}
+	for _, field := range regexp.MustCompile(`<textarea name="([^"]+)"`).FindAllStringSubmatch(page.Body.String(), -1) {
+		if _, exists := values[field[1]]; !exists {
+			values.Set(field[1], "")
+		}
+	}
+	require.Greater(t, len(values), 32)
+	require.Equal(t, 303, post(values).Code)
+	page = owner.request(http.MethodGet, path, "", "", true)
+	require.Contains(t, page.Body.String(), "Fictional Ambient")
+	require.Contains(t, page.Body.String(), "manual")
+	foreign := owner.request(http.MethodGet, "/admin/health?profile=2&metadata_review=track:701", "", "", true)
+	require.Equal(t, 404, foreign.Code)
+	forbidden := owner.request(http.MethodGet, "/admin/health?profile=1&metadata_review=track:701", "", "", true)
+	require.Contains(t, []int{403, 404}, forbidden.Code)
+	values.Set("item", "track:701")
+	require.Equal(t, 404, post(values).Code)
+	values.Set("item", "track:702")
+	values.Set("track:701:tag", "Foreign")
+	require.Equal(t, 404, post(values).Code)
+	values.Del("track:701:tag")
+	values.Del("csrf_token")
+	require.Equal(t, 403, post(values).Code)
+	r := httptest.NewRequest(http.MethodGet, path, nil)
+	r.AddCookie(&http.Cookie{Name: "tunetrail_session", Value: owner.cookie})
+	r.AddCookie(&http.Cookie{Name: "tunetrail_language", Value: "pt-BR"})
+	w := httptest.NewRecorder()
+	a.router.ServeHTTP(w, r)
+	require.Equal(t, 200, w.Code)
+	require.Contains(t, w.Body.String(), "Revisar metadados")
+	require.Contains(t, w.Body.String(), "Salvar valores manuais")
 }

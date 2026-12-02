@@ -2,9 +2,9 @@ package sqlite
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"slices"
-	"fmt"
 	"testing"
 	"time"
 
@@ -26,9 +26,13 @@ func TestAbsenceListingQueryPlans(t *testing.T) {
 	testfixtures.Profile(t, s, 2, "health-two", "Two", 0)
 	registry := enrichment.NewRegistry()
 	require.NoError(t, registry.Register(enrichment.SubsonicDescriptor, chainProvider{"subsonic-instance",
-		func(context.Context, enrichment.Request) enrichment.Result { return enrichment.Result{Status: enrichment.Absent} }}))
+		func(context.Context, enrichment.Request) enrichment.Result {
+			return enrichment.Result{Status: enrichment.Absent}
+		}}))
 	require.NoError(t, registry.Register(enrichment.MusicBrainzDescriptor, chainProvider{"mb-instance",
-		func(context.Context, enrichment.Request) enrichment.Result { return enrichment.Result{Status: enrichment.Absent} }}))
+		func(context.Context, enrichment.Request) enrichment.Result {
+			return enrichment.Result{Status: enrichment.Absent}
+		}}))
 	require.NoError(t, s.ConfigureEnrichmentProviders(t.Context(), registry))
 
 	execSQL(t, s, `
@@ -110,8 +114,9 @@ func TestAbsenceListingQueryPlans(t *testing.T) {
 	})
 	page, err := s.EnrichmentAbsences(t.Context(), 1, 1)
 	require.NoError(t, err)
-	// 19000 tracks without values + 4000 releases + 2000 artists.
-	require.EqualValues(t, 25000, page.Count)
+	// Cross-level coverage moves 1000 tracks, their 1000 releases and 1000 artists into partial.
+	require.EqualValues(t, 23000, page.Count)
+	require.EqualValues(t, 3000, page.PartialCount)
 	require.Len(t, page.Items, absencePageSize)
 	require.True(t, page.More)
 }
@@ -129,9 +134,13 @@ func TestAbsenceListingPlanManyProfiles(t *testing.T) {
 	}
 	registry := enrichment.NewRegistry()
 	require.NoError(t, registry.Register(enrichment.SubsonicDescriptor, chainProvider{"subsonic-instance",
-		func(context.Context, enrichment.Request) enrichment.Result { return enrichment.Result{Status: enrichment.Absent} }}))
+		func(context.Context, enrichment.Request) enrichment.Result {
+			return enrichment.Result{Status: enrichment.Absent}
+		}}))
 	require.NoError(t, registry.Register(enrichment.MusicBrainzDescriptor, chainProvider{"mb-instance",
-		func(context.Context, enrichment.Request) enrichment.Result { return enrichment.Result{Status: enrichment.Absent} }}))
+		func(context.Context, enrichment.Request) enrichment.Result {
+			return enrichment.Result{Status: enrichment.Absent}
+		}}))
 	require.NoError(t, s.ConfigureEnrichmentProviders(t.Context(), registry))
 	execSQL(t, s, `
 		INSERT INTO releases(id) VALUES(1);

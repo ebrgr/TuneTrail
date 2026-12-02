@@ -1,0 +1,136 @@
+package sqlite
+
+import (
+	"context"
+	"database/sql"
+	"github.com/ebrgr/TuneTrail/internal/db"
+	"github.com/ebrgr/TuneTrail/internal/enrichment"
+	"github.com/stretchr/testify/require"
+	"testing"
+	"time"
+)
+
+// TestManualReview265 proves profile isolation, atomic validation and manual precedence after enrichment.
+func TestManualReview265(t *testing.T) {
+	s := convertedOccurrenceFixture(t)
+	_, track, release, artists := absenceAdmitTrack(t, s, "Fictional Blue", "Fictional Band", "Fictional Album", 1700000000)
+	item := db.EnrichmentAbsenceRef{Kind: db.EnrichmentAbsenceTrack, ID: track}
+	review, err := s.MetadataReview(t.Context(), 1, item)
+	require.NoError(t, err)
+	require.Len(t, review.Fields, 11)
+	fields := []db.MetadataReviewField{
+		{Entity: item, Kind: "genre", Value: "Manual Jazz\nAmbient"},
+		{Entity: db.EnrichmentAbsenceRef{Kind: db.EnrichmentAbsenceRelease, ID: release}, Kind: "release_date", Value: "2001-02"},
+		{Entity: db.EnrichmentAbsenceRef{Kind: db.EnrichmentAbsenceArtist, ID: artists[0]}, Kind: "artist_origin_country", Value: "br"},
+	}
+	require.NoError(t, s.SaveManualMetadata(t.Context(), 1, item, fields))
+	_, err = s.MetadataReview(t.Context(), 2, item)
+	require.ErrorIs(t, err, db.ErrNotFound)
+	require.ErrorIs(t, s.SaveManualMetadata(t.Context(), 2, item, fields), db.ErrNotFound)
+	bad := append([]db.MetadataReviewField{}, fields...)
+	bad[0].Value = "Would overwrite"
+	bad[1].Value = "2001-02-30"
+	require.ErrorIs(t, s.SaveManualMetadata(t.Context(), 1, item, bad), db.ErrInvalidInput)
+	review, err = s.MetadataReview(t.Context(), 1, item)
+	require.NoError(t, err)
+	require.Contains(t, review.Values, db.MetadataReviewValue{Entity: item, Kind: "genre", Value: "Manual Jazz", Source: "manual", EntityName: "Fictional Blue"})
+	claim := enrichmentClaim{profile: 1, occurrence: track}
+	require.NoError(t, s.withIngestWriter(t.Context(), func(tx *sql.Conn) error {
+		return writeDescriptiveDeclaration(t.Context(), tx, claim, "automatic", enrichment.Declaration{Entity: "recording", Field: "genre", Value: "Automatic Rock", Source: "navidrome-subsonic", ObservedAt: time.Now()})
+	}))
+	rows, err := s.MetadataCharts(db.WithProfile(t.Context(), 1), db.Timeframe{Period: db.PeriodAllTime})
+	require.NoError(t, err)
+	for _, row := range rows {
+		require.NotEqual(t, "automatic rock", row.Value)
+	}
+	review, err = s.MetadataReview(t.Context(), 1, item)
+	require.NoError(t, err)
+	require.Contains(t, review.Values, db.MetadataReviewValue{Entity: item, Kind: "genre", Value: "Manual Jazz", Source: "manual", EntityName: "Fictional Blue"})
+	foreign := fields[0]
+	foreign.Entity.ID = 999999
+	require.ErrorIs(t, s.SaveManualMetadata(t.Context(), 1, item, []db.MetadataReviewField{foreign}), db.ErrNotFound)
+	require.NoError(t, s.SaveManualMetadata(t.Context(), 1, item, []db.MetadataReviewField{{Entity: item, Kind: "genre", Value: ""}}))
+	review, err = s.MetadataReview(t.Context(), 1, item)
+	require.NoError(t, err)
+	require.Contains(t, review.Values, db.MetadataReviewValue{Entity: item, Kind: "genre", Value: "Automatic Rock", Source: "navidrome-subsonic", EntityName: "Fictional Blue"})
+}
+
+// TestHealthCrossLevelCoverage265 excludes any supported identity or metadata from the main count.
+func TestHealthCrossLevelCoverage265(t *testing.T) {
+	for _, level := range []db.EnrichmentAbsenceKind{db.EnrichmentAbsenceTrack, db.EnrichmentAbsenceRelease, db.EnrichmentAbsenceArtist} {
+		t.Run(string(level), func(t *testing.T) {
+			s := convertedOccurrenceFixture(t)
+			calls := 0
+			absenceTestRegistry(t, s, absenceTestSource{id: "navidrome-subsonic", instance: "fixture", kinds: []db.EnrichmentAbsenceKind{db.EnrichmentAbsenceTrack}, calls: &calls})
+			_, track, release, artists := absenceAdmitTrack(t, s, "Fictional Track", "Fictional Ensemble", "Fictional Release", 1700000000)
+			absenceInsertMark(t, s, 1, "navidrome-subsonic", "fixture", db.EnrichmentAbsenceTrack, track, false)
+			page, err := s.EnrichmentAbsences(t.Context(), 1, 1)
+			require.NoError(t, err)
+			require.EqualValues(t, 1, page.Count)
+			ref := db.EnrichmentAbsenceRef{Kind: level, ID: track}
+			if level == db.EnrichmentAbsenceRelease {
+				ref.ID = release
+			}
+			if level == db.EnrichmentAbsenceArtist {
+				ref.ID = artists[0]
+			}
+			require.NoError(t, s.SaveManualMetadata(t.Context(), 1, db.EnrichmentAbsenceRef{Kind: db.EnrichmentAbsenceTrack, ID: track}, []db.MetadataReviewField{{Entity: ref, Kind: "genre", Value: "Fictional Genre"}}))
+			page, err = s.EnrichmentAbsences(t.Context(), 1, 1)
+			require.NoError(t, err)
+			require.Zero(t, page.Count)
+			require.EqualValues(t, 1, page.PartialCount)
+		})
+	}
+}
+
+// TestHealthProviderFailure265 never presents a failed request as a definitive empty answer.
+func TestHealthProviderFailure265(t *testing.T) {
+	s := convertedOccurrenceFixture(t)
+	calls := 0
+	registry := absenceTestRegistry(t, s, absenceTestSource{id: "navidrome-subsonic", instance: "fixture", kinds: []db.EnrichmentAbsenceKind{db.EnrichmentAbsenceTrack}, calls: &calls, lookup: func(context.Context, enrichment.Request) enrichment.Result {
+		return enrichment.Result{Status: enrichment.Failed, Reason: "provider_failed"}
+	}})
+	_, track, _, _ := absenceAdmitTrack(t, s, "Fictional Retry", "Fictional Band", "Fictional Release", 1700000000)
+	worked, err := s.ResolveNextEnrichmentChain(t.Context(), registry)
+	require.NoError(t, err)
+	require.True(t, worked)
+	page, err := s.EnrichmentAbsences(t.Context(), 1, 1)
+	require.NoError(t, err)
+	require.Zero(t, page.Count)
+	require.Zero(t, page.PartialCount)
+	require.EqualValues(t, 1, page.FailureCount)
+	require.Equal(t, track, page.Failures[0].ID)
+	require.Equal(t, "failed", page.Failures[0].Sources[0].State)
+	require.Equal(t, "provider_failed", page.Failures[0].Sources[0].Reason)
+	// A previous endpoint's failure must not be attributed to the newly configured endpoint.
+	replacement := enrichment.NewRegistry()
+	require.NoError(t, replacement.Register(enrichment.SubsonicDescriptor, chainProvider{"another-instance", func(context.Context, enrichment.Request) enrichment.Result {
+		return enrichment.Result{Status: enrichment.Absent}
+	}}))
+	require.NoError(t, s.ConfigureEnrichmentProviders(t.Context(), replacement))
+	page, err = s.EnrichmentAbsences(t.Context(), 1, 1)
+	require.NoError(t, err)
+	require.Zero(t, page.FailureCount)
+
+}
+
+// TestHealthIdentityAbsentWithMetadata265 keeps a useful year separate from missing identifiers.
+func TestHealthIdentityAbsentWithMetadata265(t *testing.T) {
+	s := convertedOccurrenceFixture(t)
+	registry := enrichment.NewRegistry()
+	require.NoError(t, registry.Register(enrichment.SubsonicDescriptor, chainProvider{"fixture", func(context.Context, enrichment.Request) enrichment.Result {
+		return enrichment.Result{Status: enrichment.Found, Reason: "identity_missing", IdentityAbsent: true, DefinitiveAbsent: true, Declarations: []enrichment.Declaration{{Entity: "recording", Field: "recording_year", Value: "2004", Source: "navidrome-subsonic", ObservedAt: time.Now()}}}
+	}}))
+	require.NoError(t, s.ConfigureEnrichmentProviders(t.Context(), registry))
+	_, track, _, _ := absenceAdmitTrack(t, s, "Fictional Year", "Fictional Band", "Fictional Release", 1700000000)
+	worked, err := s.ResolveNextEnrichmentChain(t.Context(), registry)
+	require.NoError(t, err)
+	require.True(t, worked)
+	page, err := s.EnrichmentAbsences(t.Context(), 1, 1)
+	require.NoError(t, err)
+	require.Zero(t, page.Count)
+	require.EqualValues(t, 1, page.PartialCount)
+	require.Equal(t, track, page.Partial[0].ID)
+	require.Equal(t, "found", page.Partial[0].Sources[0].State)
+	require.Equal(t, "identity_missing", page.Partial[0].Sources[0].Reason)
+}

@@ -69,6 +69,21 @@ func (h *Handler) healthPage(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, err)
 		return
 	}
+	// REVIEW reads use the same session and explicit profile authorization as Health.
+	if raw := r.URL.Query().Get("metadata_review"); raw != "" {
+		item, err := metadataReviewRef(raw)
+		if err != nil {
+			h.fail(w, err)
+			return
+		}
+		review, err := h.store.MetadataReview(r.Context(), profile.ID, item)
+		if err != nil {
+			h.failForSession(w, r, identity, err)
+			return
+		}
+		h.render(w, http.StatusOK, view{Health: &db.IngestHealth{}, MetadataReview: &review, Profile: profile, User: identity.User, CSRF: token, Nav: h.navigation(r, identity, profile, "health")})
+		return
+	}
 	// The store clamps the page to the current queue after concurrent changes.
 	page := 1
 	if raw := r.URL.Query().Get("review_page"); raw != "" {
@@ -180,7 +195,13 @@ func (h *Handler) healthPage(w http.ResponseWriter, r *http.Request) {
 
 // mutateHealth accepts session-bound forms for the already authorized profile.
 func (h *Handler) mutateHealth(w http.ResponseWriter, r *http.Request, identity admin.Identity, profile int32) {
-	form, err := h.csrf.ParseSessionForm(w, r, identity, adminweb.FormLimits{MaxBytes: 8192, TempDir: h.tempDir})
+	// Metadata reviews submit multiple entity levels in one protected form.
+	limits := adminweb.FormLimits{MaxBytes: 8192, TempDir: h.tempDir}
+	if r.URL.Path == "/admin/health/metadata" {
+		limits.MaxBytes = 64 << 10
+		limits.MaxFields = 66
+	}
+	form, err := h.csrf.ParseSessionForm(w, r, identity, limits)
 	if err != nil {
 		h.fail(w, err)
 		return
@@ -188,6 +209,31 @@ func (h *Handler) mutateHealth(w http.ResponseWriter, r *http.Request, identity 
 	defer form.Close()
 	anchor := "health-review"
 	switch r.URL.Path {
+	case "/admin/health/metadata":
+		item, parseErr := metadataReviewRef(form.SingleValue("item"))
+		if parseErr != nil {
+			h.fail(w, parseErr)
+			return
+		}
+		var edited []db.MetadataReviewField
+		for name := range form.Values {
+			if name == "csrf_token" || name == "item" {
+				continue
+			}
+			parts := strings.Split(name, ":")
+			if len(parts) != 3 {
+				h.fail(w, db.ErrInvalidInput)
+				return
+			}
+			ref, parseErr := metadataReviewRef(parts[0] + ":" + parts[1])
+			if parseErr != nil {
+				h.fail(w, parseErr)
+				return
+			}
+			edited = append(edited, db.MetadataReviewField{Entity: ref, Kind: parts[2], Value: form.SingleValue(name)})
+		}
+		err = h.store.SaveManualMetadata(r.Context(), profile, item, edited)
+		anchor = "health-absences"
 	case "/admin/health/discard":
 		if !fields(form, "receipt", "digest", "confirm") || form.SingleValue("confirm") != "1" {
 			h.fail(w, db.ErrInvalidInput)
@@ -297,4 +343,16 @@ func (h *Handler) failHealthDiscard(w http.ResponseWriter, r *http.Request, iden
 		return
 	}
 	h.failForSession(w, r, identity, err)
+}
+
+// metadataReviewRef parses a bounded entity discriminator; store visibility checks fail closed.
+func metadataReviewRef(raw string) (db.EnrichmentAbsenceRef, error) {
+	kind, id, ok := strings.Cut(raw, ":")
+	ref := db.EnrichmentAbsenceRef{Kind: db.EnrichmentAbsenceKind(kind)}
+	n, err := strconv.ParseInt(id, 10, 64)
+	if !ok || err != nil || n <= 0 || !ref.Kind.Valid() {
+		return ref, db.ErrInvalidInput
+	}
+	ref.ID = n
+	return ref, nil
 }

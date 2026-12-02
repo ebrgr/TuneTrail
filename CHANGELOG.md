@@ -6,6 +6,12 @@
 
 - Navidrome matching accepts safe artist credit, accent and whitespace differences and reports lookup rejection reasons (ISSUE-265).
 
+- Health counts only items without identity or metadata at any level and separates partial answers and provider failures (ISSUE-265).
+
+### Added
+
+- Review metadata by source and level and save profile-specific manual genres, tags, dates and countries from Health, including without JavaScript (ISSUE-265).
+
 ## [0.114] - 2026-12-01
 
 ### Added

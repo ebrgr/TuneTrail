@@ -16,7 +16,9 @@ import (
 // FormLimits is supplied per action; upload size includes the multipart envelope.
 type FormLimits struct {
 	MaxBytes int64
-	TempDir  string
+	// MaxFields is an endpoint-specific bound; ordinary forms retain the limit of 32.
+	MaxFields int
+	TempDir   string
 }
 type Upload struct {
 	Filename, Path string
@@ -79,6 +81,14 @@ func (c *CSRF) parseForm(w http.ResponseWriter, r *http.Request, limits FormLimi
 	if limits.MaxBytes <= 0 {
 		return nil, db.ErrInvalidInput
 	}
+	// Large metadata reviews may include several artist levels; all other forms keep their bound.
+	maxFields := limits.MaxFields
+	if maxFields == 0 {
+		maxFields = 32
+	}
+	if maxFields < 1 || maxFields > 256 {
+		return nil, db.ErrInvalidInput
+	}
 	// Body fields are the sole token source; query/header tokens are never a fallback.
 	if r.URL.Query().Has("csrf_token") || len(r.Header.Values("X-CSRF-Token")) != 0 {
 		return nil, ErrCSRF
@@ -107,7 +117,7 @@ func (c *CSRF) parseForm(w http.ResponseWriter, r *http.Request, limits FormLimi
 		if e != nil {
 			return nil, db.ErrInvalidInput
 		}
-		if len(f.Values) > 32 {
+		if len(f.Values) > maxFields {
 			return nil, ErrTooLarge
 		}
 		for name, values := range f.Values {
@@ -138,7 +148,7 @@ func (c *CSRF) parseForm(w http.ResponseWriter, r *http.Request, limits FormLimi
 			}
 			count++
 			name := part.FormName()
-			if count > 32 {
+			if count > maxFields {
 				return nil, ErrTooLarge
 			}
 			if seen[name] && name == "csrf_token" {

@@ -102,3 +102,9 @@
   .admin-main .ingestion-health-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
 }
+
+/* REVIEW reuses native modal focus handling and the ordinary page form. */
+.metadata-review-dialog { max-width: min(48rem, 94vw); max-height: 90vh; overflow: auto; }
+#metadata-review form { display: grid; gap: var(--space-4); }
+#metadata-review label { display: grid; gap: var(--space-1); }
+#metadata-review textarea { width:100%; height:4.5rem; min-height:3rem; box-sizing:border-box; }

@@ -1,9 +1,14 @@
 package enrichment
 
 import (
+	"encoding/json"
 	"github.com/ebrgr/TuneTrail/internal/ingest"
 	"github.com/stretchr/testify/require"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
+	"time"
 )
 
 // TestNavidromePresentation265 keeps collaboration matches bounded by identity evidence.
@@ -31,5 +36,31 @@ func TestNavidromePresentation265(t *testing.T) {
 		})
 	}
 	require.False(t, artistCreditMatches("Artisan", "Art"))
+	require.False(t, artistCreditMatches("The Fictional Ensemble", "Fictional Ensemble"))
 	require.False(t, artistCreditMatches("Aurora", "Aurora featuring Vento"))
+}
+
+// TestNavidromeYearWithoutIdentity265 reproduces the observed response shape with fictional data.
+func TestNavidromeYearWithoutIdentity265(t *testing.T) {
+	song := subsonicSong{ID: "fictional", Title: "Blue Morning", Artist: "Fictional Ensemble", Album: "Fictional Dawn", Duration: 180, Year: 2004, Track: 2, Disc: 1, MediaType: "song"}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		response := subsonicResponse{}
+		response.Response.Status = "ok"
+		if strings.HasSuffix(r.URL.Path, "search3") {
+			response.Response.Search.Songs = []subsonicSong{song}
+		} else {
+			response.Response.Song = song
+		}
+		require.NoError(t, json.NewEncoder(w).Encode(response))
+	}))
+	defer server.Close()
+	provider, err := NewSubsonic(server.URL, "u=fictional", "test", time.Second, time.Nanosecond)
+	require.NoError(t, err)
+	result := provider.Lookup(t.Context(), Request{ProfileID: 1, Snapshot: ingest.Snapshot{Title: song.Title, Artist: song.Artist, Release: song.Album, DurationMS: 180000, TrackNumber: 2, DiscNumber: 1}})
+	require.Equal(t, Found, result.Status)
+	require.True(t, result.IdentityAbsent)
+	require.Equal(t, "identity_missing", result.Reason)
+	require.Len(t, result.Declarations, 1)
+	require.Equal(t, "recording_year", result.Declarations[0].Field)
+	require.Equal(t, "2004", result.Declarations[0].Value)
 }

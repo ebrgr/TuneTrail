@@ -31,6 +31,8 @@ type EnrichmentAbsenceSource struct {
 	Source string
 	Name   string
 	Marked bool
+	State  string
+	Reason string
 }
 
 // EnrichmentAbsenceItem is one listed entity with no recorded descriptive value.
@@ -44,8 +46,36 @@ type EnrichmentAbsenceItem struct {
 
 // EnrichmentAbsencePage is one bounded page of the health-center listing.
 type EnrichmentAbsencePage struct {
-	Items      []EnrichmentAbsenceItem
-	Count      int64
-	Page, Next int
-	More       bool
+	Partial      []EnrichmentAbsenceItem
+	Failures     []EnrichmentAbsenceItem
+	PartialCount int64
+	FailureCount int64
+	Items        []EnrichmentAbsenceItem
+	Count        int64
+	Page, Next   int
+	More         bool
+}
+
+// MetadataReviewValue preserves the source and level of every observed value.
+type MetadataReviewValue struct {
+	Kind, Value, Source string
+	EntityName          string
+	Entity              EnrichmentAbsenceRef
+}
+
+// MetadataReviewField is one editable manual field; values are newline separated.
+type MetadataReviewField struct {
+	Entity      EnrichmentAbsenceRef
+	Kind, Value string
+	EntityName  string
+	Present     bool
+}
+
+// MetadataReview includes the associated levels and the fields still missing.
+type MetadataReview struct {
+	MissingIdentity []MetadataReviewField
+	Title           string
+	Item            EnrichmentAbsenceRef
+	Values          []MetadataReviewValue
+	Fields          []MetadataReviewField
 }

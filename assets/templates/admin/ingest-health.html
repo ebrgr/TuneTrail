@@ -1,5 +1,6 @@
 {{/* Only the profile-authorized diagnostic projection is rendered here. */}}
 {{define "admin/ingest-health"}}
+ {{if .MetadataReview}}{{template "admin/metadata-review" .}}{{else}}
   <div class="ingestion-health">
   <nav class="admin-sections" aria-label="{{tr "admin.text.profile_administration" "Profile administration"}}">
     {{/* ISSUE-126: the own profile lives at /account/profile; the navigation model chooses the address. */}}
@@ -208,53 +209,19 @@
     {{- end}}
   <section class="card ingestion-diagnostics" aria-labelledby="health-absences">
     <h3 id="health-absences">{{tr "admin.health.absence_title" "No identity or metadata answers"}} <span>({{.Absences.Count}})</span></h3>
-    {{- if .Absences.Items}}
-      <form class="ingestion-reprocess" method="post" action="/admin/health/reconsult?profile={{.Profile.ID}}">
-        <input type="hidden" name="csrf_token" value="{{.CSRF}}">
-        <p class="ingestion-discard-warning">{{tr "admin.health.absence_hint"
-          "Reconsulting deletes the recorded empty answers and queues one listen of each selected item."}}</p>
-        {{- range .Absences.Items}}
-          <div class="ingestion-absence-row">
-            <label class="ingestion-absence-item">
-              <input type="checkbox" name="absence-{{.Kind}}-{{.ID}}" value="1">
-              <span>
-                <span class="ingestion-absence-title">{{if .Title}}{{.Title}}{{else}}{{template "admin/health-unknown"}}{{end}}</span>
-                {{- if .Artist}} · <span class="ingestion-absence-artist">{{.Artist}}</span>{{end}}
-                <span class="ingestion-absence-kind">{{template "admin/health-absence-kind" .Kind}}</span>
-              </span>
-            </label>
-            <span class="ingestion-absence-sources">
-              {{- range .Sources}}
-                {{- if .Marked}}
-                  <span class="ingestion-absence-source" data-tone="marked">
-                    {{- trn "admin.health.absence_source_marked" "No data from {{.Source}}" "Source" .Name}}
-                  </span>
-                {{- else}}
-                  <span class="ingestion-absence-source" data-tone="available">
-                    {{- trn "admin.health.absence_source_available" "{{.Source}} available" "Source" .Name}}
-                  </span>
-                {{- end}}
-              {{- end}}
-            </span>
-          </div>
-        {{- end}}
-        <button type="submit">{{tr "admin.health.absence_reconsult" "Reconsult selected"}}</button>
-      </form>
-      {{- if or .Absences.More (gt .Absences.Page 1)}}
-        <nav class="admin-sections" aria-labelledby="health-absences">
-          {{- if gt .Absences.Page 1}}
-            <a href="/admin/health?profile={{.Profile.ID}}#health-absences">{{tr "admin.health.discard_first" "First page"}}</a>
-          {{- end}}
-          {{- if .Absences.More}}
-            <a href="/admin/health?profile={{.Profile.ID}}&amp;absence_page={{.Absences.Next}}#health-absences">
-              {{tr "admin.health.review_next" "Next page"}}
-            </a>
-          {{- end}}
-        </nav>
-      {{- end}}
-    {{- else}}
-      <p>{{tr "admin.health.absence_empty" "No items with empty identity or metadata answers."}}</p>
-    {{- end}}
+    {{template "admin/absence-list" (absenceList .Absences.Items .)}}
+    <details>
+      <summary>{{tr "admin.health.partial" "Found in part"}} ({{.Absences.PartialCount}})</summary>
+      {{template "admin/absence-list" (absenceList .Absences.Partial .)}}
+    </details>
+    <details>
+      <summary>{{tr "admin.health.provider_failures" "Provider failures, awaiting retry"}} ({{.Absences.FailureCount}})</summary>
+      {{template "admin/absence-list" (absenceList .Absences.Failures .)}}
+    </details>
+    {{if .Absences.More}}
+ <a href="/admin/health?profile={{.Profile.ID}}&amp;absence_page={{.Absences.Next}}#health-absences">
+ {{tr "admin.health.review_next" "Next page"}}</a>{{end}}
+    {{if gt .Absences.Page 1}}<a href="/admin/health?profile={{.Profile.ID}}#health-absences">{{tr "admin.health.discard_first" "First page"}}</a>{{end}}
   </section>
   {{- template "admin/health-discard" .}}
   <section class="card ingestion-diagnostics" aria-labelledby="health-sources">
@@ -346,7 +313,7 @@
   </div>
   </div>
 {{end}}
-
+{{end}}
 {{define "admin/health-time"}}<time datetime="{{.Format "2006-01-02T15:04:05Z07:00"}}">{{.Format "2006-01-02 15:04:05 MST"}}</time>{{end}}
 {{define "admin/health-unknown"}}{{tr "admin.listen.unknown_client" "Not recorded"}}{{end}}
 {{define "admin/health-code"}}{{if .}}<samp>{{.}}</samp>{{else}}{{template "admin/health-unknown"}}{{end}}{{end}}
@@ -501,3 +468,85 @@
     {{tr "admin.health.discard_state.invalid" "Invalid"}}
   {{- end -}}
 {{- end}}
+
+{{/* Each category has a separate form; review links remain outside labels. */}}
+{{define "admin/absence-list"}}
+ {{if .Items}}
+ <form class="ingestion-reprocess" method="post" action="/admin/health/reconsult?profile={{.Root.Profile.ID}}">
+ <input type="hidden" name="csrf_token" value="{{.Root.CSRF}}">
+ {{range .Items}}
+ <div class="ingestion-absence-row">
+ <label class="ingestion-absence-item"><input type="checkbox" name="absence-{{.Kind}}-{{.ID}}" value="1">
+ <span><span class="ingestion-absence-title">{{.Title}}</span>{{if .Artist}} · {{.Artist}}{{end}} ·
+ {{template "admin/health-absence-kind" .Kind}}</span></label>
+ <span class="ingestion-absence-sources">{{range .Sources}}<span class="ingestion-absence-source">{{.Name}}:
+ {{if eq .State "found"}}{{tr "admin.health.source_found" "found data"}}
+ {{else if eq .State "absent"}}{{tr "admin.health.source_absent" "has none"}}
+ {{else if eq .State "ambiguous"}}{{tr "admin.health.source_ambiguous" "needs review"}}
+ {{else if eq .State "failed"}}{{tr "admin.health.source_failed" "failed, awaiting retry"}}
+ {{else}}{{tr "admin.health.source_not_consulted" "not consulted"}}{{end}}
+ {{if .Reason}} · {{template "admin/metadata-reason" .Reason}}{{end}}</span>{{end}}</span>
+ <a data-metadata-review href="/admin/health?profile={{$.Root.Profile.ID}}&amp;metadata_review={{.Kind}}:{{.ID}}">REVIEW</a>
+ </div>
+ {{end}}
+ <button type="submit">{{tr "admin.health.absence_reconsult" "Reconsult selected"}}</button>
+ </form>
+ {{else}}<p>{{tr "admin.health.absence_empty" "No items with empty identity or metadata answers."}}</p>{{end}}
+{{end}}
+
+{{define "admin/metadata-review"}}
+<section id="metadata-review" class="card ingestion-diagnostics" aria-labelledby="metadata-review-title">
+ <h2 id="metadata-review-title">{{tr "admin.health.metadata_review" "Review metadata"}} · {{.MetadataReview.Title}}</h2>
+ <p>{{tr "admin.health.manual_hint" "Manual values take precedence. Other sources cannot erase them."}}</p>
+ <p>{{tr "admin.health.manual_input_hint" "Leave a field empty to remove its manual value. Enter one genre or tag per line."}}</p>
+ <h3>{{tr "admin.health.observed_values" "Found by source and level"}}</h3>
+ <dl>
+ {{range .MetadataReview.Values}}
+ <dt>{{.Source}} · {{.EntityName}} · {{template "admin/health-absence-kind" .Entity.Kind}} · {{template "admin/metadata-field" .Kind}}</dt>
+ <dd>{{.Value}}</dd>
+ {{else}}<dd>{{tr "admin.health.no_values" "No values found."}}</dd>{{end}}</dl>
+ {{if .MetadataReview.MissingIdentity}}<ul>{{range .MetadataReview.MissingIdentity}}
+ <li>{{.EntityName}} · {{template "admin/health-absence-kind" .Entity.Kind}}: {{tr "admin.health.identity_missing" "No identification"}}</li>
+ {{end}}</ul>{{end}}
+ <form method="post" action="/admin/health/metadata?profile={{.Profile.ID}}">
+ <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+ <input type="hidden" name="item" value="{{.MetadataReview.Item.Kind}}:{{.MetadataReview.Item.ID}}">
+ {{range .MetadataReview.Fields}}
+ <label>{{template "admin/health-absence-kind" .Entity.Kind}} · {{.EntityName}} · {{template "admin/metadata-field" .Kind}}
+ {{if not .Present}}<span>{{tr "admin.health.field_missing" "Missing from all sources"}}</span>{{end}}
+ <textarea name="{{.Entity.Kind}}:{{.Entity.ID}}:{{.Kind}}" maxlength="2048" rows="2">{{.Value}}</textarea></label>
+ {{end}}
+ <button type="submit">{{tr "admin.health.save_manual" "Save manual values"}}</button>
+ </form>
+ <a data-metadata-close href="/admin/health?profile={{.Profile.ID}}#health-absences">{{tr "admin.text.close" "Close"}}</a>
+</section>
+{{end}}
+
+{{define "admin/metadata-field"}}
+ {{if eq . "genre"}}{{tr "metadata.field.genre" "Genres"}}
+ {{else if eq . "tag"}}{{tr "metadata.field.tag" "Tags"}}
+ {{else if eq . "recording_year"}}{{tr "metadata.field.recording_year" "Recording year (YYYY)"}}
+ {{else if eq . "first_recording_date"}}{{tr "metadata.field.first_recording_date" "First recording date (YYYY, YYYY-MM or YYYY-MM-DD)"}}
+ {{else if eq . "release_date"}}{{tr "metadata.field.release_date" "Release date (YYYY, YYYY-MM or YYYY-MM-DD)"}}
+ {{else if eq . "first_release_date"}}{{tr "metadata.field.first_release_date" "First release date (YYYY, YYYY-MM or YYYY-MM-DD)"}}
+ {{else if eq . "artist_origin_country"}}{{tr "metadata.field.artist_origin_country" "Country (two-letter code)"}}
+ {{else}}{{.}}{{end}}
+{{end}}
+
+{{define "admin/metadata-reason"}}
+ {{if eq . "title_not_found"}}{{tr "metadata.reason.title" "Title not found"}}
+ {{else if eq . "artist_differs"}}{{tr "metadata.reason.artist" "Artist differs"}}
+ {{else if eq . "album_differs"}}{{tr "metadata.reason.album" "Album differs"}}
+ {{else if eq . "duration_differs"}}{{tr "metadata.reason.duration" "Duration differs"}}
+ {{else if eq . "track_differs"}}{{tr "metadata.reason.track" "Track number differs"}}
+ {{else if eq . "disc_differs"}}{{tr "metadata.reason.disc" "Disc number differs"}}
+ {{else if eq . "identity_differs"}}{{tr "metadata.reason.identity" "Identity conflicts"}}
+ {{else if eq . "multiple_results"}}{{tr "metadata.reason.multiple" "More than one result"}}
+ {{else if eq . "not_needed"}}{{tr "metadata.reason.not_needed" "Did not need to consult"}}
+ {{else if eq . "provider_failed"}}{{tr "metadata.reason.failed" "Provider failed"}}
+ {{else if eq . "incomplete_input"}}{{tr "metadata.reason.incomplete" "Incomplete search fields"}}
+ {{else if eq . "no_requested_data"}}{{tr "metadata.reason.empty" "Matched, but has no requested data"}}
+ {{else if eq . "identity_missing"}}{{tr "admin.health.identity_missing" "No identification"}}
+ {{else if eq . "not_recorded"}}{{tr "metadata.reason.not_recorded" "Earlier answer; reason not recorded"}}
+ {{else if eq . "found"}}{{tr "admin.health.source_found" "found data"}}{{end}}
+{{end}}
