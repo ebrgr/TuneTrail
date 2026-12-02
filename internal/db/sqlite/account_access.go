@@ -76,7 +76,10 @@ func (s *Sqlite) updateAccountAccess(ctx context.Context, session uuid.UUID, tar
 			return err
 		}
 	}
-	if status != "active" {
+	// A role change ends the account's open sessions exactly like a deactivation does.
+	// The delete is scoped to the target user: an administrator changing another account
+	// keeps its own session, and the last-active-administrator guard above runs first.
+	if status != "active" || oldRole != string(role) {
 		if _, err = tx.ExecContext(ctx, `DELETE FROM sessions WHERE user_id=?`, target); err != nil {
 			return err
 		}

@@ -13,7 +13,9 @@ import (
 )
 
 // TestSessionTransitionMatrix164 checks that the same root cookie and service
-// identity lose access across all boundaries when the account changes.
+// identity lose access across all boundaries when the account changes. Since
+// ISSUE-227, a role change also ends the account's sessions, so the demoted
+// cookie behaves like an expired one from the first request.
 func TestSessionTransitionMatrix164(t *testing.T) {
 	a := taskApp139(t)
 	_, owner := owner160(t, a)
@@ -35,7 +37,7 @@ func TestSessionTransitionMatrix164(t *testing.T) {
 		service      error
 	}{
 		{"root", http.StatusOK, http.StatusOK, nil},
-		{"demoted", http.StatusNotFound, http.StatusForbidden, admin.ErrForbidden},
+		{"demoted", http.StatusNotFound, http.StatusUnauthorized, admin.ErrUnauthorized},
 		{"expired", http.StatusNotFound, http.StatusUnauthorized, admin.ErrUnauthorized},
 	} {
 		t.Run(state.name, func(t *testing.T) {

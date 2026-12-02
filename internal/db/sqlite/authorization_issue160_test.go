@@ -117,8 +117,12 @@ func TestAccessChangesUseCurrentSession160(t *testing.T) {
 	require.ErrorIs(t, admin.ChangeAccountAccess(ctx, s, userSession.ID, user.ID, models.UserRoleAdmin, "active"), admin.ErrForbidden)
 	require.ErrorIs(t, s.UpdateAccountAccess(ctx, userSession.ID, user.ID, models.UserRoleAdmin, "active"), db.ErrConflict)
 	require.NoError(t, admin.ChangeAccountAccess(ctx, s, rootSession.ID, user.ID, models.UserRoleAdmin, "active"))
+	// The promotion ends the user's open sessions (ISSUE-227); sign in again for the remaining assertions.
+	userSession, err = admin.Login(ctx, s, "user", "test-password", false)
+	require.NoError(t, err)
 	require.NoError(t, admin.ChangeAccountAccess(ctx, s, rootSession.ID, root.ID, models.UserRoleUser, "active"))
-	require.ErrorIs(t, admin.ChangeAccountAccess(ctx, s, rootSession.ID, root.ID, models.UserRoleAdmin, "active"), admin.ErrForbidden)
+	// The self-demotion also ends the root's own sessions.
+	require.ErrorIs(t, admin.ChangeAccountAccess(ctx, s, rootSession.ID, root.ID, models.UserRoleAdmin, "active"), admin.ErrUnauthorized)
 	require.ErrorIs(t, s.UpdateAccountAccess(ctx, rootSession.ID, root.ID, models.UserRoleAdmin, "active"), db.ErrConflict)
 	require.ErrorIs(t, admin.ChangeAccountAccess(ctx, s, userSession.ID, user.ID, models.UserRoleUser, "active"), db.ErrLastAdmin)
 	require.NoError(t, s.Exec(`UPDATE sessions SET expires_at=? WHERE id=?`, time.Now().Add(-time.Hour).Unix(), userSession.ID.String()))
