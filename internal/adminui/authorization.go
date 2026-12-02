@@ -39,7 +39,7 @@ func (h *Handler) authorizePage(r *http.Request, id admin.Identity) error {
 func (h *Handler) authorizeAction(r *http.Request, id admin.Identity) error {
 	path := strings.TrimPrefix(r.URL.Path, "/admin/")
 	switch path {
-	case "logout", "account/username", "account/password":
+	case "logout", "account/password":
 		return admin.AuthorizeAction(id.User, admin.ManageAccount, nil)
 	case "profile/create":
 		return admin.AuthorizeAction(id.User, admin.ManageAccounts, nil)

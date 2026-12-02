@@ -64,8 +64,8 @@ func TestNavigationByPermission163(t *testing.T) {
 	// ISSUE-126: the owner's own profile has a single address under /account.
 	redirect := taskRequest139(a, "GET", own, owner, nil, nil)
 	require.Equal(t, 303, redirect.Code)
-	require.Equal(t, "/account/profile", redirect.Header().Get("Location"))
-	page := taskRequest139(a, "GET", "/account/profile", owner, nil, nil)
+	require.Equal(t, "/account", redirect.Header().Get("Location"))
+	page := taskRequest139(a, "GET", "/account", owner, nil, nil)
 	require.Contains(t, page.Body.String(), "Only you and administrators can view protected listens.")
 	require.Contains(t, page.Body.String(), `aria-describedby="protected-relay-help"`)
 	root := taskRequest139(a, "GET", own, a.cookie, nil, nil)
@@ -78,7 +78,7 @@ func TestNavigationByPermission163(t *testing.T) {
 	confirm := taskRequest139(a, "GET", "/admin/sign-out", owner, nil, nil)
 	form := url.Values{"csrf_token": {taskField139(t, confirm, "csrf_token")}, "submission_token": {taskField139(t, confirm, "submission_token")}}
 	form.Set("username", "must-not-change")
-	require.Equal(t, 409, taskRequest139(a, "POST", "/admin/account/username", owner, form, nil).Code)
+	require.Equal(t, 409, taskRequest139(a, "POST", "/admin/account/password", owner, form, nil).Code)
 	form.Del("username")
 	require.Equal(t, 403, taskRequest139(a, "POST", "/admin/logout", other, form, nil).Code)
 	require.Equal(t, 303, taskRequest139(a, "POST", "/admin/logout", owner, form, nil).Code)

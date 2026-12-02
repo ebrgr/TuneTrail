@@ -73,8 +73,8 @@ func (h *Handler) action(w http.ResponseWriter, r *http.Request, identity admin.
 		// Signing out lands on the public directory, which offers Sign in.
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 		return
-	case "account/username", "account/password":
-		h.accountAction(w, r, identity, f, path)
+	case "account/password":
+		h.accountAction(w, r, identity, f)
 		return
 	case "profile/create":
 		if !fields(f, "display_name", "slug", "icon", "image") {
@@ -82,6 +82,11 @@ func (h *Handler) action(w http.ResponseWriter, r *http.Request, identity admin.
 			return
 		}
 		p, e := admin.CreateProfile(r.Context(), h.store, identity.User, f.SingleValue("display_name"), f.SingleValue("slug"), f.SingleValue("icon"))
+		// A refused username is explained like in the identity card (ISSUE-269).
+		if text, _ := identityError(i18n.ViewOf(w), e, f.SingleValue("slug"), f.SingleValue("display_name")); text != "" {
+			h.render(w, adminweb.ErrorStatus(e), view{Error: text})
+			return
+		}
 		if e != nil {
 			h.fail(w, e)
 			return
@@ -227,22 +232,9 @@ func (h *Handler) action(w http.ResponseWriter, r *http.Request, identity admin.
 			return
 		}
 	case "save":
-		if !fields(f, "profile_slug", "display_name", "slug", "require_login_present", "require_login") {
-			err = db.ErrInvalidInput
-			break
+		if err = h.saveProfile(w, r, identity, f, profile, self); err == nil {
+			return
 		}
-		// The marker distinguishes an unchecked box from a legacy identity edit.
-		var visibility *bool
-		marker, value := f.Values["require_login_present"], f.Values["require_login"]
-		if len(marker) != 0 || len(value) != 0 {
-			if len(marker) != 1 || marker[0] != "1" || (len(value) > 0 && (len(value) != 1 || value[0] != "1")) {
-				err = db.ErrInvalidInput
-				break
-			}
-			enabled := len(value) == 1
-			visibility = &enabled
-		}
-		_, err = admin.UpdateProfile(r.Context(), h.store, identity.User, id, slug, f.SingleValue("display_name"), f.SingleValue("slug"), visibility)
 	case "avatar", "avatar-clear":
 		if !fields(f, "profile_slug", "icon", "image", "color") {
 			err = db.ErrInvalidInput

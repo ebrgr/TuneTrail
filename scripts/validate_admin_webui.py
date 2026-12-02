@@ -85,10 +85,10 @@ def validate(server):
     token = f.token()
     f.request('POST','/admin/login',{'username':'validation-admin','password':PASSWORD},expected=403)
     # ISSUE-126: the signed-in administrator's own profile lives at /account/profile.
-    f.login('/account/profile')
-    token=f.token('/account/profile')
+    f.login('/account')
+    token=f.token('/account')
     # Documents are distinct from actions, including HEAD and expired sessions.
-    for path in ['/admin','/account/profile','/admin/profile/1/export','/admin/profile/1/delete-review']:
+    for path in ['/admin','/account','/admin/profile/1/export','/admin/profile/1/delete-review']:
         body, _=f.request('HEAD',path);assert not body
     f.request('POST','/admin/profile/1/save',{'csrf_token':token,'profile_slug':'default','display_name':'Cross origin','slug':'default'},expected=403,headers={'Origin':'https://elsewhere.invalid'})
     f.request('GET','/admin/logout',expected=404)
@@ -129,7 +129,7 @@ def validate(server):
         server.stop()
         (server.directory/'conf.toml').write_text('schema_version = 1\n\n[relay]\nallow_http = true\nallow_private_network = true\n')
         server.start()  # The session survives the restart.
-        token = f.token('/account/profile')
+        token = f.token('/account')
         common = {'csrf_token': token, 'profile_slug': 'mara'}
         form = dict(common, url=origin, token='fictional-token')
         assert b'fictional-token' in f.request('POST', prefix+'relay/test', form)[0]

@@ -126,7 +126,7 @@ def run_mode(binary, root, mode):
                        ('POST','/admin/profile/1/keys/create'),('POST','/admin/profile/1/keys/1/label'),
                        ('POST','/admin/profile/1/keys/1/revoke'),('POST','/admin/profile/1/relay/save'),
                        ('POST','/admin/profile/1/relay/test'),('POST','/admin/profile/1/relay/remove'),
-                       ('POST','/admin/account/password'),('POST','/admin/account/username')]
+                       ('POST','/admin/account/password')]
             for kind in ('artist', 'album', 'track'):
                 for action in ('alias-add','alias-primary','alias-delete','metadata','artist-add','artist-remove','primary-artist','listen-add','listen-delete','artwork','confirm'):
                     routes.append(('POST','/default/manage/'+kind+'/1/'+action))
@@ -139,7 +139,7 @@ def run_mode(binary, root, mode):
                 expected = want
                 if actor == 'non-admin' and path == WEB+'/user':
                     expected = 200 if method == 'GET' else 400
-                if actor == 'non-admin' and path in ('/admin/account/password', '/admin/account/username'):
+                if actor == 'non-admin' and path == '/admin/account/password':
                     expected = 400  # Missing form content type is rejected before CSRF parsing.
                 expect(status,expected,f'{mode} {actor} {method} {path}')
                 assert 'no-store' in headers.get('Cache-Control',''), (mode,method,path,actor)

@@ -210,7 +210,7 @@ func TestProfileImportUpload(t *testing.T) {
 	require.Equal(t, 403, res.Code)
 }
 
-// The account and the listening profile have separate names and lifecycles.
+// The username and the profile address are one identifier (ISSUE-269); the profile keeps its ID.
 // Verify login with the updated credentials, not only a successful PATCH.
 func TestAdminAccountChangesKeepListeningProfile(t *testing.T) {
 	a := newProfileTestApp(t)
@@ -229,11 +229,14 @@ func TestAdminAccountChangesKeepListeningProfile(t *testing.T) {
 	fresh := a.request("POST", prefix+"/login", `{"username":"renamed-admin","password":"changed-password"}`, "", false)
 	require.Equal(t, 204, fresh.Code)
 	a.cookie = fresh.Result().Cookies()[0].Value
-	require.Equal(t, before, getJSON(t, a, prefix+"/profiles/default"))
-	require.Equal(t, 200, a.request("GET", "/apis/listenbrainz/1/validate-token", "", "first-key", false).Code)
-	// Rename the listening identity independently of the login name.
-	require.Equal(t, 200, a.request("PATCH", prefix+"/profiles/default", `{"display_name":"Public listener","slug":"listener"}`, "", true).Code)
 	require.Equal(t, 404, a.request("GET", prefix+"/profiles/default", "", "", false).Code)
-	require.Equal(t, 204, a.request("POST", prefix+"/login", `{"username":"renamed-admin","password":"changed-password"}`, "", false).Code)
+	renamed := getJSON(t, a, prefix+"/profiles/renamed-admin")
+	require.Equal(t, before["id"], renamed["id"])
+	require.Equal(t, before["display_name"], renamed["display_name"])
+	require.Equal(t, 200, a.request("GET", "/apis/listenbrainz/1/validate-token", "", "first-key", false).Code)
+	// Renaming the address renames the login with it.
+	require.Equal(t, 200, a.request("PATCH", prefix+"/profiles/renamed-admin", `{"display_name":"Public listener","slug":"listener"}`, "", true).Code)
+	require.Equal(t, 401, a.request("POST", prefix+"/login", `{"username":"renamed-admin","password":"changed-password"}`, "", false).Code)
+	require.Equal(t, 204, a.request("POST", prefix+"/login", `{"username":"listener","password":"changed-password"}`, "", false).Code)
 	require.Equal(t, before["id"], getJSON(t, a, prefix+"/profiles/listener")["id"])
 }

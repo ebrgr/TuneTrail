@@ -202,7 +202,7 @@ func TestNeutralRefusals128(t *testing.T) {
 func TestPasswordChangeSignInNotice128(t *testing.T) {
 	a := taskApp139(t)
 	cookie := users128(t, a, "listener")
-	out := accountPost125(t, a, cookie, "password", url.Values{"password": {"new-password-1"}, "confirm_password": {"new-password-1"}}, nil)
+	out := accountPost125(t, a, cookie, "password", url.Values{"current_password": {"test-password"}, "password": {"new-password-1"}, "confirm_password": {"new-password-1"}}, nil)
 	require.Equal(t, http.StatusSeeOther, out.Code)
 	require.Equal(t, "/login?changed=1", out.Header().Get("Location"))
 	for locale, want := range map[string]string{"en": "Password changed. Sign in with your new password.", "pt-BR": "Senha alterada. Entre com a nova senha."} {

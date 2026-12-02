@@ -46,7 +46,7 @@ func IsAction(path string) bool {
 	if path == "/admin/settings/enrichment/test/navidrome" || path == "/admin/settings/enrichment/test/musicbrainz" || path == "/admin/settings/enrichment/test/listenbrainz" {
 		return true
 	}
-	if path == "/admin/redeem" || path == "/admin/login" || path == "/admin/logout" || path == "/admin/account/username" || path == "/admin/account/password" || path == "/admin/profile/create" || path == "/admin/settings/save" || path == "/admin/settings/subsonic/test" {
+	if path == "/admin/redeem" || path == "/admin/login" || path == "/admin/logout" || path == "/admin/account/password" || path == "/admin/profile/create" || path == "/admin/settings/save" || path == "/admin/settings/subsonic/test" {
 		return true
 	}
 	if len(p) >= 4 && p[0] == "admin" && p[1] == "profile" {

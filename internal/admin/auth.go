@@ -18,6 +18,9 @@ import (
 
 var ErrUnauthorized = errors.New("authenticated session required")
 var ErrForbidden = errors.New("administrator required")
+
+// ErrWrongPassword rejects a password change whose current password does not match (ISSUE-269).
+var ErrWrongPassword = errors.New("current password does not match")
 var ErrUnprocessable = errors.New("check form fields")
 
 // Identity is resolved from an authenticated session, never from a profile or API key.
@@ -191,14 +194,17 @@ func loginWithCompare(ctx context.Context, store LoginStore, username, password 
 	return session, nil
 }
 
-var usernamePattern = regexp.MustCompile(`^[a-zA-Z0-9_.-]{1,32}$`)
+// usernamePattern still admits legacy usernames: a token can be redeemed before the first edit of the
+// account gives it an identifier (ISSUE-269).
+var usernamePattern = regexp.MustCompile(`^[a-zA-Z0-9_.-]{1,64}$`)
 
 // validAccountPassword applies the existing password change limits.
 func validAccountPassword(password string) bool {
 	return utf8.RuneCountInString(password) >= 8 && len(password) <= 72
 }
 
-// ChangeAccount validates explicit fields; the store atomically revokes all sessions on a password change.
+// ChangeAccount validates explicit fields. A username follows the profile identifier rules and renames
+// the profile address with it (ISSUE-269); the store atomically revokes all sessions on a password change.
 func ChangeAccount(ctx context.Context, store AccountStore, user *models.User, username, password *string) (bool, error) {
 	if err := AuthorizeService(ctx, store, user, ManageAccount, nil); err != nil {
 		return false, err
@@ -206,7 +212,7 @@ func ChangeAccount(ctx context.Context, store AccountStore, user *models.User, u
 	if username == nil && password == nil {
 		return false, db.ErrInvalidInput
 	}
-	if username != nil && !usernamePattern.MatchString(*username) {
+	if username != nil && !ValidUsername(*username) {
 		return false, db.ErrInvalidInput
 	}
 	if password != nil && !validAccountPassword(*password) {
@@ -223,6 +229,27 @@ func ChangeAccount(ctx context.Context, store AccountStore, user *models.User, u
 		return false, fmt.Errorf("update account: %w", err)
 	}
 	return password != nil, nil
+}
+
+// VerifyPassword confirms the current password of the session's own account before a form changes it (ISSUE-269).
+func VerifyPassword(ctx context.Context, store interface {
+	GetUserByUsername(context.Context, string) (*models.User, error)
+}, user *models.User, password string) error {
+	if user == nil {
+		return ErrUnauthorized
+	}
+	current, err := store.GetUserByUsername(ctx, user.Username)
+	if err != nil {
+		return fmt.Errorf("verify password: %w", err)
+	}
+	// The ID check covers a rename between the session lookup and this read.
+	if current == nil || current.ID != user.ID {
+		return db.ErrConflict
+	}
+	if bcrypt.CompareHashAndPassword(current.Password, []byte(password)) != nil {
+		return ErrWrongPassword
+	}
+	return nil
 }
 
 // Logout is idempotent and reports storage failures before the HTTP adapter clears its cookie.

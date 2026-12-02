@@ -16,7 +16,8 @@ import (
 )
 
 const (
-	maxUsernameLength = 32
+	// A username holds any profile slug (ISSUE-269).
+	maxUsernameLength = 64
 	minUsernameLength = 1
 	maxPasswordLength = 128
 	minPasswordLength = 8
@@ -27,7 +28,7 @@ var usernameRegex = regexp.MustCompile(`^[a-zA-Z0-9_.-]+$`)
 func validateUsername(username string) error {
 	length := utf8.RuneCountInString(username)
 	if length < minUsernameLength || length > maxUsernameLength {
-		return errors.New("username must be between 1 and 32 characters")
+		return errors.New("username must be between 1 and 64 characters")
 	}
 	if !usernameRegex.MatchString(username) {
 		return errors.New("username can only contain [a-zA-Z0-9_.-]")
@@ -133,6 +134,7 @@ func (s *Sqlite) SaveUser(ctx context.Context, opts db.SaveUserOpts) (*models.Us
 }
 
 // UpdateUser activates the account and revokes sessions atomically with a password change.
+// A username is also the profile address (ISSUE-269): both change in the same transaction.
 func (s *Sqlite) UpdateUser(ctx context.Context, opts db.UpdateUserOpts) error {
 	if opts.ID == 0 {
 		return errors.New("UpdateUser: user id is required")
@@ -144,13 +146,18 @@ func (s *Sqlite) UpdateUser(ctx context.Context, opts db.UpdateUserOpts) error {
 	defer tx.Rollback()
 
 	if opts.Username != "" {
-		if err := validateUsername(opts.Username); err != nil {
-			return fmt.Errorf("UpdateUser: %w", err)
+		if !validSlug(opts.Username) {
+			return fmt.Errorf("UpdateUser: username: %w", db.ErrInvalidInput)
 		}
 		if _, err := tx.ExecContext(ctx,
 			`UPDATE users SET username = ? WHERE id = ?`,
-			strings.ToLower(opts.Username), opts.ID); err != nil {
-			return fmt.Errorf("UpdateUser: username: %w", err)
+			opts.Username, opts.ID); err != nil {
+			return fmt.Errorf("UpdateUser: username: %w", profileConstraint(err))
+		}
+		if _, err := tx.ExecContext(ctx,
+			`UPDATE listening_profiles SET slug = ? WHERE user_id = ?`,
+			opts.Username, opts.ID); err != nil {
+			return fmt.Errorf("UpdateUser: slug: %w", profileConstraint(err))
 		}
 	}
 	if opts.Password != "" {

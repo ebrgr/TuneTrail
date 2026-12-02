@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"fmt"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -39,16 +40,20 @@ func TestSingleMessageComponent128(t *testing.T) {
 func TestMessageComponentInCards128(t *testing.T) {
 	a := taskApp139(t)
 	cookie := users128(t, a, "listener")
-	bad := accountPost125(t, a, cookie, "password", url.Values{"password": {"first-password"}, "confirm_password": {"another-one"}}, nil)
+	bad := accountPost125(t, a, cookie, "password", url.Values{"current_password": {"test-password"}, "password": {"first-password"}, "confirm_password": {"another-one"}}, nil)
 	require.Equal(t, 400, bad.Code)
 	body := bad.Body.String()
 	require.Contains(t, body, `id="account-password-error" class="message message-error" role="alert" data-section-message`)
 	require.Contains(t, body, "The password and confirmation do not match.")
 	require.Contains(t, body, `aria-describedby="account-password-warning account-password-error"`)
-	// The success notice is a status, not an alert, and sits in its own card.
-	ok := accountPost125(t, a, cookie, "username", url.Values{"username": {"listener2"}}, nil)
-	require.Equal(t, 303, ok.Code)
+	// The success notice is a status, not an alert. ISSUE-269: a new username reloads the whole page.
 	page := taskRequest139(a, "GET", "/account", cookie, nil, nil)
-	require.Contains(t, page.Body.String(), `class="message message-success" role="status" data-section-message`)
+	own := profileOf126(t, a, "listener")
+	ok := taskRequest139(a, "POST", fmt.Sprintf("/admin/profile/%d/save", own), cookie, url.Values{"csrf_token": {taskField139(t, page, "csrf_token")},
+		"submission_token": {taskField139(t, page, "submission_token")}, "profile_slug": {taskField139(t, page, "profile_slug")},
+		"display_name": {"Listener"}, "slug": {"listener2"}}, nil)
+	require.Equal(t, 303, ok.Code)
+	page = taskRequest139(a, "GET", "/account", cookie, nil, nil)
+	require.Contains(t, page.Body.String(), `class="message message-success" role="status"`)
 	require.NotContains(t, page.Body.String(), `class="message message-error"`)
 }

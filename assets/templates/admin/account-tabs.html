@@ -11,10 +11,15 @@
   {{end}}
   <div class="account-grid">
     {{if eq .Tab "account"}}
-      {{if .Context}}{{template "admin/context-account" .}}{{else}}{{template "admin/account" .}}{{end}}
-    {{else if eq .Tab "profile"}}
       {{template "admin/card-profile-identity" .}}
+      {{if not .Context}}{{template "admin/card-account-password" .}}{{end}}
       {{template "admin/card-profile-avatar" .}}
+      {{if .Context}}
+        {{template "admin/context-account" .}}
+      {{else}}
+        {{template "admin/account-session" .}}
+        {{template "admin/account-danger" .}}
+      {{end}}
     {{else if eq .Tab "keys"}}
       {{template "admin/card-profile-keys" .}}
     {{else if eq .Tab "history"}}
@@ -103,24 +108,45 @@
   {{$a := .AccountPage}}
   {{$mine := eq $a.Card "profile-identity"}}
   <section id="profile-identity" class="account-card" data-section data-slug="{{.Profile.Slug}}" aria-labelledby="profile-identity-title">
-    <h2 id="profile-identity-title">{{tr "account.profile.identity" "Profile"}}</h2>
+    <h2 id="profile-identity-title">{{tr "account.tab.account" "Account"}}</h2>
     {{if $mine}}{{template "admin/message" (msg "success" "profile-identity-notice" $a.Notice "section")}}{{end}}
     {{if $mine}}{{template "admin/message" (msg "error" "profile-identity-error" $a.Error "section")}}{{end}}
     <form method="post" class="account-form" action="/admin/profile/{{.Profile.ID}}/save" data-enhance>
       <input type="hidden" name="csrf_token" value="{{.CSRF}}">
       <input type="hidden" name="submission_token" value="{{.Submission}}">
       <input type="hidden" name="profile_slug" value="{{.Profile.Slug}}">
+      {{/* ISSUE-269: one value signs in and names the profile address; saving changes both. */}}
+      {{if ne .Account.Username .Profile.Slug}}
+        <p id="profile-identity-differs" class="account-warning" role="note">
+          {{- trn "admin.identity.differs"
+            (print "The current sign-in name is “{{.Username}}”, different from the address /{{.Slug}}. "
+              "Saving replaces both with the username below.")
+            "Username" .Account.Username "Slug" .Profile.Slug -}}
+        </p>
+      {{end}}
+      <label>{{tr "admin.text.username" "Username"}}
+        <input name="slug" value="{{$a.Username}}" autocomplete="username" autocapitalize="off" spellcheck="false" required
+          aria-describedby="profile-username-help{{if ne .Account.Username .Profile.Slug}} profile-identity-differs{{end}}
+            {{- if and $mine (eq $a.Field "slug")}} profile-identity-error{{end}}"
+          {{if and $mine (eq $a.Field "slug")}}aria-invalid="true"{{end}}>
+      </label>
+      <small class="form-help" id="profile-username-help">
+        {{- if .Context}}{{trn "admin.identity.address" "Profile address: /{{.Slug}}." "Slug" .Profile.Slug}}
+        {{- else}}{{trn "admin.identity.own_address" "Your profile address: /{{.Slug}}." "Slug" .Profile.Slug}}{{end}}
+        {{tr "admin.identity.help" (print "Used to sign in too; changing it changes both. "
+          "Lowercase letters without accents, numbers and hyphens.") -}}
+      </small>
       <label>{{tr "admin.text.name" "Name"}}
-        <input name="display_name" value="{{.Profile.DisplayName}}" required
-          {{if and $mine $a.Error}}aria-describedby="profile-identity-error"{{end}}>
+        <input name="display_name" value="{{$a.Name}}" autocomplete="name" required aria-describedby="profile-name-help
+          {{- if and $mine (eq $a.Field "display_name")}} profile-identity-error{{end}}"
+          {{if and $mine (eq $a.Field "display_name")}}aria-invalid="true"{{end}}>
       </label>
-      <label>{{tr "admin.text.slug" "Slug"}}
-        <input name="slug" value="{{.Profile.Slug}}" required
-          {{if and $mine $a.Error}}aria-describedby="profile-identity-error"{{end}}>
-      </label>
+      <small class="form-help" id="profile-name-help">
+        {{- tr "admin.identity.name_help" "How TuneTrail shows this person. Any text." -}}
+      </small>
       <input type="hidden" name="require_login_present" value="1">
       <label>
-        <input type="checkbox" name="require_login" value="1" aria-describedby="protected-relay-help" {{if .Profile.RequireLogin}}checked{{end}}>
+        <input type="checkbox" name="require_login" value="1" aria-describedby="protected-relay-help" {{if $a.RequireLogin}}checked{{end}}>
         {{tr "profiles.require_login" "Require login to view listens"}}
       </label>
       <small class="form-help" id="protected-relay-help">
@@ -131,7 +157,7 @@
           "Only you and administrators can view protected listens. A configured relay continues sending listens to the external service."}}
         {{- end -}}
       </small>
-      <button class="account-action">{{tr "admin.text.save_profile" "Save profile"}}</button>
+      <button class="account-action">{{tr "admin.identity.save" "Save account"}}</button>
     </form>
   </section>
 {{end}}

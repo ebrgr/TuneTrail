@@ -222,7 +222,7 @@ func TestMetadataRulesIsolation193(t *testing.T) {
 	require.NoError(t, a.store.SetMetadataRuleActive(t.Context(), p.ID, rule.ID, rule.Revision, true))
 	rule.Active = true
 	slug := func(cookie string) string {
-		page := taskRequest139(a, "GET", "/account/profile", cookie, nil, nil)
+		page := taskRequest139(a, "GET", "/account", cookie, nil, nil)
 		return taskField139(t, page, "slug")
 	}
 	id, revision := strconv.FormatInt(rule.ID, 10), strconv.FormatInt(rule.Revision, 10)

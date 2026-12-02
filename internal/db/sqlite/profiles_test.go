@@ -330,7 +330,8 @@ func TestProfileKeysCannotMoveAndRelayDoesNotReassign(t *testing.T) {
 	_, err := s.SaveUser(ctx, db.SaveUserOpts{Username: "admin", Password: "testpassword", Role: "admin"})
 	require.NoError(t, err)
 	require.NoError(t, s.SetProfileRelay(ctx, 1, "https://relay.test", "fictional-token"))
-	require.NoError(t, s.UpdateListeningProfile(ctx, 1, "Renamed", "renamed", nil))
+	renamed := "renamed"
+	require.NoError(t, s.UpdateListeningProfile(ctx, 1, "Renamed", &renamed, nil))
 	url, token, err := s.GetProfileRelay(ctx, 1)
 	require.NoError(t, err)
 	require.Equal(t, []string{"https://relay.test", "fictional-token"}, []string{url, token})

@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"fmt"
 	"regexp"
 	"strings"
 	"time"
@@ -66,20 +65,32 @@ func (s *Sqlite) GetProfileByAPIKey(ctx context.Context, key string) (*models.Li
 var profileSlugPattern = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 
 // UpdateListeningProfile distinguishes duplicate identity from infrastructure failures.
-func (s *Sqlite) UpdateListeningProfile(ctx context.Context, id int32, displayName, slug string, requireLogin *bool) error {
-	if !validProfileIdentity(displayName, slug) {
+// A slug is also the owner's username (ISSUE-269): both change in one transaction. A nil slug
+// changes neither, so an account whose names still differ is never converted by another edit.
+func (s *Sqlite) UpdateListeningProfile(ctx context.Context, id int32, displayName string, slug *string, requireLogin *bool) error {
+	if !validDisplayName(displayName) || (slug != nil && !validSlug(*slug)) {
 		return db.ErrInvalidInput
 	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
 	// Leave visibility untouched when older callers update only the identity.
-	result, err := s.db.ExecContext(ctx, `UPDATE listening_profiles SET display_name=?,slug=?,require_login=COALESCE(?,require_login) WHERE id=?`, displayName, slug, requireLogin, id)
+	var owner int64
+	err = tx.QueryRowContext(ctx, `UPDATE listening_profiles SET display_name=?,slug=COALESCE(?,slug),require_login=COALESCE(?,require_login) WHERE id=? RETURNING user_id`, displayName, slug, requireLogin, id).Scan(&owner)
+	if errors.Is(err, sql.ErrNoRows) {
+		return db.ErrNotFound
+	}
 	if err != nil {
 		return profileConstraint(err)
 	}
-	n, err := result.RowsAffected()
-	if err == nil && n == 0 {
-		return db.ErrNotFound
+	if slug != nil {
+		if _, err = tx.ExecContext(ctx, `UPDATE users SET username=? WHERE id=?`, *slug, owner); err != nil {
+			return profileConstraint(err)
+		}
 	}
-	return err
+	return tx.Commit()
 }
 func (s *Sqlite) GetApiKeysByProfileID(ctx context.Context, id int32) ([]models.ApiKey, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT id,key,COALESCE(user_id,0),profile_id,label,created_at FROM api_keys WHERE profile_id=? ORDER BY id`, id)
@@ -185,9 +196,16 @@ func (s *Sqlite) SetProfileRelay(ctx context.Context, id int32, url, token strin
 	return err
 }
 
-func validProfileIdentity(name, slug string) bool {
-	return strings.TrimSpace(name) != "" && len(name) <= 200 && slug != "assets" && len(slug) <= 64 && profileSlugPattern.MatchString(slug)
+func validDisplayName(name string) bool {
+	return strings.TrimSpace(name) != "" && len(name) <= 200
 }
+
+// validSlug is the stored format of a profile address, which is also its owner's username (ISSUE-269).
+func validSlug(slug string) bool {
+	return slug != "assets" && len(slug) <= 64 && profileSlugPattern.MatchString(slug)
+}
+
+func validProfileIdentity(name, slug string) bool { return validDisplayName(name) && validSlug(slug) }
 
 // CreateListeningProfile is test-only: it creates the pair without a root
 // session check. It is deliberately absent from db.ProfileStore; production
@@ -310,7 +328,7 @@ func (s *Sqlite) deleteListeningProfile(ctx context.Context, session uuid.UUID, 
 func profileConstraint(err error) error {
 	var e *sqlite3.Error
 	if errors.As(err, &e) && (e.Code() == 2067 || e.Code() == 1555) {
-		return fmt.Errorf("profile identity: %w", db.ErrConflict)
+		return db.ErrIdentityTaken
 	}
 	return err
 }

@@ -26,7 +26,7 @@ func TestSessionTransitionMatrix164(t *testing.T) {
 	require.NoError(t, err)
 
 	protected := true
-	_, err = admin.UpdateProfile(ctx, a.store, root.User, owner.ID, owner.Slug, owner.DisplayName, owner.Slug, &protected)
+	_, err = admin.UpdateProfile(ctx, a.store, root.User, owner.ID, owner.Slug, owner.DisplayName, nil, &protected)
 	require.NoError(t, err)
 	require.NoError(t, a.store.Exec("UPDATE users SET role='admin' WHERE id=?", owner.UserID))
 

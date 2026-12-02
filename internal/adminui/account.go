@@ -2,7 +2,6 @@ package adminui
 
 import (
 	"errors"
-	"io"
 	"net/http"
 	"strings"
 
@@ -11,6 +10,7 @@ import (
 	"github.com/ebrgr/TuneTrail/internal/db"
 	"github.com/ebrgr/TuneTrail/internal/i18n"
 	"github.com/ebrgr/TuneTrail/internal/ingest"
+	"github.com/ebrgr/TuneTrail/internal/models"
 	"github.com/ebrgr/TuneTrail/internal/webassets"
 )
 
@@ -19,7 +19,9 @@ import (
 type accountState struct {
 	Card, Field   string
 	Error, Notice string
-	Username      string
+	// IdentityDraft shows the typed identity instead of the saved one after a refused save (ISSUE-269).
+	IdentityDraft, RequireLogin bool
+	Username, Name              string
 	// Preview selects the rules preview and Draft repopulates a refused rule form (ISSUE-193).
 	Preview string
 	Draft   ingest.Rule
@@ -30,139 +32,146 @@ type accountState struct {
 
 // Fixed, non-secret card messages; their keys live in adminMessages.
 const (
-	msgUsernameInvalid  = "Use 1 to 32 letters, numbers, dots, underscores or hyphens."
-	msgUsernameTaken    = "This username is not available."
 	msgPasswordInvalid  = "Use between 8 and 72 characters."
+	msgPasswordWrong    = "The current password is not correct."
 	msgPasswordMismatch = "The password and confirmation do not match."
 )
 
-// accountPage serves /account to any authenticated session, whatever its role.
-func (h *Handler) accountPage(w http.ResponseWriter, r *http.Request) {
-	identity, err := adminweb.SessionIdentity(r, h.store)
-	if errors.Is(err, admin.ErrUnauthorized) {
-		h.loginPage(w, r, "")
-		return
-	}
-	if err != nil {
-		h.fail(w, err)
-		return
-	}
-	if err := admin.AuthorizeAction(identity.User, admin.ManageAccount, nil); err != nil {
-		h.failForSession(w, r, identity, err)
-		return
-	}
-	if len(r.URL.Query()) != 0 {
-		h.fail(w, db.ErrInvalidInput)
-		return
-	}
-	st := accountState{Card: "identity", Notice: h.takeNotice(identity.SessionID, 0, i18n.ViewOf(w))}
-	h.renderAccount(w, r, identity, http.StatusOK, st, "")
-}
-
-// renderAccount renders the full document or, when fragment names a card, only that card.
-func (h *Handler) renderAccount(w http.ResponseWriter, r *http.Request, id admin.Identity, status int, st accountState, fragment string) {
-	token, err := h.csrf.SessionToken(id)
-	if err != nil {
-		h.fail(w, err)
-		return
-	}
-	ticket, err := h.newSubmission(id.SessionID)
-	if err != nil {
-		h.fail(w, err)
-		return
-	}
-	if st.Username == "" {
-		st.Username = id.User.Username
-	}
-	v := view{User: id.User, CSRF: token, Submission: ticket, Section: "account", AccountPage: &st, Tab: webassets.TabAccount, Tabs: webassets.AccountTabs(true, 0, webassets.TabAccount),
-		Nav: h.navigation(r, id, nil, "account")}
-	if fragment == "" {
-		h.render(w, status, v)
-		return
-	}
-	v.Locale = i18n.ViewOf(w)
-	tmpl, err := h.adminTemplate(v.Locale)
-	var out strings.Builder
-	if err == nil {
-		err = tmpl.ExecuteTemplate(&out, "admin/account-"+fragment, v)
-	}
-	if err != nil {
-		textError(w, "operation failed", http.StatusInternalServerError)
-		return
-	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("X-TuneTrail-Submission", ticket)
-	w.Header().Set("X-TuneTrail-Fragment", "account-"+fragment)
-	w.WriteHeader(status)
-	_, _ = io.WriteString(w, out.String())
-}
-
-// accountAction applies a username or password change with the existing service
-// validation; only the presentation of errors and success is card-local.
-func (h *Handler) accountAction(w http.ResponseWriter, r *http.Request, identity admin.Identity, f *adminweb.PreparedForm, path string) {
+// accountAction changes the password of the session's own account. The current password is confirmed
+// first (ISSUE-269); the username is saved with the profile, in the identity card.
+func (h *Handler) accountAction(w http.ResponseWriter, r *http.Request, identity admin.Identity, f *adminweb.PreparedForm) {
 	w.Header().Add("Vary", "X-TuneTrail-Partial")
-	card, names := "identity", []string{"username"}
-	if path == "account/password" {
-		card, names = "password", []string{"password", "confirm_password"}
-	}
-	if !fields(f, names...) {
+	if !fields(f, "current_password", "password", "confirm_password") {
 		h.fail(w, db.ErrInvalidInput)
 		return
 	}
+	password := f.SingleValue("password")
+	st := accountState{Card: "account-password"}
+	if password != f.SingleValue("confirm_password") {
+		st.Error, st.Field = msgPasswordMismatch, "confirm_password"
+		h.accountFail(w, r, identity, http.StatusBadRequest, st)
+		return
+	}
+	err := admin.VerifyPassword(r.Context(), h.store, identity.User, f.SingleValue("current_password"))
+	if err == nil {
+		_, err = admin.ChangeAccount(r.Context(), h.store, identity.User, nil, &password)
+	}
+	switch {
+	case errors.Is(err, admin.ErrWrongPassword):
+		st.Error, st.Field = msgPasswordWrong, "current_password"
+	case errors.Is(err, db.ErrInvalidInput):
+		st.Error, st.Field = msgPasswordInvalid, "password"
+	case err != nil:
+		h.fail(w, err)
+		return
+	}
+	if st.Error != "" {
+		h.accountFail(w, r, identity, http.StatusBadRequest, st)
+		return
+	}
+	// The store revoked every session. ISSUE-128: the sign-in form says why, instead of an
+	// unexplained login screen at /account.
+	adminweb.ClearSessionCookie(w, r)
+	adminweb.ClearPreauth(w, r)
+	http.Redirect(w, r, webassets.LoginDestination+"?changed=1", http.StatusSeeOther)
+}
+
+// accountFail shows a password error inside its card, as a fragment or in the whole tab.
+func (h *Handler) accountFail(w http.ResponseWriter, r *http.Request, id admin.Identity, status int, st accountState) {
+	own, err := h.ownProfile(r.Context(), id.User)
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	st.Error = localMessage(i18n.ViewOf(w), st.Error)
 	fragment := ""
 	if adminweb.FragmentRequested(r) {
-		fragment = card
+		fragment = st.Card
 	}
-	var username, password *string
-	st := accountState{Card: card}
-	if card == "identity" {
-		v := f.SingleValue("username")
-		username, st.Username = &v, v
-	} else {
-		v := f.SingleValue("password")
-		if v != f.SingleValue("confirm_password") {
-			st.Error, st.Field = msgPasswordMismatch, "confirm_password"
-			h.accountFail(w, r, identity, http.StatusBadRequest, st, fragment)
-			return
-		}
-		password = &v
-	}
-	changed, err := admin.ChangeAccount(r.Context(), h.store, identity.User, username, password)
-	if err != nil {
-		switch {
-		case errors.Is(err, db.ErrInvalidInput) && card == "identity":
-			st.Error, st.Field = msgUsernameInvalid, "username"
-		case errors.Is(err, db.ErrInvalidInput):
-			st.Error, st.Field = msgPasswordInvalid, "password"
-		case errors.Is(err, db.ErrConflict) && card == "identity":
-			st.Error, st.Field = msgUsernameTaken, "username"
-		default:
-			h.fail(w, err)
-			return
-		}
-		h.accountFail(w, r, identity, adminweb.ErrorStatus(err), st, fragment)
-		return
-	}
-	if changed {
-		// The store revoked every session. ISSUE-128: the sign-in form says why, instead of an
-		// unexplained login screen at /account.
-		adminweb.ClearSessionCookie(w, r)
-		adminweb.ClearPreauth(w, r)
-		http.Redirect(w, r, webassets.LoginDestination+"?changed=1", http.StatusSeeOther)
-		return
-	}
-	if fragment != "" {
-		st.Notice = localMessage(i18n.ViewOf(w), "Account updated.")
-		h.renderAccount(w, r, identity, http.StatusOK, st, fragment)
-		return
-	}
-	h.putNotice(identity.SessionID, 0, "Account updated.")
-	http.Redirect(w, r, webassets.AccountDestination, http.StatusSeeOther)
+	h.renderProfileTab(w, r, id, own, webassets.TabAccount, true, st, status, fragment)
 }
 
-// accountFail shows the error inside the affected card, keeping the typed username.
-func (h *Handler) accountFail(w http.ResponseWriter, r *http.Request, id admin.Identity, status int, st accountState, fragment string) {
-	st.Error = localMessage(i18n.ViewOf(w), st.Error)
-	h.renderAccount(w, r, id, status, st, fragment)
+// identityError explains a refused username or name and names the field it refers to (ISSUE-269).
+// It returns "" for errors that are not about the typed identity.
+func identityError(locale *i18n.View, err error, username, name string) (text, field string) {
+	switch {
+	case errors.Is(err, db.ErrIdentityTaken):
+		return adminText(locale, "admin.identity.taken", "The username “{{.Username}}” is not available.", "Username", username), "slug"
+	case !errors.Is(err, db.ErrInvalidInput):
+		return "", ""
+	case admin.ValidUsername(username):
+		if strings.TrimSpace(name) == "" || len(name) > 200 {
+			return adminText(locale, "admin.identity.name_invalid", "Enter a name of up to 200 characters."), "display_name"
+		}
+		return "", ""
+	}
+	typed := []rune(username)
+	if len(typed) > 80 {
+		typed = append(typed[:80], '…')
+	}
+	if admin.ReservedUsername(username) {
+		text = adminText(locale, "admin.identity.reserved", "“{{.Username}}” is a reserved word. Choose another username.", "Username", username)
+	} else {
+		text = adminText(locale, "admin.identity.invalid", "Use 1 to 64 lowercase letters without accents, numbers and single hyphens between them. You typed “{{.Username}}”.", "Username", string(typed))
+	}
+	if suggestion := admin.SuggestUsername(username); suggestion != "" {
+		text += " " + adminText(locale, "admin.identity.suggestion", "Suggestion: {{.Username}}", "Username", suggestion)
+	}
+	return text, "slug"
+}
+
+// saveProfile writes the identity card (ISSUE-269). The username is the profile address, a refused
+// form keeps its draft with and without JavaScript, and a changed identity reloads the whole page.
+func (h *Handler) saveProfile(w http.ResponseWriter, r *http.Request, identity admin.Identity, f *adminweb.PreparedForm, profile *models.ListeningProfile, self bool) error {
+	if !fields(f, "profile_slug", "display_name", "slug", "require_login_present", "require_login") {
+		return db.ErrInvalidInput
+	}
+	// The marker distinguishes an unchecked box from a legacy identity edit.
+	var visibility *bool
+	marker, value := f.Values["require_login_present"], f.Values["require_login"]
+	if len(marker) != 0 || len(value) != 0 {
+		if len(marker) != 1 || marker[0] != "1" || (len(value) > 0 && (len(value) != 1 || value[0] != "1")) {
+			return db.ErrInvalidInput
+		}
+		enabled := len(value) == 1
+		visibility = &enabled
+	}
+	before, err := h.store.ProfileAccount(r.Context(), profile.ID)
+	if err != nil {
+		return err
+	}
+	name, username := f.SingleValue("display_name"), f.SingleValue("slug")
+	updated, err := admin.UpdateProfile(r.Context(), h.store, identity.User, profile.ID, profile.Slug, name, &username, visibility)
+	locale := i18n.ViewOf(w)
+	fragment := ""
+	if adminweb.FragmentRequested(r) {
+		fragment = "profile-identity"
+	}
+	if err != nil {
+		text, field := identityError(locale, err, username, name)
+		if text == "" {
+			return err
+		}
+		st := accountState{Card: "profile-identity", Error: text, Field: field, IdentityDraft: true,
+			Username: username, Name: name, RequireLogin: profile.RequireLogin}
+		if visibility != nil {
+			st.RequireLogin = *visibility
+		}
+		h.renderProfileTab(w, r, identity, profile, webassets.TabAccount, self, st, adminweb.ErrorStatus(err), fragment)
+		return nil
+	}
+	if updated.Slug != before.Username || updated.Slug != profile.Slug {
+		h.putNoticeData(identity.SessionID, profile.ID, "admin.identity.changed",
+			"Changes saved. The username is now “{{.Username}}”: use it to sign in. The profile address is /{{.Username}}.", map[string]any{"Username": updated.Slug})
+		fragment = ""
+	} else {
+		h.putNotice(identity.SessionID, profile.ID, "Changes saved.")
+	}
+	if fragment != "" {
+		st := accountState{Card: fragment, Notice: h.takeNotice(identity.SessionID, profile.ID, locale)}
+		h.renderProfileTab(w, r, identity, updated, webassets.TabAccount, self, st, http.StatusOK, fragment)
+		return nil
+	}
+	http.Redirect(w, r, webassets.AccountTabURL(self, profile.ID, webassets.TabAccount), http.StatusSeeOther)
+	return nil
 }

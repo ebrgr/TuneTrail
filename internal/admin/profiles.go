@@ -7,6 +7,7 @@ import (
 	"io"
 	"regexp"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/ebrgr/TuneTrail/imagecache"
@@ -15,6 +16,7 @@ import (
 	"github.com/ebrgr/TuneTrail/internal/models"
 	"github.com/ebrgr/TuneTrail/internal/utils"
 	"github.com/google/uuid"
+	"golang.org/x/text/unicode/norm"
 )
 
 var profilePattern = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
@@ -48,9 +50,46 @@ func (m contextMutex) LockContext(ctx context.Context) error {
 
 var profileMu = make(contextMutex, 1)
 
+// ValidUsername is the single rule of a username and profile address (ISSUE-269).
+func ValidUsername(name string) bool {
+	return len(name) <= 64 && profilePattern.MatchString(name) && !reservedProfiles[name]
+}
+
+// ReservedUsername reports a well-formed identifier that the router keeps for itself.
+func ReservedUsername(name string) bool { return reservedProfiles[name] }
+
+// SuggestUsername converts free text to an identifier, or returns "" when none can be derived (ISSUE-269).
+func SuggestUsername(text string) string {
+	var out strings.Builder
+	dash := false
+	for _, r := range norm.NFD.String(strings.ToLower(text)) {
+		switch {
+		case unicode.Is(unicode.Mn, r):
+			// An accent is dropped and its letter kept.
+		case r >= 'a' && r <= 'z' || r >= '0' && r <= '9':
+			if dash && out.Len() > 0 {
+				out.WriteByte('-')
+			}
+			dash = false
+			out.WriteRune(r)
+		default:
+			dash = true
+		}
+		if out.Len() >= 64 {
+			break
+		}
+	}
+	name := out.String()
+	name = strings.Trim(name[:min(len(name), 64)], "-")
+	if !ValidUsername(name) {
+		return ""
+	}
+	return name
+}
+
 // ValidateProfile rejects names and slugs that cannot be represented by the public router.
 func ValidateProfile(name, slug, icon string) error {
-	if strings.TrimSpace(name) == "" || len(name) > 200 || !utf8.ValidString(name) || len(slug) > 64 || !profilePattern.MatchString(slug) || reservedProfiles[slug] {
+	if strings.TrimSpace(name) == "" || len(name) > 200 || !utf8.ValidString(name) || !ValidUsername(slug) {
 		return db.ErrInvalidInput
 	}
 	switch icon {
@@ -96,13 +135,18 @@ func CreateProfile(ctx context.Context, store db.ProfileStore, user *models.User
 }
 
 // UpdateProfile keeps the same numeric identity and requires the caller's current slug.
-func UpdateProfile(ctx context.Context, store db.ProfileStore, user *models.User, id int32, expected, name, slug string, requireLogin *bool) (*models.ListeningProfile, error) {
+// A slug also becomes the owner's username; nil leaves both as they are (ISSUE-269).
+func UpdateProfile(ctx context.Context, store db.ProfileStore, user *models.User, id int32, expected, name string, slug *string, requireLogin *bool) (*models.ListeningProfile, error) {
 	profileMu.Lock()
 	defer profileMu.Unlock()
 	if _, err := Profile(ctx, store, user, id, expected); err != nil {
 		return nil, err
 	}
-	if err := ValidateProfile(name, slug, ""); err != nil {
+	identifier := expected
+	if slug != nil {
+		identifier = *slug
+	}
+	if err := ValidateProfile(name, identifier, ""); err != nil {
 		return nil, err
 	}
 	if err := store.UpdateListeningProfile(ctx, id, strings.TrimSpace(name), slug, requireLogin); err != nil {

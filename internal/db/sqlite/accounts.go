@@ -62,28 +62,17 @@ func insertAccountProfile(ctx context.Context, tx *sql.Tx, id int64, username st
 	return db.ErrConflict
 }
 
-// insertPendingAccount allocates a bounded, deterministic login without sharing passwords.
+// insertPendingAccount creates the login of a new profile: the username is its slug (ISSUE-269).
+// A taken username refuses the pair instead of receiving a different name.
 func insertPendingAccount(ctx context.Context, tx *sql.Tx, slug string) (int64, error) {
-	// Slugs are lowercase ASCII; validate the bounded candidate with the login validator too.
-	base := strings.ToLower(slug)
-	for n := 1; n <= 9; n++ {
-		username := identifierCandidate(base, maxUsernameLength, n)
-		if err := validateUsername(username); err != nil {
-			return 0, fmt.Errorf("pending account username: %w: %v", db.ErrInvalidInput, err)
-		}
-		result, err := tx.ExecContext(ctx, `INSERT INTO users(username,role,password,status) SELECT ?,'user',X'','pending' WHERE NOT EXISTS(SELECT 1 FROM users WHERE username=?)`, username, username)
-		if err != nil {
-			return 0, err
-		}
-		affected, err := result.RowsAffected()
-		if err != nil {
-			return 0, err
-		}
-		if affected == 1 {
-			return result.LastInsertId()
-		}
+	if !validSlug(slug) {
+		return 0, fmt.Errorf("pending account username: %w", db.ErrInvalidInput)
 	}
-	return 0, db.ErrConflict
+	result, err := tx.ExecContext(ctx, `INSERT INTO users(username,role,password,status) VALUES(?,'user',X'','pending')`, slug)
+	if err != nil {
+		return 0, profileConstraint(err)
+	}
+	return result.LastInsertId()
 }
 
 // BootstrapAdministrator creates the first account, profile and key as one write transaction.

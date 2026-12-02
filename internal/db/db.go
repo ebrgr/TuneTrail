@@ -144,7 +144,7 @@ type ProfileStore interface {
 	GetListeningProfile(ctx context.Context, slug string) (*models.ListeningProfile, error)
 	GetListeningProfileByID(ctx context.Context, id int32) (*models.ListeningProfile, error)
 	GetProfileByAPIKey(ctx context.Context, key string) (*models.ListeningProfile, error)
-	UpdateListeningProfile(ctx context.Context, id int32, displayName, slug string, requireLogin *bool) error
+	UpdateListeningProfile(ctx context.Context, id int32, displayName string, slug *string, requireLogin *bool) error
 	GetApiKeysByProfileID(ctx context.Context, id int32) ([]models.ApiKey, error)
 	DeleteProfileApiKey(ctx context.Context, id, profileID int32) error
 	UpdateProfileApiKeyLabel(ctx context.Context, id, profileID int32, label string) error

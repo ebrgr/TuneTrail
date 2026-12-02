@@ -82,7 +82,7 @@ func TestAdministrationLanguages(t *testing.T) {
 	saved := httptest.NewRecorder()
 	a.router.ServeHTTP(saved, post)
 	require.Equal(t, 303, saved.Code)
-	notice := get("/account/profile", "pt-BR", true)
+	notice := get("/account", "pt-BR", true)
 	require.Contains(t, notice.Body.String(), "Alterações salvas.")
 	jsonReq := httptest.NewRequest("POST", "http://koito.test/apis/web/v1/login", strings.NewReader("{}"))
 	jsonReq.Header.Set("Origin", "http://evil.test")

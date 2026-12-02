@@ -169,7 +169,7 @@ func TestLogoutSubmissionRenewsExpiry(t *testing.T) {
 		h.ServeHTTP(w, r)
 		return w
 	}
-	require.Equal(t, http.StatusConflict, post("/admin/account/username").Code)
+	require.Equal(t, http.StatusConflict, post("/admin/account/password").Code)
 	require.Equal(t, http.StatusSeeOther, post("/admin/logout").Code)
 	// A consumed ticket stays invalid independently of the revoked session.
 	require.ErrorIs(t, h.consumeTicket(session.ID, renewed, true), db.ErrConflict)

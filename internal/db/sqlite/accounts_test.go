@@ -60,24 +60,20 @@ func TestAccountConstraints(t *testing.T) {
 	require.NoError(t, checkDatabase(s.db))
 }
 
-// TestProfileCreationCollisionAndRollback covers truncation, bounded suffixes and failed key creation.
+// TestProfileCreationCollisionAndRollback refuses a taken identifier and rolls back a failed key creation.
 func TestProfileCreationCollisionAndRollback(t *testing.T) {
 	s, err := NewInMemory()
 	require.NoError(t, err)
 	defer s.db.Close()
 	ctx := context.Background()
-	base := strings.Repeat("a", 32)
-	for n := 1; n <= 9; n++ {
-		slug := base + fmt.Sprint(n)
-		_, err = s.CreateListeningProfile(ctx, slug, slug, "", fmt.Sprint(n))
-		require.NoError(t, err)
-	}
-	_, err = s.CreateListeningProfile(ctx, "Exhausted", base+"last", "", "last")
+	_, err = s.CreateListeningProfile(ctx, "First", "first", "", "1")
+	require.NoError(t, err)
+	_, err = s.CreateListeningProfile(ctx, "Again", "first", "", "2")
 	require.ErrorIs(t, err, db.ErrConflict)
-	require.Equal(t, 9, scalar(t, s, `SELECT COUNT(*) FROM users`))
+	require.Equal(t, 1, scalar(t, s, `SELECT COUNT(*) FROM users`))
 	_, err = s.CreateListeningProfile(ctx, "Bad key", "bad-key", "", "1")
 	require.Error(t, err)
-	require.Equal(t, 9, scalar(t, s, `SELECT COUNT(*) FROM users`))
+	require.Equal(t, 1, scalar(t, s, `SELECT COUNT(*) FROM users`))
 	require.NoError(t, checkDatabase(s.db))
 }
 
@@ -269,7 +265,7 @@ func TestAccountProfileSlugCollisions(t *testing.T) {
 	}
 }
 
-// TestPendingUsernameBoundaries covers maximum slugs, hyphens, lowercasing and suffix truncation.
+// TestPendingUsernameBoundaries gives a new pair one identifier and refuses a taken username (ISSUE-269).
 func TestPendingUsernameBoundaries(t *testing.T) {
 	for _, slug := range []string{strings.Repeat("a", 64), strings.Repeat("a", 31) + "-" + strings.Repeat("b", 32), "a-" + strings.Repeat("b", 62)} {
 		t.Run(slug, func(t *testing.T) {
@@ -282,13 +278,12 @@ func TestPendingUsernameBoundaries(t *testing.T) {
 				require.NoError(t, err)
 				var login string
 				require.NoError(t, s.db.QueryRow(`SELECT u.username FROM users u JOIN listening_profiles p ON p.user_id=u.id WHERE p.id=?`, p.ID).Scan(&login))
-				require.NoError(t, validateUsername(login))
-				require.LessOrEqual(t, len(login), 32)
-				require.Equal(t, strings.ToLower(login), login)
-				if current != slug {
-					require.Equal(t, strings.ToLower(slug[:30])+"-2", login)
-				}
+				require.Equal(t, current, login)
 			}
+			execSQL(t, s, `INSERT INTO users(username,password) VALUES('taken',X'01')`)
+			_, err = s.CreateListeningProfile(ctx, "Taken", "taken", "", "taken-key")
+			require.ErrorIs(t, err, db.ErrIdentityTaken)
+			require.Zero(t, scalar(t, s, `SELECT COUNT(*) FROM listening_profiles WHERE slug='taken'`))
 		})
 	}
 	s, err := NewInMemory()

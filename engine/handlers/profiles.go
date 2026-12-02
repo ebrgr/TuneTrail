@@ -39,15 +39,12 @@ func UpdateProfileHandler(store db.ProfileStore) http.HandlerFunc {
 			utils.WriteError(w, "display_name, slug or require_login required", 400)
 			return
 		}
-		name, slug := p.DisplayName, p.Slug
+		name := p.DisplayName
 		if body.DisplayName != nil {
 			name = *body.DisplayName
 		}
-		if body.Slug != nil {
-			slug = *body.Slug
-		}
-		// Omitted visibility retains the current database value.
-		updated, err := admin.UpdateProfile(r.Context(), store, middleware.GetUserFromContext(r.Context()), p.ID, p.Slug, name, slug, body.RequireLogin)
+		// Omitted identity and visibility retain their current values; a slug is also the username (ISSUE-269).
+		updated, err := admin.UpdateProfile(r.Context(), store, middleware.GetUserFromContext(r.Context()), p.ID, p.Slug, name, body.Slug, body.RequireLogin)
 		if err != nil {
 			status := adminweb.ErrorStatus(err)
 			if errors.Is(err, db.ErrConflict) {

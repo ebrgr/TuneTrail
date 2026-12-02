@@ -171,14 +171,14 @@ func TestUserTicketFloodKeepsAdminFormUsable159(t *testing.T) {
 	require.NoError(t, err)
 	page := taskRequest139(a, "GET", "/account", a.cookie, nil, nil)
 	require.Equal(t, 200, page.Code)
-	form := url.Values{"csrf_token": {taskField139(t, page, "csrf_token")}, "submission_token": {taskField139(t, page, "submission_token")}, "username": {"administrator"}}
+	form := url.Values{"csrf_token": {taskField139(t, page, "csrf_token")}, "submission_token": {taskField139(t, page, "submission_token")}, "profile_slug": {"default"}, "display_name": {"Default"}, "slug": {"default"}}
 	for i := 0; i < 500; i++ {
 		forbidden := taskRequest139(a, "GET", "/admin", session.ID.String(), nil, nil)
 		require.Equal(t, 403, forbidden.Code)
 		require.Contains(t, forbidden.Body.String(), `href="/admin/sign-out?return=%2Fadmin"`)
 	}
 	// The administrator can still submit the form issued before the repeated user requests.
-	require.Equal(t, 303, taskRequest139(a, "POST", "/admin/account/username", a.cookie, form, nil).Code)
+	require.Equal(t, 303, taskRequest139(a, "POST", "/admin/profile/1/save", a.cookie, form, nil).Code)
 	// Quota rotation does not change the ordinary account's approved logout flow.
 	confirm := taskRequest139(a, "GET", "/admin/sign-out", session.ID.String(), nil, nil)
 	logout := url.Values{"csrf_token": {taskField139(t, confirm, "csrf_token")}, "submission_token": {taskField139(t, confirm, "submission_token")}}

@@ -30,7 +30,12 @@
       <input type="hidden" name="csrf_token" value="{{.CSRF}}">
       {{if .Submission}}<input type="hidden" name="submission_token" value="{{.Submission}}">{{end}}
       <label>{{tr "admin.text.name" "Name"}} <input name="display_name" required></label>
-      <label>{{tr "admin.text.slug" "Slug"}} <input name="slug" required></label>
+      <label>{{tr "admin.text.username" "Username"}}
+        <input name="slug" autocapitalize="off" spellcheck="false" required aria-describedby="create-username-help">
+      </label>
+      <small class="form-help" id="create-username-help">
+        {{- tr "admin.identity.create_help" "Signs in and names the profile address. Lowercase letters without accents, numbers and hyphens." -}}
+      </small>
       {{template "admin/icon-select" ""}}
       <label>{{tr "admin.text.photo" "Photo"}} <input type="file" name="image" accept="image/jpeg,image/png,image/webp"></label>
       <small class="form-help">{{tr "admin.text.jpeg_png_or_static_webp" "JPEG, PNG or static WebP."}}</small>

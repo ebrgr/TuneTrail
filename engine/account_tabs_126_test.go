@@ -27,7 +27,7 @@ func TestAccountTabsOwnAddress126(t *testing.T) {
 	a := taskApp139(t)
 	owner, _ := owner160(t, a)
 	ordinary := ordinarySession161(t, a)
-	tabs := []string{"/account", "/account/profile", "/account/keys", "/account/history", "/account/relay", "/account/rules"}
+	tabs := []string{"/account", "/account/keys", "/account/history", "/account/relay", "/account/rules"}
 	for name, cookie := range map[string]string{"ordinary": ordinary, "owner": owner, "root": a.cookie} {
 		for _, path := range tabs {
 			w := taskRequest139(a, "GET", path, cookie, nil, nil)
@@ -49,7 +49,7 @@ func TestAccountTabsOwnAddress126(t *testing.T) {
 			// Own-profile tabs never accept a target or any other query.
 			require.Equal(t, 400, taskRequest139(a, "GET", path+"?profile=1", cookie, nil, nil).Code, path)
 		}
-		require.Contains(t, taskRequest139(a, "GET", "/account/profile", cookie, nil, nil).Body.String(), `name="display_name"`)
+		require.Contains(t, taskRequest139(a, "GET", "/account", cookie, nil, nil).Body.String(), `name="display_name"`)
 	}
 	// Even for the root, the own tabs carry no root tool of another account.
 	for _, path := range tabs {
@@ -73,8 +73,8 @@ func TestOwnProfileRedirects126(t *testing.T) {
 	a := taskApp139(t)
 	owner, p := owner160(t, a)
 	for _, tc := range []struct{ query, want string }{
-		{fmt.Sprintf("profile=%d", p.ID), "/account/profile"},
-		{fmt.Sprintf("section=profiles&profile=%d", p.ID), "/account/profile"},
+		{fmt.Sprintf("profile=%d", p.ID), "/account"},
+		{fmt.Sprintf("section=profiles&profile=%d", p.ID), "/account"},
 		{fmt.Sprintf("section=keys&profile=%d", p.ID), "/account/keys"},
 		{fmt.Sprintf("section=import&profile=%d", p.ID), "/account/history"},
 		{fmt.Sprintf("section=export&profile=%d", p.ID), "/account/history"},
@@ -89,7 +89,7 @@ func TestOwnProfileRedirects126(t *testing.T) {
 	// The root's own profile follows the same rule; another account does not redirect.
 	w := taskRequest139(a, "GET", "/admin?profile=1", a.cookie, nil, nil)
 	require.Equal(t, 303, w.Code)
-	require.Equal(t, "/account/profile", w.Header().Get("Location"))
+	require.Equal(t, "/account", w.Header().Get("Location"))
 	require.Equal(t, 200, taskRequest139(a, "GET", fmt.Sprintf("/admin?profile=%d", p.ID), a.cookie, nil, nil).Code)
 	// Nothing else about the old routes becomes reachable for the owner.
 	for _, path := range []string{"/admin", "/admin?section=profiles", "/admin?profile=1", "/admin?section=account&profile=1", "/admin/settings"} {
@@ -113,17 +113,17 @@ func TestRootContext126(t *testing.T) {
 	require.Contains(t, body, "you are operating as administrator")
 	require.Contains(t, body, "You: ")
 	require.Contains(t, body, `href="/admin?section=profiles"`)
-	for _, tab := range []string{"/admin?section=account&amp;profile=%d", "/admin?profile=%d", "/admin?section=keys&amp;profile=%d",
+	for _, tab := range []string{"/admin?profile=%d", "/admin?section=keys&amp;profile=%d",
 		"/admin?section=import&amp;profile=%d", "/admin?section=relay&amp;profile=%d"} {
 		require.Contains(t, body, `href="`+fmt.Sprintf(tab, p.ID)+`"`)
 	}
 	require.NotContains(t, body, `href="/account/keys"`) // context tabs never point at the own profile
-	for _, section := range []string{"keys", "import", "relay", "account"} {
+	for _, section := range []string{"keys", "import", "relay"} {
 		w := taskRequest139(a, "GET", fmt.Sprintf("/admin?section=%s&profile=%d", section, p.ID), a.cookie, nil, nil)
 		require.Equal(t, 200, w.Code, section)
 		require.Contains(t, w.Body.String(), "you are operating as administrator", section)
 	}
-	account := taskRequest139(a, "GET", fmt.Sprintf("/admin?section=account&profile=%d", p.ID), a.cookie, nil, nil).Body.String()
+	account := taskRequest139(a, "GET", base, a.cookie, nil, nil).Body.String()
 	for _, want := range []string{"account-token", "account-role", "delete-review", "owner160"} {
 		require.Contains(t, account, want)
 	}
@@ -216,7 +216,7 @@ func TestProfileCardsAndFragments126(t *testing.T) {
 	require.Empty(t, replay.Header().Get("X-TuneTrail-Fragment"))
 
 	// A validation error stays inside the affected card.
-	form = tokens(owner, "/account/profile")
+	form = tokens(owner, "/account")
 	form.Set("display_name", "")
 	form.Set("slug", p.Slug)
 	form.Set("require_login_present", "1")
@@ -227,7 +227,7 @@ func TestProfileCardsAndFragments126(t *testing.T) {
 	require.False(t, strings.Contains(out.Body.String(), "<html"))
 
 	// The owner cannot act on another profile; the refusal is not a card.
-	forged := tokens(owner, "/account/profile")
+	forged := tokens(owner, "/account")
 	forged.Set("profile_slug", "default")
 	forged.Set("display_name", "Hijack")
 	forged.Set("slug", "default")
@@ -239,7 +239,7 @@ func TestProfileCardsAndFragments126(t *testing.T) {
 	require.NoError(t, a.store.QueryRow(`SELECT display_name FROM listening_profiles WHERE id=1`).Scan(&name))
 	require.NotEqual(t, "Hijack", name)
 	// Root tools are refused for the owner even with valid tokens (account-role on its own profile).
-	roleForm := tokens(owner, "/account/profile")
+	roleForm := tokens(owner, "/account")
 	roleForm.Set("role", "admin")
 	require.Equal(t, 403, taskRequest139(a, "POST", route+"account-role", owner, roleForm, partial).Code)
 }

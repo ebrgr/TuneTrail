@@ -318,12 +318,8 @@ func (h *Handler) dispatch(w http.ResponseWriter, r *http.Request) {
 		h.settingsPage(w, r, identity)
 		return
 	}
-	if r.URL.Path == "/account" {
-		h.accountPage(w, r)
-		return
-	}
 	// ISSUE-126: the tabs of the session's own profile; IsRoute already restricted the path.
-	if strings.HasPrefix(r.URL.Path, "/account/") {
+	if webassets.IsAccountPath(r.URL.Path) {
 		h.accountTab(w, r)
 		return
 	}
@@ -672,6 +668,11 @@ func (h *Handler) page(w http.ResponseWriter, r *http.Request, id admin.Identity
 			return
 		}
 		tab, _ := webassets.TabFromSection(section)
+		// ISSUE-269: the old Account and Profile sections share one address.
+		if tab == webassets.TabAccount && q.Get("section") != "" {
+			http.Redirect(w, r, webassets.AccountTabURL(false, profile.ID, tab), http.StatusSeeOther)
+			return
+		}
 		// A profile of the session itself never uses the context mode (redirected before).
 		h.renderProfileTab(w, r, id, profile, tab, profile.UserID == id.User.ID, accountState{}, http.StatusOK, "")
 		return

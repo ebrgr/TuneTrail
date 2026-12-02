@@ -25,8 +25,8 @@ type accountRow struct {
 
 // cardTab names the tab whose data a swappable profile card needs.
 var cardTab = map[string]string{
-	"profile-identity": webassets.TabProfile,
-	"profile-avatar":   webassets.TabProfile,
+	"profile-identity": webassets.TabAccount,
+	"profile-avatar":   webassets.TabAccount,
 	"profile-keys":     webassets.TabKeys,
 	"profile-relay":    webassets.TabRelay,
 	"account-role":     webassets.TabAccount,
@@ -44,10 +44,8 @@ func operationTab(operation string) string {
 		return webassets.TabRules
 	case operation == "import":
 		return webassets.TabHistory
-	case operation == "account-role" || operation == "account-token":
-		return webassets.TabAccount
 	}
-	return webassets.TabProfile
+	return webassets.TabAccount
 }
 
 // operationCard maps an operation to the card that a script may swap; "" means a full page.
@@ -80,7 +78,7 @@ func (h *Handler) ownProfile(ctx context.Context, user *models.User) (*models.Li
 	return own, nil
 }
 
-// accountTab serves /account/<tab> for the session's own profile (ISSUE-126). The target is
+// accountTab serves /account and /account/<tab> for the session's own profile (ISSUE-126). The target is
 // derived from the session, so these documents never read an ID or slug from the request.
 func (h *Handler) accountTab(w http.ResponseWriter, r *http.Request) {
 	identity, err := adminweb.SessionIdentity(r, h.store)
@@ -96,7 +94,10 @@ func (h *Handler) accountTab(w http.ResponseWriter, r *http.Request) {
 		h.failForSession(w, r, identity, err)
 		return
 	}
-	tab := strings.TrimPrefix(r.URL.Path, "/account/")
+	tab := webassets.TabAccount
+	if r.URL.Path != webassets.AccountDestination {
+		tab = strings.TrimPrefix(r.URL.Path, "/account/")
+	}
 	// Only the rules tab reads a query: the preview it should show (ISSUE-193).
 	var preview string
 	if query := r.URL.Query(); len(query) != 0 {
@@ -105,6 +106,11 @@ func (h *Handler) accountTab(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		preview = query.Get("preview")
+	}
+	// ISSUE-269: the Profile tab is part of the account document.
+	if r.URL.Path == webassets.LegacyProfilePath {
+		http.Redirect(w, r, webassets.AccountDestination, http.StatusSeeOther)
+		return
 	}
 	own, err := h.ownProfile(r.Context(), identity.User)
 	if err == nil {
@@ -160,9 +166,12 @@ func (h *Handler) renderProfileTab(w http.ResponseWriter, r *http.Request, id ad
 	case webassets.TabRules:
 		v.Rules, err = h.rulesPage(r.Context(), id.User, profile.ID, st)
 	case webassets.TabAccount:
+		v.Account, err = h.store.ProfileAccount(r.Context(), profile.ID)
+		if !st.IdentityDraft {
+			st.Username, st.Name, st.RequireLogin = profile.Slug, profile.DisplayName, profile.RequireLogin
+		}
 		if !self {
-			// Account details and root tools exist only in the administration context.
-			v.Account, err = h.store.ProfileAccount(r.Context(), profile.ID)
+			// Root tools exist only in the administration context.
 			v.CanIssueToken = err == nil && admin.AuthorizeAction(id.User, admin.IssueAccountToken, profile) == nil
 		}
 	}

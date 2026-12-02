@@ -618,7 +618,7 @@ func TestAuth(t *testing.T) {
 	require.NotEmpty(t, s)
 
 	// test update user
-	req, err := http.NewRequest("PATCH", host()+"/apis/web/v1/user", strings.NewReader(`{"username":"new","password":"supersecret"}`))
+	req, err := http.NewRequest("PATCH", host()+"/apis/web/v1/user", strings.NewReader(`{"password":"supersecret"}`))
 	require.NoError(t, err)
 	req.AddCookie(&http.Cookie{
 		Name:  "tunetrail_session",
@@ -632,7 +632,7 @@ func TestAuth(t *testing.T) {
 	revoked, err := makeAuthRequest(t, s, "GET", "/apis/web/v1/user", nil)
 	require.NoError(t, err)
 	require.Equal(t, 401, revoked.StatusCode)
-	fresh, err := http.DefaultClient.Post(host()+"/apis/web/v1/login", "application/json", strings.NewReader(`{"username":"new","password":"supersecret"}`))
+	fresh, err := http.DefaultClient.Post(host()+"/apis/web/v1/login", "application/json", strings.NewReader(`{"username":"`+cfg.DefaultUsername()+`","password":"supersecret"}`))
 	require.NoError(t, err)
 	require.Equal(t, 204, fresh.StatusCode)
 	s = fresh.Cookies()[0].Value
@@ -648,7 +648,8 @@ func TestAuth(t *testing.T) {
 	require.Equal(t, 200, resp.StatusCode)
 	var me models.User
 	require.NoError(t, json.NewDecoder(resp.Body).Decode(&me))
-	require.Equal(t, "new", me.Username)
+	// ISSUE-269: a username is also a profile address; renames are covered by account_identity_269_test.go.
+	require.Equal(t, cfg.DefaultUsername(), me.Username)
 
 	// login with old password fails
 	resp, err = http.DefaultClient.Post(
@@ -659,7 +660,7 @@ func TestAuth(t *testing.T) {
 	require.Equal(t, 401, resp.StatusCode)
 
 	// reset update so other tests dont fail
-	req, err = http.NewRequest("PATCH", host()+"/apis/web/v1/user", strings.NewReader(`{"username":"`+cfg.DefaultUsername()+`","password":"`+cfg.DefaultPassword()+`"}`))
+	req, err = http.NewRequest("PATCH", host()+"/apis/web/v1/user", strings.NewReader(`{"password":"`+cfg.DefaultPassword()+`"}`))
 	require.NoError(t, err)
 	req.AddCookie(&http.Cookie{
 		Name:  "tunetrail_session",

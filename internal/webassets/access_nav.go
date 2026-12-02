@@ -45,7 +45,7 @@ func AccessNavigation(actor *models.User, own, visited *models.ListeningProfile,
 		nav.ManageListening = true
 		// The own profile has a single address; only a root visiting another profile uses the context URL.
 		isOwn := own != nil && visited.UserID == own.UserID
-		nav.ProfileSettings = &NavLink{AccountTabURL(isOwn, visited.ID, TabProfile), "nav.profile_settings", "Profile settings", "UserRoundCog", section == "profiles"}
+		nav.ProfileSettings = &NavLink{AccountTabURL(isOwn, visited.ID, TabAccount), "nav.profile_settings", "Profile settings", "UserRoundCog", section == "profiles"}
 	}
 	// ISSUE-083: ingestion health targets the visited profile when manageable, otherwise the actor's own profile.
 	var health *NavLink
@@ -108,7 +108,6 @@ func OwnProfile(actor *models.User, profiles []models.ListeningProfile) *models.
 // account ("self") and a root operating another account ("context").
 const (
 	TabAccount = "account"
-	TabProfile = "profile"
 	TabKeys    = "keys"
 	TabHistory = "history"
 	TabRelay   = "relay"
@@ -119,7 +118,6 @@ const (
 // accountTabOrder is the visual order of the tabs.
 var accountTabOrder = []struct{ Tab, Label, Fallback string }{
 	{TabAccount, "account.tab.account", "Account"},
-	{TabProfile, "account.tab.profile", "Profile"},
 	{TabKeys, "account.tab.keys", "API keys"},
 	{TabHistory, "account.tab.history", "History"},
 	{TabRelay, "account.tab.relay", "Relay"},
@@ -136,8 +134,6 @@ func AccountTabURL(self bool, profileID int32, tab string) string {
 		return AccountDestination + "/" + tab
 	}
 	switch tab {
-	case TabAccount:
-		return fmt.Sprintf("/admin?section=account&profile=%d", profileID)
 	case TabKeys:
 		return fmt.Sprintf("/admin?section=keys&profile=%d", profileID)
 	case TabHistory:
@@ -152,9 +148,8 @@ func AccountTabURL(self bool, profileID int32, tab string) string {
 // sections that are not tabs (for example an unknown value).
 func TabFromSection(section string) (string, bool) {
 	switch section {
-	case "", "profiles":
-		return TabProfile, true
-	case "account":
+	case "", "profiles", "account":
+		// ISSUE-269: account and profile are one tab; both old sections lead to it.
 		return TabAccount, true
 	case "keys":
 		return TabKeys, true
@@ -179,11 +174,14 @@ func AccountTabs(self bool, profileID int32, current string) []NavLink {
 	return tabs
 }
 
+// LegacyProfilePath was the Profile tab, which ISSUE-269 joined to the account document.
+const LegacyProfilePath = AccountDestination + "/profile"
+
 // IsAccountPath reports whether p is the account document or one of its own-profile tabs.
 // These documents take no query and are valid login return targets (ISSUE-125, ISSUE-126).
 func IsAccountPath(p string) bool {
 	switch p {
-	case AccountDestination, AccountDestination + "/" + TabProfile, AccountDestination + "/" + TabKeys,
+	case AccountDestination, LegacyProfilePath, AccountDestination + "/" + TabKeys,
 		AccountDestination + "/" + TabHistory, AccountDestination + "/" + TabRelay, AccountDestination + "/" + TabRules:
 		return true
 	}
