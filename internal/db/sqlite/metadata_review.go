@@ -69,9 +69,13 @@ func reviewKinds(kind db.EnrichmentAbsenceKind) []string {
 	return nil
 }
 
-// MetadataReview lists original source values and separate editable manual fields.
+// MetadataReview prefills each level from manual values or its highest-priority provider.
 func (s *Sqlite) MetadataReview(ctx context.Context, profile int32, item db.EnrichmentAbsenceRef) (db.MetadataReview, error) {
 	out := db.MetadataReview{Item: item}
+	priorities, err := s.metadataReviewPriorities(ctx)
+	if err != nil {
+		return out, err
+	}
 	entities, err := reviewEntities(ctx, s.db, profile, item)
 	if err != nil {
 		return out, err
@@ -96,7 +100,7 @@ func (s *Sqlite) MetadataReview(ctx context.Context, profile int32, item db.Enri
 		if err != nil {
 			return out, err
 		}
-		manual := map[string][]string{}
+		bySource := map[string]map[string][]string{}
 		present := map[string]bool{}
 		for rows.Next() {
 			value := db.MetadataReviewValue{Entity: entity, EntityName: name}
@@ -106,9 +110,10 @@ func (s *Sqlite) MetadataReview(ctx context.Context, profile int32, item db.Enri
 			}
 			out.Values = append(out.Values, value)
 			present[value.Kind] = true
-			if value.Source == "manual" {
-				manual[value.Kind] = append(manual[value.Kind], value.Value)
+			if bySource[value.Kind] == nil {
+				bySource[value.Kind] = map[string][]string{}
 			}
+			bySource[value.Kind][value.Source] = append(bySource[value.Kind][value.Source], value.Value)
 		}
 		err = rows.Err()
 		rows.Close()
@@ -133,11 +138,99 @@ func (s *Sqlite) MetadataReview(ctx context.Context, profile int32, item db.Enri
 		if (!identifier.Valid || identifier.String == "") && !present["mbid"] && !present["musicbrainz_id"] {
 			out.MissingIdentity = append(out.MissingIdentity, db.MetadataReviewField{Entity: entity, EntityName: name, Kind: "musicbrainz_id"})
 		}
+		group := db.MetadataReviewGroup{Entity: entity, Name: name}
 		for _, kind := range reviewKinds(entity.Kind) {
-			out.Fields = append(out.Fields, db.MetadataReviewField{Entity: entity, EntityName: name, Kind: kind, Value: strings.Join(manual[kind], "\n"), Present: present[kind]})
+			source := ""
+			for candidate := range bySource[kind] {
+				if source == "" || metadataPriority(priorities, candidate) < metadataPriority(priorities, source) || (metadataPriority(priorities, candidate) == metadataPriority(priorities, source) && candidate < source) {
+					source = candidate
+				}
+			}
+			field := db.MetadataReviewField{Entity: entity, EntityName: name, Kind: kind, Value: strings.Join(bySource[kind][source], "\n"), Present: present[kind], Source: source}
+			field.Original = db.MetadataReviewFingerprint(kind, field.Value)
+			out.Fields = append(out.Fields, field)
+			group.Fields = append(group.Fields, field)
+		}
+		out.Groups = append(out.Groups, group)
+	}
+	// The heading credits use the same profile-supported occurrence that supplied the fields.
+	if item.Kind == db.EnrichmentAbsenceTrack {
+		if err := s.db.QueryRowContext(ctx, `SELECT coalesce(group_concat(name, ', '),'') FROM (
+   SELECT name FROM occurrence_credits WHERE occurrence_id=?1
+   UNION SELECT aa.alias FROM artist_tracks a JOIN artist_aliases aa ON aa.artist_id=a.artist_id AND aa.is_primary=1 WHERE a.track_id=?1)`, item.ID).Scan(&out.Artist); err != nil {
+			return out, err
 		}
 	}
+	order := map[db.EnrichmentAbsenceKind]int{db.EnrichmentAbsenceTrack: 0, db.EnrichmentAbsenceRelease: 1, db.EnrichmentAbsenceArtist: 2}
+	slices.SortStableFunc(out.Groups, func(a, b db.MetadataReviewGroup) int { return order[a.Entity.Kind] - order[b.Entity.Kind] })
+	out.Summary = metadataReviewSummary(out.Fields, priorities)
 	return out, nil
+}
+
+// metadataReviewPriorities follows the configured provider precedence and keeps manual first.
+func (s *Sqlite) metadataReviewPriorities(ctx context.Context) (map[string]int, error) {
+	priorities := map[string]int{"manual": -1}
+	rows, err := s.db.QueryContext(ctx, `SELECT id,priority FROM enrichment_providers`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	s.enrichmentMu.RLock()
+	labels := make(map[string]string, len(s.enrichmentSourceLabels))
+	for id, source := range s.enrichmentSourceLabels {
+		labels[id] = source
+	}
+	s.enrichmentMu.RUnlock()
+	for rows.Next() {
+		var id string
+		var priority int
+		if err := rows.Scan(&id, &priority); err != nil {
+			return nil, err
+		}
+		source := labels[id]
+		if source == "" {
+			source = id
+			if id == enrichment.MusicBrainzDescriptor.ID {
+				source = enrichment.MusicBrainzDescriptor.Source
+			}
+			if id == enrichment.ListenBrainzDescriptor.ID {
+				source = enrichment.ListenBrainzDescriptor.Source
+			}
+		}
+		priorities[source] = priority
+	}
+	return priorities, rows.Err()
+}
+
+// metadataPriority gives unknown historical sources a stable fallback after configured providers.
+func metadataPriority(priorities map[string]int, source string) int {
+	if n, ok := priorities[source]; ok {
+		return n
+	}
+	return int(^uint(0) >> 1)
+}
+
+// metadataReviewSummary presents effective fields once, with manual precedence before level fallback.
+func metadataReviewSummary(fields []db.MetadataReviewField, priorities map[string]int) []db.MetadataReviewField {
+	var out []db.MetadataReviewField
+	levels := map[db.EnrichmentAbsenceKind]int{db.EnrichmentAbsenceTrack: 0, db.EnrichmentAbsenceRelease: 1, db.EnrichmentAbsenceArtist: 2}
+	for _, kind := range []string{"genre", "tag", "recording_year", "release_date", "artist_origin_country", "first_recording_date", "first_release_date"} {
+		best := db.MetadataReviewField{Kind: kind}
+		for _, field := range fields {
+			if field.Kind != kind || field.Value == "" {
+				continue
+			}
+			manual, bestManual := field.Source == "manual", best.Source == "manual"
+			if best.Value == "" || (manual && !bestManual) || (manual == bestManual && (levels[field.Entity.Kind] < levels[best.Entity.Kind] || (levels[field.Entity.Kind] == levels[best.Entity.Kind] && metadataPriority(priorities, field.Source) < metadataPriority(priorities, best.Source)))) {
+				best = field
+			}
+		}
+		best.Value = strings.ReplaceAll(best.Value, "\n", ", ")
+		if best.Value != "" || kind != "first_recording_date" && kind != "first_release_date" {
+			out = append(out, best)
+		}
+	}
+	return out
 }
 
 // manualValues validates bounded text, real partial dates and ISO-shaped country codes.
@@ -186,13 +279,16 @@ func manualValues(field db.MetadataReviewField) ([]string, error) {
 // SaveManualMetadata atomically replaces only explicitly edited manual fields; automatic sources
 // retain their observations and can never remove or overwrite the manual source.
 func (s *Sqlite) SaveManualMetadata(ctx context.Context, profile int32, item db.EnrichmentAbsenceRef, fields []db.MetadataReviewField) error {
-	if len(fields) == 0 || len(fields) > 64 {
+	if len(fields) > 64 {
 		return db.ErrInvalidInput
 	}
 	return s.withIngestWriter(ctx, func(tx *sql.Conn) error {
 		entities, err := reviewEntities(ctx, tx, profile, item)
 		if err != nil {
 			return err
+		}
+		if len(fields) == 0 {
+			return nil
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO metadata_sources(source,instance) VALUES('manual','local')`); err != nil {
 			return err
@@ -213,6 +309,10 @@ func (s *Sqlite) SaveManualMetadata(ctx context.Context, profile int32, item db.
 			}
 			column := absenceKindColumn[field.Entity.Kind]
 			if _, err := tx.ExecContext(ctx, `DELETE FROM descriptive_metadata WHERE profile_id=? AND `+column+`=? AND kind=? AND source_id IN (SELECT id FROM metadata_sources WHERE source='manual')`, profile, field.Entity.ID, field.Kind); err != nil {
+				return err
+			}
+			// Older archives can retain manual fields as event-bound declarations as well.
+			if _, err := tx.ExecContext(ctx, `DELETE FROM metadata_values WHERE profile_id=? AND `+column+`=? AND kind=? AND source='manual'`, profile, field.Entity.ID, field.Kind); err != nil {
 				return err
 			}
 			for _, value := range values {

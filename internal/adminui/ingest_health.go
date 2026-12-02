@@ -199,7 +199,7 @@ func (h *Handler) mutateHealth(w http.ResponseWriter, r *http.Request, identity 
 	limits := adminweb.FormLimits{MaxBytes: 8192, TempDir: h.tempDir}
 	if r.URL.Path == "/admin/health/metadata" {
 		limits.MaxBytes = 64 << 10
-		limits.MaxFields = 66
+		limits.MaxFields = 130
 	}
 	form, err := h.csrf.ParseSessionForm(w, r, identity, limits)
 	if err != nil {
@@ -215,9 +215,19 @@ func (h *Handler) mutateHealth(w http.ResponseWriter, r *http.Request, identity 
 			h.fail(w, parseErr)
 			return
 		}
+		// Original fingerprints express edit intent only; authorization is checked independently.
+		current, readErr := h.store.MetadataReview(r.Context(), profile, item)
+		if readErr != nil {
+			h.failForSession(w, r, identity, readErr)
+			return
+		}
+		allowed := map[string]db.MetadataReviewField{}
+		for _, field := range current.Fields {
+			allowed[fmt.Sprintf("%s:%d:%s", field.Entity.Kind, field.Entity.ID, field.Kind)] = field
+		}
 		var edited []db.MetadataReviewField
 		for name := range form.Values {
-			if name == "csrf_token" || name == "item" {
+			if name == "csrf_token" || name == "item" || strings.HasPrefix(name, "original:") {
 				continue
 			}
 			parts := strings.Split(name, ":")
@@ -230,7 +240,20 @@ func (h *Handler) mutateHealth(w http.ResponseWriter, r *http.Request, identity 
 				h.fail(w, parseErr)
 				return
 			}
-			edited = append(edited, db.MetadataReviewField{Entity: ref, Kind: parts[2], Value: form.SingleValue(name)})
+			initial, exists := allowed[name]
+			if !exists {
+				h.fail(w, db.ErrNotFound)
+				return
+			}
+			value := form.SingleValue(name)
+			original := form.SingleValue("original:" + name)
+			if original == "" {
+				original = initial.Original
+			}
+			if original == db.MetadataReviewFingerprint(parts[2], value) {
+				continue
+			}
+			edited = append(edited, db.MetadataReviewField{Entity: ref, Kind: parts[2], Value: value})
 		}
 		err = h.store.SaveManualMetadata(r.Context(), profile, item, edited)
 		anchor = "health-absences"

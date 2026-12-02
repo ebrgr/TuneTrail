@@ -138,3 +138,34 @@ func TestHealthIdentityAbsentWithMetadata265(t *testing.T) {
 	require.Equal(t, "found", page.Partial[0].Sources[0].State)
 	require.Equal(t, "identity_missing", page.Partial[0].Sources[0].Reason)
 }
+
+// TestReview265PrefillPrecedence keeps manual first and follows configured source priority per level.
+func TestReview265PrefillPrecedence(t *testing.T) {
+	s := convertedOccurrenceFixture(t)
+	calls := 0
+	absenceTestRegistry(t, s, absenceTestSource{id: "navidrome-subsonic", instance: "fixture", kinds: []db.EnrichmentAbsenceKind{db.EnrichmentAbsenceTrack}, calls: &calls}, absenceTestSource{id: "musicbrainz-search", instance: "fixture", kinds: []db.EnrichmentAbsenceKind{db.EnrichmentAbsenceTrack}, calls: &calls})
+	_, track, _, _ := absenceAdmitTrack(t, s, "Fictional Priority", "Fictional Band", "Fictional Album", 1700000000)
+	execSQL(t, s, `INSERT INTO metadata_sources(id,source,instance) VALUES(701,'navidrome-subsonic','fixture'),(702,'musicbrainz-search','fixture'),(703,'manual','local')`)
+	execSQL(t, s, `INSERT INTO descriptive_metadata(profile_id,occurrence_id,source_id,kind,value,observed_at) VALUES(1,?,701,'genre','Nav Genre','2026'),(1,?,702,'genre','MB Genre','2026'),(1,?,703,'tag','Personal','2026'),(1,?,701,'tag','Automatic','2026')`, track, track, track, track)
+	item := db.EnrichmentAbsenceRef{Kind: db.EnrichmentAbsenceTrack, ID: track}
+	field := func(review db.MetadataReview, kind string) db.MetadataReviewField {
+		for _, value := range review.Fields {
+			if value.Entity == item && value.Kind == kind {
+				return value
+			}
+		}
+		t.Fatalf("missing field %s", kind)
+		return db.MetadataReviewField{}
+	}
+	review, err := s.MetadataReview(t.Context(), 1, item)
+	require.NoError(t, err)
+	require.Equal(t, "Nav Genre", field(review, "genre").Value)
+	require.Equal(t, "Personal", field(review, "tag").Value)
+	require.Equal(t, db.EnrichmentAbsenceRelease, review.Groups[1].Entity.Kind)
+	require.Equal(t, "Fictional Band", review.Artist)
+	execSQL(t, s, `UPDATE enrichment_providers SET priority=1 WHERE id='musicbrainz-search'`)
+	review, err = s.MetadataReview(t.Context(), 1, item)
+	require.NoError(t, err)
+	require.Equal(t, "MB Genre", field(review, "genre").Value)
+	require.Equal(t, "Personal", field(review, "tag").Value)
+}

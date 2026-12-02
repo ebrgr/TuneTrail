@@ -469,7 +469,7 @@
   {{- end -}}
 {{- end}}
 
-{{/* Each category has a separate form; review links remain outside labels. */}}
+{{/* Each category has a separate recovery form; REVIEW submits its own GET form. */}}
 {{define "admin/absence-list"}}
  {{if .Items}}
  <form class="ingestion-reprocess" method="post" action="/admin/health/reconsult?profile={{.Root.Profile.ID}}">
@@ -486,50 +486,84 @@
  {{else if eq .State "failed"}}{{tr "admin.health.source_failed" "failed, awaiting retry"}}
  {{else}}{{tr "admin.health.source_not_consulted" "not consulted"}}{{end}}
  {{if .Reason}} · {{template "admin/metadata-reason" .Reason}}{{end}}</span>{{end}}</span>
- <a data-metadata-review href="/admin/health?profile={{$.Root.Profile.ID}}&amp;metadata_review={{.Kind}}:{{.ID}}">REVIEW</a>
+  <button type="submit" class="admin-button account-action metadata-review-open" form="metadata-open-{{.Kind}}-{{.ID}}"
+  data-metadata-review data-review-url="/admin/health?profile={{$.Root.Profile.ID}}&amp;metadata_review={{.Kind}}:{{.ID}}">REVIEW</button>
  </div>
  {{end}}
  <button type="submit">{{tr "admin.health.absence_reconsult" "Reconsult selected"}}</button>
  </form>
+ {{range .Items}}<form id="metadata-open-{{.Kind}}-{{.ID}}" method="get" action="/admin/health" hidden>
+ <input type="hidden" name="profile" value="{{$.Root.Profile.ID}}">
+ <input type="hidden" name="metadata_review" value="{{.Kind}}:{{.ID}}">
+ </form>{{end}}
  {{else}}<p>{{tr "admin.health.absence_empty" "No items with empty identity or metadata answers."}}</p>{{end}}
 {{end}}
 
 {{define "admin/metadata-review"}}
-<section id="metadata-review" class="card ingestion-diagnostics" aria-labelledby="metadata-review-title">
- <h2 id="metadata-review-title">{{tr "admin.health.metadata_review" "Review metadata"}} · {{.MetadataReview.Title}}</h2>
- <p>{{tr "admin.health.manual_hint" "Manual values take precedence. Other sources cannot erase them."}}</p>
- <p>{{tr "admin.health.manual_input_hint" "Leave a field empty to remove its manual value. Enter one genre or tag per line."}}</p>
- <h3>{{tr "admin.health.observed_values" "Found by source and level"}}</h3>
- <dl>
- {{range .MetadataReview.Values}}
- <dt>{{.Source}} · {{.EntityName}} · {{template "admin/health-absence-kind" .Entity.Kind}} · {{template "admin/metadata-field" .Kind}}</dt>
- <dd>{{.Value}}</dd>
- {{else}}<dd>{{tr "admin.health.no_values" "No values found."}}</dd>{{end}}</dl>
- {{if .MetadataReview.MissingIdentity}}<ul>{{range .MetadataReview.MissingIdentity}}
- <li>{{.EntityName}} · {{template "admin/health-absence-kind" .Entity.Kind}}: {{tr "admin.health.identity_missing" "No identification"}}</li>
- {{end}}</ul>{{end}}
- <form method="post" action="/admin/health/metadata?profile={{.Profile.ID}}">
+<section id="metadata-review" aria-labelledby="metadata-review-title">
+ <button type="submit" form="metadata-cancel" class="close-dialog" data-metadata-close
+  aria-label="{{tr "ui.close_dialog" "Close dialog"}}">×</button>
+ <header class="metadata-review-heading">
+ <h2 id="metadata-review-title">{{.MetadataReview.Title}}</h2>
+ {{if .MetadataReview.Artist}}<p>{{.MetadataReview.Artist}}</p>{{end}}
+ </header>
+ <dl class="metadata-review-summary">
+ {{range .MetadataReview.Summary}}
+ <div><dt>{{template "admin/metadata-field" .Kind}}</dt>
+ <dd>{{if .Value}}{{.Value}} <span class="metadata-source">{{template "admin/metadata-source" .Source}}</span>
+ {{else}}{{tr "admin.health.not_found" "Not found"}}{{end}}</dd></div>
+ {{end}}
+ </dl>
+ <form class="metadata-review-form" method="post" action="/admin/health/metadata?profile={{.Profile.ID}}">
  <input type="hidden" name="csrf_token" value="{{.CSRF}}">
  <input type="hidden" name="item" value="{{.MetadataReview.Item.Kind}}:{{.MetadataReview.Item.ID}}">
- {{range .MetadataReview.Fields}}
- <label>{{template "admin/health-absence-kind" .Entity.Kind}} · {{.EntityName}} · {{template "admin/metadata-field" .Kind}}
- {{if not .Present}}<span>{{tr "admin.health.field_missing" "Missing from all sources"}}</span>{{end}}
- <textarea name="{{.Entity.Kind}}:{{.Entity.ID}}:{{.Kind}}" maxlength="2048" rows="2">{{.Value}}</textarea></label>
+ {{range .MetadataReview.Groups}}
+ <fieldset><legend>{{template "admin/metadata-level" .Entity.Kind}} <span>{{.Name}}</span></legend>
+ <div class="metadata-review-fields">
+ {{range .Fields}}
+ <label>{{template "admin/metadata-field" .Kind}}
+ <input type="hidden" name="original:{{.Entity.Kind}}:{{.Entity.ID}}:{{.Kind}}" value="{{.Original}}">
+ {{if or (eq .Kind "genre") (eq .Kind "tag")}}
+ <textarea name="{{.Entity.Kind}}:{{.Entity.ID}}:{{.Kind}}" maxlength="2048" rows="2">{{.Value}}</textarea>
+ {{else}}
+ <input type="text" name="{{.Entity.Kind}}:{{.Entity.ID}}:{{.Kind}}" value="{{.Value}}" maxlength="200">
+ {{end}}</label>
+ {{end}}</div></fieldset>
  {{end}}
- <button type="submit">{{tr "admin.health.save_manual" "Save manual values"}}</button>
+ <p class="form-help">{{tr "admin.health.review_help" "One genre or tag per line. Dates: YYYY, YYYY-MM or YYYY-MM-DD. Country: two-letter code."}}</p>
+ <footer class="metadata-review-actions">
+ <button type="submit" form="metadata-cancel" class="account-secondary" data-metadata-close>{{tr "admin.text.cancel" "Cancel"}}</button>
+ <button type="submit" class="account-action admin-button">{{tr "admin.text.save" "Save"}}</button>
+ </footer>
  </form>
- <a data-metadata-close href="/admin/health?profile={{.Profile.ID}}#health-absences">{{tr "admin.text.close" "Close"}}</a>
+ <form id="metadata-cancel" method="get" action="/admin/health#health-absences" hidden>
+ <input type="hidden" name="profile" value="{{.Profile.ID}}">
+ </form>
 </section>
+{{end}}
+
+{{define "admin/metadata-source"}}
+ {{if eq . "manual"}}{{tr "metadata.source.manual" "Manual"}}
+ {{else if eq . "navidrome-subsonic"}}Navidrome
+ {{else if or (eq . "musicbrainz") (eq . "musicbrainz-search")}}MusicBrainz
+ {{else if or (eq . "listenbrainz") (eq . "listenbrainz-metadata")}}ListenBrainz
+ {{else}}{{.}}{{end}}
+{{end}}
+
+{{define "admin/metadata-level"}}
+ {{if eq . "track"}}{{tr "media.track" "Track"}}
+ {{else if eq . "release"}}{{tr "media.album" "Album"}}
+ {{else}}{{tr "media.artist" "Artist"}}{{end}}
 {{end}}
 
 {{define "admin/metadata-field"}}
  {{if eq . "genre"}}{{tr "metadata.field.genre" "Genres"}}
  {{else if eq . "tag"}}{{tr "metadata.field.tag" "Tags"}}
- {{else if eq . "recording_year"}}{{tr "metadata.field.recording_year" "Recording year (YYYY)"}}
- {{else if eq . "first_recording_date"}}{{tr "metadata.field.first_recording_date" "First recording date (YYYY, YYYY-MM or YYYY-MM-DD)"}}
- {{else if eq . "release_date"}}{{tr "metadata.field.release_date" "Release date (YYYY, YYYY-MM or YYYY-MM-DD)"}}
- {{else if eq . "first_release_date"}}{{tr "metadata.field.first_release_date" "First release date (YYYY, YYYY-MM or YYYY-MM-DD)"}}
- {{else if eq . "artist_origin_country"}}{{tr "metadata.field.artist_origin_country" "Country (two-letter code)"}}
+ {{else if eq . "recording_year"}}{{tr "metadata.review.recording_year" "Recording year"}}
+ {{else if eq . "first_recording_date"}}{{tr "metadata.review.first_recording_date" "First recording date"}}
+ {{else if eq . "release_date"}}{{tr "metadata.review.release_date" "Release date"}}
+ {{else if eq . "first_release_date"}}{{tr "metadata.review.first_release_date" "First release date"}}
+ {{else if eq . "artist_origin_country"}}{{tr "metadata.review.country" "Country"}}
  {{else}}{{.}}{{end}}
 {{end}}
 

@@ -1,5 +1,12 @@
 package db
 
+import (
+	"crypto/sha256"
+	"fmt"
+	"slices"
+	"strings"
+)
+
 // EnrichmentAbsenceKind names the catalog entity kinds a definitive empty answer can cover.
 // The same kinds serve the ISSUE-239 identification marks when they land.
 type EnrichmentAbsenceKind string
@@ -69,13 +76,40 @@ type MetadataReviewField struct {
 	Kind, Value string
 	EntityName  string
 	Present     bool
+	Source      string
+	Original    string
+}
+
+// MetadataReviewGroup presents one entity's fields under its own subtitle.
+type MetadataReviewGroup struct {
+	Entity EnrichmentAbsenceRef
+	Name   string
+	Fields []MetadataReviewField
 }
 
 // MetadataReview includes the associated levels and the fields still missing.
 type MetadataReview struct {
+	Artist          string
+	Groups          []MetadataReviewGroup
+	Summary         []MetadataReviewField
 	MissingIdentity []MetadataReviewField
 	Title           string
 	Item            EnrichmentAbsenceRef
 	Values          []MetadataReviewValue
 	Fields          []MetadataReviewField
+}
+
+// MetadataReviewFingerprint compares the values shown by a form, not authorization or ownership.
+// The server separately checks every submitted field against this profile's supported entities.
+func MetadataReviewFingerprint(kind, value string) string {
+	values := strings.Split(strings.ReplaceAll(value, "\r\n", "\n"), "\n")
+	for i := range values {
+		values[i] = strings.TrimSpace(values[i])
+	}
+	values = slices.DeleteFunc(values, func(value string) bool { return value == "" })
+	if kind == "genre" || kind == "tag" {
+		slices.Sort(values)
+		values = slices.Compact(values)
+	}
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(strings.Join(values, "\n"))))
 }

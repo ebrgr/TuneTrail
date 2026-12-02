@@ -1086,5 +1086,13 @@
   "admin.health.manual_input_hint": "Leave a field empty to remove its manual value. Enter one genre or tag per line.",
   "metadata.reason.not_recorded": "Earlier answer; reason not recorded",
   "admin.health.source_ambiguous": "needs review",
-  "admin.health.identity_missing": "No identification"
+  "admin.health.identity_missing": "No identification",
+  "admin.health.not_found": "Not found",
+  "admin.health.review_help": "One genre or tag per line. Dates: YYYY, YYYY-MM or YYYY-MM-DD. Country: two-letter code.",
+  "metadata.review.recording_year": "Recording year",
+  "metadata.review.first_recording_date": "First recording date",
+  "metadata.review.release_date": "Release date",
+  "metadata.review.first_release_date": "First release date",
+  "metadata.review.country": "Country",
+  "admin.text.save": "Save"
 }

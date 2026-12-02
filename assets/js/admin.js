@@ -3,26 +3,27 @@
  // REVIEW is a normal page link; capable browsers enhance it into a native modal.
  let metadataLoading = false;
  document.addEventListener('click', async event => {
-   const link = event.target.closest('a[data-metadata-review]');
+   const link = event.target.closest('[data-metadata-review]');
    if (!link || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || !window.HTMLDialogElement) return;
    event.preventDefault();
    if (metadataLoading) return;
    metadataLoading = true;
+   const href = link.dataset.reviewUrl;
    try {
-     const response = await fetch(link.href, {credentials:'same-origin', headers:{Accept:'text/html'}});
+     const response = await fetch(href, {credentials:'same-origin', headers:{Accept:'text/html'}});
      if (!response.ok) throw new Error('review unavailable');
      const documentView = new DOMParser().parseFromString(await response.text(), 'text/html');
      const content = documentView.querySelector('#metadata-review');
      if (!content) throw new Error('review unavailable');
      const dialog = document.createElement('dialog');
-     dialog.className = 'metadata-review-dialog';
+     dialog.className = 'metadata-review-dialog admin-main';
      dialog.setAttribute('aria-labelledby','metadata-review-title');
      dialog.append(content);
-     content.querySelector('[data-metadata-close]').addEventListener('click', closeEvent => {closeEvent.preventDefault();dialog.close();});
+     content.querySelectorAll('[data-metadata-close]').forEach(button => button.addEventListener('click', closeEvent => {closeEvent.preventDefault();dialog.close();}));
      dialog.addEventListener('close', () => {dialog.remove();link.focus();}, {once:true});
      document.body.append(dialog);
      dialog.showModal();
-   } catch { location.assign(link.href); }
+   } catch { location.assign(href); }
    finally { metadataLoading = false; }
  });
  const section=new URLSearchParams(location.search).get('section');if(['keys','relay','import','export'].includes(section))requestAnimationFrame(()=>document.getElementById(section==='export'?'import':section)?.scrollIntoView());
