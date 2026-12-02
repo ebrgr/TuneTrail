@@ -59,6 +59,21 @@ Quando o teste falhar, remova a dependência: declare no pacote que consome uma 
 
 Um pacote renomeado ou movido faz o teste falhar até que os nomes nas regras sejam atualizados.
 
+### Isolamento por perfil nas consultas (ISSUE-211)
+
+O SQLite não tem segurança por linha: cada consulta a uma tabela com coluna `profile_id` precisa filtrar por ela, e nada no banco impede uma consulta nova de esquecer o filtro. `TestProfileIsolation`, em `internal/db/sqlite/profile_isolation_test.go`, torna a lacuna visível a cada mudança: ele deriva do esquema consolidado (`db/migrations_sqlite/003_consolidated_schema.sql`) as 22 tabelas que têm `profile_id`, percorre o SQL do Go de produção (`internal/db/sqlite`, `internal`, `engine`) e falha quando uma consulta toca uma dessas tabelas sem nomear `profile_id` nem constar da lista de exceções. Ele roda em `go test ./...` (portanto no `make check`), leva frações de segundo e não abre banco nem rede; a heurística e seus limites estão em `backlog/evidencias/issue-211/DESENHO.md`.
+
+As exceções justificadas ficam em `internal/db/sqlite/profile_isolation_exceptions.go`, uma entrada por consulta com o motivo em uma frase. **A lista só pode apodrecer se o teste estiver verde:** o teste falha quando uma exceção deixa de casar com uma consulta atual, quando a justificativa está vazia e quando a entrada está duplicada.
+
+Para registrar uma exceção nova (só nas categorias aceitas — catálogo compartilhado, administração, rotinas de retenção/saúde e trabalhadores por origem; qualquer outra consulta precisa ganhar o filtro):
+
+1. rode `go test -run TestProfileIsolation ./internal/db/sqlite` e copie da falha o texto **normalizado** da consulta (a mensagem já o imprime com espaços colapsados) e o arquivo;
+2. acrescente a entrada em `profileIsolationExceptions` com `file` (caminho relativo à raiz do módulo), `table` (a tabela por perfil tocada), `stmt` (o texto exato) e `reason` (uma frase em inglês, como o código);
+3. rodou de novo? o texto precisa bater exatamente com o da falha — qualquer edição futura na consulta faz o teste falhar até a entrada ser atualizada, o que força a revisão;
+4. registre a aprovação na tarefa do Backlog.md que introduz a consulta, e, se a consulta parecer realmente sem filtro, anote-a em `backlog/evidencias/issue-211/ACHADOS.md` para virar tarefa própria (o teste não substitui a segurança por linha; ver doc-046 §4.4).
+
+Ao remover o filtro faltante de uma consulta, apague a exceção correspondente na mesma mudança — o teste falha enquanto ela ficar órfã.
+
 ## Arquivos da interface
 
 Os HTMLs estão em `assets/templates/public/` e `assets/templates/admin/`; CSS, JS, ícones e temas ficam em subpastas de `assets/`. O Makefile exporta `TUNETRAIL_WEB_DIR` e `TUNETRAIL_LANGS_DIR` para o checkout. Para `go run`, `go test` ou Delve fora do Makefile, informe esses caminhos explicitamente. A produção procura `assets/` ao lado do executável real, com symlinks resolvidos; um override explícito inválido falha sem fallback.
