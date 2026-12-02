@@ -41,6 +41,11 @@ the directory. It becomes active after its owner sets a password.
    password from **My account**. Activation, recovery and password changes
    use the existing limits of at least eight characters and at most 72 bytes.
 
+A rejected redemption answers faster than an accepted one because the password
+check runs only after the token is validated; this difference is accepted,
+since tokens carry 256 bits of entropy, are single-use and expire within
+24 hours.
+
 An administrator can issue a token for another administrator. If the instance
 has a single administrator and that person loses access, stop the service and run `tunetrail reset-password`
 locally using the existing data directory and configuration. The command
