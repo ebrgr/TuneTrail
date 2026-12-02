@@ -23,6 +23,8 @@ func TestManualReview265(t *testing.T) {
 		{Entity: db.EnrichmentAbsenceRef{Kind: db.EnrichmentAbsenceRelease, ID: release}, Kind: "release_date", Value: "2001-02"},
 		{Entity: db.EnrichmentAbsenceRef{Kind: db.EnrichmentAbsenceArtist, ID: artists[0]}, Kind: "artist_origin_country", Value: "br"},
 	}
+	// Exercise tags and a full date as well as the partial release date and country.
+	fields = append(fields, db.MetadataReviewField{Entity: item, Kind: "tag", Value: "Fictional Tag"}, db.MetadataReviewField{Entity: item, Kind: "first_recording_date", Value: "1999-01-02"})
 	require.NoError(t, s.SaveManualMetadata(t.Context(), 1, item, fields))
 	_, err = s.MetadataReview(t.Context(), 2, item)
 	require.ErrorIs(t, err, db.ErrNotFound)
@@ -34,6 +36,8 @@ func TestManualReview265(t *testing.T) {
 	review, err = s.MetadataReview(t.Context(), 1, item)
 	require.NoError(t, err)
 	require.Contains(t, review.Values, db.MetadataReviewValue{Entity: item, Kind: "genre", Value: "Manual Jazz", Source: "manual", EntityName: "Fictional Blue"})
+	require.Contains(t, review.Values, db.MetadataReviewValue{Entity: item, Kind: "tag", Value: "Fictional Tag", Source: "manual", EntityName: "Fictional Blue"})
+	require.Contains(t, review.Values, db.MetadataReviewValue{Entity: item, Kind: "first_recording_date", Value: "1999-01-02", Source: "manual", EntityName: "Fictional Blue"})
 	claim := enrichmentClaim{profile: 1, occurrence: track}
 	require.NoError(t, s.withIngestWriter(t.Context(), func(tx *sql.Conn) error {
 		return writeDescriptiveDeclaration(t.Context(), tx, claim, "automatic", enrichment.Declaration{Entity: "recording", Field: "genre", Value: "Automatic Rock", Source: "navidrome-subsonic", ObservedAt: time.Now()})
