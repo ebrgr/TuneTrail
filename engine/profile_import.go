@@ -149,9 +149,9 @@ func profileImportHandler(store db.DB, mbzc mbz.MusicBrainzCaller) http.HandlerF
 // existing parser, while the URL selects the destination independently of file content.
 func uploadProfileImport(w http.ResponseWriter, r *http.Request, store db.DB, mbzc mbz.MusicBrainzCaller) {
 	// Preserve the distinction between invalid uploads and infrastructure failures.
-	r.Body = http.MaxBytesReader(w, r.Body, 100<<20)
+	r.Body = http.MaxBytesReader(w, r.Body, importer.MaxUploadBytes)
 	if err := r.ParseMultipartForm(1 << 20); err != nil {
-		utils.WriteError(w, "import upload exceeds 100 MiB or is invalid", 400)
+		utils.WriteError(w, "import upload exceeds 512 MiB or is invalid", 400)
 		return
 	}
 	defer r.MultipartForm.RemoveAll()

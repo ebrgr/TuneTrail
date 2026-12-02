@@ -13,6 +13,10 @@ import (
 	"github.com/google/uuid"
 )
 
+// MaxUploadBytes bounds an HTTP import upload, including multipart overhead.
+// A 250,000-listen TuneTrail archive fits comfortably (ISSUE-245).
+const MaxUploadBytes int64 = 512 << 20
+
 // Result distinguishes newly stored listens from duplicates and skipped entries.
 type Result struct {
 	IgnoredMBIDConflicts                             int  `json:",omitempty"`
@@ -95,7 +99,7 @@ func Upload(ctx context.Context, store UploadStore, mbzc mbz.MusicBrainzCaller, 
 	}
 	stagePath := stage.Name()
 	defer os.Remove(stagePath)
-	_, e = io.Copy(stage, &contextReader{ctx: ctx, reader: io.LimitReader(source, (100<<20)+1)})
+	_, e = io.Copy(stage, &contextReader{ctx: ctx, reader: io.LimitReader(source, MaxUploadBytes+1)})
 	info, statErr := stage.Stat()
 	closeErr := stage.Close()
 	if e != nil {
@@ -110,7 +114,7 @@ func Upload(ctx context.Context, store UploadStore, mbzc mbz.MusicBrainzCaller, 
 		result.Errors++
 		return result, closeErr
 	}
-	if info.Size() > 100<<20 {
+	if info.Size() > MaxUploadBytes {
 		result.Errors++
 		return result, db.ErrInvalidInput
 	}

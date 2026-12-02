@@ -1,6 +1,7 @@
 package importer
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/ebrgr/TuneTrail/internal/cfg"
+	"github.com/ebrgr/TuneTrail/internal/export"
 	"github.com/ebrgr/TuneTrail/internal/logger"
 	"github.com/ebrgr/TuneTrail/internal/utils"
 )
@@ -35,6 +37,197 @@ func importPath(ctx context.Context, filename string) string {
 
 const MaxJSONBytes int64 = 32 << 20
 const MaxImportItems = 250000
+
+// TuneTrail/Koito archives stream one listen at a time instead of decoding the
+// whole document (ISSUE-245): a history of a quarter million listens imports
+// within these total and per-value bounds without holding the JSON in memory.
+const (
+	// MaxKoitoJSONBytes bounds the whole TuneTrail/Koito archive file.
+	MaxKoitoJSONBytes int64 = 512 << 20
+	// MaxKoitoItems bounds the number of listens in one archive.
+	MaxKoitoItems = 1 << 20
+	// maxStreamValueBytes bounds one listen and each top-level header value.
+	maxStreamValueBytes = 1 << 20
+	// maxStreamStringBytes bounds one JSON string inside a streamed value.
+	maxStreamStringBytes = 64 << 10
+	// maxStreamDepth bounds the nesting inside a streamed value; the export
+	// schema stays below ten levels.
+	maxStreamDepth = 64
+)
+
+// streamKoitoJSON decodes a TuneTrail/Koito export field by field and one
+// listen at a time, so the archive is never materialized in memory (ISSUE-245).
+// The version field must precede the listens array, as the TuneTrail exporter
+// writes it; consume receives every listen together with that version. Header
+// fields and listens share the same per-value structural limits, so malformed
+// or hostile documents (deep nesting, oversized strings, giant items) are
+// still rejected before any value is used.
+func streamKoitoJSON(ctx context.Context, file *os.File, consume func(version string, ordinal int, listen *export.KoitoListen) error) (string, error) {
+	info, err := file.Stat()
+	if err != nil {
+		return "", err
+	}
+	if info.Size() > MaxKoitoJSONBytes {
+		return "", invalidFile(fmt.Errorf("JSON exceeds import limit"))
+	}
+	// The per-value budget bounds what any single decode can allocate; the
+	// decoder stops with budget.N == 0 when a value is larger than the limit.
+	budget := &io.LimitedReader{R: &contextReader{ctx: ctx, reader: file}}
+	dec := json.NewDecoder(budget)
+
+	budget.N = maxStreamValueBytes + 1
+	token, err := dec.Token()
+	if err != nil {
+		return "", streamValueError(ctx, budget, err)
+	}
+	if delim, ok := token.(json.Delim); !ok || delim != '{' {
+		return "", invalidFile(fmt.Errorf("TuneTrail/Koito export must be a JSON object"))
+	}
+	version := ""
+	seenFields := map[string]bool{}
+	for dec.More() {
+		budget.N = maxStreamValueBytes + 1
+		token, err = dec.Token()
+		if err != nil {
+			return "", streamValueError(ctx, budget, err)
+		}
+		key, ok := token.(string)
+		if !ok {
+			return "", invalidFile(fmt.Errorf("top-level field name must be a string"))
+		}
+		if len(key) > maxStreamStringBytes {
+			return "", invalidFile(fmt.Errorf("top-level field name exceeds size limit"))
+		}
+		if seenFields[key] {
+			return "", invalidFile(fmt.Errorf("duplicate top-level field %q", key))
+		}
+		seenFields[key] = true
+		switch key {
+		case "version":
+			if err = dec.Decode(&version); err != nil {
+				return "", streamValueError(ctx, budget, err)
+			}
+		case "listens":
+			if version == "" {
+				return "", invalidFile(fmt.Errorf("the version field must precede listens"))
+			}
+			token, err = dec.Token()
+			if err != nil {
+				return "", streamValueError(ctx, budget, err)
+			}
+			if delim, ok := token.(json.Delim); !ok || delim != '[' {
+				return "", invalidFile(fmt.Errorf("listens must be a JSON array"))
+			}
+			for ordinal := 1; dec.More(); ordinal++ {
+				if ordinal > MaxKoitoItems {
+					return "", invalidFile(fmt.Errorf("too many import items"))
+				}
+				budget.N = maxStreamValueBytes + 1
+				var raw json.RawMessage
+				if err = dec.Decode(&raw); err != nil {
+					if budget.N == 0 {
+						return "", invalidFile(fmt.Errorf("file item exceeds size limit"))
+					}
+					return "", streamValueError(ctx, budget, err)
+				}
+				if len(raw) > maxStreamValueBytes {
+					return "", invalidFile(fmt.Errorf("file item exceeds size limit"))
+				}
+				if err = checkStreamValue(raw); err != nil {
+					return "", err
+				}
+				var listen export.KoitoListen
+				if err = json.Unmarshal(raw, &listen); err != nil {
+					return "", invalidFile(err)
+				}
+				if err = consume(version, ordinal, &listen); err != nil {
+					return "", err
+				}
+			}
+			if token, err = dec.Token(); err != nil {
+				return "", streamValueError(ctx, budget, err)
+			}
+			if delim, ok := token.(json.Delim); !ok || delim != ']' {
+				return "", invalidFile(fmt.Errorf("listens array is not terminated"))
+			}
+		default:
+			var raw json.RawMessage
+			if err = dec.Decode(&raw); err != nil {
+				if budget.N == 0 {
+					return "", invalidFile(fmt.Errorf("header field exceeds size limit"))
+				}
+				return "", streamValueError(ctx, budget, err)
+			}
+			if len(raw) > maxStreamValueBytes {
+				return "", invalidFile(fmt.Errorf("header field exceeds size limit"))
+			}
+			if err = checkStreamValue(raw); err != nil {
+				return "", err
+			}
+		}
+	}
+	if token, err = dec.Token(); err != nil {
+		return "", streamValueError(ctx, budget, err)
+	}
+	if delim, ok := token.(json.Delim); !ok || delim != '}' {
+		return "", invalidFile(fmt.Errorf("export object is not terminated"))
+	}
+	var extra any
+	if err = dec.Decode(&extra); !errors.Is(err, io.EOF) {
+		if err == nil {
+			return "", invalidFile(fmt.Errorf("extra JSON document"))
+		}
+		return "", streamValueError(ctx, budget, err)
+	}
+	return version, ctx.Err()
+}
+
+// streamValueError maps a decoder failure to the file error that rejected it,
+// including the per-value budget that stopped the decode (ISSUE-245).
+func streamValueError(ctx context.Context, budget *io.LimitedReader, err error) error {
+	if budget.N == 0 {
+		return invalidFile(fmt.Errorf("JSON value exceeds size limit"))
+	}
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	var disk *os.PathError
+	if errors.As(err, &disk) {
+		return err
+	}
+	return invalidFile(err)
+}
+
+// checkStreamValue bounds the structure of one decoded JSON value: nesting
+// depth and string size. The per-value budget already bounds its total bytes.
+func checkStreamValue(raw json.RawMessage) error {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	depth := 0
+	for {
+		token, err := dec.Token()
+		if errors.Is(err, io.EOF) {
+			return nil
+		}
+		if err != nil {
+			return invalidFile(err)
+		}
+		switch value := token.(type) {
+		case json.Delim:
+			if value == '{' || value == '[' {
+				depth++
+				if depth > maxStreamDepth {
+					return invalidFile(fmt.Errorf("JSON exceeds depth limit"))
+				}
+			} else {
+				depth--
+			}
+		case string:
+			if len(value) > maxStreamStringBytes {
+				return invalidFile(fmt.Errorf("JSON string exceeds size limit"))
+			}
+		}
+	}
+}
 
 func decodeJSON(ctx context.Context, file *os.File, target any) error {
 	info, err := file.Stat()

@@ -3,6 +3,8 @@ package importer
 import (
 	"context"
 	"fmt"
+	"io"
+	"math"
 	"os"
 	"sort"
 	"strings"
@@ -15,7 +17,6 @@ import (
 	"github.com/ebrgr/TuneTrail/internal/logger"
 	"github.com/ebrgr/TuneTrail/internal/models"
 	"github.com/google/uuid"
-	"math"
 )
 
 // ImportKoitoFile preserves owner-import provenance through catalog writes and image downloads.
@@ -30,109 +31,184 @@ func ImportKoitoFile(ctx context.Context, store importStore, filename string) er
 	}
 	l := logger.FromContext(ctx)
 	l.Info().Msgf("Beginning TuneTrail/Koito import on file: %s", filename) // same JSON schema (ISSUE-111)
-	data := new(export.KoitoExport)
 	f, err := os.Open(importPath(ctx, filename))
 	if err != nil {
 		return fmt.Errorf("ImportKoitoFile: os.Open: %w", err)
 	}
 	defer f.Close()
-	err = decodeJSON(ctx, f, data)
+
+	// First pass: stream the export once to validate every listen before
+	// anything is written, so a rejected archive saves nothing, exactly as
+	// before the streaming change (ISSUE-245).
+	version, err := streamKoitoJSON(ctx, f, func(version string, _ int, listen *export.KoitoListen) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		switch version {
+		case export.ArchiveVersion:
+			return validateArchiveListen(listen)
+		case "1":
+			return validateLegacyListen(listen)
+		default:
+			return invalidFile(fmt.Errorf("unsupported TuneTrail/Koito export version"))
+		}
+	})
 	if err != nil {
 		return fmt.Errorf("ImportKoitoFile: Decode: %w", err)
 	}
+	if _, err = f.Seek(0, io.SeekStart); err != nil {
+		return err
+	}
 
-	// Native archives bypass heuristic history matching. Koito v1 keeps its existing path.
-	if len(data.Listens) > MaxImportItems {
-		return invalidFile(fmt.Errorf("too many import items"))
+	// Second pass: stream again and ingest. Version 2 listens restore in
+	// bounded pages, so import memory stays proportional to one page instead of
+	// the archive; version 1 listens pass through the existing bounded file
+	// ingest pages.
+	var saved, present int
+	var page []*db.ExportItem
+	var ingestCtx context.Context
+	restorePage := func() error {
+		count, err := restoreArchivePage(ctx, store, profileID, page)
+		if err != nil {
+			return err
+		}
+		saved += count
+		present += len(page) - count
+		page = page[:0]
+		return nil
 	}
-	if data.Version == export.ArchiveVersion {
-		return importArchive(ctx, store, profileID, data, filename)
+	version, err = streamKoitoJSON(ctx, f, func(version string, _ int, listen *export.KoitoListen) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		switch version {
+		case export.ArchiveVersion:
+			item, err := archiveExportItem(listen)
+			if err != nil {
+				return err
+			}
+			// Keep the pre-streaming order: validation first, then the file
+			// ordinal, then the import time window.
+			seen(ctx)
+			if !inImportTimeWindow(listen.ListenedAt) {
+				ignored(ctx)
+				return nil
+			}
+			page = append(page, item)
+			if len(page) == archiveRestorePageSize {
+				return restorePage()
+			}
+			return nil
+		case "1":
+			if ingestCtx == nil {
+				ingestCtx, err = withFileIngest(ctx, store, profileID, "koito", f)
+				if err != nil {
+					return err
+				}
+				l.Info().Msg("Beginning TuneTrail/Koito data import")
+			}
+			return ingestLegacyListen(ingestCtx, listen)
+		default:
+			return invalidFile(fmt.Errorf("unsupported TuneTrail/Koito export version"))
+		}
+	})
+	if err != nil {
+		return fmt.Errorf("ImportKoitoFile: Decode: %w", err)
 	}
-	if data.Version != "1" {
+	switch version {
+	case export.ArchiveVersion:
+		if len(page) != 0 {
+			if err := restorePage(); err != nil {
+				return err
+			}
+		}
+		// Folder and API imports have no result screen: the log reports what was recognized (ISSUE-252).
+		l.Info().Int("saved", saved).Int("already_present", present).Msg("TuneTrail archive restored")
+		return finishImport(ctx, filename, saved)
+	case "1":
+		if ingestCtx != nil {
+			if err := flushFileIngest(ingestCtx); err != nil {
+				return err
+			}
+		}
+		return finishImport(ctx, filename, 0)
+	default:
 		return invalidFile(fmt.Errorf("unsupported TuneTrail/Koito export version"))
 	}
-	ctx, err = withFileIngest(ctx, store, profileID, "koito", f)
-	if err != nil {
+}
+
+// validateLegacyListen checks the required identities of one version 1 listen
+// during the first streaming pass, before anything is written (ISSUE-245).
+func validateLegacyListen(item *export.KoitoListen) error {
+	if item.Track.Duration < 0 || item.Track.Duration > math.MaxInt32 ||
+		(item.DurationPlayed != nil && (*item.DurationPlayed < 0 || *item.DurationPlayed > math.MaxInt32)) {
+		return invalidFile(fmt.Errorf("invalid track duration"))
+	}
+	// Uploaded exports are untrusted and an empty artist list must not panic at artistIds[0].
+	if len(item.Artists) == 0 || getPrimaryAliasFromAliasSlice(item.Track.Aliases) == "" {
+		return invalidFile(fmt.Errorf("invalid TuneTrail/Koito export: artists and track required"))
+	}
+	for _, artist := range item.Artists {
+		if getPrimaryAliasFromAliasSlice(artist.Aliases) == "" {
+			return invalidFile(fmt.Errorf("invalid TuneTrail/Koito export: artist name required"))
+		}
+	}
+	return nil
+}
+
+// ingestLegacyListen validates one version 1 listen and admits it through the
+// bounded file shadow page; the streamed reader feeds it in order (ISSUE-245).
+func ingestLegacyListen(ctx context.Context, item *export.KoitoListen) error {
+	if err := validateLegacyListen(item); err != nil {
 		return err
 	}
-	// Validate all required identities before writing anything. Uploaded exports
-	// are untrusted and an empty artist list must not panic at artistIds[0].
-	for _, item := range data.Listens {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		if item.Track.Duration < 0 || item.Track.Duration > math.MaxInt32 ||
-			(item.DurationPlayed != nil && (*item.DurationPlayed < 0 || *item.DurationPlayed > math.MaxInt32)) {
-			return invalidFile(fmt.Errorf("invalid track duration"))
-		}
-		if len(item.Artists) == 0 || getPrimaryAliasFromAliasSlice(item.Track.Aliases) == "" {
-			return invalidFile(fmt.Errorf("invalid TuneTrail/Koito export: artists and track required"))
-		}
-		for _, artist := range item.Artists {
-			if getPrimaryAliasFromAliasSlice(artist.Aliases) == "" {
-				return invalidFile(fmt.Errorf("invalid TuneTrail/Koito export: artist name required"))
-			}
-		}
-	}
-	l.Info().Msg("Beginning TuneTrail/Koito data import")
-
-	for i := range data.Listens {
-		seen(ctx)
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		if !inImportTimeWindow(data.Listens[i].ListenedAt) {
-			l.Debug().Msgf("Skipping import due to import time rules")
-			ignored(ctx)
-			continue
-		}
-		item := data.Listens[i]
-		snapshot := ingest.Snapshot{
-			Artist:  getPrimaryAliasFromAliasSlice(item.Artists[0].Aliases),
-			Title:   getPrimaryAliasFromAliasSlice(item.Track.Aliases),
-			Release: getPrimaryAliasFromAliasSlice(item.Album.Aliases),
-			// Preserve optional playback time in legacy-format imports too.
-			DurationPlayed: item.DurationPlayed,
-			DurationMS:     int64(item.Track.Duration) * 1000,
-			Client:         item.Client,
-			OriginalTime:   item.ListenedAt.Format(time.RFC3339Nano),
-		}
-		// Admit the observed native item before resolving or mutating catalog metadata.
-		snapshot.OriginalTime = item.OriginalListenedAt
-		snapshot.OwnerImport = untrustedImport(ctx)
-		snapshot.NativeVariousArtists = item.Album.VariousArtists
-		snapshot.NativeReleaseImage = imagefetch.PublicSource(item.Album.ImageUrl)
-		snapshot.TrackMBID = item.Track.TrackMBID
-		snapshot.DiscNumber, snapshot.TrackNumber = item.Track.DiscNumber, item.Track.TrackNumber
-		snapshot.MBIDSource, snapshot.MBIDDeclaredAt = ingest.DeclaredMBIDProvenance(item.Track.MBIDSource, item.Track.MBIDDeclaredAt)
-		if item.Track.MBID != nil && *item.Track.MBID != uuid.Nil {
-			snapshot.Recording = item.Track.MBID.String()
-		}
-		if item.Album.MBID != nil && *item.Album.MBID != uuid.Nil {
-			snapshot.ReleaseMBID = item.Album.MBID.String()
-		}
-		for _, artist := range item.Artists {
-			name := getPrimaryAliasFromAliasSlice(artist.Aliases)
-			snapshot.ArtistNames = append(snapshot.ArtistNames, name)
-			if source := imagefetch.PublicSource(artist.ImageUrl); source != "" {
-				if snapshot.NativeArtistImages == nil {
-					snapshot.NativeArtistImages = make(map[string]string)
-				}
-				snapshot.NativeArtistImages[name] = source
-			}
-			if artist.MBID != nil && *artist.MBID != uuid.Nil {
-				snapshot.ArtistMbidMappings = append(snapshot.ArtistMbidMappings, ingest.ArtistMapping{Name: name, MBID: artist.MBID.String()})
-			}
-		}
-		if err := captureFileListen(ctx, snapshot, item.ListenedAt, item); err != nil {
-			return err
-		}
-	}
-
-	if err := flushFileIngest(ctx); err != nil {
+	seen(ctx)
+	if err := ctx.Err(); err != nil {
 		return err
 	}
-	return finishImport(ctx, filename, 0)
+	if !inImportTimeWindow(item.ListenedAt) {
+		logger.FromContext(ctx).Debug().Msgf("Skipping import due to import time rules")
+		ignored(ctx)
+		return nil
+	}
+	snapshot := ingest.Snapshot{
+		Artist:  getPrimaryAliasFromAliasSlice(item.Artists[0].Aliases),
+		Title:   getPrimaryAliasFromAliasSlice(item.Track.Aliases),
+		Release: getPrimaryAliasFromAliasSlice(item.Album.Aliases),
+		// Preserve optional playback time in legacy-format imports too.
+		DurationPlayed: item.DurationPlayed,
+		DurationMS:     int64(item.Track.Duration) * 1000,
+		Client:         item.Client,
+		OriginalTime:   item.ListenedAt.Format(time.RFC3339Nano),
+	}
+	// Admit the observed native item before resolving or mutating catalog metadata.
+	snapshot.OriginalTime = item.OriginalListenedAt
+	snapshot.OwnerImport = untrustedImport(ctx)
+	snapshot.NativeVariousArtists = item.Album.VariousArtists
+	snapshot.NativeReleaseImage = imagefetch.PublicSource(item.Album.ImageUrl)
+	snapshot.TrackMBID = item.Track.TrackMBID
+	snapshot.DiscNumber, snapshot.TrackNumber = item.Track.DiscNumber, item.Track.TrackNumber
+	snapshot.MBIDSource, snapshot.MBIDDeclaredAt = ingest.DeclaredMBIDProvenance(item.Track.MBIDSource, item.Track.MBIDDeclaredAt)
+	if item.Track.MBID != nil && *item.Track.MBID != uuid.Nil {
+		snapshot.Recording = item.Track.MBID.String()
+	}
+	if item.Album.MBID != nil && *item.Album.MBID != uuid.Nil {
+		snapshot.ReleaseMBID = item.Album.MBID.String()
+	}
+	for _, artist := range item.Artists {
+		name := getPrimaryAliasFromAliasSlice(artist.Aliases)
+		snapshot.ArtistNames = append(snapshot.ArtistNames, name)
+		if source := imagefetch.PublicSource(artist.ImageUrl); source != "" {
+			if snapshot.NativeArtistImages == nil {
+				snapshot.NativeArtistImages = make(map[string]string)
+			}
+			snapshot.NativeArtistImages[name] = source
+		}
+		if artist.MBID != nil && *artist.MBID != uuid.Nil {
+			snapshot.ArtistMbidMappings = append(snapshot.ArtistMbidMappings, ingest.ArtistMapping{Name: name, MBID: artist.MBID.String()})
+		}
+	}
+	return captureFileListen(ctx, snapshot, item.ListenedAt, *item)
 }
 func getPrimaryAliasFromAliasSlice(aliases []models.Alias) string {
 	for _, a := range aliases {

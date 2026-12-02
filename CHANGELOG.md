@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- TuneTrail archives of 250,000 listens or more now import completely through the web upload and the import folder, which previously refused them near a few thousand listens (ISSUE-245).
+
 ## [0.115] - 2026-12-02
 
 ### Changed

@@ -20,7 +20,7 @@ You can also use [your own MusicBrainz mirror](https://musicbrainz.org/doc/Music
 ## Choose the destination profile
 
 In **Settings → Administration**, select the destination in **Manage profile**,
-choose the import format and upload the history file (up to 100 MiB). Confirm
+choose the import format and upload the history file (up to 512 MiB). Confirm
 that it belongs to the selected person, then import. ListenBrainz uses a ZIP;
 the other formats use JSON. Export history from the same selected profile.
 
@@ -33,10 +33,13 @@ import can have saved some records, so check before retrying.
 
 ## Go upload limits and results
 
-The HTTP upload limit is 100 MiB including multipart overhead. JSON imports are
-limited independently to 32 MiB, 500,000 structural tokens and 250,000 entries;
-the first reached limit applies. ZIP imports allow 1,000 members, 256 MiB of
-expanded content and JSONL lines up to 1 MiB. Split larger exports before upload.
+The HTTP upload limit is 512 MiB including multipart overhead. TuneTrail
+archives stream in one listen at a time, up to 512 MiB and 1,048,576 listens,
+with size and depth limits on every listen that keep malformed or hostile files
+out. Spotify, Maloja and LastFM JSON imports are limited independently to
+32 MiB, 500,000 structural tokens and 250,000 entries; the first reached limit
+applies. ZIP imports allow 1,000 members, 256 MiB of expanded content and
+JSONL lines up to 1 MiB. Split larger exports of those formats before upload.
 
 Import runs synchronously. The result distinguishes newly inserted listens,
 duplicates, ignored entries and errors. A failure can leave a saved prefix;
@@ -49,7 +52,9 @@ archived; failed HTTP uploads do not enter the startup import queue.
 Export the selected profile and import the file using the TuneTrail format.
 Version 2 preserves accepted event identities, occurrences, recording groups,
 release credits and listen provenance, including listens with no release.
-Reimporting the same event into the same profile skips it even after renaming or
+An archive with hundreds of thousands of listens imports in one pass without
+holding the whole file in memory. Reimporting the same event into the same
+profile skips it even after renaming or
 splitting the file. Existing catalog entries can be reused and are not overwritten.
 Profile owners' uploads preserve presentation under the existing catalog policy.
 Assigning canonical MusicBrainz IDs requires an administrator.
