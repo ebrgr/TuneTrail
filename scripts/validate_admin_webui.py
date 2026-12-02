@@ -203,7 +203,7 @@ def validate(server):
         path=f'/admin/profile/{profile["id"]}/';pt=f.token(path+'delete-review')
         f.request('POST',path+'delete',{'csrf_token':pt,'profile_slug':profile['slug'],'display_name':profile['display_name'],'listen_count':str(count),'confirm':'1'},expected=409 if profile['id']==1 else 303)
     assert len(server.request('GET',WEB+'/profiles'))==1;body,_=f.request('GET','/admin');assert b'No profiles yet' not in body
-    token=csrf(body);f.request('POST','/admin/account/password',{'csrf_token':token,'password':'replacement-fictional-password','confirm_password':'replacement-fictional-password'},expected=303)
+    token=csrf(body);f.request('POST','/admin/account/password',{'csrf_token':token,'current_password':PASSWORD,'password':'replacement-fictional-password','confirm_password':'replacement-fictional-password'},expected=303)
     f.request('POST','/admin/logout',{'csrf_token':token},expected=401)
     f.login(password='replacement-fictional-password')
     with sqlite3.connect(server.directory/'tunetrail.db') as conn:
