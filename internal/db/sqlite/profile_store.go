@@ -169,7 +169,9 @@ func validProfileIdentity(name, slug string) bool {
 	return strings.TrimSpace(name) != "" && len(name) <= 200 && slug != "assets" && len(slug) <= 64 && profileSlugPattern.MatchString(slug)
 }
 
-// CreateListeningProfile writes a pending account, its public profile and initial key atomically.
+// CreateListeningProfile is test-only: it creates the pair without a root
+// session check. It is deliberately absent from db.ProfileStore; production
+// code must use CreateListeningProfileAsRoot.
 func (s *Sqlite) CreateListeningProfile(ctx context.Context, name, slug, icon, token string) (*models.ListeningProfile, error) {
 	return s.createListeningProfile(ctx, uuid.Nil, name, slug, icon, token)
 }
@@ -234,7 +236,9 @@ func (s *Sqlite) ProfileListenCount(ctx context.Context, id int32) (int64, error
 	return count, err
 }
 
-// DeleteListeningProfile removes the confirmed pair and sessions, preserving the last admin.
+// DeleteListeningProfile is test-only: it removes the pair without a root
+// session check. It is deliberately absent from db.ProfileStore; production
+// code must use DeleteListeningProfileAsRoot.
 // Profile cascades also remove all receipt history and integrations.
 func (s *Sqlite) DeleteListeningProfile(ctx context.Context, id int32, name string, count int64) error {
 	return s.deleteListeningProfile(ctx, uuid.Nil, id, "", name, count)
