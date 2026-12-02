@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.118] - 2026-12-02
+
 ### Changed
 
 - The sidebar profile icon opens the full profile list and the header avatar always opens the listening-profile picker, signed in or not, while My account stays in the More menu (ISSUE-267).
