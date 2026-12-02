@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.119] - 2026-12-02
+
 ### Changed
 
 - Changing an account's role revokes its pending activation or recovery token and signs the account out of every open session (ISSUE-227).
