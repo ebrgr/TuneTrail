@@ -372,6 +372,7 @@
     "css/ui/layout/shell.css",
     "css/ui/components/profile.css",
     "css/ui/components/section.css",
+    "css/ui/components/underline-tabs.css",
     "css/ui/components/media-list.css",
     "css/ui/components/activity.css",
     "css/ui/components/tooltip.css",

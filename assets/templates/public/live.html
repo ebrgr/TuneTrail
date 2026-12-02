@@ -328,7 +328,8 @@
 {{end}}
 
 {{define "partial/ranking"}}
-  <ol class="ranked-list">
+  {{/* Continue native ordered-list numbering after pagination or the extracted leader. */}}
+  <ol class="ranked-list"{{if .}}{{if gt (index . 0).Rank 0}} start="{{(index . 0).Rank}}"{{end}}{{end}}>
     {{range .}}
       <li data-media-id="{{.ID}}" data-rank="{{.Rank}}">
         <span class="rank {{if eq .Rank 1}}primary{{end}}" {{if eq .Rank 0}}hidden{{end}}>{{printf "%02d" .Rank}}</span>
@@ -432,29 +433,35 @@
 {{end}}
 
 {{define "page/listing"}}
-  <main class="listing">
-    <h1>{{.Title}}</h1>
+  <main class="listing{{if ne .Section "listens"}} rankings{{end}}">
+    <h1>{{if eq .Section "listens"}}{{.Title}}{{else}}{{tr "ui.rankings" "Rankings"}}{{end}}</h1>
     {{if ne .Section "listens"}}
-      <nav class="card period-selector" aria-label="{{tr "ui.rankings" "Rankings"}}">
-        <a href="/{{.Profile.Slug}}/chart/top/artists?period={{.Period}}&amp;tz={{.Timezone}}">{{tr "ui.artists" "Artists"}}</a>
-        <a href="/{{.Profile.Slug}}/chart/top/albums?period={{.Period}}&amp;tz={{.Timezone}}">{{tr "ui.albums" "Albums"}}</a>
-        <a href="/{{.Profile.Slug}}/chart/top/tracks?period={{.Period}}&amp;tz={{.Timezone}}">{{tr "ui.tracks" "Tracks"}}</a>
-        <a href="/{{.Profile.Slug}}/chart/top/genres?period={{.Period}}&amp;tz={{.Timezone}}">{{tr "ui.genres" "Genres"}}</a>
-        <a href="/{{.Profile.Slug}}/chart/top/decades?period={{.Period}}&amp;tz={{.Timezone}}">{{tr "ui.decades" "Decades"}}</a>
-        <a href="/{{.Profile.Slug}}/chart/top/countries?period={{.Period}}&amp;tz={{.Timezone}}">{{tr "ui.countries" "Countries"}}</a>
+      <nav class="underline-tabs ranking-tabs" aria-label="{{tr "ui.rankings" "Rankings"}}">
+        {{range .RankingTabs}}<a href="{{.URL}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}
       </nav>
     {{end}}
-    {{template "partial/periods" .}}
-    <p class="date-range">{{.DateRange}}</p>
-    {{template "partial/filters" .}}
+    {{if eq .Section "listens"}}
+      {{template "partial/periods" .}}
+      <p class="date-range">{{.DateRange}}</p>
+      {{template "partial/filters" .}}
+    {{else}}
+      <div class="ranking-controls">
+        <div>{{template "partial/periods" .}}<p class="date-range">{{.DateRange}}</p></div>
+        {{/* Native disclosure remains operable without JavaScript and exposes active filters. */}}
+        <details class="ranking-filters"{{if .RankingFiltersOpen}} open{{end}}>
+          <summary>{{tr "ranking.filters" "Filters"}}</summary>
+          {{template "partial/filters" .}}
+        </details>
+      </div>
+    {{end}}
     {{- if .TrackGroups}}
-      <nav class="card period-selector" aria-label="{{tr "ranking.grouping" "Track grouping"}}">
+      <nav class="underline-tabs ranking-grouping" aria-label="{{tr "ranking.grouping" "Track grouping"}}">
         {{- range .TrackGroups}}
-          <a href="{{.URL}}"{{if .Current}} aria-current="true"{{end}}>{{.Label}}</a>
+          <a href="{{.URL}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}}</a>
         {{- end}}
       </nav>
     {{- end}}
-    {{template "partial/pager" .Pager}}
+    {{if or (eq .Section "listens") .Pager.Previous .Pager.Next}}{{template "partial/pager" .Pager}}{{end}}
     {{if eq .Section "listens"}}
       {{template "partial/listens" .}}
     {{else if .MetadataDisabled}}
@@ -462,10 +469,34 @@
     {{else if .MetadataRanking}}
       {{template "partial/metadata-ranking" .MetadataRanking}}
     {{else}}
-      {{template "partial/ranking" .Items}}
+      <section class="ranking-catalog" aria-label="{{.Title}}">
+        <h2 class="section-title">{{.Title}}</h2>
+        {{if and .Items (eq .Pager.Current 1)}}
+          {{/* The leader is the first row of this page's existing result, never a second query. */}}
+          {{with index .Items 0}}{{template "partial/ranking-leader" .}}{{end}}
+          {{if gt (len .Items) 1}}{{template "partial/ranking" (slice .Items 1)}}{{end}}
+        {{else}}
+          {{template "partial/ranking" .Items}}
+        {{end}}
+      </section>
     {{end}}
     {{template "partial/pager" .Pager}}
   </main>
+{{end}}
+
+{{define "partial/ranking-leader"}}
+  <div class="card ranking-leader" data-media-id="{{.ID}}" data-rank="{{.Rank}}">
+    <a class="art-button" href="{{.URL}}"><img src="{{.Image.Medium}}"
+      srcset="{{.Image.Medium}} 300w, {{.Image.Large}} 640w" sizes="(min-width:640px) 160px, 96px"
+      width="160" height="160" alt="{{.Title}}" data-cover></a>
+    <div class="media-text">
+      <span class="rank primary">{{printf "%02d" .Rank}}</span>
+      <a class="media-title" href="{{.URL}}">{{.Title}}</a>
+      {{template "partial/artists" .}}
+      {{if .ShowRelease}}<span class="media-artist">{{if .Release}}{{.Release}}{{else}}{{tr "ranking.unknown_release" "Unknown release"}}{{end}}</span>{{end}}
+      <span class="plays">{{quantity "quantity.plays" .Count}}</span>
+    </div>
+  </div>
 {{end}}
 
 {{define "partial/filters"}}

@@ -103,6 +103,7 @@
   "admin.health.absence_artist": "Artist",
   "ranking.by_recording": "By recording",
   "ranking.by_release": "By release",
+  "ranking.filters": "Filters",
   "ranking.grouping": "Track grouping",
   "ranking.unknown_release": "Unknown release",
   "admin.health.relay_untracked": "Relay deliveries are not tracked for this database.",

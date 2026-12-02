@@ -270,10 +270,10 @@ func TestTrackChartGrouping(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct{ path, lang, want string }{
-		{"/alpha/chart/top/tracks", "en", `aria-current="true">By recording`},
+		{"/alpha/chart/top/tracks", "en", `aria-current="page">By recording`},
 		{"/alpha/chart/top/tracks?group_by=release", "en", "Unknown release"},
 		{"/alpha/chart/top/tracks?group_by=release", "pt-BR", "Lançamento desconhecido"},
-		{"/alpha/chart/top/tracks?group_by=release", "pt-BR", `aria-current="true">Por lançamento`},
+		{"/alpha/chart/top/tracks?group_by=release", "pt-BR", `aria-current="page">Por lançamento`},
 		{"/alpha/chart/top/tracks?group_by=release&limit=1", "en", `group_by=release&amp;limit=1&amp;page=2`},
 		{"/alpha/chart/top/tracks?group_by=release&limit=1&page=2", "en", `href="/alpha/chart/top/tracks?limit=1"`},
 		{"/alpha/listens?track_id=20", "en", "Unreleased recording"},

@@ -20,6 +20,7 @@ type MetadataGraph struct {
 	Kind, URL      string
 	Covered, Total int64
 	AllDecades     bool
+	Ranking        bool
 	Bars           []MetadataBar
 }
 
@@ -69,7 +70,7 @@ func allDecadeRows(rows []db.MetadataChartRow) []db.MetadataChartRow {
 
 // buildMetadataGraph assigns dense positions by distinct count before limits and preserves chronological decade order.
 func buildMetadataGraph(p *LivePage, kind string, rows []db.MetadataChartRow, total int64, allRows bool) MetadataGraph {
-	graph := MetadataGraph{Kind: kind, Total: total, AllDecades: kind == "decades" && allRows, URL: queryURL("/"+p.Profile.Slug+"/chart/top/"+kind, url.Values{"period": {p.Period}, "tz": {p.Timezone}})}
+	graph := MetadataGraph{Kind: kind, Total: total, Ranking: allRows, AllDecades: kind == "decades" && allRows, URL: queryURL("/"+p.Profile.Slug+"/chart/top/"+kind, url.Values{"period": {p.Period}, "tz": {p.Timezone}})}
 	var selected []db.MetadataChartRow
 	var peak int64
 	counts := map[int64]bool{}

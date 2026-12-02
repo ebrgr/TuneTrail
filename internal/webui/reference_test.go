@@ -125,6 +125,19 @@ func TestUIReference(t *testing.T) {
 	if err := s.Exec(`UPDATE listening_profiles SET slug='user-1',require_login=1 WHERE display_name='reference-admin'`); err != nil {
 		t.Fatal(err)
 	}
+	// ISSUE-264: fictional secondary artists and releases expose both result columns.
+	if err := s.Exec(`INSERT INTO artists(id) VALUES(3),(4);
+INSERT INTO artist_aliases VALUES(3,'Fictional Tide','fixture',1),(4,'Fictional Clouds','fixture',1);
+INSERT INTO releases(id) VALUES(3),(4);
+INSERT INTO release_aliases VALUES(3,'Paper Horizon','fixture',1),(4,'Quiet Lanterns','fixture',1);
+INSERT INTO artist_releases VALUES(3,3,1),(4,4,1);
+INSERT INTO tracks(id,release_id,duration) VALUES(6,3,180),(7,4,180);
+INSERT INTO track_aliases VALUES(6,'Fictional Echoes','fixture',1),(7,'A fictional title beyond the horizon and across the quiet sea','fixture',1);
+INSERT INTO artist_tracks VALUES(3,6,1),(4,7,1);
+INSERT INTO listens(profile_id,track_id,listened_at) VALUES(1,3,1714564808),(1,6,1714564809),(1,7,1714564810);
+INSERT INTO descriptive_metadata(profile_id,artist_id,source_id,kind,value,observed_at) VALUES(1,3,101,'artist_origin_country','PT','2024'),(1,4,101,'artist_origin_country','JP','2024');`); err != nil {
+		t.Fatal(err)
+	}
 	live, err := NewHandler(referenceStore{s}, Options{Now: func() time.Time { return now }})
 	if err != nil {
 		t.Fatal(err)
@@ -186,9 +199,20 @@ func TestUIReference(t *testing.T) {
 		t.Fatal(localeErr)
 	}
 	languageCookie := &http.Cookie{Name: "tunetrail_language", Value: "pt-BR"}
-	for name, route := range map[string]string{"home": "/alpha?period=all_time&tz=America%2FSao_Paulo", "artist": "/alpha/artist/1", "album": "/alpha/album/1", "track": "/alpha/track/1", "genres": "/alpha/chart/top/genres?period=all_time", "decades": "/alpha/chart/top/decades?period=all_time", "countries": "/alpha/chart/top/countries?period=all_time"} {
+	for name, route := range map[string]string{"home": "/alpha?period=all_time&tz=America%2FSao_Paulo", "artist": "/alpha/artist/1", "album": "/alpha/album/1", "track": "/alpha/track/1", "artists": "/alpha/chart/top/artists?period=all_time", "albums": "/alpha/chart/top/albums?period=all_time", "tracks": "/alpha/chart/top/tracks?period=all_time", "genres": "/alpha/chart/top/genres?period=all_time", "decades": "/alpha/chart/top/decades?period=all_time", "countries": "/alpha/chart/top/countries?period=all_time"} {
 		save("public/"+name+"-pt-BR", route, localized, languageCookie)
 	}
+	// Export actual empty, disabled and page-two handlers for no-JavaScript visual checks.
+	disabled, err := NewHandler(referenceStore{s}, Options{Languages: catalog, Now: func() time.Time { return now }, EnrichmentEnabled: func(context.Context) (bool, error) { return false, nil }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, kind := range []string{"artists", "albums", "tracks", "genres", "decades", "countries"} {
+		save("public/empty-"+kind+"-pt-BR", "/empty/chart/top/"+kind+"?period=all_time", localized, languageCookie)
+		save("public/disabled-"+kind+"-pt-BR", "/alpha/chart/top/"+kind+"?period=all_time", disabled, languageCookie)
+	}
+	save("public/tracks-page2-pt-BR", "/alpha/chart/top/tracks?period=all_time&limit=1&page=2", localized, languageCookie)
+	save("public/tracks-release-pt-BR", "/alpha/chart/top/tracks?period=all_time&group_by=release", localized, languageCookie)
 	// Preview calendar cells use the same fixed date as the public fixture.
 	save("preview/profiles", "/", preview, nil)
 	save("preview/home", "/demo?period=all_time", preview, nil)

@@ -179,9 +179,10 @@
 
 {{define "partial/metadata-graph"}}
   <section class="metadata-graph">
-    <h2 class="section-title"><a href="{{.URL}}">{{tr (printf "ui.%s" .Kind) .Kind}} →</a></h2>
+    {{/* Rankings retain the graph but do not link their heading back to themselves. */}}
+    <h2 class="section-title">{{if .Ranking}}{{tr (printf "ui.%s" .Kind) .Kind}}{{else}}<a href="{{.URL}}">{{tr (printf "ui.%s" .Kind) .Kind}} →</a>{{end}}</h2>
     <p>{{tr2 "metadata.coverage" "Based on {{.Covered}} of {{.Total}} listens" "Covered" (number .Covered) "Total" (number .Total)}}</p>
-    {{if and (or .Covered .AllDecades) .Bars}}
+    {{if and (or .Covered (and .AllDecades .Total)) .Bars}}
     <ul class="card metadata-bars">
       {{range .Bars}}
         <li>
@@ -204,7 +205,13 @@
           {{template "partial/country-flag" .Flag}}{{.Label}}</th><td>{{number .Count}}</td></tr>{{end}}</tbody>
       </table></div>
     </details>
-    {{else}}<p>{{tr "metadata.empty_interval" "No metadata available for this interval."}}</p>{{end}}
+    {{else}}
+      <p>{{if and .Ranking (not .Total)}}
+        {{- tr "ui.no_listens_in_this_interval" "No listens in this interval." -}}
+      {{else}}
+        {{- tr "metadata.empty_interval" "No metadata available for this interval." -}}
+      {{end}}</p>
+    {{end}}
     {{if eq .Kind "genres"}}
       <p>{{tr "metadata.credit" "Genres and tags from MusicBrainz are available under CC BY-NC-SA 3.0."}}
         <a href="https://musicbrainz.org/doc/MusicBrainz_Database/License">MusicBrainz</a></p>

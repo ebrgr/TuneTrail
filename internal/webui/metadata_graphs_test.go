@@ -135,9 +135,8 @@ func TestDecadeAlbumViews212(t *testing.T) {
 		t.Fatal("another profile's metadata exposed")
 	}
 	empty := pageRequest(h, "/empty/chart/top/decades?period=all_time&tz=UTC").Body.String()
-	for _, decade := range []string{"Before 1960", "1960s", "1970s", "1980s", "1990s", "2000s", "2010s", "2020s"} {
-		if !strings.Contains(empty, decade) {
-			t.Fatal("empty ranking decade missing", decade)
-		}
+	// ISSUE-264: no listens is a message; populated rankings above still retain zero decades.
+	if !strings.Contains(empty, "No listens in this interval.") || strings.Contains(empty, `class="card metadata-bars"`) {
+		t.Fatal("empty ranking needs a no-listens message")
 	}
 }
