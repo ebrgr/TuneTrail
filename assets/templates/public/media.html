@@ -65,6 +65,10 @@
     <div class="media-reading-blocks">
       <section class="media-metadata">
         <h2 class="section-title">{{tr "metadata.heading" "Music metadata"}}</h2>
+        {{if $media.MetadataEditURL}}
+          <a class="media-metadata-edit" href="{{$media.MetadataEditURL}}" data-media-metadata>
+            {{icon "Pencil"}} {{tr "metadata.edit" "Edit metadata"}}</a>
+        {{end}}
         {{if index .Errors "metadata"}}
           <p class="error">{{tr "metadata.unavailable" "Metadata unavailable."}}</p>
         {{else if $media.Metadata}}

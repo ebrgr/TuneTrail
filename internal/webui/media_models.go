@@ -25,6 +25,7 @@ type MediaPage struct {
 	Interest                      *InterestGraph
 	Metadata                      []MediaMetadataValue
 	MetadataMusicBrainz           bool
+	MetadataEditURL               string
 }
 
 // mediaAction carries the approved destination and its rendering metadata.

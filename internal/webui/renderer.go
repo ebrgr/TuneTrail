@@ -192,6 +192,10 @@ func (p *LivePage) prepareActions() {
 		return
 	}
 	base := fmt.Sprintf("/%s/manage/%s/%d/", p.Profile.Slug, p.Media.Kind, p.Media.ID)
+	// Only heard entities expose descriptive editing, including when root visits another profile.
+	if p.Media.Count > 0 {
+		p.Media.MetadataEditURL = base + "descriptive"
+	}
 	if p.Media.Kind == "track" {
 		p.MediaActions = append(p.MediaActions, mediaAction{base + "add-listen", "media.action.add_listen", "Add listen", "Plus", false})
 	}

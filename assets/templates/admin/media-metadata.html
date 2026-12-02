@@ -1,0 +1,62 @@
+{{define "admin/media-metadata"}}
+<!doctype html>
+<html lang="{{if .Locale}}{{.Locale.Tag}}{{else}}en{{end}}" data-theme="{{defaultTheme}}">
+<head>{{template "partial/head" (head "admin" (tr "metadata.edit" "Edit metadata"))}}</head>
+<body data-admin-ui="go">
+<a class="skip-link" href="#admin-main">{{tr "admin.text.skip_to_content" "Skip to content"}}</a>
+{{template "partial/sidebar" .Nav}}{{template "partial/theme-panel" .Locale}}{{template "partial/profile-header" .Nav}}
+<div class="admin-shell"><main id="admin-main" class="admin-main">
+<h1>{{tr "metadata.edit" "Edit metadata"}}</h1>
+{{template "media/metadata-editor" .}}
+</main></div></body></html>
+{{end}}
+
+{{/* The profile editor keeps the ISSUE-265 REVIEW fields, summaries, labels and native form contract. */}}
+{{define "media/metadata-editor"}}
+<section id="metadata-review" aria-labelledby="metadata-review-title">
+ <button type="submit" form="metadata-cancel" class="close-dialog" data-metadata-close
+  aria-label="{{tr "ui.close_dialog" "Close dialog"}}">×</button>
+ {{template "admin/message" (msg "error" "metadata-error" .Error)}}
+ <header class="metadata-review-heading">
+ <h2 id="metadata-review-title">{{.MetadataReview.Title}}</h2>
+ {{if .MetadataReview.Artist}}<p>{{.MetadataReview.Artist}}</p>{{end}}
+ </header>
+ <dl class="metadata-review-summary">
+ {{range .MetadataReview.Summary}}
+ <div><dt>{{template "admin/metadata-field" .Kind}}</dt>
+ <dd>{{if .Value}}{{.Value}} <span class="metadata-source">{{template "admin/metadata-source" .Source}} ·
+ {{template "admin/metadata-level" .Entity.Kind}}</span>
+ {{else}}{{tr "admin.health.not_found" "Not found"}}{{end}}</dd></div>
+ {{end}}
+ </dl>
+ <form class="metadata-review-form" method="post" action="{{.Action}}">
+ <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+ <input type="hidden" name="submission_token" value="{{.Submission}}">
+ {{range .MetadataReview.Groups}}
+ <fieldset><legend>{{template "admin/metadata-level" .Entity.Kind}} <span>{{.Name}}</span></legend>
+ <div class="metadata-review-fields">
+ {{range .Fields}}
+ {{$list := or (eq .Kind "genre") (eq .Kind "tag")}}
+ <div class="metadata-review-field">
+ <label>{{template "admin/metadata-field" .Kind}}
+ <input type="hidden" name="original:{{.Entity.Kind}}:{{.Entity.ID}}:{{.Kind}}" value="{{.Original}}">
+ <input type="text" name="{{.Entity.Kind}}:{{.Entity.ID}}:{{.Kind}}" value="{{.Value}}"
+  maxlength="{{if $list}}2048{{else}}200{{end}}"{{if $list}} aria-describedby="list-help-{{.Entity.Kind}}-{{.Entity.ID}}-{{.Kind}}"{{end}}>
+ </label>
+ {{if $list}}<span class="form-help" id="list-help-{{.Entity.Kind}}-{{.Entity.ID}}-{{.Kind}}">
+ {{tr "admin.health.comma_help" "Separate with commas"}}</span>{{end}}
+ </div>
+ {{end}}</div></fieldset>
+ {{end}}
+ <p class="form-help">{{tr "admin.health.review_help" "Dates: YYYY, YYYY-MM or YYYY-MM-DD. Country: two-letter code."}}</p>
+ <footer class="metadata-review-actions">
+ <button type="submit" form="metadata-cancel" class="account-secondary" data-metadata-close>{{tr "admin.text.cancel" "Cancel"}}</button>
+ <button type="submit" class="account-action admin-button">{{tr "admin.text.save" "Save"}}</button>
+ </footer>
+ </form>
+ <form id="metadata-cancel" method="get" action="{{.Back}}" hidden>
+
+ </form>
+</section>
+{{end}}
+

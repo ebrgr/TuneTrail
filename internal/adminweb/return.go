@@ -209,7 +209,7 @@ func MediaTaskAllowed(kind, task string) bool {
 		return false
 	}
 	switch task {
-	case "edit", "image", "merge", "delete":
+	case "edit", "image", "merge", "delete", "descriptive":
 		return true
 	case "add-listen", "listens", "listen":
 		return kind == "track"

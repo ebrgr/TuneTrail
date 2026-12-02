@@ -1086,5 +1086,7 @@
   "metadata.review.first_release_date": "Primeiro lançamento",
   "metadata.review.country": "País",
   "admin.text.save": "Salvar",
-  "admin.health.comma_help": "Separe por vírgula"
+  "admin.health.comma_help": "Separe por vírgula",
+  "metadata.edit": "Editar metadados",
+  "metadata.edit_invalid": "Confira as datas e o código do país e salve novamente."
 }

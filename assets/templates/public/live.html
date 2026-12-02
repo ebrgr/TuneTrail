@@ -9,6 +9,7 @@
       {{end}}
       {{- if and (or .Admin .ManageListening) (or .Media (eq .Section "home") (eq .Section "listens"))}}
       <link rel="stylesheet" href="{{asset "media-dialog.css"}}">
+      {{if .Media}}<link rel="stylesheet" href="{{asset "admin.css"}}"><script defer src="{{asset "media-metadata.js"}}"></script>{{end}}
       <script defer src="{{asset "enhance.js"}}"></script>
       <script defer src="{{asset "media-dialog.js"}}"></script>
       {{- end}}

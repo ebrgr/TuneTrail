@@ -115,6 +115,11 @@ func (h *Handler) media(w http.ResponseWriter, r *http.Request, parts []string) 
 		textError(w, "item not found", http.StatusNotFound)
 		return
 	}
+	// Descriptive edits reuse the profile-scoped review contract, independently of catalog edits.
+	if len(parts) == 5 && parts[4] == "descriptive" {
+		h.mediaMetadata(w, r, parts)
+		return
+	}
 	slug, kind := parts[0], parts[2]
 	id, err := parseID(parts[3])
 	if err != nil {

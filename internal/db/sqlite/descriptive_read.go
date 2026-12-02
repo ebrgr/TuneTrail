@@ -7,7 +7,7 @@ import (
 	"github.com/ebrgr/TuneTrail/internal/db"
 )
 
-// DescriptiveValues reads only the requested profile's metadata for one entity.
+// DescriptiveValues reads profile-scoped values, suppressing automatic values for manually edited fields.
 func (s *Sqlite) DescriptiveValues(ctx context.Context, kind string, id int32) ([]db.DescriptiveValue, error) {
 	profile := db.ProfileID(ctx)
 	if profile <= 0 || id <= 0 {
@@ -22,16 +22,25 @@ func (s *Sqlite) DescriptiveValues(ctx context.Context, kind string, id int32) (
 		return nil, fmt.Errorf("descriptive values: query: %w", err)
 	}
 	defer rows.Close()
+	manual := map[string]bool{}
 	var values []db.DescriptiveValue
 	for rows.Next() {
 		var value db.DescriptiveValue
 		if err := rows.Scan(&value.Kind, &value.Value, &value.Source); err != nil {
 			return nil, fmt.Errorf("descriptive values: scan: %w", err)
 		}
+		manual[value.Kind] = manual[value.Kind] || value.Source == "manual"
 		values = append(values, value)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("descriptive values: read: %w", err)
 	}
-	return values, nil
+	// Keep provider observations intact so clearing a manual field restores its fallback.
+	effective := values[:0]
+	for _, value := range values {
+		if !manual[value.Kind] || value.Source == "manual" {
+			effective = append(effective, value)
+		}
+	}
+	return effective, nil
 }

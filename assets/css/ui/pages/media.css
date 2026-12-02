@@ -147,3 +147,15 @@
 .interest-tips [data-tip]:hover::after { opacity:1; }
 
 }
+
+/* Descriptive editing follows the shared accent and keyboard focus treatment. */
+@layer pages {
+.media-metadata-edit {
+  display:inline-flex; align-items:center; gap:var(--space-2); min-height:44px;
+  color:var(--color-primary); border-radius:var(--radius-sm);
+}
+.media-metadata-edit svg { width:16px; height:16px; }
+.media-metadata-edit:hover { color:var(--color-fg); }
+.media-metadata-edit:focus-visible { outline:2px solid var(--color-fg); outline-offset:2px; }
+#metadata-review :is(input,button):focus-visible { outline:2px solid var(--color-fg); outline-offset:2px; }
+}

@@ -1086,5 +1086,7 @@
   "metadata.review.first_release_date": "First release date",
   "metadata.review.country": "Country",
   "admin.text.save": "Save",
-  "admin.health.comma_help": "Separate with commas"
+  "admin.health.comma_help": "Separate with commas",
+  "metadata.edit": "Edit metadata",
+  "metadata.edit_invalid": "Check the dates and country code, then save again."
 }

@@ -33,7 +33,7 @@ func IsPage(path string) bool {
 	return false
 }
 
-// IsAction identifies only known POST endpoints, before body parsing or staging.
+// IsAction identifies known POST endpoints, including profile-scoped descriptive edits, before body parsing.
 func IsAction(path string) bool {
 	if !strings.HasPrefix(path, "/") || strings.HasPrefix(path, "//") {
 		return false
@@ -66,7 +66,7 @@ func IsAction(path string) bool {
 	}
 	if len(p) == 5 && IsPage("/"+strings.Join(p[:4], "/")) {
 		switch p[4] {
-		case "alias-add", "alias-primary", "alias-delete", "metadata", "artist-add", "artist-remove", "credit-link", "primary-artist", "listen-add", "listen-delete", "artwork", "confirm":
+		case "alias-add", "alias-primary", "alias-delete", "metadata", "artist-add", "artist-remove", "credit-link", "primary-artist", "listen-add", "listen-delete", "artwork", "confirm", "descriptive":
 			return true
 		}
 	}
