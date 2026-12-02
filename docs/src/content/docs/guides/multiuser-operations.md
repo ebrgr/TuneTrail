@@ -18,9 +18,10 @@ Users sign in at `/login`. **My account** opens the tabs for their own account
 and profile. Administrators use **Administration → Accounts and profiles** to
 create a profile with a pending account and an initial player key, or to manage
 an existing account. An active administrator can grant or remove administrator
-access. The last active administrator must remain. Deleting an account also
-removes its profile, keys, history and relay configuration. Review the impact
-shown before confirming.
+access. Changing an account's role revokes its pending activation or recovery
+token and signs the account out of every open session. The last active
+administrator must remain. Deleting an account also removes its profile, keys,
+history and relay configuration. Review the impact shown before confirming.
 
 ## Activate an account or recover access
 
@@ -30,7 +31,8 @@ the directory. It becomes active after its owner sets a password.
 1. In **Administration → Accounts and profiles**, open the person's account
    and issue an activation token for a pending account or a recovery token for
    an active account. Activation tokens expire after 24 hours and recovery
-   tokens after 30 minutes. Issuing another token replaces the previous one.
+   tokens after 30 minutes. Issuing another token replaces the previous one,
+   and changing the account's role revokes it.
 2. Give the recipient the sign-in username and token privately. The token is
    displayed once. The recipient opens `/admin/redeem`, enters the username and
    token, and sets a password. Use the form to enter the token.
