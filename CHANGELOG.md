@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.133] - 2026-12-03
+
 - Improve home facts with listening time, daily average and busiest date, in compact Quick Facts cards with previous-period values and colored change labels (ISSUE-260).
 
 ## [0.132] - 2026-12-03
