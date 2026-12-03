@@ -242,10 +242,11 @@ def cmd_worktree(args):
     path = worktree_of(branch)
     if not path:
         raise Fail(f"o Orca não criou a worktree da branch {branch}")
-    # The task record changes on the task branch, inside the worktree.
+    # backlog/ is local-only since ISSUE-276 and the worktree only links to it once Orca's
+    # setup finishes, which can be after this point: edit the single copy from ROOT instead.
     backlog("task", "edit", task_id(num), "-s", "Em andamento", "-a", f"@{author()}", "--comment",
             f"Início: worktree Orca `{path}` na branch `{branch}` criada a partir de `{MAIN}`.",
-            "--comment-author", author(), cwd=path)
+            "--comment-author", author(), cwd=ROOT)
     print(f"{task_id(num)} em andamento na worktree {path} (branch {branch})")
     print(f"Commits devem começar com '{task_id(num)}: '")
 
