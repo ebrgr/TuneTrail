@@ -228,6 +228,10 @@ func ChangeAccount(ctx context.Context, store AccountStore, user *models.User, u
 	if err := store.UpdateUser(ctx, opts); err != nil {
 		return false, fmt.Errorf("update account: %w", err)
 	}
+	// A saved password ends the default-password warning for this account (ISSUE-275).
+	if password != nil {
+		clearDefaultPassword(user.ID)
+	}
 	return password != nil, nil
 }
 

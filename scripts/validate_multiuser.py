@@ -70,7 +70,7 @@ class Server:
         self.origin = f"http://127.0.0.1:{port}"
         self.env = clean_environment()
         settings = dict(TUNETRAIL_WEB_DIR=str(ROOT / "assets"), TUNETRAIL_LANGS_DIR=str(ROOT / "langs"), TUNETRAIL_CONFIG_DIR=str(self.directory), TUNETRAIL_BIND_ADDR="127.0.0.1",
-                        TUNETRAIL_LISTEN_PORT=str(port), TUNETRAIL_DEFAULT_USERNAME="validation-admin",
+                        TUNETRAIL_LISTEN_PORT=str(port), TUNETRAIL_DEFAULT_USERNAME="default",
                         TUNETRAIL_DEFAULT_PASSWORD=PASSWORD, TUNETRAIL_DISABLE_MUSICBRAINZ="true",
                         TUNETRAIL_DISABLE_DEEZER="true", TUNETRAIL_DISABLE_COVER_ART_ARCHIVE="true",
                         TUNETRAIL_SKIP_IMPORT="true", TUNETRAIL_DISABLE_RATE_LIMIT="true", TUNETRAIL_LOG_LEVEL="warn")
@@ -136,7 +136,15 @@ class Server:
                 return json.loads(content)
             return content
 
-    def login(self, username="validation-admin", password=PASSWORD, expected=204):
+    def admin_username(self):
+        # ISSUE-275: a fresh server bootstraps "default"; legacy fixtures keep their own administrator.
+        with sqlite3.connect(self.directory / "tunetrail.db") as conn:
+            row = conn.execute("SELECT username FROM users WHERE role='admin' LIMIT 1").fetchone()
+        return row[0] if row else "default"
+
+    def login(self, username=None, password=PASSWORD, expected=204):
+        if username is None:
+            username = self.admin_username()
         return self.request("POST", WEB + "/login", {"username": username, "password": password},
                             admin=True, expected=expected)
 

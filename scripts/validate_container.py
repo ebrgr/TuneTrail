@@ -44,7 +44,7 @@ def main():
         docker('volume', 'create', volume); created_volume = True
         docker('run', '-d', '--name', container, '--health-interval=2s', '--health-start-period=0s',
                '--health-retries=15', '-p', '127.0.0.1::4110', '-v', f'{volume}:/etc/tunetrail',
-               '-e', 'TUNETRAIL_DEFAULT_USERNAME=validation-admin', '-e', 'TUNETRAIL_DEFAULT_PASSWORD=fictional-validation-password',
+               '-e', 'TUNETRAIL_DEFAULT_USERNAME=default', '-e', 'TUNETRAIL_DEFAULT_PASSWORD=fictional-validation-password',
                '-e', 'TUNETRAIL_FORCE_TZ=America/Sao_Paulo', '-e', 'TUNETRAIL_SKIP_IMPORT=true',
                '-e', 'TUNETRAIL_DISABLE_MUSICBRAINZ=true', '-e', 'TUNETRAIL_DISABLE_DEEZER=true',
                '-e', 'TUNETRAIL_DISABLE_COVER_ART_ARCHIVE=true', '-e', 'TUNETRAIL_LOG_LEVEL=warn', args.image)
@@ -73,7 +73,7 @@ def main():
                                          headers={'Content-Type': 'application/json', 'Origin': origin})
             with client.open(req, timeout=5) as response:
                 return response.status, response.read()
-        login_status, _ = post('/apis/web/v1/login', {'username': 'validation-admin', 'password': 'fictional-validation-password'})
+        login_status, _ = post('/apis/web/v1/login', {'username': 'default', 'password': 'fictional-validation-password'})
         if login_status != 204: raise AssertionError('login failed')
         create_status, body = post('/apis/web/v1/profiles', {'display_name': 'Persistence marker', 'slug': 'persistence-marker', 'avatar_icon': 'music'})
         if create_status != 201: raise AssertionError('profile creation failed')

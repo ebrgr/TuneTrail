@@ -45,7 +45,7 @@ def run(binary, root, mode, legacy_env=False):
     prefix = "KOITO_" if legacy_env else "TUNETRAIL_"
     env.update({prefix + k: v for k, v in dict(
         CONFIG_DIR=str(directory), BIND_ADDR="127.0.0.1", LISTEN_PORT=str(port),
-        DEFAULT_USERNAME="validation-admin", DEFAULT_PASSWORD="validation-password",
+        DEFAULT_USERNAME="default", DEFAULT_PASSWORD="validation-password",
         SKIP_IMPORT="true", DISABLE_MUSICBRAINZ="true", DISABLE_DEEZER="true",
         DISABLE_COVER_ART_ARCHIVE="true", LOG_LEVEL="warn").items()})
     with (directory / "server.log").open("w") as log:

@@ -10,6 +10,12 @@
   {{with .AccountPage}}
     {{if not .Card}}{{template "admin/message" (msg "success" "account-notice" .Notice)}}{{end}}
   {{end}}
+  {{/* ISSUE-275: a warning only; nothing is blocked while the default password is kept. */}}
+  {{if .DefaultPassword}}
+    <p class="account-warning" role="note" data-default-password-warning>
+      {{- tr "admin.account.default_password_warning" "This account still uses the default password. Change it in Account → Password." -}}
+    </p>
+  {{end}}
   <div class="account-grid">
     {{if eq .Tab "account"}}
       {{template "admin/card-profile-identity" .}}

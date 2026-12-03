@@ -261,8 +261,9 @@ func loadConfig(getenv func(string) string, version string) (*config, error) {
 	// never the upstream Koito contact (ISSUE-111). Format: "Name/version ( contact )".
 	cfg.userAgent = fmt.Sprintf("TuneTrail/%s ( %s )", version, ProjectURL)
 
+	// The first account matches the first profile address /default (ISSUE-275, ISSUE-269).
 	if getenv(DEFAULT_USERNAME_ENV) == "" {
-		cfg.defaultUsername = "admin"
+		cfg.defaultUsername = "default"
 	} else {
 		cfg.defaultUsername = getenv(DEFAULT_USERNAME_ENV)
 	}

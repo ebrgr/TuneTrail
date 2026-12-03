@@ -102,7 +102,7 @@ func (s *Sqlite) SaveUser(ctx context.Context, opts db.SaveUserOpts) (*models.Us
 	if err != nil {
 		return nil, err
 	}
-	if err = insertAccountProfile(ctx, tx, id64, strings.ToLower(opts.Username)); err != nil {
+	if err = insertAccountProfile(ctx, tx, id64, strings.ToLower(opts.Username), "default"); err != nil {
 		return nil, err
 	}
 	if err = tx.Commit(); err != nil {

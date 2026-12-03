@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/ebrgr/TuneTrail/engine/middleware"
+	"github.com/ebrgr/TuneTrail/internal/admin"
 	"github.com/ebrgr/TuneTrail/internal/catalog"
 	"github.com/ebrgr/TuneTrail/internal/cfg"
 	"github.com/ebrgr/TuneTrail/internal/db"
@@ -152,6 +153,11 @@ func Run(
 		return fmt.Errorf("count startup accounts: %w", err)
 	}
 	if userCount < 1 {
+		// A fresh database refuses a configured identity that breaks the profile address rules
+		// instead of creating an account outside them (ISSUE-275). Existing databases skip this.
+		if err := validateDefaultAccount(cfg.DefaultUsername(), cfg.DefaultPassword()); err != nil {
+			return err
+		}
 		apikey, err := utils.GenerateRandomString(48)
 		if err != nil {
 			return err
@@ -170,6 +176,10 @@ func Run(
 	}
 	if administrator == nil {
 		l.Error().Msg("Engine: Accounts exist without an administrator; operator must recover access locally")
+	} else if usesDefaultPassword(administrator.Password) {
+		// Warn only, never force a change (ISSUE-275, decision-019).
+		admin.MarkDefaultPassword(administrator.ID)
+		l.Warn().Msgf("Engine: Administrator '%s' still uses the default password; change it in Account settings", administrator.Username)
 	}
 
 	if cfg.ForceTZ() != nil {

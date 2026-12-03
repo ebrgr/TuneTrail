@@ -63,7 +63,7 @@ class Forms:
         return csrf(self.request('GET', path)[0])
     def login(self, next_path='/admin', password=PASSWORD):
         token = self.token('/admin?next=' + urllib.parse.quote(next_path, safe=''))
-        _, headers = self.request('POST', '/admin/login', {'csrf_token': token, 'username':'validation-admin', 'password':password, 'next':next_path}, expected=303)
+        _, headers = self.request('POST', '/admin/login', {'csrf_token': token, 'username':self.server.admin_username(), 'password':password, 'next':next_path}, expected=303)
         assert headers['Location'] == next_path
 
 @contextlib.contextmanager
@@ -83,7 +83,7 @@ def relay_server():
 def validate(server):
     f = Forms(server)
     token = f.token()
-    f.request('POST','/admin/login',{'username':'validation-admin','password':PASSWORD},expected=403)
+    f.request('POST','/admin/login',{'username':'default','password':PASSWORD},expected=403)
     # ISSUE-126: the signed-in administrator's own profile lives at /account/profile.
     f.login('/account')
     token=f.token('/account')
@@ -216,10 +216,10 @@ def rate_limit(binary,root,html_first):
         server.start();f=Forms(server);token=f.token()
         order=['html']*6+['json']*4 if html_first else ['json']*4+['html']*6
         for mode in order:
-            if mode=='html':f.request('POST','/admin/login',{'csrf_token':token,'username':'validation-admin','password':'wrong-password'},expected=401)
-            else:server.request('POST',WEB+'/login',{'username':'validation-admin','password':'wrong-password'},expected=401)
-        f.request('POST','/admin/login',{'csrf_token':token,'username':'validation-admin','password':'wrong-password'},expected=429)
-        req=urllib.request.Request(server.origin+WEB+'/login',json.dumps({'username':'validation-admin','password':'wrong-password'}).encode(),{'Content-Type':'application/json'},method='POST')
+            if mode=='html':f.request('POST','/admin/login',{'csrf_token':token,'username':'default','password':'wrong-password'},expected=401)
+            else:server.request('POST',WEB+'/login',{'username':'default','password':'wrong-password'},expected=401)
+        f.request('POST','/admin/login',{'csrf_token':token,'username':'default','password':'wrong-password'},expected=429)
+        req=urllib.request.Request(server.origin+WEB+'/login',json.dumps({'username':'default','password':'wrong-password'}).encode(),{'Content-Type':'application/json'},method='POST')
         try:response=urllib.request.urlopen(req)
         except urllib.error.HTTPError as e:response=e
         with response:assert response.status==429;assert 'no-store' in response.headers.get('Cache-Control','')

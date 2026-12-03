@@ -211,13 +211,13 @@ If the environment variable is defined without **and** with the suffix at the sa
 
 ##### TUNETRAIL_DEFAULT_USERNAME
 
-- Default: `admin`
-- Description: The username for the user that is created on first startup. Only applies when running Koito for the first time.
+- Default: `default`
+- Description: The username for the administrator created on first startup, when the database has no accounts. The first profile gets the same address (`/default` by default). The value must be a valid profile address: 1 to 64 lowercase letters, digits and single hyphens, and not a reserved word such as `admin`. An invalid value stops the first startup with a message. Existing databases are not changed.
 
 ##### TUNETRAIL_DEFAULT_PASSWORD
 
 - Default: `changeme`
-- Description: The password for the user that is created on first startup. Only applies when running Koito for the first time.
+- Description: The password for the administrator created on first startup (8 to 72 characters). Only applies when the database has no accounts. Change it after the first sign-in: while the account keeps this password, the Account page and the startup log show a warning.
 
 ##### TUNETRAIL_DEFAULT_THEME
 

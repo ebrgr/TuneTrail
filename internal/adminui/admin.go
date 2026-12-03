@@ -148,6 +148,8 @@ type view struct {
 	Rules                       *rulesPage
 	RedeemUsername, RedeemField string
 	RedeemSession               string
+	// DefaultPassword shows a non-blocking warning while the own account keeps the default password (ISSUE-275).
+	DefaultPassword bool
 	// ISSUE-126: shared account shell. Tab is the current tab, Context is true only while a
 	// root operates another account, and Rows feeds the root accounts list.
 	Tab     string

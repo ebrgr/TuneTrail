@@ -43,7 +43,7 @@ func getTestGetenv() func(string) string {
 		case cfg.DEFAULT_PASSWORD_ENV:
 			return "testuser123"
 		case cfg.DEFAULT_USERNAME_ENV:
-			return "test"
+			return "default" // ISSUE-275: the fresh-install username, equal to the /default profile
 		case cfg.CONFIG_DIR_ENV:
 			return dir
 		case cfg.LISTEN_PORT_ENV:

@@ -34,15 +34,16 @@ func identifierCandidate(base string, maxLength, attempt int) string {
 	return base + suffix
 }
 
-// insertAccountProfile replaces the retired trigger and avoids occupied public slugs.
-func insertAccountProfile(ctx context.Context, tx *sql.Tx, id int64, username string) error {
+// insertAccountProfile replaces the retired trigger and avoids occupied public slugs. first is the
+// address of the first profile: "default", or the bootstrap username so username = address (ISSUE-275).
+func insertAccountProfile(ctx context.Context, tx *sql.Tx, id int64, username, first string) error {
 	var occupied bool
 	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM listening_profiles)`).Scan(&occupied); err != nil {
 		return err
 	}
 	base := fmt.Sprintf("user-%d", id)
 	if !occupied {
-		base = "default"
+		base = first
 	}
 	for attempt := 1; attempt <= 9; attempt++ {
 		slug := identifierCandidate(base, 64, attempt)
@@ -61,6 +62,10 @@ func insertAccountProfile(ctx context.Context, tx *sql.Tx, id int64, username st
 	}
 	return db.ErrConflict
 }
+
+// schemaReservedSlugs mirrors the listening_profiles slug CHECK of the frozen schema (ISSUE-275).
+var schemaReservedSlugs = map[string]bool{"admin": true, "apis": true, "image": true, "public": true, "artist": true,
+	"album": true, "track": true, "chart": true, "listens": true, "rewind": true, "theme-helper": true}
 
 // insertPendingAccount creates the login of a new profile: the username is its slug (ISSUE-269).
 // A taken username refuses the pair instead of receiving a different name.
@@ -103,7 +108,13 @@ func (s *Sqlite) BootstrapAdministrator(ctx context.Context, opts db.BootstrapAd
 	if err != nil {
 		return false, err
 	}
-	if err = insertAccountProfile(ctx, tx, id, username); err != nil {
+	// The engine refuses a username that is not a valid address before this point (ISSUE-275);
+	// callers that bypass it, such as tests, keep the historical "default" address.
+	first := "default"
+	if validSlug(username) && !schemaReservedSlugs[username] {
+		first = username
+	}
+	if err = insertAccountProfile(ctx, tx, id, username, first); err != nil {
 		return false, err
 	}
 	_, err = tx.ExecContext(ctx, `INSERT INTO api_keys(key,user_id,profile_id,label,created_at) SELECT ?,?,id,'Default',unixepoch() FROM listening_profiles WHERE user_id=?`, opts.APIKey, id, id)

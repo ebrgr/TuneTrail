@@ -86,7 +86,7 @@ func TestBootstrapOriginalV2Defaults(t *testing.T) {
 				execSQL(t, s, `INSERT INTO users(id,username,role,password) VALUES(9,'existing','admin',X'01')`)
 			}
 			require.NoError(t, cfg.Load(func(string) string { return "" }, "test"))
-			require.Equal(t, "admin", cfg.DefaultUsername())
+			require.Equal(t, "default", cfg.DefaultUsername())
 			require.Equal(t, "changeme", cfg.DefaultPassword())
 			path, err := bootstrap(filepath.Dir(source), true)
 			require.NoError(t, err)
@@ -100,15 +100,34 @@ func TestBootstrapOriginalV2Defaults(t *testing.T) {
 			require.Equal(t, 1, scalar(t, upgraded, `SELECT COUNT(*) FROM users`))
 			require.NoError(t, checkDatabase(conn))
 			if !existing {
-				u, err := upgraded.GetUserByUsername(context.Background(), "admin")
+				// ISSUE-275: the first account is "default", the same as its profile address.
+				u, err := upgraded.GetUserByUsername(context.Background(), "default")
 				require.NoError(t, err)
 				require.Equal(t, models.UserRoleAdmin, u.Role)
 				require.Equal(t, "active", u.Status)
 				require.NoError(t, bcrypt.CompareHashAndPassword(u.Password, []byte("changeme")))
 				require.Equal(t, 1, scalar(t, upgraded, `SELECT COUNT(*) FROM api_keys k JOIN listening_profiles p ON p.id=k.profile_id WHERE p.user_id=1 AND k.label='Default'`))
+				require.Equal(t, 1, scalar(t, upgraded, `SELECT COUNT(*) FROM listening_profiles WHERE user_id=1 AND slug='default'`))
+			} else {
+				// An existing database keeps its only account and creates no "default" user (ISSUE-275).
+				require.Equal(t, 1, scalar(t, upgraded, `SELECT COUNT(*) FROM users WHERE username='existing'`))
 			}
 		})
 	}
+}
+
+// TestBootstrapUsernameOverride275 gives the first profile the overridden username as its address.
+func TestBootstrapUsernameOverride275(t *testing.T) {
+	path, err := bootstrap(t.TempDir(), true)
+	require.NoError(t, err)
+	conn, err := openExisting(path)
+	require.NoError(t, err)
+	defer conn.Close()
+	s := &Sqlite{db: conn}
+	created, err := s.BootstrapAdministrator(context.Background(), db.BootstrapAdminOpts{Username: "maria", Password: "secret-pass", APIKey: "k"})
+	require.NoError(t, err)
+	require.True(t, created)
+	require.Equal(t, 1, scalar(t, s, `SELECT COUNT(*) FROM listening_profiles p JOIN users u ON u.id=p.user_id WHERE u.username='maria' AND p.slug='maria'`))
 }
 
 // TestConcurrentAccountMutations serializes bootstrap and deletion through SQLite write locks.

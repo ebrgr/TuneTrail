@@ -148,7 +148,9 @@ func (h *Handler) renderProfileTab(w http.ResponseWriter, r *http.Request, id ad
 		st.Notice = h.takeNotice(id.SessionID, profile.ID, locale)
 	}
 	v := view{User: id.User, CSRF: token, Submission: ticket, Profile: profile, Tab: tab, Section: "account",
-		Tabs: webassets.AccountTabs(self, profile.ID, tab), Context: !self, AccountPage: &st}
+		Tabs: webassets.AccountTabs(self, profile.ID, tab), Context: !self, AccountPage: &st,
+		// Only the session's own account sees the default-password warning (ISSUE-275).
+		DefaultPassword: self && admin.DefaultPasswordInUse(id.User.ID)}
 	switch tab {
 	case webassets.TabKeys:
 		v.Keys, err = admin.Keys(r.Context(), h.store, id.User, profile.ID, profile.Slug)

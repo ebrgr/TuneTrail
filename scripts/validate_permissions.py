@@ -69,7 +69,7 @@ def run_mode(binary, root, mode):
     try:
         server.start()
         c = Client(server)
-        raw = json.dumps({'username': 'validation-admin', 'password': PASSWORD}).encode()
+        raw = json.dumps({'username': 'default', 'password': PASSWORD}).encode()
         status, headers, _ = c.request('POST', WEB+'/login', data=raw, headers={'Content-Type':'application/json'})
         expect(status, 204, 'login')
         admin_cookie = headers['Set-Cookie'].split(';', 1)[0]

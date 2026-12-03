@@ -176,7 +176,8 @@ disable_cover_art_archive=true
 			t.Fatalf("API key POST was accepted: %s %d", endpoint, denied.StatusCode)
 		}
 	}
-	code, _, headers := call("POST", "/admin/login", url.Values{"csrf_token": {extract(login, "csrf_token")}, "username": {"admin"}, "password": {"fixture-only"}, "next": {"/admin/settings"}}, "")
+	// ISSUE-275: a fresh installation signs in as "default".
+	code, _, headers := call("POST", "/admin/login", url.Values{"csrf_token": {extract(login, "csrf_token")}, "username": {"default"}, "password": {"fixture-only"}, "next": {"/admin/settings"}}, "")
 	if code != http.StatusSeeOther || headers.Get("Location") != "/admin/settings" {
 		t.Fatalf("login status %d", code)
 	}

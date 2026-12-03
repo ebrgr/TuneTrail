@@ -51,6 +51,19 @@ When the build is finished, you can run the executable at the root of the direct
 
 Then, navigate your browser to `localhost:4110` to enter your Koito instance.
 
+## First sign-in
+
+On a new database, the first startup creates the administrator `default` with the
+password `changeme`, and its profile at `/default`. Sign in at `/login` with these
+values. To use other values, set `TUNETRAIL_DEFAULT_USERNAME` and
+`TUNETRAIL_DEFAULT_PASSWORD` before the first startup (see
+[Configuration](/reference/configuration)).
+
+:::caution
+Change the default password in **Account → Password** after the first sign-in.
+Until you do, the Account page shows a warning.
+:::
+
 ## Listening profiles and upgrades
 
 The directory at `/` lists profiles. Sign in at `/login` to manage your
