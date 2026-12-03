@@ -1,9 +1,6 @@
 package admin
 
-import (
-	"sync/atomic"
-	"unicode/utf8"
-)
+import "sync/atomic"
 
 // defaultPasswordUser holds the ID of the account still using the configured default password
 // (ISSUE-275), or 0. It is set once at startup and cleared when that account changes its password,
@@ -22,7 +19,6 @@ func DefaultPasswordInUse(id int32) bool {
 // clearDefaultPassword drops the warning once account id saves a new password (ISSUE-275).
 func clearDefaultPassword(id int32) { defaultPasswordUser.CompareAndSwap(int64(id), 0) }
 
-// ValidPassword applies the account password limits to a configured value (ISSUE-275).
-func ValidPassword(password string) bool {
-	return utf8.RuneCountInString(password) >= 8 && len(password) <= 72
-}
+// ValidPassword applies the account password limits to a configured value (ISSUE-275); it reuses
+// validAccountPassword so the bootstrap and the Account page cannot drift apart.
+func ValidPassword(password string) bool { return validAccountPassword(password) }
