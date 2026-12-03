@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.134] - 2026-12-03
+
 ### Added
 
 - Metadata rules can use a regular expression, to remove text that varies such as `- Remastered 2011` or `(Super Deluxe Edition)` from new player listens; the guide shows ready-made rules for remaster and deluxe editions. Past listens keep their text. The upgrade rebuilds the rules table (schema version 5) and keeps every rule (ISSUE-137)
