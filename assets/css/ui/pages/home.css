@@ -220,6 +220,18 @@
   max-width:100%;
   overflow-wrap:anywhere;
 }
+/* Colored comparison labels keep direction in text, independently of color. */
+.home-kpi-value>.home-kpi-change {
+  padding:var(--space-1) var(--space-2);
+  border:1px solid var(--home-change-color);
+  border-radius:var(--radius-sm);
+  background:color-mix(in srgb,var(--home-change-color) 20%,var(--color-bg-secondary));
+  color:var(--color-fg);
+  font-weight:600;
+  line-height:1.5;
+}
+.home-kpi-change-more { --home-change-color:var(--color-success); }
+.home-kpi-change-less { --home-change-color:var(--color-info); }
 .home-playing { display:flex; align-items:center; gap:var(--space-3); padding:var(--space-4); width:100%; }
 .home-playing>div { min-width:0; }
 .home-playing .media { margin-top:var(--space-3); }

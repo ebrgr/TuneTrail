@@ -181,8 +181,11 @@
               <div class="home-kpi-value">
                 <strong>{{if eq .Key "average"}}{{decimal .Average}}{{else}}{{number .Value}}{{end}}</strong>
                 {{if eq .Direction "same"}}<span>{{tr "home.change.same" "Same"}}</span>
-                {{else if eq .Direction "more"}}<span>↑ {{tr1 "home.change.more" "{{.N}}% More" "N" .Change}}</span>
-                {{else if eq .Direction "less"}}<span>↓ {{tr1 "home.change.less" "{{.N}}% Less" "N" .Change}}</span>{{end}}
+                {{else if eq .Direction "more"}}
+                  <span class="home-kpi-change home-kpi-change-more">↑ {{tr1 "home.change.more" "{{.N}}% More" "N" .Change}}</span>
+                {{else if eq .Direction "less"}}
+                  <span class="home-kpi-change home-kpi-change-less">↓ {{tr1 "home.change.less" "{{.N}}% Less" "N" .Change}}</span>
+                {{end}}
               </div>
               {{if not .Date.IsZero}}<time datetime="{{.Date.Format "2006-01-02"}}">{{date .Date}}</time>{{end}}
               {{if .Compare}}
