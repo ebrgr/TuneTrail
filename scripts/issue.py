@@ -31,7 +31,9 @@ def read_prefix():
     # Task IDs follow Backlog.md's task_prefix (e.g. "issue" -> ISSUE-060).
     config = ROOT / "backlog/config.yml"
     match = re.search(r'^task_prefix:\s*["\']?([A-Za-z]+)', config.read_text(), re.M) if config.exists() else None
-    return (match[1] if match else "task").lower()
+    # backlog/ is local-only (ISSUE-276), so a fresh worktree may lack config.yml;
+    # fall back to the project's own prefix instead of Backlog.md's generic "task".
+    return (match[1] if match else "issue").lower()
 
 
 PREFIX = read_prefix()
