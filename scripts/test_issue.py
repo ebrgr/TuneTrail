@@ -86,6 +86,8 @@ class PublishTests(unittest.TestCase):
             p.parent.mkdir(parents=True, exist_ok=True)
             p.write_text("".join(place.replace("@", "0.7").rstrip("\n") + "\n" for place in places))
         (self.root / "CHANGELOG.md").write_text("# Changelog\n\n## [Unreleased]\n\n- Visible fix (ISSUE-001).\n")
+        # backlog/ is untracked (ISSUE-276); the ignore rule mirrors the project's.
+        (self.root / ".gitignore").write_text("/backlog/\n")
         (self.root / "backlog").mkdir()
         (self.root / "backlog/config.yml").write_text(f'task_prefix: "{self.prefix}"\n')
         self.task("Done", "Aceite: aprovada.")
@@ -118,21 +120,13 @@ class PublishTests(unittest.TestCase):
         result = self.publish()
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
         self.assertEqual(self.git("rev-parse", "--abbrev-ref", "HEAD"), "main")
-        self.assertEqual(self.git("log", "-1", "--format=%s"), f"{self.ref}: Publica versão 0.8")
+        self.assertEqual(self.git("log", "-1", "--format=%s"), f"{self.ref}: Publish version 0.8")
         self.assertEqual(self.git("describe", "--tags"), "v0.8")
         self.assertEqual((self.root / "internal/version/VERSION").read_text(), "0.8\n")
         self.assertIn("## [0.8] - ", (self.root / "CHANGELOG.md").read_text())
         self.assertIn("Publicação: versão 0.8", next((self.root / "backlog/tasks").iterdir()).read_text())
         self.assertEqual(self.git("branch", "--list", f"fix/{self.prefix}-001-teste"), "")
         self.assertEqual(self.git("status", "--porcelain"), "")
-
-    def test_commits_pending_task_record_before_publishing(self):
-        self.git("checkout", "-q", "main")
-        self.task("Done", "Aceite: aprovada depois.")
-        result = self.publish()
-        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
-        subjects = self.git("log", "--format=%s", "-3").splitlines()
-        self.assertEqual(subjects[:2], [f"{self.ref}: Publica versão 0.8", f"{self.ref}: Registra aceite"])
 
     def test_dry_run_changes_nothing(self):
         head = self.git("rev-parse", "HEAD")
@@ -159,6 +153,9 @@ opt = lambda name: a[a.index(name) + 1]
 if a[:2] == ["worktree", "create"]:
     path = opt("--repo")[5:] + "-wt-" + opt("--name")
     subprocess.run(["git", "worktree", "add", "-q", "-b", opt("--branch"), path, opt("--base-branch")], check=True)
+    # Like scripts/orca-setup.sh: the untracked backlog/ is linked from the main checkout.
+    import os
+    os.symlink(opt("--repo")[5:] + "/backlog", path + "/backlog")
 elif a[:2] == ["worktree", "rm"]:
     subprocess.run(["git", "worktree", "remove", opt("--worktree")[5:]], check=True)
 print("{}")
@@ -192,67 +189,20 @@ print("{}")
         self.assertIn("mudanças não commitadas", result.stderr)
         self.assertEqual(self.git("tag"), "")
 
-    def stale_main(self):
-        # ISSUE-144 scenario: main keeps the task as Aberta (as at branch time) while the branch
-        # later records the acceptance. Rebuild the base commit as Aberta and rebase the branch on it.
-        branch = f"fix/{self.prefix}-001-teste"
-        self.git("checkout", "-q", "main")
-        old_base = self.git("rev-parse", "HEAD")
-        self.task("Aberta", "")
-        self.git("commit", "-qa", "--amend", "-m", "base")
-        self.git("checkout", "-q", branch)
-        self.git("rebase", "-q", "--onto", "main", old_base)
-        self.task("Done", "Aceite: aprovada na branch.")
-        return branch
-
-    def test_publish_reads_acceptance_committed_on_the_branch(self):
-        self.stale_main()
-        self.git("commit", "-qam", f"{self.ref}: Registra aceite")
-        self.git("checkout", "-q", "main")
-        result = self.publish()
-        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
-        self.assertEqual(self.git("describe", "--tags"), "v0.8")
-
-    def test_publish_reads_acceptance_from_the_worktree(self):
-        self.fake_orca()
-        branch = self.stale_main()
-        self.git("commit", "-qam", f"{self.ref}: Registra aceite")
-        self.git("checkout", "-q", "main")
-        wt = str(self.root) + "-wt-accept"
-        self.git("worktree", "add", "-q", wt, branch)
-        self.addCleanup(lambda: subprocess.run(["git", "worktree", "remove", "--force", wt], cwd=self.root, capture_output=True))
-        result = self.publish()
-        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
-        self.assertEqual(self.git("describe", "--tags"), "v0.8")
-
-    def test_publish_commits_uncommitted_acceptance_inside_the_worktree(self):
-        self.fake_orca()
-        branch = self.stale_main()
-        self.git("stash", "-q")
-        self.git("checkout", "-q", "main")
-        wt = str(self.root) + "-wt-pending"
-        self.git("worktree", "add", "-q", wt, branch)
-        self.addCleanup(lambda: subprocess.run(["git", "worktree", "remove", "--force", wt], cwd=self.root, capture_output=True))
-        subprocess.run(["git", "stash", "pop", "-q"], cwd=wt, check=True)
-        result = self.publish()
-        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
-        self.assertIn(f"{self.ref}: Registra aceite", self.git("log", "--format=%s", "-6"))
-
     def test_worktree_starts_task_in_its_own_checkout(self):
         self.fake_orca()
         self.git("checkout", "-q", "main")
         self.git("branch", "-D", f"fix/{self.prefix}-001-teste")
         self.task("Aberta", "")
-        self.git("commit", "-qam", "reopen")
         result = subprocess.run([sys.executable, "scripts/issue.py", "worktree", "1"], cwd=self.root, env=self.env,
                                 capture_output=True, text=True)
         wt = Path(str(self.root) + "-wt-" + f"{self.prefix}-001")
         self.addCleanup(lambda: subprocess.run(["git", "worktree", "remove", "--force", str(wt)], cwd=self.root, capture_output=True))
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
         self.assertEqual(self.git("rev-parse", "--abbrev-ref", "HEAD"), "main", "main checkout untouched")
-        record = next((wt / "backlog/tasks").iterdir()).read_text()
-        self.assertIn("status: Em andamento", record)
-        self.assertNotIn("Em andamento", next((self.root / "backlog/tasks").iterdir()).read_text())
+        # One shared record: the worktree edits the main checkout's file through the link.
+        self.assertTrue((wt / "backlog").is_symlink())
+        self.assertIn("status: Em andamento", next((self.root / "backlog/tasks").iterdir()).read_text())
 
     def assertRejected(self, needle):
         head = self.git("rev-parse", "HEAD")

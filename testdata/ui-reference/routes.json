@@ -1,0 +1,312 @@
+[
+  {
+    "Name": "admin/account",
+    "Route": "/account",
+    "Status": 200
+  },
+  {
+    "Name": "admin/album",
+    "Route": "/alpha/manage/album/1",
+    "Status": 200
+  },
+  {
+    "Name": "admin/artist",
+    "Route": "/alpha/manage/artist/1",
+    "Status": 200
+  },
+  {
+    "Name": "admin/delete",
+    "Route": "/admin/profile/1/delete-review",
+    "Status": 200
+  },
+  {
+    "Name": "admin/ingest-health",
+    "Route": "/admin/health?profile=1",
+    "Status": 200
+  },
+  {
+    "Name": "admin/ingest-health-pt-BR",
+    "Route": "/admin/health?profile=1",
+    "Status": 200
+  },
+  {
+    "Name": "admin/listen",
+    "Route": "/alpha/manage/track/1/listen?listen_at=1714564800\u0026tz=UTC",
+    "Status": 200
+  },
+  {
+    "Name": "admin/login",
+    "Route": "/admin",
+    "Status": 200
+  },
+  {
+    "Name": "admin/merge",
+    "Route": "/alpha/manage/track/1/review?action=merge\u0026to=2",
+    "Status": 200
+  },
+  {
+    "Name": "admin/metadata-album-pt-BR",
+    "Route": "/alpha/manage/album/1/descriptive",
+    "Status": 200
+  },
+  {
+    "Name": "admin/metadata-artist-pt-BR",
+    "Route": "/alpha/manage/artist/1/descriptive",
+    "Status": 200
+  },
+  {
+    "Name": "admin/metadata-track-pt-BR",
+    "Route": "/alpha/manage/track/1/descriptive",
+    "Status": 200
+  },
+  {
+    "Name": "admin/profiles",
+    "Route": "/admin?profile=1",
+    "Status": 200
+  },
+  {
+    "Name": "admin/settings",
+    "Route": "/admin/settings",
+    "Status": 200
+  },
+  {
+    "Name": "admin/settings-enrichment",
+    "Route": "/admin/settings/enrichment",
+    "Status": 200
+  },
+  {
+    "Name": "admin/settings-enrichment-pt-BR",
+    "Route": "/admin/settings/enrichment",
+    "Status": 200
+  },
+  {
+    "Name": "admin/sign-out",
+    "Route": "/admin/sign-out",
+    "Status": 200
+  },
+  {
+    "Name": "admin/track",
+    "Route": "/alpha/manage/track/1",
+    "Status": 200
+  },
+  {
+    "Name": "preview/home",
+    "Route": "/demo?period=all_time",
+    "Status": 200
+  },
+  {
+    "Name": "preview/profiles",
+    "Route": "/",
+    "Status": 200
+  },
+  {
+    "Name": "public/album",
+    "Route": "/alpha/album/1?tz=UTC",
+    "Status": 200
+  },
+  {
+    "Name": "public/album-pt-BR",
+    "Route": "/alpha/album/1",
+    "Status": 200
+  },
+  {
+    "Name": "public/albums",
+    "Route": "/alpha/chart/top/albums?period=all_time\u0026tz=UTC",
+    "Status": 200
+  },
+  {
+    "Name": "public/albums-pt-BR",
+    "Route": "/alpha/chart/top/albums?period=all_time",
+    "Status": 200
+  },
+  {
+    "Name": "public/artist",
+    "Route": "/alpha/artist/1?tz=UTC",
+    "Status": 200
+  },
+  {
+    "Name": "public/artist-pt-BR",
+    "Route": "/alpha/artist/1",
+    "Status": 200
+  },
+  {
+    "Name": "public/artists",
+    "Route": "/alpha/chart/top/artists?period=all_time\u0026tz=UTC",
+    "Status": 200
+  },
+  {
+    "Name": "public/artists-pt-BR",
+    "Route": "/alpha/chart/top/artists?period=all_time",
+    "Status": 200
+  },
+  {
+    "Name": "public/countries",
+    "Route": "/alpha/chart/top/countries?period=all_time\u0026tz=UTC",
+    "Status": 200
+  },
+  {
+    "Name": "public/countries-pt-BR",
+    "Route": "/alpha/chart/top/countries?period=all_time",
+    "Status": 200
+  },
+  {
+    "Name": "public/decades",
+    "Route": "/alpha/chart/top/decades?period=all_time\u0026tz=UTC",
+    "Status": 200
+  },
+  {
+    "Name": "public/decades-pt-BR",
+    "Route": "/alpha/chart/top/decades?period=all_time",
+    "Status": 200
+  },
+  {
+    "Name": "public/disabled-albums-pt-BR",
+    "Route": "/alpha/chart/top/albums?period=all_time",
+    "Status": 200
+  },
+  {
+    "Name": "public/disabled-artists-pt-BR",
+    "Route": "/alpha/chart/top/artists?period=all_time",
+    "Status": 200
+  },
+  {
+    "Name": "public/disabled-countries-pt-BR",
+    "Route": "/alpha/chart/top/countries?period=all_time",
+    "Status": 200
+  },
+  {
+    "Name": "public/disabled-decades-pt-BR",
+    "Route": "/alpha/chart/top/decades?period=all_time",
+    "Status": 200
+  },
+  {
+    "Name": "public/disabled-genres-pt-BR",
+    "Route": "/alpha/chart/top/genres?period=all_time",
+    "Status": 200
+  },
+  {
+    "Name": "public/disabled-tracks-pt-BR",
+    "Route": "/alpha/chart/top/tracks?period=all_time",
+    "Status": 200
+  },
+  {
+    "Name": "public/empty",
+    "Route": "/empty?tz=UTC",
+    "Status": 200
+  },
+  {
+    "Name": "public/empty-albums-pt-BR",
+    "Route": "/empty/chart/top/albums?period=all_time",
+    "Status": 200
+  },
+  {
+    "Name": "public/empty-artists-pt-BR",
+    "Route": "/empty/chart/top/artists?period=all_time",
+    "Status": 200
+  },
+  {
+    "Name": "public/empty-countries-pt-BR",
+    "Route": "/empty/chart/top/countries?period=all_time",
+    "Status": 200
+  },
+  {
+    "Name": "public/empty-decades-pt-BR",
+    "Route": "/empty/chart/top/decades?period=all_time",
+    "Status": 200
+  },
+  {
+    "Name": "public/empty-genres-pt-BR",
+    "Route": "/empty/chart/top/genres?period=all_time",
+    "Status": 200
+  },
+  {
+    "Name": "public/empty-tracks-pt-BR",
+    "Route": "/empty/chart/top/tracks?period=all_time",
+    "Status": 200
+  },
+  {
+    "Name": "public/genres",
+    "Route": "/alpha/chart/top/genres?period=all_time\u0026tz=UTC",
+    "Status": 200
+  },
+  {
+    "Name": "public/genres-pt-BR",
+    "Route": "/alpha/chart/top/genres?period=all_time",
+    "Status": 200
+  },
+  {
+    "Name": "public/home",
+    "Route": "/alpha?period=all_time\u0026tz=UTC",
+    "Status": 200
+  },
+  {
+    "Name": "public/home-pt-BR",
+    "Route": "/alpha?period=all_time\u0026tz=America%2FSao_Paulo",
+    "Status": 200
+  },
+  {
+    "Name": "public/listens",
+    "Route": "/alpha/listens?period=all_time\u0026tz=UTC",
+    "Status": 200
+  },
+  {
+    "Name": "public/metadata-album-pt-BR",
+    "Route": "/alpha/album/1",
+    "Status": 200
+  },
+  {
+    "Name": "public/metadata-artist-pt-BR",
+    "Route": "/alpha/artist/1",
+    "Status": 200
+  },
+  {
+    "Name": "public/metadata-track-pt-BR",
+    "Route": "/alpha/track/1",
+    "Status": 200
+  },
+  {
+    "Name": "public/profiles",
+    "Route": "/",
+    "Status": 200
+  },
+  {
+    "Name": "public/rewind",
+    "Route": "/alpha/rewind?year=2024\u0026month=5\u0026tz=UTC",
+    "Status": 200
+  },
+  {
+    "Name": "public/rewind-year",
+    "Route": "/alpha/rewind?year=2024\u0026tz=UTC",
+    "Status": 200
+  },
+  {
+    "Name": "public/track",
+    "Route": "/alpha/track/1?tz=UTC",
+    "Status": 200
+  },
+  {
+    "Name": "public/track-pt-BR",
+    "Route": "/alpha/track/1",
+    "Status": 200
+  },
+  {
+    "Name": "public/tracks",
+    "Route": "/alpha/chart/top/tracks?period=all_time\u0026tz=UTC",
+    "Status": 200
+  },
+  {
+    "Name": "public/tracks-page2-pt-BR",
+    "Route": "/alpha/chart/top/tracks?period=all_time\u0026limit=1\u0026page=2",
+    "Status": 200
+  },
+  {
+    "Name": "public/tracks-pt-BR",
+    "Route": "/alpha/chart/top/tracks?period=all_time",
+    "Status": 200
+  },
+  {
+    "Name": "public/tracks-release-pt-BR",
+    "Route": "/alpha/chart/top/tracks?period=all_time\u0026group_by=release",
+    "Status": 200
+  }
+]

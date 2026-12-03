@@ -63,6 +63,7 @@ Nomes antigos dos scripts mantidos (ISSUE-063):
 só aceita tarefa Done com comentário de aceite, roda `make check`, incrementa a
 versão com `version.py`, cria a seção da versão no `CHANGELOG.md`, faz
 fast-forward no `main` e cria a tag; `DRY=1` simula e `PUSH=1` envia.
+Desde a ISSUE-276 o `backlog/` é só local: o registro da tarefa não é commitado, as worktrees o ligam ao checkout principal (`orca-setup.sh`) e a mensagem do commit de publicação é `ISSUE-NNN: Publish version X`.
 `make issue.test` testa o fluxo em repositórios descartáveis.
 
 ## Referência de interface (ISSUE-065)

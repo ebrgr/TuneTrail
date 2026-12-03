@@ -24,3 +24,6 @@ deploy/data/
 
 # Local graphify query cache (the graph itself lives outside the repository)
 /graphify-out/
+
+# backlog/ is local only since ISSUE-276 (never published to GitHub).
+/backlog/

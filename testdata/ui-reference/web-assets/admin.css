@@ -1,0 +1,765 @@
+/* Administration pages: loaded after ui.css, inside its pages layer. */
+/* Repeats ui.css's layer order so this sheet keeps the same cascade if ever loaded alone. */
+@layer reset, tokens, base, layout, components, pages, utilities;
+@layer pages {
+/* Administration shares the public shell's typography, theme variables and spacing. */
+
+/* Use the available viewport, with the navigation offset added at the desktop breakpoint. */
+.admin-shell {
+  min-height:100vh;
+  padding:var(--space-6) var(--space-4);
+}
+.admin-main {
+  width:100%;
+  min-width:0
+}
+
+/* Use the shared type scale at this reading size. */
+.admin-main h1 {
+  font-size:2.2rem;
+  margin:0 0 24px;
+  font-weight:600;
+  letter-spacing:-.025em
+}
+
+/* Use the shared type scale at this reading size. */
+.admin-main h2 {
+  font-size:1.5rem;
+  margin:0 0 18px
+}
+
+/* Use the shared type scale at this reading size. */
+.admin-main h3 {
+  font-size:1.25rem;
+  margin:32px 0 14px;
+  border-bottom:1px solid var(--color-bg-tertiary);
+  padding-bottom:8px
+}
+
+/* Apply shared spacing and surface tokens at this size. */
+.admin-main p {
+  margin:12px 0;
+  color:var(--color-fg-secondary)
+}
+
+/* Apply shared spacing and surface tokens at this size. */
+.admin-main section {
+  background:var(--color-bg-secondary);
+  border-radius:14px;
+  padding:28px;
+  margin:24px 0
+}
+
+/* Apply shared spacing and surface tokens at this size. */
+.admin-main form {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:end;
+  gap:14px;
+  margin:18px 0
+}
+
+/* Constrain this region without requiring a fixed layout width. */
+.admin-main label {
+  display:flex;
+  flex-direction:column;
+  gap:6px;
+  font-size:.95rem;
+  min-width:0;
+  flex:1 1 11.25rem
+}
+.admin-main label:has(input[type=checkbox]) {
+  flex-direction:row;
+  align-items:center;
+  flex-basis:100%;
+  gap:10px
+}
+.admin-main input:not([type=checkbox]),.admin-main select {
+  width:100%;
+  padding:10px 12px;
+  background:var(--color-bg);
+  border:1px solid var(--color-bg-tertiary);
+  border-radius:7px;
+  min-height:44px
+}
+.admin-main input[type=checkbox] {
+  accent-color:var(--color-primary);
+  width:18px;
+  height:18px;
+  flex-shrink:0
+}
+.admin-main button,.admin-main .admin-button {
+  display:inline-block;
+  background:var(--color-primary);
+  color:var(--color-bg);
+  font-weight:600;
+  line-height:1.2;
+  border-radius:7px;
+  padding:12px 18px;
+  min-height:44px
+}
+/* Share the primary and outlined action tones across native controls and links. */
+.admin-main :where(button, summary, a) {
+  --admin-hover:var(--color-bg-tertiary);
+  --admin-pressed:color-mix(in srgb,var(--color-bg-tertiary) 85%,var(--color-fg));
+  transition:background-color .1s;
+}
+.admin-main :where(button:not(.account-secondary,.close-dialog,.ingestion-health button), .admin-button) {
+  --admin-hover:color-mix(in srgb,var(--color-primary) 80%,var(--color-fg));
+  --admin-pressed:color-mix(in srgb,var(--color-primary) 60%,var(--color-fg));
+}
+.admin-main :where(a[aria-current=page]) {
+  --admin-hover:color-mix(in srgb,var(--color-bg-tertiary) 94%,var(--color-fg));
+}
+.admin-main :is(button,summary,a):not(:disabled):hover { background-color:var(--admin-hover); }
+.admin-main :is(button,summary,a):not(:disabled):active { background-color:var(--admin-pressed); }
+
+.admin-main button:disabled {
+  opacity:.6
+}
+.admin-main a {
+  color:var(--color-primary);
+  /* Administration links stay above AA contrast on every theme by mixing toward the text colour. */
+  color:color-mix(in srgb,var(--color-primary) 55%,var(--color-fg));
+  text-decoration:underline;
+  text-underline-offset:3px
+}
+.admin-main ul {
+  padding-left:22px;
+  list-style:disc;
+  margin:16px 0
+}
+.admin-main li {
+  margin:10px 0
+}
+.admin-main li form {
+  margin:8px 0
+}
+
+/* Apply shared spacing and surface tokens at this size. */
+.admin-main details {
+  margin:14px 0;
+  padding:14px 18px;
+  background:var(--color-bg-secondary);
+  border-radius:9px
+}
+.admin-main section details {
+  background:var(--color-bg)
+}
+.admin-main summary {
+  cursor:pointer;
+  font-weight:500
+}
+/* Keep long diagnostic values inside the profile card or listen dialog. */
+.ingestion-diagnostics {
+  overflow-wrap:anywhere
+}
+.admin-main code {
+  overflow-wrap:anywhere;
+  user-select:all
+}
+/* Messages (error, warning, success) have one component: .message in cards.css (ISSUE-128). */
+
+/* Constrain this region without requiring a fixed layout width. */
+.admin-sidebar {
+  position:fixed;
+  left:0;
+  top:0;
+  bottom:0;
+  width:clamp(3.625rem,6vw,4.75rem);
+  background:var(--color-bg-secondary);
+  display:flex;
+  align-items:center;
+  gap:18px;
+  padding:24px 10px;
+  flex-direction:column;
+  z-index:20;
+  border-right:1px solid var(--color-bg-tertiary)
+}
+
+/* Constrain this region without requiring a fixed layout width. */
+.admin-sidebar>a {
+  display:grid;
+  place-items:center;
+  width:44px;
+  height:44px;
+  font-size:1.7rem;
+  color:var(--color-fg-secondary);
+  border-radius:var(--radius-md)
+}
+.admin-sidebar>a[aria-current] {
+  color:var(--color-primary);
+  /* The current section keeps AA contrast on every theme by mixing toward the text colour. */
+  color:color-mix(in srgb,var(--color-primary) 55%,var(--color-fg));
+  background:var(--color-bg-tertiary)
+}
+.admin-sidebar>span {
+  flex:1
+}
+
+/* Use the shared type scale at this reading size. */
+.admin-footer {
+  margin-top: var(--space-8);
+  color:var(--color-fg-tertiary);
+  font-size:.85rem;
+  text-align:center
+}
+
+.admin-main [data-drop-active] {
+  outline:2px dashed var(--color-primary)
+}
+
+
+
+/* Apply shared spacing and surface tokens at this size. */
+.admin-sections{display:flex;flex-wrap:wrap;gap: var(--space-4);padding:14px 0}.admin-main :target{scroll-margin-top:24px}.admin-main h3{text-transform:none}
+/* Pearl's light background cannot be used as text on its blue primary colour. */
+html[data-theme="pearl"] .admin-main button,html[data-theme="pearl"] .admin-main .admin-button{color:var(--color-fg)}
+html[data-theme="pearl"] .admin-main a{color:#00538a}
+html[data-theme="pearl"] :focus-visible{outline-color:#00538a}
+
+/* ISSUE-071: keep administration and its footer clear of the mobile navigation dock. */
+body[data-admin-ui] { padding-bottom: var(--nav-bottom); }
+
+@media (min-width:40rem) {
+  body[data-admin-ui] { padding-bottom:0; }
+  .admin-shell { margin-inline-start:var(--nav-width); padding:var(--space-8) var(--space-7); }
+}
+/* ISSUE-156: the profile header shares the single navigation offset. */
+@media(min-width:40rem) {
+  body > .profile-header { width: auto; margin-left: var(--nav-width); }
+}
+
+/* Server configuration reuses the administrative shell and stacks field state clearly. */
+.admin-main .server-settings-form {
+  display:block
+}
+.admin-main .server-setting {
+  margin:14px 0;
+  padding:20px
+}
+.admin-main .server-setting label {
+  font-weight:600;
+  display:block
+}
+
+/* Constrain this region without requiring a fixed layout width. */
+.admin-main .server-setting input,.admin-main .server-setting select {
+  max-width:42rem;
+  margin-top: var(--space-2)
+}
+
+/* Let columns adapt to the available reading space. */
+.server-setting-state {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(12rem,1fr));
+  gap:10px;
+  margin-top: var(--space-3)
+}
+.server-setting-state div {
+  min-width:0
+}
+.server-setting-state dt {
+  font-size:.8rem;
+  color:var(--color-fg-secondary)
+}
+.server-setting-state dd {
+  margin:3px 0;
+  overflow-wrap:anywhere
+}
+.server-setting-override {
+  font-weight:600
+}
+
+/* Apply shared spacing and surface tokens at this size. */
+.server-settings-actions {
+  display:flex;
+  flex-wrap:wrap;
+  gap: var(--space-3);
+  margin:20px 0
+}
+
+/* Administrative backgrounds also need the shared inset arrow. */
+
+/* Apply shared spacing and surface tokens at this size. */
+.admin-main select:not([multiple]):not([size]) {
+  background-image: var(--select-arrow);
+  background-position: calc(100% - 20px) center, calc(100% - 15px) center;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+  padding-right: 2.5rem;
+}
+@media (forced-colors: active) {
+  .admin-main select:not([multiple]):not([size]) { background-image: none; }
+}
+/* Deprecated KOITO_* override on the settings page (ISSUE-111). The notice uses the
+   theme's warning colour: border at least 3:1 and a 12% tint behind the text. The red
+   mark mixes 35% of the text colour so it stays at least 4.5:1 on that tint in every
+   palette (worst: rosebud 4.78); without color-mix the plain colours are used. */
+.server-setting-override-deprecated {
+  border:1px solid var(--color-warning);
+  border-left-width:4px;
+  border-radius:.5rem;
+  padding:.6rem .8rem;
+  background:var(--color-bg);
+  background:color-mix(in srgb,var(--color-warning) 12%,var(--color-bg))
+}
+.setting-deprecated{color:var(--color-error);color:color-mix(in srgb,var(--color-error) 65%,var(--color-fg));font-weight:700;letter-spacing:.03em}
+}
+/* The generic focus ring used to lose to ui.css's :is(a,button,input,select,textarea):focus-visible
+   by specificity; it stays in the base layer so that comparison is unchanged. */
+@layer base {
+:focus-visible {
+  outline:2px solid var(--color-primary);
+  outline-offset:4px
+}
+
+}
+@layer pages {
+/* ISSUE-069: adapt to available space before expanding at the shared breakpoints. */
+
+/* Apply shared spacing and surface tokens at this size. */
+.admin-main form { flex-direction:column; align-items:stretch; }
+
+/* Constrain this region without requiring a fixed layout width. */
+.admin-main label { flex:initial; width:100%; }
+
+/* Apply shared spacing and surface tokens at this size. */
+.admin-main p { overflow-wrap:anywhere; }
+
+/* Use the shared type scale at this reading size. */
+.admin-main h1 { font-size:var(--step-4); }
+
+/* Use the shared type scale at this reading size. */
+.admin-main h2 { font-size:var(--step-2); }
+
+/* Apply shared spacing and surface tokens at this size. */
+.admin-main section { padding:var(--space-4); border-radius:var(--radius-lg); }
+@media(min-width:40rem) {
+
+/* Apply shared spacing and surface tokens at this size. */
+  .admin-main form { flex-direction:row; align-items:end; }
+
+/* Constrain this region without requiring a fixed layout width. */
+  .admin-main label { flex:1 1 11rem; width:auto; }
+}
+
+}
+/* ISSUE-125: account cards and the token redemption form. Only theme tokens and the shared
+   states are used: global a:hover, the global :focus-visible ring (not redefined here),
+   the outlined-button look of button.large-button and the .admin-sections hover fill. */
+@layer pages {
+.admin-main .account-grid { display:grid; gap:var(--space-4); grid-template-columns:minmax(0,1fr); }
+.admin-main .account-card {
+  margin:0; padding:var(--space-4);
+  background:var(--color-bg-secondary);
+  border:1px solid var(--color-bg-tertiary);
+  border-radius:var(--radius-md);
+}
+.admin-main .account-card[aria-busy=true] { opacity:.6; }
+.admin-main .account-card h2 { font-size:1.25rem; margin:0 0 var(--space-2); }
+.admin-main .account-form { display:flex; flex-direction:column; align-items:stretch; gap:var(--space-3); margin:var(--space-3) 0 0; }
+.admin-main .account-form label { flex:0 0 auto; }
+.admin-main .form-help { color:var(--color-fg-secondary); font-size:.875rem; margin-top:calc(var(--space-2) * -1); }
+.admin-main .account-form input:disabled { opacity:.6; }
+.admin-main .account-form input[aria-invalid=true] { border-color:var(--color-error); }
+/* Primary action: the standard administration button, with hover and pressed tones derived
+   from its own token mixed with the text colour (no new colour). */
+.admin-main .account-action { align-self:flex-start; }
+.admin-main .account-action:disabled { opacity:.6; cursor:not-allowed; }
+/* ISSUE-268: the relay buttons share one wrapping row. */
+.admin-main .account-actions { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-2); }
+.admin-main .account-actions .account-secondary { margin-top:0; }
+.admin-main .account-warning {
+  margin:var(--space-3) 0 0; padding:var(--space-3);
+  border:1px solid var(--color-bg-tertiary); border-radius:var(--radius-md);
+  background:var(--color-bg); color:var(--color-fg);
+}
+/* Sign out is secondary: outlined like button.large-button, filled like .admin-sections a on hover. */
+.admin-main .account-secondary {
+  display:inline-flex; align-items:center; min-height:44px; padding:10px 18px; margin-top:var(--space-2);
+  border:1px solid var(--color-bg-tertiary); border-radius:var(--radius-md);
+  background:var(--color-bg); text-decoration:none; transition:background-color .1s;
+}
+.admin-main .account-notice-links { display:flex; flex-wrap:wrap; gap:var(--space-2); margin:var(--space-2) 0 0; }
+.admin-main .account-notice-links .account-secondary { margin-top:0; }
+.admin-main .account-danger { border-style:dashed; }
+.admin-main .account-danger p { margin-bottom:0; }
+@media (min-width:40rem) {
+  .admin-main .account-card { padding:var(--space-5); }
+}
+@media (min-width:64rem) {
+  .admin-main .account-grid { grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; }
+  /* Give unpaired cards the whole row, including the card before a full-width danger zone. */
+  .admin-main :is(.account-grid,.account-rows,.settings-grid) > :last-child:nth-child(odd),
+  .admin-main .account-grid > :is(.account-danger, :nth-child(odd):has(+ .account-danger)) {
+    grid-column:1 / -1;
+  }
+}
+/* ISSUE-126: the tab strip scrolls sideways on narrow screens; each tab keeps a 44px target. */
+.admin-main .account-tabs { display:flex; gap:var(--space-2); overflow-x:auto; padding:var(--space-2) 0 var(--space-4); }
+.admin-main .account-tabs a {
+  flex:0 0 auto; display:inline-flex; align-items:center; min-height:44px; padding:10px 18px;
+  border:1px solid var(--color-bg-tertiary); border-radius:var(--radius-md);
+  background:var(--color-bg); text-decoration:none; transition:background-color .1s;
+}
+.admin-main .account-tabs a:where([aria-current=page]) { background:var(--color-bg-tertiary); }
+.admin-main .account-who { color:var(--color-fg-secondary); margin:0; }
+/* The context banner names both people; text and a solid border carry the meaning, not colour. */
+.admin-main .account-context {
+  margin:0 0 var(--space-3); padding:var(--space-3);
+  border:2px solid var(--color-bg-tertiary); border-radius:var(--radius-md); background:var(--color-bg-secondary);
+}
+.admin-main .account-context p { margin:0 0 var(--space-2); }
+.admin-main .account-key { margin:var(--space-3) 0 0; }
+/* Keep the native disclosure marker and centre it in a full-height tap target. */
+.admin-main .account-key > summary { min-height:44px; padding-block:10px; }
+.admin-main .account-key-value { display:block; margin-bottom:var(--space-2); overflow-wrap:anywhere; white-space:normal; font-family:monospace; }
+body:not([data-key-copy]) .admin-main button.account-key-copy { display:none; }
+.admin-main .account-key .account-danger { padding:var(--space-3); }
+/* Root accounts list: one card per account. */
+.admin-main .account-rows { list-style:none; margin:0 0 var(--space-4); padding:0; display:grid; gap:var(--space-3); }
+.admin-main .account-row { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-3); }
+.admin-main .account-row > div { flex:1 1 12rem; display:flex; flex-direction:column; min-width:0; }
+.admin-main .account-row .account-secondary { margin-top:0; }
+@media (min-width:64rem) {
+  .admin-main .account-rows { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+}
+/* ISSUE-128: the single message component, the narrow centred column of the sign-in, redemption,
+   sign-out and refusal documents, and the review cards. Only theme tokens and the shared states
+   (global a:hover, the global :focus-visible ring) are used; account.css owns card, form and button looks. */
+@layer pages {
+/* One message look for error (role=alert), warning and success (role=status). The tone is the
+   border; error text also takes the error token, as the previous alert style did. */
+.admin-main .message {
+  --message-tone:var(--color-bg-tertiary);
+  margin:var(--space-3) 0; padding:var(--space-3) var(--space-4);
+  border-left:3px solid var(--message-tone); border-radius:var(--radius-md);
+  background:var(--color-bg-secondary); color:var(--color-fg);
+}
+/* Error text mixes in the body colour: the bare error token is under 4.5:1 on the Pearl card. */
+.admin-main .message-error { --message-tone:var(--color-error); color:color-mix(in srgb,var(--color-error) 65%,var(--color-fg)); }
+.admin-main .message-warning { --message-tone:var(--color-warning); }
+.admin-main .message-success { --message-tone:var(--color-success); }
+/* Sign in, redeem, sign out and refusals read as one centred card, one column at every width. */
+.admin-main-auth { max-width:30rem; margin-inline:auto; }
+.admin-main .auth-card .account-action { align-self:stretch; }
+.admin-main .auth-card .account-form .account-secondary { justify-content:center; }
+.admin-main .state-card .account-notice-links { margin-top:0; }
+/* A checkbox row is a 44px touch target, not only the 18px box. */
+.admin-main .account-form label:has(input[type=checkbox]) { min-height:44px; }
+/* Reviews: summary, list of changes and a separate danger zone, one column, stacked with a gap. */
+.admin-main .review-card,
+.admin-main .review-danger { max-width:48rem; margin:0 0 var(--space-4); }
+.admin-main .review-card h3 { font-size:1.05rem; margin:var(--space-4) 0 var(--space-2); padding:0; border:0; }
+.admin-main .review-facts { display:grid; gap:var(--space-2); margin:var(--space-3) 0 0; }
+.admin-main .review-facts > div { display:flex; flex-direction:column; min-width:0; }
+.admin-main .review-facts dt { color:var(--color-fg-secondary); font-size:.875rem; }
+.admin-main .review-facts dd { margin:0; overflow-wrap:anywhere; }
+.admin-main .review-list { margin:var(--space-2) 0 0; }
+.admin-main .review-danger .account-secondary { align-self:flex-start; }
+@media (min-width:40rem) {
+  .admin-main .review-facts > div { flex-direction:row; gap:var(--space-3); }
+  .admin-main .review-facts dt { flex:0 0 14rem; font-size:inherit; }
+}
+}
+/* ISSUE-083: ingestion health follows the media task dialog (uppercase section titles, filled rows,
+   outlined buttons) and uses theme tokens only, so every theme keeps the same contrast. */
+@layer pages {
+.admin-main .ingestion-health { --task-border:color-mix(in srgb,var(--color-fg) 60%,var(--color-bg)); }
+.admin-main .ingestion-health :is(a,button:not(.metadata-review-open),select,summary,[tabindex]):focus-visible {
+  outline:2px solid var(--color-fg); outline-offset:2px;
+}
+.admin-main .ingestion-health .admin-sections { gap:var(--space-2); padding:var(--space-2) 0 var(--space-4); }
+.admin-main :where(.ingestion-health) .admin-sections a {
+  display:inline-flex; align-items:center; gap:var(--space-2); min-height:44px; padding:10px 16px;
+  border:1px solid var(--task-border); border-radius:var(--radius-md);
+  background:var(--color-bg); color:var(--color-fg); text-decoration:none;
+  transition:background-color .1s,color .1s,border-color .1s;
+}
+.admin-main :where(.ingestion-health) .admin-sections a:where([aria-current=page]) { background:var(--color-bg-tertiary); }
+.admin-main .ingestion-health-badges { display:flex; flex-wrap:wrap; gap:var(--space-2); }
+.admin-main .ingestion-health-badges a {
+  --badge-tone:var(--color-fg-secondary);
+  display:inline-flex; align-items:center; gap:var(--space-2); min-height:44px;
+  padding:4px 12px; border:1px solid var(--badge-tone); border-radius:var(--radius-md);
+  background:color-mix(in srgb,var(--badge-tone) 12%,var(--color-bg));
+  color:var(--color-fg); font-size:.875rem; text-decoration:none;
+}
+.admin-main .ingestion-health-badges a[data-tone="warning"] { --badge-tone:var(--color-warning); }
+.admin-main .ingestion-health-badges a[data-tone="error"] { --badge-tone:var(--color-error); }
+.admin-main .ingestion-health-badges a:hover { text-decoration:underline; }
+.admin-main .ingestion-health-badges svg { width:18px; height:18px; flex-shrink:0; }
+.admin-main .ingestion-health-column > h2 svg { width:1.25em; height:1.25em; flex-shrink:0; }
+.admin-main .ingestion-health form { flex-direction:row; flex-wrap:wrap; align-items:end; gap:var(--space-2); margin:0 0 var(--space-5); }
+.admin-main .ingestion-health label { display:flex; flex-direction:column; gap:6px; flex:1 1 11.25rem; width:auto; min-width:0; }
+.admin-main .ingestion-health select {
+  width:100%; min-width:0; min-height:44px; padding:10px 12px;
+  border:1px solid var(--task-border); border-radius:6px; background-color:var(--color-bg); color:var(--color-fg);
+}
+.admin-main .ingestion-health button {
+  min-height:44px; padding:10px 16px; border:1px solid var(--task-border); border-radius:var(--radius-md);
+  background:var(--color-bg); color:var(--color-fg); font-weight:400; white-space:normal;
+  transition:background-color .1s,color .1s,border-color .1s;
+}
+/* Keep the Inbox first in the reading order at all viewport widths. */
+.admin-main .ingestion-health-grid {
+  display:grid; grid-template-columns:minmax(0,1fr); align-items:start; gap:var(--space-5);
+}
+.admin-main .ingestion-health-column { display:grid; min-width:0; gap:var(--space-5); }
+.admin-main .ingestion-health-column > h2 { display:flex; align-items:center; gap:var(--space-2); margin:0; }
+.admin-main .ingestion-health .card { min-width:0; padding:var(--space-5); margin:0; overflow-wrap:anywhere;
+  border:1px solid var(--color-bg-tertiary); border-radius:var(--radius-md); }
+.admin-main .ingestion-health .ingestion-reprocess { margin:0; padding:0 12px var(--space-3); }
+.admin-main .ingestion-health .ingestion-discard-link { padding-inline:12px; }
+.admin-main .ingestion-health .ingestion-discard-warning { flex-basis:100%; margin:0; }
+.admin-main .ingestion-health .ingestion-discard-check {
+  flex-direction:row; flex-basis:100%; align-items:center; min-height:44px;
+}
+.admin-main .ingestion-health .ingestion-discard-check input { flex:none; }
+.admin-main .ingestion-health .ingestion-review-setting { margin:0 0 var(--space-3); }
+.admin-main .ingestion-health .ingestion-review-unavailable { margin:0; padding:0 12px var(--space-3); }
+.admin-main .ingestion-health .ingestion-absence-row { display:flex; flex-direction:column; gap:var(--space-2); padding:0 12px var(--space-3); }
+.admin-main .ingestion-health .ingestion-absence-item {
+  flex-direction:row; flex-wrap:wrap; align-items:baseline; gap:6px var(--space-2);
+  flex-basis:auto; margin:0;
+}
+.admin-main .ingestion-health .ingestion-absence-item input { flex:none; margin-top:4px; }
+.admin-main .ingestion-health .ingestion-absence-kind {
+  font-size:.875rem; color:var(--color-fg-secondary); text-transform:uppercase;
+}
+.admin-main .ingestion-health .ingestion-absence-sources { display:flex; flex-wrap:wrap; gap:var(--space-2); }
+.admin-main .ingestion-health .ingestion-absence-source {
+  --badge-tone:var(--color-fg-secondary);
+  padding:2px 8px; border:1px solid var(--badge-tone); border-radius:var(--radius-md);
+  background:color-mix(in srgb,var(--badge-tone) 12%,var(--color-bg));
+  color:var(--color-fg); font-size:.875rem;
+}
+.admin-main .ingestion-health .ingestion-absence-source[data-tone="marked"] { --badge-tone:var(--color-warning); }
+.admin-main .ingestion-health .ingestion-absence-source[data-tone="available"] { --badge-tone:var(--color-success); }
+.admin-main .ingestion-health .card > h3 {
+  margin:0 0 var(--space-3); font-size:18px; font-weight:400; text-transform:uppercase; color:var(--color-fg-secondary);
+}
+.admin-main .ingestion-health .card > p { margin:var(--space-3) 0; }
+.admin-main .ingestion-health details,.admin-main details.ingestion-diagnostics > details { margin:8px 0; }
+.admin-main .ingestion-health details { background:var(--color-bg); border-radius:6px; overflow:hidden; }
+.admin-main .ingestion-health summary {
+  display:list-item; list-style-position:inside; min-height:44px; padding:10px 12px; line-height:24px;
+  font-weight:400; overflow-wrap:anywhere; transition:background-color .1s;
+}
+.admin-main .ingestion-health details dl,.admin-main details.ingestion-diagnostics dl,
+.admin-main .ingestion-enrichment-metrics {
+  display:grid; grid-template-columns:minmax(0,1fr); gap:2px; margin:0; padding:var(--space-2) 12px var(--space-3);
+}
+.admin-main .ingestion-health dt,.admin-main details.ingestion-diagnostics dt { color:var(--color-fg-secondary); }
+.admin-main .ingestion-health dd,.admin-main details.ingestion-diagnostics dd { margin:0 0 var(--space-2); }
+.admin-main .ingestion-health .graph-values { margin:var(--space-3) 0 0; }
+.admin-main .ingestion-health form button { width:100%; }
+@media(min-width:40rem) {
+  .admin-main .ingestion-health details dl,.admin-main details.ingestion-diagnostics dl,
+.admin-main .ingestion-enrichment-metrics {
+    grid-template-columns:minmax(0,max-content) minmax(0,1fr); gap:6px var(--space-4);
+  }
+  .admin-main .ingestion-health dd,.admin-main details.ingestion-diagnostics dd { margin:0; }
+  .admin-main .ingestion-health form button { width:auto; }
+}
+@media(min-width:64rem) {
+  .admin-main .ingestion-health-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+}
+
+/* REVIEW shares account action tokens and the native media dialog shell. */
+@layer pages {
+.admin-main .ingestion-health .metadata-review-open,
+#metadata-review .admin-button {
+  --admin-hover:color-mix(in srgb,var(--color-primary) 80%,var(--color-fg));
+  --admin-pressed:color-mix(in srgb,var(--color-primary) 60%,var(--color-fg));
+  background:var(--color-primary); color:var(--color-bg); border:0; font-weight:600;
+  border-radius:7px; padding:12px 18px; min-height:44px;
+}
+html[data-theme="pearl"] .admin-main .metadata-review-open,
+html[data-theme="pearl"] #metadata-review .admin-button { color:var(--color-fg); }
+.admin-main .ingestion-health .metadata-review-open:hover,
+#metadata-review .admin-button:hover { background:var(--admin-hover); }
+.admin-main .ingestion-health .metadata-review-open:active,
+#metadata-review .admin-button:active { background:var(--admin-pressed); }
+.metadata-review-dialog { max-width:min(48rem,calc(100% - 16px)); max-height:90vh; padding:var(--space-5); color-scheme:dark; }
+html[data-theme="pearl"] .metadata-review-dialog { color-scheme:light; }
+#metadata-review { position:relative; padding:0; border:0; background:none; }
+#metadata-review .close-dialog {
+  top:4px; right:8px; display:inline-flex; align-items:center; justify-content:center;
+  width:44px; height:44px; min-width:44px; min-height:44px; padding:0;
+  background:transparent; border:0; color:var(--color-fg-tertiary); font-size:20px; line-height:1; font-weight:400;
+}
+#metadata-review .close-dialog:hover { color:var(--color-fg); background:transparent; }
+#metadata-review .close-dialog:focus-visible { outline:2px solid var(--color-fg); outline-offset:2px; }
+#metadata-review .metadata-review-heading { padding-right:var(--space-6); margin-bottom:var(--space-4); }
+#metadata-review-title { margin:0; font-size:var(--step-2); color:var(--color-fg); }
+#metadata-review .metadata-review-heading p { margin:var(--space-1) 0 0; color:var(--color-fg-secondary); }
+#metadata-review .metadata-review-summary {
+  display:grid; gap:var(--space-3); margin:0 0 var(--space-5); padding:var(--space-4);
+  background:var(--color-bg); border:1px solid var(--color-bg-tertiary); border-radius:var(--radius-md);
+}
+#metadata-review .metadata-review-summary > div { display:grid; grid-template-columns:minmax(0,1fr); gap:var(--space-1); }
+#metadata-review dt { color:var(--color-fg-secondary); }
+#metadata-review dd { margin:0; overflow-wrap:anywhere; }
+#metadata-review .metadata-source {
+  display:inline-block; margin-left:var(--space-1); padding:2px 6px; font-size:.75rem;
+  border:1px solid var(--color-bg-tertiary); border-radius:var(--radius-sm); color:var(--color-fg-secondary);
+}
+#metadata-review .metadata-review-form { display:grid; gap:var(--space-4); margin:0; }
+#metadata-review fieldset { min-width:0; margin:0; padding:0; border:0; }
+#metadata-review legend { margin-bottom:var(--space-3); font-weight:600; }
+#metadata-review legend span { font-weight:400; color:var(--color-fg-secondary); }
+#metadata-review .metadata-review-fields { display:grid; grid-template-columns:minmax(0,1fr); gap:var(--space-3); }
+#metadata-review .metadata-review-field { display:grid; align-content:start; gap:6px; min-width:0; }
+#metadata-review label { display:grid; align-content:start; gap:6px; min-width:0; }
+#metadata-review input[type=text] {
+  width:100%; min-width:0; min-height:44px; height:44px; box-sizing:border-box; padding:10px 12px;
+  border:1px solid var(--color-bg-tertiary); border-radius:6px; background:var(--color-bg); color:var(--color-fg);
+}
+#metadata-review .form-help { margin:0; color:var(--color-fg-secondary); font-size:.875rem; }
+#metadata-review .metadata-review-actions {
+  display:flex; justify-content:flex-end; gap:var(--space-2); padding:0; margin:0; color:var(--color-fg); font-size:inherit;
+}
+#metadata-review .account-secondary {
+  margin:0; min-height:44px; padding:10px 18px; font-weight:400;
+  border:1px solid var(--color-bg-tertiary); border-radius:var(--radius-md); background:var(--color-bg); color:var(--color-fg);
+}
+#metadata-review .account-secondary:hover { background:var(--color-bg-tertiary); }
+#metadata-review .account-secondary:active { background:color-mix(in srgb,var(--color-bg-tertiary) 85%,var(--color-fg)); }
+#metadata-review form[hidden], .ingestion-health form[hidden] { display:none; }
+@media(min-width:40rem) {
+  #metadata-review .metadata-review-fields { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  #metadata-review .metadata-review-summary > div { grid-template-columns:1fr 2fr; gap:var(--space-3); }
+}
+}
+/* ISSUE-193: metadata rules tab. Cards, forms and button states come from account.css; only theme
+   tokens are used here. */
+@layer pages {
+.admin-main .metadata-rules {
+  grid-column:1 / -1; display:grid; grid-template-columns:minmax(0,1fr); gap:var(--space-4); min-width:0;
+}
+.admin-main .metadata-rules .account-card { min-width:0; overflow-wrap:anywhere; }
+.admin-main .rules-list { list-style:none; margin:var(--space-3) 0; padding:0; display:grid; gap:var(--space-3); }
+.admin-main .rules-item {
+  margin:0; padding:var(--space-3); background:var(--color-bg);
+  border:1px solid var(--color-bg-tertiary); border-radius:var(--radius-md);
+}
+.admin-main .rules-item p { margin:0 0 var(--space-2); }
+/* Spaces are part of a rule: the dashed box shows where the text starts and ends. */
+.admin-main .rules-text { white-space:pre-wrap; padding:0 4px; border:1px dashed var(--color-fg-tertiary); border-radius:4px; }
+/* Text and border carry the state, not colour alone. */
+.admin-main .rules-state {
+  --badge-tone:var(--color-fg-secondary);
+  display:inline-block; margin-left:var(--space-2); padding:2px 8px; font-size:.875rem;
+  border:1px solid var(--badge-tone); border-radius:var(--radius-md);
+  background:color-mix(in srgb,var(--badge-tone) 12%,var(--color-bg)); color:var(--color-fg);
+}
+.admin-main .rules-state[data-tone="active"] { --badge-tone:var(--color-success); }
+.admin-main .rules-state[data-tone="skipped"] { --badge-tone:var(--color-warning); }
+.admin-main .rules-actions { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-2); }
+.admin-main .rules-actions form { display:flex; flex-flow:row wrap; flex:0 0 auto; gap:var(--space-2); max-width:100%; margin:0; }
+.admin-main .rules-actions .account-secondary { margin-top:0; }
+/* The shared help text sits right under a field; after a whole form it keeps its own space. */
+.admin-main .metadata-rules p.form-help { margin:var(--space-3) 0 0; }
+.admin-main .metadata-rules button.account-secondary { color:var(--color-fg); font-weight:400; margin-top:0; cursor:pointer; }
+.admin-main .metadata-rules button.account-secondary:disabled { cursor:not-allowed; }
+.admin-main .metadata-rules details { margin:var(--space-2) 0 0; padding:0 var(--space-3); }
+.admin-main .metadata-rules details[open] { padding-bottom:var(--space-3); }
+.admin-main .metadata-rules summary { min-height:44px; padding-block:10px; }
+.admin-main .rules-sample h3 { margin:var(--space-3) 0 var(--space-2); font-size:1rem; }
+.admin-main .rules-sample dl { display:grid; grid-template-columns:minmax(0,1fr); gap:2px; margin:0; }
+.admin-main .rules-sample dt { color:var(--color-fg-secondary); }
+.admin-main .rules-sample dd { margin:0 0 var(--space-2); }
+@media (min-width:40rem) {
+  .admin-main .rules-sample dl { grid-template-columns:minmax(0,max-content) minmax(0,1fr); gap:6px var(--space-4); }
+  .admin-main .rules-sample dd { margin:0; }
+}
+}
+/* ISSUE-127: server configuration as cards, one per area, in the common administration pattern
+   (account.css): a thin-bordered rounded card on bg-secondary, one column up to 64rem and two after,
+   44px touch targets and labels above the fields. Only theme tokens and shared states are used; the
+   global :focus-visible ring is the single focus style. */
+@layer pages {
+/* Keep the current server section visible even on narrow screens without script. */
+.admin-main .server-settings-tabs { flex-wrap:wrap; overflow-x:visible; }
+
+.admin-main .settings-grid { display:grid; gap:var(--space-4); grid-template-columns:minmax(0,1fr); margin-top:var(--space-4); }
+.admin-main .settings-card {
+  margin:0; padding:var(--space-4);
+  background:var(--color-bg-secondary);
+  border:1px solid var(--color-bg-tertiary);
+  border-radius:var(--radius-md);
+}
+.admin-main .settings-card h2 { font-size:1.25rem; margin:0 0 var(--space-2); }
+/* A field inside a card is a row, not another card: a hairline separates it from the previous one. */
+.admin-main .settings-card .server-setting { margin:var(--space-4) 0 0; padding:var(--space-4) 0 0; background:none; border-radius:0;
+  border-top:1px solid var(--color-bg-tertiary); }
+.admin-main .settings-card h2 + .server-setting,
+.admin-main .settings-card .message + .server-setting { border-top:0; padding-top:0; }
+.admin-main .settings-card .server-setting input,
+.admin-main .settings-card .server-setting select { width:100%; max-width:none; min-height:44px; }
+/* A field set by the environment cannot be edited: dashed edge, dimmed control, and the Locked tag. */
+.admin-main .server-setting:has(> .server-setting-override) { border-left:3px dashed var(--color-bg-tertiary); padding-left:var(--space-3); }
+.admin-main .server-setting:has(> .server-setting-override) :is(input,select) { opacity:.6; cursor:not-allowed; }
+/* Origin and restart need stay on one compact line under the field. */
+.admin-main .server-setting-origin { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-2); margin:var(--space-2) 0 0; font-size:.875rem; }
+.origin-label { color:var(--color-fg-secondary); }
+.origin-tag { padding:2px var(--space-2); border:1px solid var(--color-bg-tertiary); border-radius:var(--radius-md);
+  background:var(--color-bg); color:var(--color-fg); }
+.origin-locked { border-style:dashed; }
+.origin-restart { border-color:var(--color-warning); }
+.admin-main .server-setting-details { margin-top:var(--space-2); padding:0; background:none; }
+.admin-main .server-setting-details summary { min-height:44px; display:flex; align-items:center; font-size:.875rem;
+  color:var(--color-fg-secondary); }
+/* Save and Test stay reachable: the bar sticks to the bottom edge, above the mobile navigation dock. */
+.admin-main .settings-actions {
+  position:sticky; bottom:var(--nav-bottom,0); z-index:5; margin:var(--space-4) 0 0;
+  padding:var(--space-3) var(--space-4) max(var(--space-3),env(safe-area-inset-bottom));
+  background:var(--color-bg-secondary); border:1px solid var(--color-bg-tertiary); border-radius:var(--radius-md);
+}
+.admin-main .settings-actions button { min-height:44px; }
+/* ISSUE-078: focus-driven scrolling also clears the sticky save bar (WCAG 2.4.11). */
+html:has(.admin-main .settings-actions) {
+  scroll-padding-bottom: calc(var(--nav-bottom,0px) + 7rem);
+}
+@media (min-width:40rem) {
+  .admin-main .settings-card { padding:var(--space-5); }
+  .admin-main .settings-actions { bottom:0; }
+}
+/* Keep implicit submission on Save while retaining the visible action bar at the end. */
+.settings-implicit-save { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip-path:inset(50%); border:0; }
+.admin-main .enrichment-sources { display:grid; gap:var(--space-4); }
+.admin-main .enrichment-source { min-width:0; margin:0; padding:var(--space-4); border:1px solid var(--color-bg-tertiary); border-radius:var(--radius-md); }
+.admin-main .enrichment-source legend { padding:0 var(--space-2); font-weight:600; }
+.admin-main .enrichment-source button { min-height:44px; margin-top:var(--space-4); }
+@media (min-width:64rem) {
+  .admin-main #settings-enrichment { grid-column:1 / -1; }
+  .admin-main .enrichment-sources { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .admin-main .settings-grid { grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; }
+}
+/* ISSUE-127: .account-action and .account-secondary (account.css) give every button its hover and pressed
+   tones. account-secondary was made for links, so as a button it needs the text colour and no top margin
+   inside the action bar, the dialog and the exception forms. */
+.admin-main button.account-secondary { color:var(--color-fg); margin-top:0; cursor:pointer; }
+.admin-main button.account-action { cursor:pointer; }
+.admin-main .settings-actions, .subsonic-dialog .server-settings-actions { align-items:center; }
+}
+/* ISSUE-127: the Navidrome credentials dialog. Theme tokens only; the shared dialog, message and
+   button looks apply, and the global focus ring is the single focus style. */
+@layer pages {
+.subsonic-dialog { max-width: min(100%,32rem); }
+.subsonic-dialog .close-dialog { min-width:44px; min-height:44px; top:0; right:0; }
+.subsonic-dialog h2 { margin-top:0; padding-right:44px; }
+.subsonic-dialog .message { margin:var(--space-3) 0; padding:var(--space-3) var(--space-4); border-left:3px solid var(--color-warning);
+  border-radius:var(--radius-md); background:var(--color-bg); }
+.subsonic-dialog .message-error { border-left-color:var(--color-error); }
+.subsonic-dialog .message-success { border-left-color:var(--color-success); }
+.subsonic-fields { display:grid; gap:var(--space-2); }
+.subsonic-fields label { font-weight:600; }
+.subsonic-fields input { width:100%; min-height:44px; margin:0 0 var(--space-2); }
+.subsonic-dialog .server-settings-actions button { min-height:44px; }
+.server-setting [data-subsonic-open] { min-height:44px; }
+}

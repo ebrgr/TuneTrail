@@ -131,23 +131,9 @@ def parse_task(text, path):
     return fields
 
 
-def read_task(num, branch=None):
-    # With a branch, read the record where the task actually lives (ISSUE-144): acceptance is
-    # committed on the task branch or inside its Orca worktree, while the main checkout still
-    # holds the older status. Without a branch, or on the branch itself, use the checkout.
-    if branch:
-        wt = worktree_of(branch)
-        if wt:
-            matches = sorted((Path(wt) / "backlog/tasks").glob(f"{PREFIX}-{num} - *.md"))
-            if len(matches) != 1:
-                raise Fail(f"{task_id(num)}: esperado um arquivo em backlog/tasks da worktree, encontrados {len(matches)}")
-            return parse_task(matches[0].read_text(), matches[0])
-        if git("rev-parse", "--abbrev-ref", "HEAD") != branch:
-            listed = git("-c", "core.quotepath=false", "ls-tree", "-r", "--name-only", branch, "--", "backlog/tasks").splitlines()
-            found = [f for f in listed if Path(f).name.startswith(f"{PREFIX}-{num} - ")]
-            if len(found) != 1:
-                raise Fail(f"{task_id(num)}: esperado um arquivo em backlog/tasks da branch {branch}, encontrados {len(found)}")
-            return parse_task(git("show", f"{branch}:{found[0]}"), ROOT / found[0])
+def read_task(num):
+    # ISSUE-276: backlog/ is untracked and lives only in the main checkout (worktrees link to it),
+    # so there is a single copy of each task record and no per-branch version to look up.
     path = task_file(num)
     return parse_task(path.read_text(), path)
 
@@ -177,9 +163,8 @@ def find_branch(num):
 
 
 def dirty_paths(num):
-    # Tracked changes, except the task's own record, which the flow commits itself.
-    paths = git("-c", "core.quotepath=false", "diff", "--name-only", "HEAD").splitlines()
-    return [p for p in paths if not p.startswith(f"backlog/tasks/{PREFIX}-{num} - ")]
+    # Tracked changes only: backlog/ is untracked (ISSUE-276), so the task record never shows up here.
+    return git("-c", "core.quotepath=false", "diff", "--name-only", "HEAD").splitlines()
 
 
 def require_clean(num):
@@ -325,8 +310,7 @@ def cmd_publish(args):
     num = task_number(args.iss)
     ref = task_id(num)
     branch = find_branch(num)
-    # The record is read from the task branch or worktree, not from the main checkout (ISSUE-144).
-    task = read_task(num, branch)
+    task = read_task(num)
     # Validate everything before touching the repository.
     if task["status"] != "Done":
         raise Fail(f"{ref} está '{task['status']}'; só publica tarefa Done (aceita pelo usuário)")
@@ -345,14 +329,11 @@ def cmd_publish(args):
     tag = f"v{version}"
     if git("tag", "--list", tag):
         raise Fail(f"a tag {tag} já existe")
-    pending = git("status", "--porcelain", "--", f":(glob)backlog/tasks/{PREFIX}-{num} - *")
 
     print(f"{ref} — {plain_title(task['title'])}")
     print(f"  branch {branch}: {len(commits)} commit(s) sobre {MAIN}")
     for c in commits:
         print(f"    {c}")
-    if pending:
-        print(f"  registro da tarefa pendente será commitado como '{ref}: Registra aceite'")
     print(f"  {CHECK_CMD} · versão {current} → {version} · CHANGELOG [{version}] · tag {tag}")
     print(f"  merge --ff-only em {MAIN}" + (f" · push para {REMOTE}" if args.push else " · sem push"))
     if args.push:
@@ -364,16 +345,8 @@ def cmd_publish(args):
         print("DRY: nada foi alterado")
         return
 
-    # Acceptance recorded inside the task worktree is committed there before it is removed (ISSUE-144).
-    wt = worktree_of(branch)
-    if wt and git("status", "--porcelain", "--", f":(glob)backlog/tasks/{PREFIX}-{num} - *", cwd=wt):
-        git("add", "-A", "--", f":(glob)backlog/tasks/{PREFIX}-{num} - *", cwd=wt)
-        git("commit", "-m", f"{ref}: Registra aceite", cwd=wt)
     release_worktree(branch)
     git("checkout", branch)
-    if pending:
-        git("add", "-A", "--", f":(glob)backlog/tasks/{PREFIX}-{num} - *")
-        git("commit", "-m", f"{ref}: Registra aceite")
     try:
         git("rebase", MAIN)
     except Fail as exc:
@@ -389,8 +362,8 @@ def cmd_publish(args):
             f"Publicação: versão {version} (tag `{tag}`), branch `{branch}` integrada ao `{MAIN}` por fast-forward.",
             "--comment-author", author())
     git("add", "-u")
-    git("add", "-A", "--", f":(glob)backlog/tasks/{PREFIX}-{num} - *")
-    git("commit", "-m", f"{ref}: Publica versão {version}\n\n{plain_title(task['title'])}")
+    # Commit messages are English (ISSUE-276).
+    git("commit", "-m", f"{ref}: Publish version {version}\n\n{plain_title(task['title'])}")
     run(sys.executable, "scripts/version.py", "--check-parent")
 
     git("checkout", MAIN)

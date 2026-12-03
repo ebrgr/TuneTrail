@@ -1,14 +1,15 @@
 #!/bin/sh
 # Prepare an Orca worktree for TuneTrail work (ISSUE-129). Runs from the new worktree.
-# .agents/ (personas and skills) and backlog/docs/estudos-locais/ are kept out of git on
-# purpose, so a fresh worktree would not have them: link them from the main checkout.
+# .agents/ (personas and skills) and backlog/ (tasks, docs, evidence; local only since
+# ISSUE-276) are kept out of git on purpose, so a fresh worktree would not have them:
+# link them from the main checkout, so every worktree shares one copy of the task records.
 set -eu
 
 here=$(git rev-parse --show-toplevel)
 main=$(git worktree list --porcelain | awk '/^worktree /{print $2; exit}')
 
 if [ "$here" != "$main" ]; then
-	for path in .agents backlog/docs/estudos-locais; do
+	for path in .agents backlog; do
 		if [ -e "$main/$path" ] && [ ! -e "$here/$path" ]; then
 			mkdir -p "$(dirname "$here/$path")"
 			ln -s "$main/$path" "$here/$path"

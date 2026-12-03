@@ -90,13 +90,13 @@ Os blocos seguem três prefixos (ISSUE-067): `page/...` para documentos e seçõ
 
 `make ui.check` roda `scripts/check_web_style.py`: nenhuma linha acima de 160 caracteres em `assets/templates/` e `assets/css/`. As únicas exceções são linhas que não podem ser quebradas sem mudar a saída: um único atributo sem espaços no valor (uma URL longa) ou uma única string literal de tradução.
 
-`make ui.reference.check` compara bytes exatos com a base atual em `backlog/evidencias/issue-067/reference/`, que inclui as URLs versionadas, o CSS derivado e os scripts de lifecycle. As bases históricas da ISSUE-065, da reformatação da ISSUE-066 e da ISSUE-106 permanecem intactas. A opção `--html-baseline` do comparador continua disponível para reproduzir a etapa histórica da 066, mas não é usada pelo gate atual. Mudanças de conteúdo exigem revisão; a comparação não ignora diferenças de whitespace para aprovar o gate.
+`make ui.reference.check` compara bytes exatos com a base atual em `testdata/ui-reference/`, que inclui as URLs versionadas, o CSS derivado e os scripts de lifecycle. As bases históricas da ISSUE-065, da reformatação da ISSUE-066 e da ISSUE-106 permanecem intactas. A opção `--html-baseline` do comparador continua disponível para reproduzir a etapa histórica da 066, mas não é usada pelo gate atual. Mudanças de conteúdo exigem revisão; a comparação não ignora diferenças de whitespace para aprovar o gate.
 
 Os alvos de teste do Makefile usam `-count=1`: mudanças nos arquivos externos lidos por `os.Root` não devem reaproveitar resultados anteriores do cache de testes Go.
 
 ### Verificação de cache e histórico
 
-`make check` inclui os testes HTTP de cache, partida e condicionais e compara os 133 arquivos exportados com `backlog/evidencias/issue-067/reference/`. As bases históricas da 065, da formatação da 066 e da 106 continuam intactas. A base atual inclui URLs versionadas, CSS derivado e scripts de restauração revisados; a versão de apresentação das fixtures permanece fixa entre publicações.
+`make check` inclui os testes HTTP de cache, partida e condicionais e compara os 133 arquivos exportados com `testdata/ui-reference/`. As bases históricas da 065, da formatação da 066 e da 106 continuam intactas. A base atual inclui URLs versionadas, CSS derivado e scripts de restauração revisados; a versão de apresentação das fixtures permanece fixa entre publicações.
 
 Para verificar navegadores reais, execute `PLAYWRIGHT_MODULE=/caminho/playwright make web.cache.check`. São necessários Chrome e Firefox instalados, Node com WebSocket nativo e OpenSSL. `CHROME_PATH` e `TUNETRAIL_TEST_FIREFOX_PATH` selecionam os executáveis; os padrões macOS apontam para Applications. Cada execução cria dados fictícios, perfis temporários e um certificado HTTPS descartável; não altera a confiança do sistema nem o perfil pessoal do navegador. O Firefox usa WebDriver BiDi nativo. O roteiro verifica cache, documento/scroll/filtros restaurados, fallback de capas, idioma, seleção de perfis, fuso inválido, logout, expiração, DELETE e formulários administrativos. O Chrome também verifica restauração offline.
 
