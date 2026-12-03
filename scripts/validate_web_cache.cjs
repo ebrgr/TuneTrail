@@ -21,6 +21,14 @@ function expireFixtureSessions() {
     'import sqlite3,sys; c=sqlite3.connect(sys.argv[1]); c.execute("UPDATE sessions SET expires_at=1"); c.commit(); c.close()', database]);
 }
 
+// Fresh fixtures bootstrap the administrator as "default" (ISSUE-275), so read
+// the actual admin username from the disposable database instead of hardcoding one.
+function fixtureAdminUsername() {
+  const value = execFileSync('python3', ['-c',
+    'import sqlite3,sys; c=sqlite3.connect(sys.argv[1]); print(c.execute("SELECT username FROM users WHERE role=\'admin\' ORDER BY id LIMIT 1").fetchone()[0])', database]);
+  return value.toString().trim();
+}
+
 // Observe real pageshow events without modifying cache or injecting synthetic restoration.
 const observe = () => {
   window.__cacheDoc = crypto.randomUUID();
@@ -63,7 +71,8 @@ async function chrome(origin) {
     goto: url => page.goto(url, {waitUntil: 'load'}),
     back: () => page.goBack({waitUntil: 'commit'}),
     offline: value => context.setOffline(value),
-    close: () => browser.close(),
+    // Keep the close bounded so a stalled Browser.close can never hang the run.
+    close: () => Promise.race([browser.close(), sleep(5000)]),
   };
 }
 
@@ -126,6 +135,8 @@ async function firefox(origin) {
       version: session.capabilities.browserVersion,
       evaluate: async expression => {
         const result = await send('script.evaluate', {
+          // The wrapper awaits one expression inside parentheses, so callers must
+          // pass a single expression; statement sequences belong in an IIFE.
           expression: `(async()=>JSON.stringify(await (${expression})))()`,
           target: {context}, awaitPromise: true,
         });
@@ -164,10 +175,32 @@ async function run(driver, origin) {
   const resourceExpression = `performance.getEntriesByType('resource').filter(r=>new URL(r.name).pathname.startsWith('/web-assets/') && /\.(css|js|json)$/.test(new URL(r.name).pathname)).map(r=>({url:new URL(r.name).pathname+new URL(r.name).search,transfer:r.transferSize,bytes:r.encodedBodySize}))`;
   const controls = 'document.querySelectorAll("[data-listen-controls]").length';
   const rows = 'document.querySelectorAll("tr[data-track-id][data-unix]").length';
-  const login = () => driver.evaluate(`fetch('/apis/web/v1/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:'validation-admin',password:'validation-password'})}).then(r=>r.status)`);
-  const logout = () => driver.evaluate(`fetch('/apis/web/v1/logout',{method:'POST'}).then(r=>r.status)`);
+  const admin = fixtureAdminUsername();
+  // In-page fetches get a hard deadline: page.evaluate has no navigation timeout,
+  // so a stalled request would hang the whole validation instead of failing.
+  const timed = expression => `Promise.race([${expression},new Promise((_,reject)=>setTimeout(()=>reject(Error('browser fetch timeout')),10000))])`;
+  const login = () => evaluate(timed(`fetch('/apis/web/v1/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:${JSON.stringify(admin)},password:'validation-password'})}).then(r=>r.status)`));
+  const logout = () => evaluate(timed(`fetch('/apis/web/v1/logout',{method:'POST'}).then(r=>r.status)`));
   const results = {mode, browser: driver.version, fixtureOnly: true, checks: []};
   const check = name => results.checks.push(name);
+  // The app reloads once after a history navigation when the session state changed
+  // (live.js/media-dialog revalidation), so retry evaluations that race that reload
+  // and confirm a quiet window before reading post-restore state.
+  const evaluate = async expression => {
+    for (let attempt=0; attempt<100; attempt++) {
+      try { return await driver.evaluate(expression); } catch { await sleep(100); }
+    }
+    throw Error('Timeout: evaluate never settled: '+expression.slice(0,80));
+  };
+  const settle = async label => {
+    for (let attempt=0; attempt<100; attempt++) {
+      let before;
+      try { before = await driver.evaluate('window.__cacheDoc'); } catch { await sleep(100); continue; }
+      await sleep(300);
+      try { if (await driver.evaluate('window.__cacheDoc') === before) return; } catch {}
+    }
+    throw Error('Timeout: page kept reloading after '+label);
+  };
 
   phase = 'first';
   await goto(home);
@@ -227,18 +260,25 @@ async function run(driver, origin) {
   assert.equal(await login(), 204);
   await goto(home);
   await wait(`${controls} === ${rows} && ${rows}>0`, 'authenticated controls');
+  // Authenticated documents are served "private, no-store" (ISSUE-106 contract):
+  // a browser may restore them from the back/forward cache or reload them on Back.
+  // Verify the revalidated state on whichever path the browser takes, without
+  // demanding a heap-cache restore that no-store allows the browser to skip.
   for (let cycle=0; cycle<2; cycle++) {
     await goto(search);
+    const reactivateSearchID = await driver.evaluate('window.__cacheDoc');
     await driver.back();
-    await wait(`window.__cachePersisted === true && ${controls} === ${rows} && ${rows}>0`, 'reactivated controls');
+    await wait(`window.__cacheDoc !== ${JSON.stringify(reactivateSearchID)} && document.readyState === "complete" && ${controls} === ${rows} && ${rows}>0`, 'reactivated controls');
   }
-  check('two bfcache cycles restore one administrative control per row');
+  check('two history cycles restore one administrative control per row');
 
   await goto(search);
+  const logoutSearchID = await driver.evaluate('window.__cacheDoc');
   assert.equal(await logout(), 204);
   await driver.back();
-  await wait('window.__cachePersisted === true', 'logout restore');
-  await sleep(300);
+  await wait(`window.__cacheDoc !== ${JSON.stringify(logoutSearchID)} && document.readyState === "complete"`, 'logout restore');
+  await wait(`${controls} === 0`, 'logout removed controls');
+  await settle('logout restore');
   assert.equal(await driver.evaluate(controls), 0);
   check('logout while away removes restored mutation controls');
 
@@ -246,10 +286,12 @@ async function run(driver, origin) {
   await goto(home);
   await wait(`${controls}>0`, 'controls before expiry');
   await goto(search);
+  const expirySearchID = await driver.evaluate('window.__cacheDoc');
   expireFixtureSessions();
   await driver.back();
-  await wait('window.__cachePersisted === true', 'expired restore');
-  await sleep(300);
+  await wait(`window.__cacheDoc !== ${JSON.stringify(expirySearchID)} && document.readyState === "complete"`, 'expired restore');
+  await wait(`${controls} === 0`, 'expiry removed controls');
+  await settle('expired restore');
   assert.equal(await driver.evaluate(controls), 0);
   check('server-side expiry without client cookie change removes controls');
 
@@ -257,11 +299,16 @@ async function run(driver, origin) {
   await goto(home);
   const count = await driver.evaluate(rows);
   await wait(`${controls}>0`, 'delete controls');
-  await goto(search); await driver.back();
-  await wait(`${controls}>0 && window.__cachePersisted === true`, 'delete after restoration');
+  await goto(search);
+  const deleteSearchID = await driver.evaluate('window.__cacheDoc');
+  await driver.back();
+  await wait(`window.__cacheDoc !== ${JSON.stringify(deleteSearchID)} && document.readyState === "complete" && ${controls}>0`, 'delete after restoration');
+  await settle('delete restore');
   await driver.evaluate('document.querySelector(".delete-listen").click()');
   await wait('!!document.querySelector("#selected-listen")', 'listen confirmation after restoration');
-  await driver.evaluate('document.querySelector("#selected-listen input[name=confirm]").checked=true; document.querySelector("#selected-listen form").requestSubmit()');
+  // Firefox BiDi accepts a single expression, so keep the confirm-and-submit
+  // sequence inside an IIFE instead of passing two statements to driver.evaluate.
+  await driver.evaluate('(()=>{document.querySelector("#selected-listen input[name=confirm]").checked=true; document.querySelector("#selected-listen form").requestSubmit()})()');
   await wait(`${rows} < ${count}`, 'confirmed deletion after restoration');
   check('Confirmed listen deletion works after restoration with fresh authorization');
 
@@ -270,11 +317,13 @@ async function run(driver, origin) {
     await goto(home);
     await wait(`${controls}>0`, 'controls before offline restore');
     await goto(search);
+    const offlineSearchID = await driver.evaluate('window.__cacheDoc');
     await driver.offline(true);
     try {
-      await driver.back();
-      await wait('window.__cachePersisted === true', 'offline bfcache restore');
-      await sleep(300);
+      try { await driver.back(); } catch {}
+      await wait(`window.__cacheDoc !== ${JSON.stringify(offlineSearchID)} && document.readyState === "complete"`, 'offline restore landed');
+      await wait(`${controls} === 0`, 'offline restore hides controls');
+      await settle('offline restore');
       assert.equal(await driver.evaluate(controls), 0);
     } finally { await driver.offline(false); }
     check('offline restoration keeps public snapshot without mutation controls');
@@ -283,11 +332,12 @@ async function run(driver, origin) {
   await goto(home);
   const languageID = await driver.evaluate('window.__cacheDoc');
   await goto(search);
-  const languageStatus = await driver.evaluate(`fetch('/language',{method:'POST',body:new URLSearchParams({language:'pt-BR',return_to:${JSON.stringify(home)}})}).then(async r=>{await r.text();return r.status})`);
+  const languageStatus = await evaluate(timed(`fetch('/language',{method:'POST',body:new URLSearchParams({language:'pt-BR',return_to:${JSON.stringify(home)}})}).then(async r=>{await r.text();return r.status})`));
   assert.equal(languageStatus, 200);
   await driver.back();
   await wait(`document.documentElement.lang === 'pt-BR' && window.__cacheDoc !== ${JSON.stringify(languageID)}`, 'locale revalidation on restore');
-  const resetLanguage = await driver.evaluate(`fetch('/language',{method:'POST',body:new URLSearchParams({language:'en',return_to:${JSON.stringify(home)}})}).then(async r=>{await r.text();return r.status})`);
+  await settle('locale revalidation');
+  const resetLanguage = await evaluate(timed(`fetch('/language',{method:'POST',body:new URLSearchParams({language:'en',return_to:${JSON.stringify(home)}})}).then(async r=>{await r.text();return r.status})`));
   assert.equal(resetLanguage, 200);
   check('restored locale mismatch reloads with the current HttpOnly language preference');
 
@@ -298,9 +348,10 @@ async function run(driver, origin) {
   expireFixtureSessions();
   await driver.back();
   await wait(`document.querySelector('input[name="username"]') && !document.body.hidden`, 'administrative reload with expired session');
+  await settle('administrative reload');
   assert.notEqual(await driver.evaluate('window.__cacheDoc'), adminID);
   check('administrative history revalidates expired session and does not reuse forms');
-  results.history = await driver.evaluate('JSON.parse(sessionStorage.getItem("cache-events"))');
+  results.history = await evaluate('JSON.parse(sessionStorage.getItem("cache-events"))');
   fs.writeFileSync(path.join(output,'browser.json'), JSON.stringify(results,null,2)+'\n');
 }
 
@@ -323,6 +374,9 @@ async function run(driver, origin) {
         res.writeHead(response.statusCode,response.headers);
         response.pipe(res);
       });
+      // An abandoned client response (for example the failed offline navigation)
+      // would otherwise leave this upstream socket open and the process alive.
+      res.on('close', () => upstream.destroy());
       upstream.on('error', () => {res.writeHead(502);res.end();});
       req.pipe(upstream);
     };
@@ -336,6 +390,15 @@ async function run(driver, origin) {
     console.log('PASS cache/history '+mode+' '+driver.version);
   } finally {
     if (driver) await driver.close();
-    if (proxy) await new Promise(resolve => proxy.close(resolve));
+    if (proxy) {
+      await Promise.race([new Promise(resolve => proxy.close(resolve)), sleep(5000)]);
+      // A browser that is already gone can leave a half-open keep-alive connection
+      // behind, which would keep the server handle and the process alive forever.
+      proxy.closeAllConnections?.();
+      proxy.closeIdleConnections?.();
+    }
   }
+  // All checks and the evidence file are done by now; if a stray socket still holds
+  // the event loop (an intermittent browser teardown race), exit with the same code.
+  setTimeout(() => process.exit(process.exitCode === undefined ? 0 : process.exitCode), 8000).unref();
 })().catch(error => { console.error(error);process.exitCode=1; });

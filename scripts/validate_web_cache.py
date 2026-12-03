@@ -27,8 +27,12 @@ def main():
                 'display_name': 'Cache Study', 'slug': 'cache-study', 'avatar_icon': 'headphones',
             }, admin=True, expected=201)
             keys = server.request('GET', WEB+'/profiles/cache-study/user/apikeys', admin=True)
+            # Ingest collapses identical tracks into one listen, so name each scrobble
+            # differently: the browser checks need several rows and delete exactly one.
             for offset in range(3):
-                server.request('POST', LBZ+'/submit-listens', scrobble(int(time.time())-3600-offset), token=keys[0]['key'])
+                listen = scrobble(int(time.time())-3600-offset)
+                listen['payload'][0]['track_metadata']['track_name'] = f'Validation Song {offset}'
+                server.request('POST', LBZ+'/submit-listens', listen, token=keys[0]['key'])
             database = root/'data/tunetrail.db'
             (database.parent/'CACHE_TEST_FIXTURE').write_text('fictional disposable fixture')
             options = [server.origin, str(database), str(args.output.resolve()), args.browser, str(profile['id'])]
