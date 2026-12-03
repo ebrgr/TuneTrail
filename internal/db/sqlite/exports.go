@@ -52,9 +52,11 @@ func (s *Sqlite) GetExportPage(ctx context.Context, opts db.GetExportPageOpts) (
 	}
 	defer tx.Rollback()
 	// Freeze membership against inserts in the same read snapshot as the first page.
+	// The ceiling is the exporting profile's own maximum: a global aggregate would let
+	// other profiles' listens inflate the boundary this profile exports against (ISSUE-274).
 	ceiling := opts.ThroughSequence
 	if ceiling == 0 {
-		if err := tx.QueryRowContext(ctx, `SELECT coalesce(max(export_sequence),0) FROM listens`).Scan(&ceiling); err != nil {
+		if err := tx.QueryRowContext(ctx, `SELECT coalesce(max(export_sequence),0) FROM listens WHERE profile_id=?`, opts.ProfileID).Scan(&ceiling); err != nil {
 			return nil, fmt.Errorf("GetExportPage: read ceiling: %w", err)
 		}
 	}

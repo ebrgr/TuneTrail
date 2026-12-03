@@ -184,10 +184,4 @@ var profileIsolationExceptions = []profileIsolationException{
 		stmt:   `SELECT receipt_id FROM ingest_events INDEXED BY idx_ingest_resolver_queue WHERE parked_at IS NULL AND state IN ('received','retryable') AND coalesce(next_attempt_at,0)<=? AND coalesce(lease_until,0)<=? ORDER BY received_at,receipt_id LIMIT 1`,
 		reason: "global resolver queue claims the next due receipt across profiles; the claimed row is revalidated under the writer lock with its profile",
 	},
-	{
-		file:   "internal/db/sqlite/exports.go",
-		table:  "listens",
-		stmt:   `SELECT coalesce(max(export_sequence),0) FROM listens`,
-		reason: "reads only the global sequence ceiling to freeze the export pages, never rows of another profile (exportPageQuery filters by profile_id)",
-	},
 }
