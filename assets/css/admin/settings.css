@@ -3,7 +3,7 @@
    44px touch targets and labels above the fields. Only theme tokens and shared states are used; the
    global :focus-visible ring is the single focus style. */
 @layer pages {
-.admin-main .settings-grid { display:grid; gap:var(--space-4); grid-template-columns:minmax(0,1fr); margin-top:var(--space-4); }
+.admin-main .settings-grid { display:grid; gap:var(--space-4); grid-template-columns:minmax(0,1fr); }
 .admin-main .settings-card {
   margin:0; padding:var(--space-4);
   background:var(--color-bg-secondary);

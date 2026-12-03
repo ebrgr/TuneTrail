@@ -218,6 +218,9 @@ html[data-theme="pearl"] .admin-main button,html[data-theme="pearl"] .admin-main
 html[data-theme="pearl"] .admin-main a:not(:where(.underline-tabs a)){color:#00538a}
 html[data-theme="pearl"] :focus-visible:not(:where(.underline-tabs a)){outline-color:#00538a}
 
+/* ISSUE-266: every administration tab strip keeps the same gap before its content. */
+.admin-main .underline-tabs { margin-bottom:var(--space-4); }
+
 /* ISSUE-071: keep administration and its footer clear of the mobile navigation dock. */
 body[data-admin-ui] { padding-bottom: var(--nav-bottom); }
 

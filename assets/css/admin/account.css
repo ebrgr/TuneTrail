@@ -49,8 +49,6 @@
     grid-column:1 / -1;
   }
 }
-/* Shared tabs own their visuals; this shell only separates them from its cards. */
-.admin-main .account-tabs { margin-bottom:var(--space-4); }
 .admin-main .account-who { color:var(--color-fg-secondary); margin:0; }
 /* The context banner names both people; text and a solid border carry the meaning, not colour. */
 .admin-main .account-context {
