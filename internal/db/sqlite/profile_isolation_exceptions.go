@@ -190,24 +190,4 @@ var profileIsolationExceptions = []profileIsolationException{
 		stmt:   `SELECT coalesce(max(export_sequence),0) FROM listens`,
 		reason: "reads only the global sequence ceiling to freeze the export pages, never rows of another profile (exportPageQuery filters by profile_id)",
 	},
-
-	// Dead legacy code without production callers; see backlog/evidencias/issue-211/ACHADOS.md.
-	{
-		file:   "internal/db/sqlite/user.go",
-		table:  "api_keys",
-		stmt:   `SELECT u.id, u.username, u.role, u.password, u.status FROM users u JOIN api_keys ak ON u.id = ak.user_id WHERE ak.key = ? LIMIT 1`,
-		reason: "legacy API-key attribution lookup has no production callers and must be removed or profile-scoped; flagged in ACHADOS.md",
-	},
-	{
-		file:   "internal/db/sqlite/user.go",
-		table:  "api_keys",
-		stmt:   `UPDATE api_keys SET label = ? WHERE id = ? AND user_id = ?`,
-		reason: "legacy key-label update has no production callers (live path is UpdateProfileApiKeyLabel) and must be removed or profile-scoped; flagged in ACHADOS.md",
-	},
-	{
-		file:   "internal/db/sqlite/user.go",
-		table:  "api_keys",
-		stmt:   `DELETE FROM api_keys WHERE id = ?`,
-		reason: "legacy key deletion has no production callers (live path is DeleteProfileApiKey) and must be removed or profile-scoped; flagged in ACHADOS.md",
-	},
 }

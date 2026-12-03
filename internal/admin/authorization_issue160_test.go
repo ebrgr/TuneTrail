@@ -116,12 +116,11 @@ func TestPersonalServices160(t *testing.T) {
 func TestServicesRequireHumanSession160(t *testing.T) {
 	store, root := accountFixture(t)
 	ctx := context.Background()
-	_, err := store.SaveApiKey(ctx, db.SaveApiKeyOpts{UserID: root.ID, Key: "machine-key", Label: "machine"})
-	require.NoError(t, err)
-	attributed, err := store.GetUserByApiKey(ctx, "machine-key")
-	require.NoError(t, err)
+	// The legacy API-key attribution path was removed (ISSUE-273): a User
+	// without a bound session still cannot act as a human session.
+	attributed := &models.User{ID: root.ID, Role: models.UserRoleAdmin, Status: "active"}
 	require.ErrorIs(t, admin.PurgeData(ctx, store, attributed), admin.ErrUnauthorized)
-	_, err = admin.Keys(ctx, store, attributed, 1, "default")
+	_, err := admin.Keys(ctx, store, attributed, 1, "default")
 	require.ErrorIs(t, err, admin.ErrUnauthorized)
 	_, err = store.SaveUser(ctx, db.SaveUserOpts{Username: "other-root", Password: "test-password", Role: models.UserRoleAdmin})
 	require.NoError(t, err)

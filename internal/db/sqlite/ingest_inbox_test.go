@@ -61,7 +61,7 @@ func TestIngestInboxCounts(t *testing.T) {
 		(event_id,occurrence_id,recording_id)=(SELECT l.event_id,o.id,o.recording_id
 			FROM listens l JOIN occurrences o ON o.id=l.track_id WHERE l.event_id='inbox-listen')
 		WHERE receipt_id IN (?,?)`, accepted, accepted, duplicate)
-	require.NoError(t, s.DeleteApiKey(ctx, second.ID))
+	require.NoError(t, s.DeleteProfileApiKey(ctx, second.ID, 1))
 	replacement, err := s.SaveApiKey(ctx, db.SaveApiKeyOpts{Key: "unused-secret-c", ProfileID: 1})
 	require.NoError(t, err)
 	require.Greater(t, replacement.ID, second.ID)

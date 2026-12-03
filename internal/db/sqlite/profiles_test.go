@@ -161,7 +161,7 @@ func TestProfilesFreshDatabaseAndWriteCompatibility(t *testing.T) {
 	key, err := s.SaveApiKey(ctx, db.SaveApiKeyOpts{Key: "first", UserID: 1, Label: "phone"})
 	require.NoError(t, err)
 	require.EqualValues(t, 1, key.ProfileID)
-	keys, err := s.GetApiKeysByUserID(ctx, 1)
+	keys, err := s.GetApiKeysByProfileID(ctx, 1)
 	require.NoError(t, err)
 	require.Len(t, keys, 1)
 	require.EqualValues(t, 1, keys[0].ProfileID)

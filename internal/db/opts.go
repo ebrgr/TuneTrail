@@ -59,13 +59,6 @@ type SaveArtistOpts struct {
 	ImageSrc      string
 }
 
-type UpdateApiKeyLabelOpts struct {
-	ProfileID int32
-	UserID    int32
-	ID        int32
-	Label     string
-}
-
 type SaveUserOpts struct {
 	Username string
 	Password string

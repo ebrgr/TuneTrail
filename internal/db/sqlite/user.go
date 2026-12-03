@@ -80,23 +80,6 @@ func (s *Sqlite) GetAdminUser(ctx context.Context) (*models.User, error) {
 	return &u, nil
 }
 
-// GetUserByApiKey preserves legacy attribution without granting account authentication.
-func (s *Sqlite) GetUserByApiKey(ctx context.Context, key string) (*models.User, error) {
-	var u models.User
-	var role string
-	err := s.db.QueryRowContext(ctx, `
-		SELECT u.id, u.username, u.role, u.password, u.status
-		FROM users u JOIN api_keys ak ON u.id = ak.user_id
-		WHERE ak.key = ? LIMIT 1`, key).Scan(&u.ID, &u.Username, &role, &u.Password, &u.Status)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil
-	} else if err != nil {
-		return nil, fmt.Errorf("GetUserByApiKey: %w", err)
-	}
-	u.Role = models.UserRole(role)
-	return &u, nil
-}
-
 // SaveUser writes an active account and its unique profile atomically.
 func (s *Sqlite) SaveUser(ctx context.Context, opts db.SaveUserOpts) (*models.User, error) {
 	hash, err := accountPassword(opts.Username, opts.Password)
@@ -208,38 +191,6 @@ func (s *Sqlite) SaveApiKey(ctx context.Context, opts db.SaveApiKeyOpts) (*model
 		Label:     opts.Label,
 		CreatedAt: time.Unix(now, 0).UTC(),
 	}, nil
-}
-
-func (s *Sqlite) GetApiKeysByUserID(ctx context.Context, id int32) ([]models.ApiKey, error) {
-	rows, err := s.db.QueryContext(ctx,
-		`SELECT id, key, user_id, profile_id, label, created_at FROM api_keys WHERE user_id = ?`, id)
-	if err != nil {
-		return nil, fmt.Errorf("GetApiKeysByUserID: %w", err)
-	}
-	defer rows.Close()
-	var keys []models.ApiKey
-	for rows.Next() {
-		var k models.ApiKey
-		var createdAt int64
-		if err := rows.Scan(&k.ID, &k.Key, &k.UserID, &k.ProfileID, &k.Label, &createdAt); err != nil {
-			return nil, err
-		}
-		k.CreatedAt = time.Unix(createdAt, 0).UTC()
-		keys = append(keys, k)
-	}
-	return keys, rows.Err()
-}
-
-func (s *Sqlite) UpdateApiKeyLabel(ctx context.Context, opts db.UpdateApiKeyLabelOpts) error {
-	_, err := s.db.ExecContext(ctx,
-		`UPDATE api_keys SET label = ? WHERE id = ? AND user_id = ?`,
-		opts.Label, opts.ID, opts.UserID)
-	return err
-}
-
-func (s *Sqlite) DeleteApiKey(ctx context.Context, id int32) error {
-	_, err := s.db.ExecContext(ctx, `DELETE FROM api_keys WHERE id = ?`, id)
-	return err
 }
 
 func (s *Sqlite) CountUsers(ctx context.Context) (int64, error) {
