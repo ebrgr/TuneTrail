@@ -73,7 +73,7 @@ func TestPublicTranslationsKeepMediaAndProtocolStable(t *testing.T) {
 		wg.Add(1)
 		go func(n int) {
 			defer wg.Done()
-			// Quick Facts stays English by request; metric labels still verify locale isolation.
+			// The Quick Facts heading is localized (ISSUE-260); metric labels verify locale isolation.
 			language, want := "en", "Listening time (minutes)"
 			if n%2 == 0 {
 				language, want = "pt-BR", "Tempo de escuta (minutos)"

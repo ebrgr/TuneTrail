@@ -788,6 +788,7 @@
   "ui.track": "Track",
   "ui.when": "When",
   "ui.preview_admin_unavailable": "Preview: administration unavailable",
+  "home.quick_facts": "Quick Facts",
   "home.summary": "Period summary",
   "home.kpi.minutes": "Listening time (minutes)",
   "home.kpi.average": "Average plays / day",

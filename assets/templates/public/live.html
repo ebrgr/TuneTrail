@@ -172,7 +172,8 @@
       {{end}}
       {{template "partial/periods" .}}
       <section class="home-kpis" aria-labelledby="home-quick-facts">
-        <h2 class="section-title" id="home-quick-facts" lang="en">Quick Facts</h2>
+        {{/* ISSUE-260: the heading follows the page language. */}}
+        <h2 class="section-title" id="home-quick-facts">{{tr "home.quick_facts" "Quick Facts"}}</h2>
         <div class="home-kpi-cards">
           {{if index .Errors "kpis"}}
             <p class="error">{{tr "ui.statistics_unavailable_please_retry" "Statistics unavailable. Please retry."}}</p>
