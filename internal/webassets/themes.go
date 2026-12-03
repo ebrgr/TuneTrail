@@ -13,7 +13,8 @@ import (
 // Palette is the fixed set of appearance colors bundled with the distribution.
 type Palette map[string]string
 
-var themeOrder = []string{"yuu", "varia", "midnight", "catppuccin", "autumn", "black", "wine", "pearl", "rosebud", "urim", "match", "lemon"}
+// ISSUE-278: terminal-inspired palettes appended after the original twelve.
+var themeOrder = []string{"yuu", "varia", "midnight", "catppuccin", "autumn", "black", "wine", "pearl", "rosebud", "urim", "match", "lemon", "dracula", "nord", "nord-light", "catppuccin-latte", "catppuccin-macchiato", "gotham", "gotham-day", "gruvbox-dark", "gruvbox-light", "tokyo-night", "tokyo-night-day"}
 var colorKeys = []string{"bg", "bgSecondary", "bgTertiary", "fg", "fgSecondary", "fgTertiary", "primary", "primaryDim", "accent", "accentDim", "error", "warning", "info", "success"}
 var colorValue = regexp.MustCompile(`^(#[0-9a-fA-F]{3}|#[0-9a-fA-F]{6}|#[0-9a-fA-F]{8})$`)
 

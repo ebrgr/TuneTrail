@@ -1,6 +1,8 @@
 /* Runs before paint. Only appearance preferences are stored; never a profile. */
 (() => {
-  const names = ['yuu','varia','midnight','catppuccin','autumn','black','wine','pearl','rosebud','urim','match','lemon'];
+  const names = ['yuu','varia','midnight','catppuccin','autumn','black','wine','pearl','rosebud','urim','match','lemon',
+    // ISSUE-278: terminal-inspired palettes; must mirror themeOrder in themes.go.
+    'dracula','nord','nord-light','catppuccin-latte','catppuccin-macchiato','gotham','gotham-day','gruvbox-dark','gruvbox-light','tokyo-night','tokyo-night-day'];
   const keys = ['bg','bgSecondary','bgTertiary','fg','fgSecondary','fgTertiary','primary','primaryDim','accent','accentDim','error','warning','info','success'];
   const root = document.documentElement;
   const defaultTheme = root.dataset.theme;

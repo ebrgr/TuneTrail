@@ -54,8 +54,9 @@ func TestPalettesComplete(t *testing.T) {
 	if err := ensureAssets(); err != nil {
 		t.Fatal(err)
 	}
-	if len(palettes) != 12 {
-		t.Fatal("expected all 12 palettes")
+	// ISSUE-278: 12 original themes plus 11 terminal-inspired ones.
+	if len(palettes) != 23 || len(themeNames) != 23 {
+		t.Fatalf("expected all 23 palettes, got %d", len(palettes))
 	}
 	for _, name := range themeNames {
 		if _, ok := palettes[name]; !ok {
