@@ -103,20 +103,14 @@ func startEnrichment(ctx context.Context, store any, mbzc mbz.MusicBrainzCaller)
 			defer workers.Done()
 			ticker := time.NewTicker(time.Second)
 			defer ticker.Stop()
-			for ctx.Err() == nil {
+			// Reporting no progress keeps the historical pass paced by the ticker after every chain.
+			runEnrichmentLoop(ctx, func(ctx context.Context) (bool, error) {
 				found, err := history.ResolveNextHistoricalEnrichmentChain(ctx, registry)
 				if err == nil && !found {
 					_, err = history.QueueHistoricalEnrichment(ctx)
 				}
-				if err != nil && ctx.Err() == nil {
-					logger.FromContext(ctx).Warn().Msg("Historical enrichment could not be stored")
-				}
-				select {
-				case <-ctx.Done():
-					return
-				case <-ticker.C:
-				}
-			}
+				return false, err
+			}, "Historical enrichment could not be stored", ticker.C)
 		}()
 	}
 	go func() { workers.Wait(); close(done) }()
@@ -124,19 +118,29 @@ func startEnrichment(ctx context.Context, store any, mbzc mbz.MusicBrainzCaller)
 		defer workers.Done()
 		timer := time.NewTicker(time.Second)
 		defer timer.Stop()
-		for ctx.Err() == nil {
-			found, err := resolver.ResolveNextEnrichmentChain(ctx, registry)
-			if err != nil && ctx.Err() == nil {
-				logger.FromContext(ctx).Warn().Msg("Enrichment work could not be stored")
-			}
-			if err != nil || !found {
-				select {
-				case <-ctx.Done():
-					return
-				case <-timer.C:
-				}
-			}
-		}
+		runEnrichmentLoop(ctx, func(ctx context.Context) (bool, error) {
+			return resolver.ResolveNextEnrichmentChain(ctx, registry)
+		}, "Enrichment work could not be stored", timer.C)
 	}()
 	return done
+}
+
+// runEnrichmentLoop repeats step until ctx ends. It moves on at once after progress and otherwise
+// waits for the next tick, so a failure or an empty queue never spins. ISSUE-086: the ticks are
+// injected so tests drive the loop without real time.
+func runEnrichmentLoop(ctx context.Context, step func(context.Context) (bool, error), warning string, ticks <-chan time.Time) {
+	for ctx.Err() == nil {
+		found, err := step(ctx)
+		if err != nil && ctx.Err() == nil {
+			logger.FromContext(ctx).Warn().Msg(warning)
+		}
+		if err == nil && found {
+			continue
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticks:
+		}
+	}
 }

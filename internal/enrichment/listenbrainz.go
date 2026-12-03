@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"github.com/ebrgr/TuneTrail/internal/ingest"
+	"github.com/ebrgr/TuneTrail/internal/retry"
 	"io"
 	"net/http"
 	"net/url"
@@ -72,6 +73,7 @@ type ListenBrainz struct {
 	next      time.Time
 	cooldown  time.Time
 	cache     map[listenBrainzKey]cachedListenBrainzMatch
+	now       func() time.Time // ISSUE-086: injectable clock for cooldown and pacing tests.
 }
 
 // NewListenBrainz fixes the credential destination, disables redirects and bypasses proxies.
@@ -84,7 +86,7 @@ func NewListenBrainz(userAgent string, transport http.RoundTripper) *ListenBrain
 		client: &http.Client{Timeout: 5 * time.Second, Transport: transport,
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
 		interval: time.Second, gate: make(chan struct{}, 1),
-		cache: make(map[listenBrainzKey]cachedListenBrainzMatch),
+		cache: make(map[listenBrainzKey]cachedListenBrainzMatch), now: time.Now,
 	}
 }
 
@@ -138,13 +140,13 @@ func (c *ListenBrainz) fetch(ctx context.Context, token string, key listenBrainz
 		// A user-requested reconsult removes the previous in-memory answer before consulting the
 		// mapper, so a failed or deferred consultation cannot replay it for the next listen.
 		delete(c.cache, key)
-	} else if cached, ok := c.cache[key]; ok && time.Since(cached.at) < 10*time.Minute {
+	} else if cached, ok := c.cache[key]; ok && c.now().Sub(cached.at) < 10*time.Minute {
 		return cached, true
 	}
-	if time.Now().Before(c.cooldown) {
+	if c.now().Before(c.cooldown) {
 		return cachedListenBrainzMatch{}, false
 	}
-	if wait := time.Until(c.next); wait > 0 {
+	if wait := c.next.Sub(c.now()); wait > 0 {
 		ingest.ObserveWait(ctx, true)
 		defer ingest.ObserveWait(ctx, false)
 		timer := time.NewTimer(wait)
@@ -163,14 +165,14 @@ func (c *ListenBrainz) fetch(ctx context.Context, token string, key listenBrainz
 	req.Header.Set("Authorization", "Token "+token)
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("User-Agent", c.userAgent)
-	c.next = time.Now().Add(c.interval)
+	c.next = c.now().Add(c.interval)
 	resp, err := c.client.Do(req)
 	if err != nil {
 		return cachedListenBrainzMatch{}, false
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == http.StatusTooManyRequests || resp.Header.Get("X-RateLimit-Remaining") == "0" {
-		c.cooldown = lookupCooldown(resp.Header, time.Now())
+		c.cooldown = lookupCooldown(resp.Header, c.now())
 	}
 	if resp.StatusCode != http.StatusOK {
 		return cachedListenBrainzMatch{}, false
@@ -181,7 +183,7 @@ func (c *ListenBrainz) fetch(ctx context.Context, token string, key listenBrainz
 	if err != nil || len(body) > maxBody || json.Unmarshal(body, &match) != nil {
 		return cachedListenBrainzMatch{}, false
 	}
-	cached := cachedListenBrainzMatch{match: match, at: time.Now().UTC()}
+	cached := cachedListenBrainzMatch{match: match, at: c.now().UTC()}
 	if len(c.cache) >= 1024 {
 		clear(c.cache)
 	}
@@ -190,20 +192,15 @@ func (c *ListenBrainz) fetch(ctx context.Context, token string, key listenBrainz
 }
 
 // lookupCooldown honors valid server hints and pauses briefly even without headers.
+// ISSUE-086: Retry-After and X-RateLimit-Reset-In come from the shared retry.ServerWait parser;
+// the absolute X-RateLimit-Reset stays here because only the ListenBrainz lookups use it.
 func lookupCooldown(headers http.Header, now time.Time) time.Time {
-	end := now.Add(time.Second)
-	for _, name := range []string{"Retry-After", "X-RateLimit-Reset-In"} {
-		if seconds, err := strconv.ParseInt(headers.Get(name), 10, 64); err == nil && seconds > 0 {
-			end = latestTime(end, now.Add(time.Duration(min(seconds, 86400))*time.Second))
-		}
-	}
+	const limit = 24 * time.Hour
+	end := now.Add(max(time.Second, retry.ServerWait(headers, now, limit)))
 	if reset, err := strconv.ParseInt(headers.Get("X-RateLimit-Reset"), 10, 64); err == nil {
 		end = latestTime(end, time.Unix(reset, 0))
 	}
-	if retry, err := http.ParseTime(headers.Get("Retry-After")); err == nil {
-		end = latestTime(end, retry)
-	}
-	return now.Add(min(end.Sub(now), 24*time.Hour))
+	return now.Add(min(end.Sub(now), limit))
 }
 
 // latestTime keeps the longer of two server-provided waits.

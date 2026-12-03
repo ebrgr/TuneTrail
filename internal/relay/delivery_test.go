@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ebrgr/TuneTrail/internal/retry"
 	"github.com/stretchr/testify/require"
 )
 
@@ -163,7 +164,7 @@ func TestServerWait(t *testing.T) {
 			h := make(http.Header)
 			h.Set("Retry-After", tc.retry)
 			h.Set("X-RateLimit-Reset-In", tc.reset)
-			require.Equal(t, tc.wait, serverWait(h, now))
+			require.Equal(t, tc.wait, retry.ServerWait(h, now, maxServerWait))
 		})
 	}
 }

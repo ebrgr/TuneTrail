@@ -15,6 +15,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+
+	"github.com/ebrgr/TuneTrail/internal/retry"
 )
 
 // Class identifies an attempt outcome without exposing the request or response.
@@ -84,7 +86,7 @@ func (d *Deliverer) Deliver(ctx context.Context, endpoint, token string, body []
 	result := Result{
 		Status:        resp.StatusCode,
 		Class:         statusClass(resp.StatusCode),
-		ServerWait:    serverWait(resp.Header, d.now()),
+		ServerWait:    retry.ServerWait(resp.Header, d.now(), maxServerWait), // ISSUE-086: shared parser.
 		RemainingZero: strings.TrimSpace(resp.Header.Get("X-RateLimit-Remaining")) == "0",
 	}
 	if result.Class == Redirect {
@@ -249,32 +251,3 @@ func deliveryErrorClass(err error) Class {
 }
 
 const maxServerWait = 30 * 24 * time.Hour
-
-// serverWait uses the longest valid delay across the two server hints.
-func serverWait(headers http.Header, now time.Time) time.Duration {
-	retryAfter := strings.TrimSpace(headers.Get("Retry-After"))
-	retry, numeric := waitSeconds(retryAfter)
-	if !numeric {
-		if at, err := http.ParseTime(retryAfter); err == nil {
-			retry = min(max(at.Sub(now), 0), maxServerWait)
-		}
-	}
-	reset, _ := waitSeconds(strings.TrimSpace(headers.Get("X-RateLimit-Reset-In"))) // Invalid hints carry zero wait.
-	return max(retry, reset)
-}
-
-// waitSeconds accepts decimal digits and saturates before integer conversion or multiplication.
-func waitSeconds(value string) (time.Duration, bool) {
-	if value == "" {
-		return 0, false
-	}
-	const limit = int64(maxServerWait / time.Second)
-	var seconds int64
-	for _, digit := range value {
-		if digit < '0' || digit > '9' {
-			return 0, false
-		}
-		seconds = min(seconds*10+int64(digit-'0'), limit)
-	}
-	return time.Duration(seconds) * time.Second, true
-}
