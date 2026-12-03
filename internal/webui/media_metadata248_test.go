@@ -22,7 +22,7 @@ func TestMediaMetadataEntry248(t *testing.T) {
 	owner := &models.User{ID: 1}
 	stranger, err := s.SaveUser(t.Context(), db.SaveUserOpts{Username: "stranger248", Password: "fictional-password", Role: models.UserRoleUser})
 	require.NoError(t, err)
-	require.NoError(t,s.Exec(`UPDATE users SET status='active',role='user',password=(SELECT password FROM users WHERE id=?) WHERE id=1`,stranger.ID))
+	require.NoError(t, s.Exec(`UPDATE users SET status='active',role='user',password=(SELECT password FROM users WHERE id=?) WHERE id=1`, stranger.ID))
 	root, err := s.SaveUser(t.Context(), db.SaveUserOpts{Username: "root248", Password: "fictional-password", Role: models.UserRoleAdmin})
 	require.NoError(t, err)
 	catalog, err := i18n.Load("../../langs")

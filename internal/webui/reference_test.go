@@ -117,7 +117,7 @@ func TestUIReference(t *testing.T) {
 	if err := s.Exec(`INSERT INTO tracks(id,release_id,duration) VALUES(4,1,180),(5,1,180);
  INSERT INTO track_aliases VALUES(4,'Fictional Dawn','User',1),(5,'Fictional Dusk','User',1);
  INSERT INTO artist_tracks VALUES(1,4,1),(1,5,1);
- INSERT INTO listens(profile_id,track_id,listened_at) VALUES(1,4,1714564801),(1,4,1714564802),(1,4,1714564803),(1,4,1714564804),(1,5,1714564805),(1,5,1714564806),(1,5,1714564807);
+ INSERT INTO listens(profile_id,track_id,listened_at,event_id) VALUES(1,4,1714564801,'fixture-41'),(1,4,1714564802,'fixture-42'),(1,4,1714564803,'fixture-43'),(1,4,1714564804,'fixture-44'),(1,5,1714564805,'fixture-51'),(1,5,1714564806,'fixture-52'),(1,5,1714564807,'fixture-53');
  INSERT INTO descriptive_metadata(profile_id,occurrence_id,source_id,kind,value,observed_at) VALUES(1,4,101,'genre','Synth-pop','2024'),(1,5,101,'genre','Post-rock','2024'),(1,4,101,'recording_year','1995','2024'),(1,5,101,'recording_year','2005','2024')`); err != nil {
 		t.Fatal(err)
 	}
@@ -134,7 +134,7 @@ INSERT INTO artist_releases VALUES(3,3,1),(4,4,1);
 INSERT INTO tracks(id,release_id,duration) VALUES(6,3,180),(7,4,180);
 INSERT INTO track_aliases VALUES(6,'Fictional Echoes','fixture',1),(7,'A fictional title beyond the horizon and across the quiet sea','fixture',1);
 INSERT INTO artist_tracks VALUES(3,6,1),(4,7,1);
-INSERT INTO listens(profile_id,track_id,listened_at) VALUES(1,3,1714564808),(1,6,1714564809),(1,7,1714564810);
+INSERT INTO listens(profile_id,track_id,listened_at,event_id) VALUES(1,3,1714564808,'fixture-31'),(1,6,1714564809,'fixture-61'),(1,7,1714564810,'fixture-71');
 INSERT INTO descriptive_metadata(profile_id,artist_id,source_id,kind,value,observed_at) VALUES(1,3,101,'artist_origin_country','PT','2024'),(1,4,101,'artist_origin_country','JP','2024');`); err != nil {
 		t.Fatal(err)
 	}
@@ -325,6 +325,19 @@ INSERT INTO descriptive_metadata(profile_id,artist_id,source_id,kind,value,obser
 	})
 	save("admin/ingest-health-pt-BR", "/admin/health?profile=1", portuguese, session)
 	save("admin/settings-enrichment-pt-BR", "/admin/settings/enrichment", portuguese, session)
+	// Export REVIEW and signed-in media on fictional data with stable event IDs in management links.
+	for _, kind := range []string{"track", "album", "artist"} {
+		save("admin/metadata-"+kind+"-pt-BR", "/alpha/manage/"+kind+"/1/descriptive", portuguese, session)
+	}
+	signedMedia, err := NewHandler(referenceStore{s}, Options{Languages: catalog, Sessions: s, Now: func() time.Time { return now }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	portugueseMedia := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { r.AddCookie(languageCookie); signedMedia.ServeHTTP(w, r) })
+	for _, kind := range []string{"track", "album", "artist"} {
+		save("public/metadata-"+kind+"-pt-BR", "/alpha/"+kind+"/1", portugueseMedia, session)
+	}
+
 	save("admin/listen", "/alpha/manage/track/1/listen?listen_at=1714564800&tz=UTC", admin, session)
 	flagDigests := map[string]string{}
 	if err := fs.WalkDir(files, "static", func(p string, d fs.DirEntry, e error) error {
