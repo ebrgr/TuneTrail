@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.124] - 2026-12-03
+
+- No user-visible changes (ISSUE-276).
+
 ## [0.123] - 2026-12-02
 
 ### Added
