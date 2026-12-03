@@ -23,7 +23,7 @@ func (h *Pages) loadHome(ctx context.Context, p *LivePage) {
 	// Freeze the selected interval once for counts, streaks and rankings.
 	now := h.options.Now().In(loc)
 	from, to := db.TimeframeToTimeRangeAt(db.Timeframe{Period: db.Period(p.Period), Timezone: loc}, now)
-	p.Options.Timeframe = db.Timeframe{From: from.Truncate(time.Second), To: to.Truncate(time.Second), Timezone: loc, Resolved: true}
+	p.Options.Timeframe = db.Timeframe{Period: db.Period(p.Period), From: from.Truncate(time.Second), To: to.Truncate(time.Second), Timezone: loc, Resolved: true}
 	var periodListens int64
 	p.KPIs, periodListens, err = readHomeKPIs(ctx, h.store, p.Options.Timeframe)
 	kpisOK := !fail("kpis", err)

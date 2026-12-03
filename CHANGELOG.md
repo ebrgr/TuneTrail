@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Add accessible mini bar charts for listening time and play distribution in the home Quick Facts cards (ISSUE-167).
+
 ## [0.134] - 2026-12-03
 
 ### Added

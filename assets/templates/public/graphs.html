@@ -231,3 +231,48 @@
   {{if .}}<img class="country-flag" src="{{.}}" width="24" height="18"
     alt="" loading="lazy" decoding="async">{{end}}
 {{end}}
+
+{{- define "partial/home-bars" -}}
+  {{- $graph:=. -}}
+  <div class="home-bars">
+    {{if .Empty}}<p class="home-bars-empty">{{tr "ui.no_listens_in_this_interval" "No listens in this interval."}}</p>{{end}}
+    {{- if .Rows -}}
+      <div class="home-bars-plot">
+        {{- range .Rows -}}
+          <span class="home-bar-slot" tabindex="0" role="img"
+            data-tip="{{.From.Format "02/01/06"}} - {{if $graph.Minutes -}}
+              {{decimal .Minutes}} min ({{number .Seconds}} s){{- else -}}
+              {{quantity "quantity.plays" .Count}}{{- end}}"
+            aria-label="{{datetime .From}} – {{datetime .To}}
+              {{if .Partial}} · {{tr "home.bars.partial" "partial"}}{{end}} ·
+              {{if $graph.Minutes}}{{decimal .Minutes}} {{tr "home.bars.minutes_unit" "min"}}
+              ({{number .Seconds}} {{tr "home.bars.seconds_unit" "s"}}){{else}}{{quantity "quantity.plays" .Count}}{{end}}">
+            <svg viewBox="0 0 20 32" preserveAspectRatio="none" aria-hidden="true">
+              <rect x="2" y="{{.Y}}" width="16" height="{{.Height}}" rx="1"/>
+            </svg>
+          </span>
+        {{- end -}}
+      </div>
+      {{/* Exact interval values remain available to assistive technology without a visible disclosure. */}}
+      <div class="sr-only home-bars-values">
+        <table>
+          <caption>{{if .Minutes}}{{tr "home.bars.minutes" "Minutes per interval"}}{{else}}{{tr "home.bars.plays" "Plays per interval"}}{{end}}</caption>
+          <thead><tr>
+            <th scope="col">{{tr "home.bars.interval" "Interval (inclusive)"}}</th>
+            <th scope="col">{{if .Minutes}}{{tr "home.kpi.minutes" "Minutes"}}{{else}}{{tr "ui.plays" "Plays"}}{{end}}
+            </th>
+            {{if .Minutes}}<th scope="col">{{tr "home.bars.seconds" "Seconds"}}</th>{{end}}
+          </tr></thead>
+          <tbody>{{range .Rows}}<tr>
+            <th scope="row">
+              <time datetime="{{.From.Format "2006-01-02T15:04:05Z07:00"}}">{{datetime .From}}</time> –
+              <time datetime="{{.To.Format "2006-01-02T15:04:05Z07:00"}}">{{datetime .To}}</time>
+              {{if .Partial}} · {{tr "home.bars.partial" "partial"}}{{end}}
+            </th>
+            <td>{{if $graph.Minutes}}{{decimal .Minutes}}{{else}}{{number .Count}}{{end}}</td>{{if $graph.Minutes}}<td>{{number .Seconds}}</td>{{end}}
+          </tr>{{end}}</tbody>
+        </table>
+      </div>
+    {{- end -}}
+  </div>
+{{- end -}}

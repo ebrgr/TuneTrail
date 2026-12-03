@@ -17,19 +17,16 @@ type HomeKPI struct {
 	Date                     time.Time
 	Compare                  bool
 	Change, Direction        string
+	Bars                     *HomeBars
 }
 
-func homeValues(ctx context.Context, s listening.StatsStore, tf db.Timeframe) ([3]float64, time.Time, int64, error) {
-	// Reuse daily activity to count listens and find the earliest busiest local date.
+func homeValues(ctx context.Context, s listening.StatsStore, tf db.Timeframe, charts bool) ([3]float64, time.Time, int64, []*HomeBars, error) {
+	// Keep the existing daily average and peak while sharing a bounded chart aggregate.
 	var values [3]float64
 	var peak time.Time
-	seconds, err := s.CountTimeListened(ctx, tf)
-	if err != nil {
-		return values, peak, 0, fmt.Errorf("home listening time: %w", err)
-	}
 	items, err := s.GetListenActivity(ctx, db.ListenActivityOpts{Timeframe: &tf, Timezone: tf.Timezone, Step: db.StepDay})
 	if err != nil {
-		return values, peak, 0, fmt.Errorf("home daily activity: %w", err)
+		return values, peak, 0, nil, fmt.Errorf("home daily activity: %w", err)
 	}
 	var count int64
 	for _, item := range items {
@@ -38,7 +35,7 @@ func homeValues(ctx context.Context, s listening.StatsStore, tf db.Timeframe) ([
 			values[2], peak = float64(item.Listens), item.Start
 		}
 	}
-	// Preserve the shared average semantics: rolling elapsed days, all-time civil dates.
+	// Preserve the accepted average divisor for both rolling and all-time ranges.
 	unresolved := tf
 	unresolved.Resolved = false
 	unresolved.Period = db.PeriodAllTime
@@ -48,15 +45,40 @@ func homeValues(ctx context.Context, s listening.StatsStore, tf db.Timeframe) ([
 	}
 	_, days, err := db.ResolveDayCount(unresolved, tf.To, first, len(items) > 0)
 	if err != nil {
-		return values, peak, 0, fmt.Errorf("home average: %w", err)
+		return values, peak, 0, nil, fmt.Errorf("home average: %w", err)
+	}
+	var seconds int64
+	var bars []*HomeBars
+	if charts {
+		var firstDate time.Time
+		if len(items) > 0 {
+			firstDate = items[0].Start
+		}
+		intervals, partial := homeIntervals(tf, firstDate)
+		var distribution []db.ListenDistribution
+		if len(intervals) > 0 {
+			distribution, err = s.GetListenDistribution(ctx, intervals)
+			if err != nil {
+				return values, peak, 0, nil, fmt.Errorf("home distribution: %w", err)
+			}
+		}
+		for _, item := range distribution {
+			seconds += item.Seconds
+		}
+		bars = []*HomeBars{buildHomeBars(intervals, partial, distribution, true), buildHomeBars(intervals, partial, distribution, false)}
+	} else {
+		seconds, err = s.CountTimeListened(ctx, tf)
+		if err != nil {
+			return values, peak, 0, nil, fmt.Errorf("home listening time: %w", err)
+		}
 	}
 	values[0], values[1] = float64(seconds)/60, float64(count)/float64(days)
-	return values, peak, count, nil
+	return values, peak, count, bars, nil
 }
 
 func readHomeKPIs(ctx context.Context, s listening.StatsStore, tf db.Timeframe) ([]HomeKPI, int64, error) {
 	// Compare adjacent inclusive ranges with equal elapsed seconds, including across DST.
-	current, date, count, err := homeValues(ctx, s, tf)
+	current, date, count, bars, err := homeValues(ctx, s, tf, true)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -66,7 +88,7 @@ func readHomeKPIs(ctx context.Context, s listening.StatsStore, tf db.Timeframe) 
 		prior := tf
 		prior.To = tf.From.Add(-time.Second)
 		prior.From = prior.To.Add(-tf.To.Sub(tf.From))
-		previous, _, _, err = homeValues(ctx, s, prior)
+		previous, _, _, _, err = homeValues(ctx, s, prior, false)
 		if err != nil {
 			return nil, 0, err
 		}
@@ -79,6 +101,9 @@ func readHomeKPIs(ctx context.Context, s listening.StatsStore, tf db.Timeframe) 
 	} {
 		key := metric.key
 		k := HomeKPI{Key: key, Label: metric.label, Value: int64(current[i]), Previous: int64(previous[i]), Compare: compare}
+		if i < len(bars) {
+			k.Bars = bars[i]
+		}
 		if key == "average" {
 			k.Average, k.PreviousAverage = float32(current[i]), float32(previous[i])
 		}

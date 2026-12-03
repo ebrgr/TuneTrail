@@ -191,6 +191,8 @@
                     <span class="home-kpi-change home-kpi-change-less">↓ {{tr1 "home.change.less" "{{.N}}% Less" "N" .Change}}</span>
                   {{end}}
                 </div>
+                {{- /* ISSUE-167: charts remain inside their existing cards and section order. */ -}}
+                {{- with .Bars}}{{template "partial/home-bars" .}}{{end -}}
                 {{if .Compare}}
                   <p class="home-kpi-previous">
                     {{tr "home.vs" "vs."}} {{if eq .Key "average"}}{{decimal .PreviousAverage}}{{else}}{{number .Previous}}{{end}}

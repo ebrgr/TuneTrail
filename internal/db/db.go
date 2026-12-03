@@ -70,6 +70,7 @@ type TrackStore interface {
 }
 
 type ListenStore interface {
+	GetListenDistribution(ctx context.Context, intervals []ListenInterval) ([]ListenDistribution, error)
 	GetListensPaginated(ctx context.Context, opts GetItemsOpts) (*PaginatedResponse[*models.Listen], error)
 	GetListenActivity(ctx context.Context, opts ListenActivityOpts) ([]ListenActivityItem, error)
 	GetInterest(ctx context.Context, opts GetInterestOpts) ([]InterestBucket, error)
