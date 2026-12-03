@@ -38,11 +38,7 @@ func (h *Pages) serveRewind(w http.ResponseWriter, r *http.Request, p LivePage) 
 	}
 	periodLabel := strconv.Itoa(selection.Year)
 	if selection.Month > 0 {
-		month := []rune(p.Locale.Month(time.Month(selection.Month), false))
-		if len(month) > 0 {
-			month[0] = unicode.ToUpper(month[0])
-		}
-		periodLabel = string(month) + " " + periodLabel
+		periodLabel = capitalizeFirst(p.Locale.Month(time.Month(selection.Month), false)) + " " + periodLabel
 	}
 	stats, err := summary.GenerateSummary(r.Context(), h.store, int32(p.Profile.ID), selection.Timeframe, title, now)
 	if err != nil {
@@ -82,16 +78,22 @@ func (h *Pages) serveRewind(w http.ResponseWriter, r *http.Request, p LivePage) 
 	page.Groups = []RewindGroup{artistGroup, albumGroup, trackGroup}
 	buildRewindChoices(page, selection.Query, "/"+p.Profile.Slug+"/rewind", now, first)
 	for i := range page.Months {
-		label := []rune(p.Locale.Month(time.Month(i+1), true))
-		if len(label) > 0 {
-			label[0] = unicode.ToUpper(label[0])
-		}
-		page.Months[i].Label = string(label)
+		page.Months[i].Label = capitalizeFirst(p.Locale.Month(time.Month(i+1), true))
 	}
 	page.Monthly.Label = translated(p.Locale, "rewind.monthly", page.Monthly.Label)
 	page.Yearly.Label = translated(p.Locale, "rewind.yearly", page.Yearly.Label)
 	p.Rewind, p.Title, p.Timezone, p.Params = page, title, loc.String(), selection.Query
 	h.render(w, p)
+}
+
+// capitalizeFirst upper-cases the first letter of a localized month name, so pt-BR months read
+// "Novembro" in both the period heading and the month list (ISSUE-271).
+func capitalizeFirst(text string) string {
+	r := []rune(text)
+	if len(r) > 0 {
+		r[0] = unicode.ToUpper(r[0])
+	}
+	return string(r)
 }
 
 // Each destination is fully represented in a link, so all controls work without JS.

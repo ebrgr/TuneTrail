@@ -64,8 +64,8 @@
         {{- template "partial/rewind-choice" $rewind.Yearly}}</nav>
       <div class="card rewind-card">
         <header class="rewind-header">
-          {{/* Keep the full localized title accessible while emphasizing the selected period. */ -}}
-          <h1 id="rewind-title" aria-label="{{$rewind.Title}}"><span class="rewind-intro">{{tr "rewind.intro" "Your Rewind for"}}</span>
+          {{/* The visible intro and period form the heading's accessible name; no aria-label override. */ -}}
+          <h1 id="rewind-title"><span class="rewind-intro">{{tr "rewind.intro" "Your Rewind for"}}</span>
             <span class="rewind-period">{{$rewind.PeriodLabel}}</span></h1>
           {{- if $rewind.InProgress}}<p>{{tr "ui.in_progress" "So far"}}</p>{{end}}
         </header>
