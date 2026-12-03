@@ -187,7 +187,8 @@
 }
 /* ISSUE-072: the summary follows the selected period; cards keep readable columns. */
 /* Stack facts on small screens so values and comparisons remain readable. */
-.home-kpis {
+.home-kpis { width:100%; }
+.home-kpi-cards {
   display:grid;
   grid-template-columns:minmax(0,1fr);
   gap:var(--space-4);
@@ -195,8 +196,7 @@
 }
 /* Three facts share a row when each has enough space. */
 @media(min-width:64rem) {
-  .home-kpis { grid-template-columns:repeat(3,minmax(0,1fr)); }
-  .home-kpi>span { min-block-size:2lh; }
+  .home-kpi-cards { grid-template-columns:repeat(3,minmax(0,1fr)); }
 }
 .home-kpi { display:flex; flex-direction:column; gap:var(--space-2); padding:var(--space-4); min-width:0; }
 /* Keep the comparison compact beside the value, wrapping only when the row is full. */
@@ -206,10 +206,14 @@
   align-items:baseline;
   column-gap:var(--space-3);
   font-size:var(--step-3);
+  line-height:1.15;
+  row-gap:var(--space-1);
   font-family:'League Spartan',sans-serif;
   font-weight:700;
   min-width:0;
 }
+/* Keep the peak date beside its value instead of reserving an extra card row. */
+.home-kpi-value>time { font:400 var(--step-0) / 1.5 'Jost',sans-serif; color:var(--color-fg-secondary); }
 .home-kpi-value>strong { font:inherit; max-width:100%; overflow-wrap:anywhere; }
 .home-kpi-value>span {
   font-family:'Jost',sans-serif;

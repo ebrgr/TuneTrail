@@ -171,32 +171,35 @@
         </section>
       {{end}}
       {{template "partial/periods" .}}
-      <section class="home-kpis" aria-label="{{tr "home.summary" "Period summary"}}">
-        {{if index .Errors "kpis"}}
-          <p class="error">{{tr "ui.statistics_unavailable_please_retry" "Statistics unavailable. Please retry."}}</p>
-        {{else}}
-          {{range .KPIs}}
-            <div class="card home-kpi">
-              <span>{{tr (printf "home.kpi.%s" .Key) .Label}}</span>
-              <div class="home-kpi-value">
-                <strong>{{if eq .Key "average"}}{{decimal .Average}}{{else}}{{number .Value}}{{end}}</strong>
-                {{if eq .Direction "same"}}<span>{{tr "home.change.same" "Same"}}</span>
-                {{else if eq .Direction "more"}}
-                  <span class="home-kpi-change home-kpi-change-more">↑ {{tr1 "home.change.more" "{{.N}}% More" "N" .Change}}</span>
-                {{else if eq .Direction "less"}}
-                  <span class="home-kpi-change home-kpi-change-less">↓ {{tr1 "home.change.less" "{{.N}}% Less" "N" .Change}}</span>
+      <section class="home-kpis" aria-labelledby="home-quick-facts">
+        <h2 class="section-title" id="home-quick-facts" lang="en">Quick Facts</h2>
+        <div class="home-kpi-cards">
+          {{if index .Errors "kpis"}}
+            <p class="error">{{tr "ui.statistics_unavailable_please_retry" "Statistics unavailable. Please retry."}}</p>
+          {{else}}
+            {{range .KPIs}}
+              <div class="card home-kpi">
+                <span>{{tr (printf "home.kpi.%s" .Key) .Label}}</span>
+                <div class="home-kpi-value">
+                  <strong>{{if eq .Key "average"}}{{decimal .Average}}{{else}}{{number .Value}}{{end}}</strong>
+                  {{if not .Date.IsZero}}<time datetime="{{.Date.Format "2006-01-02"}}">{{date .Date}}</time>{{end}}
+                  {{if eq .Direction "same"}}<span>{{tr "home.change.same" "Same"}}</span>
+                  {{else if eq .Direction "more"}}
+                    <span class="home-kpi-change home-kpi-change-more">↑ {{tr1 "home.change.more" "{{.N}}% More" "N" .Change}}</span>
+                  {{else if eq .Direction "less"}}
+                    <span class="home-kpi-change home-kpi-change-less">↓ {{tr1 "home.change.less" "{{.N}}% Less" "N" .Change}}</span>
+                  {{end}}
+                </div>
+                {{if .Compare}}
+                  <p class="home-kpi-previous">
+                    {{tr "home.vs" "vs."}} {{if eq .Key "average"}}{{decimal .PreviousAverage}}{{else}}{{number .Previous}}{{end}}
+                    {{tr "home.previous_period" "(previous period)"}}
+                  </p>
                 {{end}}
               </div>
-              {{if not .Date.IsZero}}<time datetime="{{.Date.Format "2006-01-02"}}">{{date .Date}}</time>{{end}}
-              {{if .Compare}}
-                <p class="home-kpi-previous">
-                  {{tr "home.vs" "vs."}} {{if eq .Key "average"}}{{decimal .PreviousAverage}}{{else}}{{number .Previous}}{{end}}
-                  {{tr "home.previous_period" "(previous period)"}}
-                </p>
-              {{end}}
-            </div>
+            {{end}}
           {{end}}
-        {{end}}
+        </div>
       </section>
       <div class="overview">
         <section class="activity">

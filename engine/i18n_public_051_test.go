@@ -37,7 +37,7 @@ func TestPublicTranslationsKeepMediaAndProtocolStable(t *testing.T) {
 		return w
 	}
 	for _, tc := range []struct{ path, pt string }{
-		{"/default", "Resumo do período"},
+		{"/default", "Tempo de escuta (minutos)"},
 		{"/default/chart/top/tracks?period=all_time", "Faixas mais ouvidas"},
 		{"/default/listens?period=all_time", "Últimas reproduções"},
 		{"/default/search?q=Shared", "Buscar"},
@@ -73,9 +73,10 @@ func TestPublicTranslationsKeepMediaAndProtocolStable(t *testing.T) {
 		wg.Add(1)
 		go func(n int) {
 			defer wg.Done()
-			language, want := "en", "Period summary"
+			// Quick Facts stays English by request; metric labels still verify locale isolation.
+			language, want := "en", "Listening time (minutes)"
 			if n%2 == 0 {
-				language, want = "pt-BR", "Resumo do período"
+				language, want = "pt-BR", "Tempo de escuta (minutos)"
 			}
 			page := get("/default", language)
 			if !strings.Contains(page.Body.String(), want) {
