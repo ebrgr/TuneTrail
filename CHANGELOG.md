@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.129] - 2026-12-03
+
 - History export now freezes its snapshot from the exporting profile's own listens, so the listens of other profiles no longer set a profile's export boundary (ISSUE-274).
 
 ## [0.128] - 2026-12-03
