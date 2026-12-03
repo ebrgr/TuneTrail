@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.132] - 2026-12-03
+
 ### Changed
 
 - The theme panel no longer offers navigation labels: the side navigation always shows icons only, with tooltips on desktop (ISSUE-272)
