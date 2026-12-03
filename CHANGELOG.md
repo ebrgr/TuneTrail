@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.126] - 2026-12-03
+
 - Removed unused legacy API-key lookups that ignored the profile, so keys can only be read, renamed, or deleted within their own profile (ISSUE-273).
 
 ## [0.125] - 2026-12-03
