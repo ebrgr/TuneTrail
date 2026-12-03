@@ -34,6 +34,14 @@ FROM (
 )
 WHERE copy=1;
 
+-- A deleted rule's id never names a later one: recorded normalizations may still cite it. Carry the
+-- counter of the old table over when it is ahead of the ids copied above.
+UPDATE sqlite_sequence SET seq=max(seq,(SELECT seq FROM sqlite_sequence WHERE name='metadata_rules'))
+WHERE name='server_metadata_rules' AND EXISTS(SELECT 1 FROM sqlite_sequence WHERE name='metadata_rules');
+INSERT INTO sqlite_sequence(name,seq)
+SELECT 'server_metadata_rules', seq FROM sqlite_sequence WHERE name='metadata_rules'
+AND NOT EXISTS(SELECT 1 FROM sqlite_sequence WHERE name='server_metadata_rules');
+
 DROP INDEX idx_metadata_rules_order;
 DROP TABLE metadata_rules;
 

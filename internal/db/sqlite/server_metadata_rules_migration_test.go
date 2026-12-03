@@ -19,7 +19,10 @@ func TestServerMetadataRulesMigration(t *testing.T) {
 		(2,2,2,'title','replace','Song','Member','',1,1),
 		(3,2,3,'release','suffix',' (Deluxe)','','',0,4),
 		(4,1,1,'title','suffix',' [Official Video]','','',1,3),
-		(5,1,2,'title','replace','Song','Admin','',0,2)`)
+		(5,1,2,'title','replace','Song','Admin','',0,2),
+		(9,1,3,'artist','suffix',' - Topic','','',0,1)`)
+	// Rule 9 was deleted after a listen recorded it; its id must never return.
+	execSQL(t, s, `DELETE FROM metadata_rules WHERE id=9`)
 	upgradeToCurrent(t, s)
 
 	rows := column(t, s, `SELECT id||':'||position||':'||field||':'||pattern||':'||replacement||':'||active||':'||revision
@@ -35,6 +38,13 @@ func TestServerMetadataRulesMigration(t *testing.T) {
 	// New rules continue after the preserved ids and positions.
 	saved, err := s.SaveMetadataRule(t.Context(), videoSuffix)
 	require.NoError(t, err)
-	require.Greater(t, saved.ID, int64(5))
+	require.Greater(t, saved.ID, int64(9))
 	require.Equal(t, 5, scalar(t, s, `SELECT position FROM server_metadata_rules WHERE id=?`, saved.ID))
+
+	// A database whose old table never held a rule starts the counter with the first one.
+	empty, _, _ := migrationDB(t, consolidatedVersion)
+	upgradeToCurrent(t, empty)
+	first, err := empty.SaveMetadataRule(t.Context(), videoSuffix)
+	require.NoError(t, err)
+	require.Equal(t, int64(1), first.ID)
 }
