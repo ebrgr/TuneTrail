@@ -98,7 +98,7 @@
   padding:12px 18px;
   min-height:44px
 }
-/* Share the primary and outlined action tones across native controls and links. */
+/* Shared document tabs retain their component states instead of administration action tones. */
 .admin-main :where(button, summary, a) {
   --admin-hover:var(--color-bg-tertiary);
   --admin-pressed:color-mix(in srgb,var(--color-bg-tertiary) 85%,var(--color-fg));
@@ -111,13 +111,13 @@
 .admin-main :where(a[aria-current=page]) {
   --admin-hover:color-mix(in srgb,var(--color-bg-tertiary) 94%,var(--color-fg));
 }
-.admin-main :is(button,summary,a):not(:disabled):hover { background-color:var(--admin-hover); }
-.admin-main :is(button,summary,a):not(:disabled):active { background-color:var(--admin-pressed); }
+.admin-main :is(button,summary,a):not(:disabled):not(:where(.underline-tabs a)):hover { background-color:var(--admin-hover); }
+.admin-main :is(button,summary,a):not(:disabled):not(:where(.underline-tabs a)):active { background-color:var(--admin-pressed); }
 
 .admin-main button:disabled {
   opacity:.6
 }
-.admin-main a {
+.admin-main a:not(:where(.underline-tabs a)) {
   color:var(--color-primary);
   /* Administration links stay above AA contrast on every theme by mixing toward the text colour. */
   color:color-mix(in srgb,var(--color-primary) 55%,var(--color-fg));
@@ -215,8 +215,8 @@
 .admin-sections{display:flex;flex-wrap:wrap;gap: var(--space-4);padding:14px 0}.admin-main :target{scroll-margin-top:24px}.admin-main h3{text-transform:none}
 /* Pearl's light background cannot be used as text on its blue primary colour. */
 html[data-theme="pearl"] .admin-main button,html[data-theme="pearl"] .admin-main .admin-button{color:var(--color-fg)}
-html[data-theme="pearl"] .admin-main a{color:#00538a}
-html[data-theme="pearl"] :focus-visible{outline-color:#00538a}
+html[data-theme="pearl"] .admin-main a:not(:where(.underline-tabs a)){color:#00538a}
+html[data-theme="pearl"] :focus-visible:not(:where(.underline-tabs a)){outline-color:#00538a}
 
 /* ISSUE-071: keep administration and its footer clear of the mobile navigation dock. */
 body[data-admin-ui] { padding-bottom: var(--nav-bottom); }

@@ -190,7 +190,8 @@ func TestGenericFocusIndicatorMeetsAA(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, rule := range []string{".admin-main a {\n", ".admin-sidebar>a[aria-current] {\n"} {
+	// Shared document tabs own their text colors; ordinary administration links retain the AA mix.
+	for _, rule := range []string{".admin-main a:not(:where(.underline-tabs a)) {\n", ".admin-sidebar>a[aria-current] {\n"} {
 		start := strings.Index(string(adminCSS), rule)
 		if start < 0 || !strings.Contains(string(adminCSS)[start:start+400], "color-mix") {
 			t.Fatalf("%q: administration link must mix toward the text colour", strings.TrimSpace(rule))

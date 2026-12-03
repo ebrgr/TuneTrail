@@ -83,7 +83,8 @@ FIXED_COLOR = re.compile(r'#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|okla
 ACCOUNT_CSS = 'assets/css/admin/account.css'
 ADMIN_CSS = 'assets/css/admin/admin.css'
 REQUIRED_STATES = {'.account-action': [':disabled']}
-SHARED_STATES = {'.admin-main :is(button,summary,a):not(:disabled)': [':hover', ':active']}
+# Document tabs keep the interaction states owned by their shared component.
+SHARED_STATES = {'.admin-main :is(button,summary,a):not(:disabled):not(:where(.underline-tabs a))': [':hover', ':active']}
 
 
 def _strip_comments(text):

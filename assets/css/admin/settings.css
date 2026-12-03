@@ -3,9 +3,6 @@
    44px touch targets and labels above the fields. Only theme tokens and shared states are used; the
    global :focus-visible ring is the single focus style. */
 @layer pages {
-/* Keep the current server section visible even on narrow screens without script. */
-.admin-main .server-settings-tabs { flex-wrap:wrap; overflow-x:visible; }
-
 .admin-main .settings-grid { display:grid; gap:var(--space-4); grid-template-columns:minmax(0,1fr); margin-top:var(--space-4); }
 .admin-main .settings-card {
   margin:0; padding:var(--space-4);

@@ -3,7 +3,8 @@
 {{define "admin/account-shell"}}
   <p class="sr-only" role="status" data-enhance-status></p>
   {{template "admin/account-context" .}}
-  <nav class="account-tabs" aria-label="{{tr "account.tabs.label" "Account sections"}}">
+  {{/* Reuse the shared document tabs for both self and administrator contexts. */}}
+  <nav class="underline-tabs account-tabs" aria-label="{{tr "account.tabs.label" "Account sections"}}">
     {{range .Tabs}}<a href="{{.URL}}" {{if .Current}}aria-current="page"{{end}}>{{tr .Label .Fallback}}</a>{{end}}
   </nav>
   {{with .AccountPage}}

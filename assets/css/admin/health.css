@@ -2,7 +2,7 @@
    outlined buttons) and uses theme tokens only, so every theme keeps the same contrast. */
 @layer pages {
 .admin-main .ingestion-health { --task-border:color-mix(in srgb,var(--color-fg) 60%,var(--color-bg)); }
-.admin-main .ingestion-health :is(a,button:not(.metadata-review-open),select,summary,[tabindex]):focus-visible {
+.admin-main .ingestion-health :is(a,button:not(.metadata-review-open),select,summary,[tabindex]):not(:where(.underline-tabs a)):focus-visible {
   outline:2px solid var(--color-fg); outline-offset:2px;
 }
 .admin-main .ingestion-health .admin-sections { gap:var(--space-2); padding:var(--space-2) 0 var(--space-4); }

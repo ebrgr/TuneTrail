@@ -29,7 +29,8 @@
               "admin.text.the_effective_configuration_differs_from_the_running_server_restart_to_apply_it"
               "The effective configuration differs from the running server. Restart to apply it."))}}
           {{end}}
-          <nav class="account-tabs server-settings-tabs" aria-label="{{tr "admin.settings.sections" "Server configuration sections"}}">
+          {{/* Server sections share the ranking document-navigation component. */}}
+          <nav class="underline-tabs server-settings-tabs" aria-label="{{tr "admin.settings.sections" "Server configuration sections"}}">
             {{- range .Cards}}
               <a href="/admin/settings/{{.ID}}" {{if eq .ID $.Tab}}aria-current="page"{{end}}>
                 {{- .Title}}{{if .Pending}} · {{tr "admin.settings.restart_tag" "Restart needed"}}{{end}}</a>

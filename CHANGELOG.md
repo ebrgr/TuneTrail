@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Account, Health center, and Server configuration menus now share the underlined ranking tabs (ISSUE-266).
+
 ## [0.124] - 2026-12-03
 
 - No user-visible changes (ISSUE-276).

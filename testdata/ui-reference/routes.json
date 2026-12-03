@@ -5,6 +5,56 @@
     "Status": 200
   },
   {
+    "Name": "admin/account-account",
+    "Route": "/account",
+    "Status": 200
+  },
+  {
+    "Name": "admin/account-account-pt-BR",
+    "Route": "/account",
+    "Status": 200
+  },
+  {
+    "Name": "admin/account-history",
+    "Route": "/account/history",
+    "Status": 200
+  },
+  {
+    "Name": "admin/account-history-pt-BR",
+    "Route": "/account/history",
+    "Status": 200
+  },
+  {
+    "Name": "admin/account-keys",
+    "Route": "/account/keys",
+    "Status": 200
+  },
+  {
+    "Name": "admin/account-keys-pt-BR",
+    "Route": "/account/keys",
+    "Status": 200
+  },
+  {
+    "Name": "admin/account-relay",
+    "Route": "/account/relay",
+    "Status": 200
+  },
+  {
+    "Name": "admin/account-relay-pt-BR",
+    "Route": "/account/relay",
+    "Status": 200
+  },
+  {
+    "Name": "admin/account-rules",
+    "Route": "/account/rules",
+    "Status": 200
+  },
+  {
+    "Name": "admin/account-rules-pt-BR",
+    "Route": "/account/rules",
+    "Status": 200
+  },
+  {
     "Name": "admin/album",
     "Route": "/alpha/manage/album/1",
     "Status": 200
@@ -60,6 +110,46 @@
     "Status": 200
   },
   {
+    "Name": "admin/operated-account",
+    "Route": "/admin?profile=1",
+    "Status": 200
+  },
+  {
+    "Name": "admin/operated-account-pt-BR",
+    "Route": "/admin?profile=1",
+    "Status": 200
+  },
+  {
+    "Name": "admin/operated-history",
+    "Route": "/admin?section=import\u0026profile=1",
+    "Status": 200
+  },
+  {
+    "Name": "admin/operated-history-pt-BR",
+    "Route": "/admin?section=import\u0026profile=1",
+    "Status": 200
+  },
+  {
+    "Name": "admin/operated-keys",
+    "Route": "/admin?section=keys\u0026profile=1",
+    "Status": 200
+  },
+  {
+    "Name": "admin/operated-keys-pt-BR",
+    "Route": "/admin?section=keys\u0026profile=1",
+    "Status": 200
+  },
+  {
+    "Name": "admin/operated-relay",
+    "Route": "/admin?section=relay\u0026profile=1",
+    "Status": 200
+  },
+  {
+    "Name": "admin/operated-relay-pt-BR",
+    "Route": "/admin?section=relay\u0026profile=1",
+    "Status": 200
+  },
+  {
     "Name": "admin/profiles",
     "Route": "/admin?profile=1",
     "Status": 200
@@ -77,6 +167,66 @@
   {
     "Name": "admin/settings-enrichment-pt-BR",
     "Route": "/admin/settings/enrichment",
+    "Status": 200
+  },
+  {
+    "Name": "admin/settings-general",
+    "Route": "/admin/settings/general",
+    "Status": 200
+  },
+  {
+    "Name": "admin/settings-general-pt-BR",
+    "Route": "/admin/settings/general",
+    "Status": 200
+  },
+  {
+    "Name": "admin/settings-images",
+    "Route": "/admin/settings/images",
+    "Status": 200
+  },
+  {
+    "Name": "admin/settings-images-pt-BR",
+    "Route": "/admin/settings/images",
+    "Status": 200
+  },
+  {
+    "Name": "admin/settings-musicbrainz",
+    "Route": "/admin/settings/musicbrainz",
+    "Status": 200
+  },
+  {
+    "Name": "admin/settings-musicbrainz-pt-BR",
+    "Route": "/admin/settings/musicbrainz",
+    "Status": 200
+  },
+  {
+    "Name": "admin/settings-network",
+    "Route": "/admin/settings/network",
+    "Status": 200
+  },
+  {
+    "Name": "admin/settings-network-pt-BR",
+    "Route": "/admin/settings/network",
+    "Status": 200
+  },
+  {
+    "Name": "admin/settings-subsonic",
+    "Route": "/admin/settings/subsonic",
+    "Status": 200
+  },
+  {
+    "Name": "admin/settings-subsonic-pt-BR",
+    "Route": "/admin/settings/subsonic",
+    "Status": 200
+  },
+  {
+    "Name": "admin/settings-time",
+    "Route": "/admin/settings/time",
+    "Status": 200
+  },
+  {
+    "Name": "admin/settings-time-pt-BR",
+    "Route": "/admin/settings/time",
     "Status": 200
   },
   {
