@@ -32,17 +32,6 @@
       say(text.i18nCustomApplied);
     } catch (error) { say(error instanceof SyntaxError ? text.i18nInvalidJson : error.message); }
   });
-  // ISSUE-154: icons-only is the default; labels are opt-in on this document (persistence: ISSUE-153).
-  const labelsChoice = panel.querySelector('[data-nav-labels-choice]');
-  if (labelsChoice) {
-    const selected = document.documentElement.dataset.navLabels === 'labels' ? 'labels' : 'icons';
-    labelsChoice.querySelector(`input[value="${selected}"]`).checked = true;
-    labelsChoice.addEventListener('change', event => {
-      const value = event.target.value === 'labels' ? 'labels' : 'icons';
-      if (value === 'labels') document.documentElement.dataset.navLabels = 'labels';
-      else delete document.documentElement.dataset.navLabels;
-    });
-  }
   // "\" opens the panel from anywhere except form fields and open dialogs. Without an
   // invoker button the browser leaves focus behind, so move it into the panel and return
   // it on close through ui.js, alongside native popovertarget invokers.

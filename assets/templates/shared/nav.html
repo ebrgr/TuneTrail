@@ -165,7 +165,7 @@
     >×</button>
     <h2 id="theme-panel-title">{{tr "ui.theme" "Theme"}}</h2>
     <noscript><p class="noscript">{{tr "ui.theme_requires_javascript" "Changing the theme requires JavaScript."}}</p></noscript>
-    {{/* ISSUE-123: colors, navigation labels and language in separate bordered sections. */}}
+    {{/* ISSUE-272: colors and language only; navigation is always icons-only. */}}
     <section class="panel-section" aria-labelledby="theme-colors-title">
       <div class="theme-heading">
         <h3 id="theme-colors-title">{{tr "ui.colors" "Colors"}}</h3>
@@ -199,12 +199,6 @@
       </details>
       <p class="theme-status" role="status" aria-live="polite" data-theme-status></p>
     </section>
-    {{/* ISSUE-154: icons-only is the default; desktop labels share the theme panel; persistence awaits the server contract. */}}
-    <fieldset class="panel-section nav-labels" data-nav-labels-choice>
-      <legend>{{tr "ui.navigation_labels" "Navigation labels"}}</legend>
-      <label><input type="radio" name="nav-labels" value="labels"> {{tr "ui.with_labels" "With labels"}}</label>
-      <label><input type="radio" name="nav-labels" value="icons" checked> {{tr "ui.icons_only" "Icons only"}}</label>
-    </fieldset>
     {{if .}}
       <section class="panel-section">
         {{template "partial/language-picker" .}}

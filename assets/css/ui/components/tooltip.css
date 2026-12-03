@@ -20,9 +20,5 @@ html[data-media-tooltips] .media-actions [data-tip]:focus-visible::after { opaci
  .nav-button[data-tip]::after { content:none; }
 @media(min-width:40rem) { .nav-button[data-tip]::after { content:attr(data-tip); } }
 
-/* ISSUE-154: visible desktop labels (opt-in) replace duplicate hover tooltips. */
-@media(min-width:64rem) {
- html[data-nav-labels="labels"] body .sidebar .nav-button[data-tip]::after { content:none; }
-}
 
 }

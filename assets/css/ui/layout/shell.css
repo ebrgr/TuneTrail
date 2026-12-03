@@ -106,8 +106,6 @@ footer a:hover { text-decoration: underline; }
 }
 
 
-.nav-labels { display: flex; flex-direction: column; gap: var(--space-2); }
-.nav-labels legend { padding: 0 var(--space-1); color: var(--color-fg-secondary); }
 /* A compact identity stays in document flow above mobile content. */
 .profile-header { padding: var(--space-3) var(--space-4); }
 @media(min-width:40rem) {
@@ -142,25 +140,8 @@ footer a:hover { text-decoration: underline; }
   .nav-more { position: relative; }
   .nav-button[data-tip]::after { left: calc(100% + var(--space-4)); bottom: 0; }
 }
-/* ISSUE-154: desktop is icons-only by default; data-nav-labels="labels" (theme panel) shows labels. */
+/* ISSUE-272: navigation is always icons-only; the period links keep their desktop sizing. */
 @media(min-width:64rem) {
-  html[data-nav-labels="labels"] body { --nav-width: 14rem; }
-  html[data-nav-labels="labels"] .sidebar { overflow-y: auto; }
-  html[data-nav-labels="labels"] .sidebar .nav-label { display: inline; overflow-wrap: anywhere; }
-  html[data-nav-labels="labels"] :is(.nav-destinations>.nav-button,.nav-more>summary,.nav-profile .nav-button) {
-    flex-direction: row;
-    justify-content: flex-start;
-    gap: var(--space-3)
-  }
-  html[data-nav-labels="labels"] .nav-options {
-    position: static;
-    width: 100%;
-    max-height: calc(100dvh - var(--space-4));
-    margin-top: var(--space-2);
-    box-shadow: none
-  }
-  html[data-nav-labels="labels"] .nav-options .nav-button { flex-wrap: wrap; }
-  html[data-nav-labels="labels"] .nav-periods { display: flex; flex-direction: column; gap: var(--space-1); }
   .nav-periods a { min-height: 44px; display: flex; align-items: center; padding: var(--space-2); }
   .nav-periods a[aria-current] { color: var(--color-fg); background: var(--color-bg-tertiary); border-radius: var(--radius-sm); }
 }

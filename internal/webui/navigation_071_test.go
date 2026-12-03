@@ -42,20 +42,17 @@ func TestResponsiveNavigationDestinations(t *testing.T) {
 	}
 }
 
-// TestNavigationLabelsBelongToThemePanel keeps the no-script default and the sidebar free of a checkbox.
-func TestNavigationLabelsBelongToThemePanel(t *testing.T) {
+// TestNavigationHasNoLabelsChoice checks that navigation is icons-only with no choice left (ISSUE-272).
+func TestNavigationHasNoLabelsChoice(t *testing.T) {
 	h, err := NewHandler(pageStore(t), Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	body := pageRequest(h, "/alpha").Body.String()
-	for _, want := range []string{`data-nav-labels-choice`, `name="nav-labels" value="labels"`, `name="nav-labels" value="icons" checked`} {
-		if !strings.Contains(body, want) {
-			t.Fatalf("missing %s", want)
+	for _, unwanted := range []string{`data-nav-labels`, `name="nav-labels"`, `class="nav-collapse"`} {
+		if strings.Contains(body, unwanted) {
+			t.Fatalf("unexpected %s", unwanted)
 		}
-	}
-	if strings.Contains(body, `class="nav-collapse"`) || strings.Contains(body, `data-nav-labels="labels"`) {
-		t.Fatal("unexpected sidebar checkbox or non-default server labels")
 	}
 }
 
