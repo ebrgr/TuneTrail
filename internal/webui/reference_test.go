@@ -210,6 +210,16 @@ INSERT INTO descriptive_metadata(profile_id,artist_id,source_id,kind,value,obser
 	save("public/rewind-time-pt-BR", "/alpha/rewind?year=2024&month=5&tz=UTC&show_time=1", localized, languageCookie)
 	save("public/rewind-empty", "/empty/rewind?year=2024&month=5&tz=UTC", live, nil)
 	save("public/rewind-empty-pt-BR", "/empty/rewind?year=2024&month=5&tz=UTC", localized, languageCookie)
+	// The comparison captures add a small previous period without changing other fixtures.
+	if err := s.Exec(`INSERT INTO listens(profile_id,track_id,listened_at,event_id,duration_played) VALUES
+ (1,1,1713614400,'facts-previous-1',180),(1,1,1713614401,'facts-previous-2',180),(1,1,1713614402,'facts-previous-3',180)`); err != nil {
+		t.Fatal(err)
+	}
+	save("public/home-period", "/alpha?period=month&tz=UTC", live, nil)
+	save("public/home-period-pt-BR", "/alpha?period=month&tz=America%2FSao_Paulo", localized, languageCookie)
+	if err := s.Exec(`DELETE FROM listens WHERE event_id LIKE 'facts-previous-%'`); err != nil {
+		t.Fatal(err)
+	}
 	// Export actual empty, disabled and page-two handlers for no-JavaScript visual checks.
 	disabled, err := NewHandler(referenceStore{s}, Options{Languages: catalog, Now: func() time.Time { return now }, EnrichmentEnabled: func(context.Context) (bool, error) { return false, nil }})
 	if err != nil {

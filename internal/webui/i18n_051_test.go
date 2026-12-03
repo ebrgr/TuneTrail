@@ -141,7 +141,7 @@ func TestHomeKPIComparisonTranslations(t *testing.T) {
 		}
 	}
 	save(now.Add(-time.Hour))
-	// ISSUE-072: an empty previous period shows no comparison label at all.
+	// An empty baseline keeps its absolute previous value without an undefined percentage.
 	for _, lang := range []string{"en", "pt-BR"} {
 		body := get("/alpha?period=day", lang)
 		for _, word := range []string{"New", "Novo", "Same", "Igual", "% More", "% Mais", "% Less", "% Menos"} {
@@ -154,7 +154,7 @@ func TestHomeKPIComparisonTranslations(t *testing.T) {
 	save(now.Add(-25 * time.Hour))
 	for _, tc := range []struct{ lang, more string }{{"en", "100% More"}, {"pt-BR", "100% Mais"}} {
 		body := get("/alpha?period=day", tc.lang)
-		if !strings.Contains(body, tc.more) || strings.Contains(body, "+100") || strings.Contains(body, "vs.") {
+		if !strings.Contains(body, tc.more) || strings.Contains(body, "+100") || !strings.Contains(body, "vs.") {
 			t.Fatal("more translation", tc.lang, body)
 		}
 	}
@@ -166,7 +166,7 @@ func TestHomeKPIComparisonTranslations(t *testing.T) {
 			t.Fatal("less translation", tc.lang)
 		}
 		all := get("/alpha?period=all_time", tc.lang)
-		if strings.Count(all, "<span>") != 4 {
+		if strings.Contains(all, "home-kpi-previous") {
 			t.Fatal("all-time comparison remains")
 		}
 	}

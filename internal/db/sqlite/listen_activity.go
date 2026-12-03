@@ -22,6 +22,10 @@ func (s *Sqlite) GetListenActivity(ctx context.Context, opts db.ListenActivityOp
 	}
 
 	t1, t2 := db.ListenActivityOptsToTimes(opts)
+	// Home facts reuse the daily aggregate over exact, frozen inclusive bounds.
+	if opts.Timeframe != nil {
+		t1, t2 = db.TimeframeToTimeRange(*opts.Timeframe)
+	}
 
 	loc := opts.Timezone
 	if loc == nil {

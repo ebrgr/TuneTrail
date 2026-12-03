@@ -177,13 +177,20 @@
         {{else}}
           {{range .KPIs}}
             <div class="card home-kpi">
-              <span>{{tr (printf "home.kpi.%s" .Key) .Key}}</span>
+              <span>{{tr (printf "home.kpi.%s" .Key) .Label}}</span>
               <div class="home-kpi-value">
-                <strong>{{number .Value}}</strong>
+                <strong>{{if eq .Key "average"}}{{decimal .Average}}{{else}}{{number .Value}}{{end}}</strong>
                 {{if eq .Direction "same"}}<span>{{tr "home.change.same" "Same"}}</span>
-                {{else if eq .Direction "more"}}<span>{{tr1 "home.change.more" "{{.N}}% More" "N" .Change}}</span>
-                {{else if eq .Direction "less"}}<span>{{tr1 "home.change.less" "{{.N}}% Less" "N" .Change}}</span>{{end}}
+                {{else if eq .Direction "more"}}<span>↑ {{tr1 "home.change.more" "{{.N}}% More" "N" .Change}}</span>
+                {{else if eq .Direction "less"}}<span>↓ {{tr1 "home.change.less" "{{.N}}% Less" "N" .Change}}</span>{{end}}
               </div>
+              {{if not .Date.IsZero}}<time datetime="{{.Date.Format "2006-01-02"}}">{{date .Date}}</time>{{end}}
+              {{if .Compare}}
+                <p class="home-kpi-previous">
+                  {{tr "home.vs" "vs."}} {{if eq .Key "average"}}{{decimal .PreviousAverage}}{{else}}{{number .Previous}}{{end}}
+                  {{tr "home.previous_period" "(previous period)"}}
+                </p>
+              {{end}}
             </div>
           {{end}}
         {{end}}
@@ -206,7 +213,9 @@
               <div><b>{{number .Stats.TrackCount}}</b> {{unit "unit.tracks" .Stats.TrackCount}}</div>
               <div><b>{{number .Stats.AlbumCount}}</b> {{unit "unit.albums" .Stats.AlbumCount}}</div>
               <div><b>{{number .Stats.DaysActive}}</b> {{unit "unit.days" .Stats.DaysActive}}</div>
-              <div><b>{{decimal .Stats.AvgDailyPlays}}</b> {{tr "ui.avg_daily_plays" "Avg. Daily Plays"}}</div>
+              <div><b>{{number .Stats.ListenCount}}</b> {{tr "home.kpi.plays" "Plays"}}</div>
+              <div><b>{{number .Stats.ArtistCount}}</b> {{tr "home.kpi.artists" "Artists"}}</div>
+              <div><b>{{number .Stats.LongestStreak}}</b> {{tr "home.kpi.streak" "Longest streak (days)"}}</div>
               <div><b>{{decimal .Stats.TracksPerArtist}}</b> {{tr "ui.avg_tracks_artist" "Avg. Tracks / Artist"}}</div>
               <div><b>{{decimal .Stats.AlbumsPerArtist}}</b> {{tr "ui.avg_albums_artist" "Avg. Albums / Artist"}}</div>
             </div>

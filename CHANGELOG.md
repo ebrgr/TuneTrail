@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Improve home facts with listening time, daily average and busiest date, including previous-period values and changes (ISSUE-260).
+
 ## [0.132] - 2026-12-03
 
 ### Changed

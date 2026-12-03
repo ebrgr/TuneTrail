@@ -45,8 +45,7 @@ func (h *Pages) loadHome(ctx context.Context, p *LivePage) {
 	} else {
 		p.Errors["hours"] = true
 	}
-	// The all-time totals keep their historical universe; only the daily
-	// average follows the civil-day denominator of the selected semantics.
+	// Secondary facts retain their historical universe below the period cards.
 	p.Stats, err = listening.ReadStatsAt(ctx, h.store, all, h.options.Now())
 	fail("stats", err)
 	p.Activity, err = readActivity(ctx, h.store, db.ListenActivityOpts{Timezone: loc}, p.WeekStart, 100, h.options.Now())

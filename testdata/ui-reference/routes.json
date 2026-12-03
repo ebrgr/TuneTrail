@@ -390,6 +390,16 @@
     "Status": 200
   },
   {
+    "Name": "public/home-period",
+    "Route": "/alpha?period=month\u0026tz=UTC",
+    "Status": 200
+  },
+  {
+    "Name": "public/home-period-pt-BR",
+    "Route": "/alpha?period=month\u0026tz=America%2FSao_Paulo",
+    "Status": 200
+  },
+  {
     "Name": "public/home-pt-BR",
     "Route": "/alpha?period=all_time\u0026tz=America%2FSao_Paulo",
     "Status": 200

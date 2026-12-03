@@ -80,7 +80,7 @@ func TestIssue176RewindInProgress(t *testing.T) {
 	}
 }
 
-// TestIssue176HomeAllTimeAverage checks the Home "All time stats" average over
+// TestIssue176HomeAllTimeAverage checks the Home fact average over
 // the civil days from the first listen to the frozen today.
 func TestIssue176HomeAllTimeAverage(t *testing.T) {
 	clock := time.Date(2026, 11, 5, 12, 0, 0, 0, time.UTC)
@@ -96,7 +96,7 @@ func TestIssue176HomeAllTimeAverage(t *testing.T) {
 	}
 	// First listen Feb 3, today Nov 5: 276 civil days inclusive (26 + 31 + 30 +
 	// 31 + 30 + 31 + 31 + 30 + 31 + 5). 31 listens / 276 days rounds to 0.1.
-	if !strings.Contains(body, `>0.1</b> Avg. Daily Plays`) {
+	if !strings.Contains(body, `<strong>0.1</strong>`) {
 		t.Fatal("home all-time average is not the civil-day average")
 	}
 	if !strings.Contains(body, `>2</b> Days active`) {

@@ -2,6 +2,8 @@ package webui
 
 import (
 	"context"
+	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -62,7 +64,7 @@ func TestHomeKPIsPeriodsAndEmptyBaseline(t *testing.T) {
 			save(1, to)
 			save(2, to)
 			got, count, err = readHomeKPIs(ctx, s, tf)
-			if err != nil || count != 1 || got[0].Value != 3 || got[2].Value != 1 || got[3].Value != 1 {
+			if err != nil || count != 1 || got[0].Value != 3 || got[2].Value != 1 || got[2].Date.Format("2006-01-02") != to.Format("2006-01-02") {
 				t.Fatalf("values: %+v %d %v", got, count, err)
 			}
 			if period == db.PeriodAllTime {
@@ -89,9 +91,9 @@ func TestHomeKPIsPeriodsAndEmptyBaseline(t *testing.T) {
 			if err != nil || equal[1].Change != "" || equal[1].Direction != "same" {
 				t.Fatalf("unchanged KPI: %+v %v", equal, err)
 			}
-			// A midnight transition counts consecutive local dates, rather than elapsed 24-hour days.
-			if period == db.PeriodDay && got[3].Value != 2 {
-				t.Fatalf("DST streak: %+v", got)
+			// A midnight transition keeps distinct local dates and the earliest tied peak.
+			if period == db.PeriodDay && (got[2].Value != 1 || !got[2].Date.Equal(db.CivilDayStart(from))) {
+				t.Fatalf("DST peak: %+v", got)
 			}
 		})
 	}
@@ -135,5 +137,95 @@ func TestHomeHistoricalTotalsAndActivityTooltips(t *testing.T) {
 	start, end := strings.Index(body, `class="activity-cells"`), strings.Index(body, `class="activity-footer"`)
 	if start < 0 || end < start || strings.Contains(body[start:end], `title="`) {
 		t.Fatal("native activity tooltip remains")
+	}
+}
+
+// TestHomeFacts300k measures complete fact reads over a disposable large history.
+func TestHomeFacts300k(t *testing.T) {
+	if os.Getenv("TUNETRAIL_TEST_HOME_SCALE") != "1" {
+		t.Skip("set TUNETRAIL_TEST_HOME_SCALE=1 for the 300k home measurement")
+	}
+	s := pageStore(t)
+	if err := s.Exec(`DELETE FROM listens;
+ WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<300000)
+ INSERT INTO listens(profile_id,track_id,listened_at,duration_played)
+ SELECT 1,1+(i%3),1500000000+i*600,180 FROM n; ANALYZE;`); err != nil {
+		t.Fatal(err)
+	}
+	ctx := db.WithProfile(context.Background(), 1)
+	now := time.Unix(1500000000+300000*600, 0).UTC()
+	for _, period := range []db.Period{db.PeriodYear, db.PeriodAllTime} {
+		from, to := db.TimeframeToTimeRangeAt(db.Timeframe{Period: period, Timezone: time.UTC}, now)
+		tf := db.Timeframe{From: from, To: to, Timezone: time.UTC, Resolved: true}
+		for _, name := range []string{"facts", "previous-four-tiles"} {
+			var samples []time.Duration
+			for range 6 {
+				start := time.Now()
+				if name == "facts" {
+					if _, _, err := readHomeKPIs(ctx, s, tf); err != nil {
+						t.Fatal(err)
+					}
+				} else {
+					ranges := []db.Timeframe{tf}
+					if !from.IsZero() {
+						prior := tf
+						prior.To = from.Add(-time.Second)
+						prior.From = prior.To.Add(-to.Sub(from))
+						ranges = append(ranges, prior)
+					}
+					for _, r := range ranges {
+						if _, err := s.CountTimeListened(ctx, r); err != nil {
+							t.Fatal(err)
+						}
+						if _, err := s.CountListens(ctx, r); err != nil {
+							t.Fatal(err)
+						}
+						if _, err := s.CountArtists(ctx, r); err != nil {
+							t.Fatal(err)
+						}
+						if _, err := s.GetLongestListenStreak(ctx, db.ListenActivityOpts{Timezone: time.UTC, Timeframe: &r}); err != nil {
+							t.Fatal(err)
+						}
+					}
+				}
+				samples = append(samples, time.Since(start))
+			}
+			samples = samples[1:]
+			slices.Sort(samples)
+			t.Logf("300k %s %s warm median=%s min=%s max=%s (5 runs)", period, name, samples[2], samples[0], samples[4])
+		}
+	}
+}
+
+// TestHomeFactsDailyMeanAndTie verifies zero days, occurrence durations and local peak ties.
+func TestHomeFactsDailyMeanAndTie(t *testing.T) {
+	s := pageStore(t)
+	if err := s.Exec(`DELETE FROM listens;
+ INSERT INTO listens(profile_id,track_id,listened_at,duration_played) VALUES
+ (1,1,1704066300,60),(1,1,1704067200,120),(1,1,1704153600,180),
+ (2,1,1704067200,900);`); err != nil {
+		t.Fatal(err)
+	}
+	loc := time.FixedZone("UTC+0545", 5*3600+45*60)
+	from := time.Unix(1703980800, 0).In(loc)
+	tf := db.Timeframe{From: from, To: from.Add(4*24*time.Hour - time.Second), Timezone: loc, Resolved: true}
+	got, count, err := readHomeKPIs(db.WithProfile(context.Background(), 1), s, tf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Explicit ranges preserve the shared complete-24-hour-day denominator (3).
+	if count != 3 || got[0].Value != 6 || got[1].Average != 1 || got[2].Value != 2 || got[2].Date.Format("2006-01-02") != "2024-01-01" {
+		t.Fatalf("facts: %+v count=%d", got, count)
+	}
+	if !got[0].Compare || got[0].Previous != 0 || got[0].Direction != "" {
+		t.Fatalf("empty baseline: %+v", got[0])
+	}
+	// Equal daily peaks choose the first local date deterministically.
+	if err := s.Exec(`INSERT INTO listens(profile_id,track_id,listened_at,duration_played) VALUES(1,1,1704153601,0)`); err != nil {
+		t.Fatal(err)
+	}
+	got, _, err = readHomeKPIs(db.WithProfile(context.Background(), 1), s, tf)
+	if err != nil || got[2].Value != 2 || got[2].Date.Format("2006-01-02") != "2024-01-01" {
+		t.Fatalf("tied peak: %+v %v", got, err)
 	}
 }

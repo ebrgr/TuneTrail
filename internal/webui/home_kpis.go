@@ -11,65 +11,87 @@ import (
 )
 
 type HomeKPI struct {
-	Key   string
-	Value int64
-	// Change and Direction are empty for all-time and when the previous period is empty.
-	Change    string
-	Direction string
+	Key, Label               string
+	Value, Previous          int64
+	Average, PreviousAverage float32
+	Date                     time.Time
+	Compare                  bool
+	Change, Direction        string
 }
 
-func homeValues(ctx context.Context, s listening.StatsStore, tf db.Timeframe) ([4]int64, error) {
-	// Read only the four dashboard metrics; keep the API's historical averages unchanged.
-	var v [4]int64
+func homeValues(ctx context.Context, s listening.StatsStore, tf db.Timeframe) ([3]float64, time.Time, int64, error) {
+	// Reuse daily activity to count listens and find the earliest busiest local date.
+	var values [3]float64
+	var peak time.Time
 	seconds, err := s.CountTimeListened(ctx, tf)
 	if err != nil {
-		return v, fmt.Errorf("home minutes: %w", err)
+		return values, peak, 0, fmt.Errorf("home listening time: %w", err)
 	}
-	v[0] = seconds / 60
-	v[1], err = s.CountListens(ctx, tf)
+	items, err := s.GetListenActivity(ctx, db.ListenActivityOpts{Timeframe: &tf, Timezone: tf.Timezone, Step: db.StepDay})
 	if err != nil {
-		return v, fmt.Errorf("home listens: %w", err)
+		return values, peak, 0, fmt.Errorf("home daily activity: %w", err)
 	}
-	v[2], err = s.CountArtists(ctx, tf)
+	var count int64
+	for _, item := range items {
+		count += item.Listens
+		if float64(item.Listens) > values[2] {
+			values[2], peak = float64(item.Listens), item.Start
+		}
+	}
+	// Preserve the shared average semantics: rolling elapsed days, all-time civil dates.
+	unresolved := tf
+	unresolved.Resolved = false
+	unresolved.Period = db.PeriodAllTime
+	var first int64
+	if len(items) > 0 {
+		first = items[0].Start.Unix()
+	}
+	_, days, err := db.ResolveDayCount(unresolved, tf.To, first, len(items) > 0)
 	if err != nil {
-		return v, fmt.Errorf("home artists: %w", err)
+		return values, peak, 0, fmt.Errorf("home average: %w", err)
 	}
-	streak, err := s.GetLongestListenStreak(ctx, db.ListenActivityOpts{Timezone: tf.Timezone, Timeframe: &tf})
-	if err != nil {
-		return v, fmt.Errorf("home streak: %w", err)
-	}
-	v[3] = int64(streak)
-	return v, nil
+	values[0], values[1] = float64(seconds)/60, float64(count)/float64(days)
+	return values, peak, count, nil
 }
 
 func readHomeKPIs(ctx context.Context, s listening.StatsStore, tf db.Timeframe) ([]HomeKPI, int64, error) {
-	// Adjacent inclusive ranges have equal elapsed seconds, including across DST.
-	current, err := homeValues(ctx, s, tf)
+	// Compare adjacent inclusive ranges with equal elapsed seconds, including across DST.
+	current, date, count, err := homeValues(ctx, s, tf)
 	if err != nil {
 		return nil, 0, err
 	}
-	var previous [4]int64
+	var previous [3]float64
 	compare := !tf.From.IsZero()
 	if compare {
 		prior := tf
 		prior.To = tf.From.Add(-time.Second)
 		prior.From = prior.To.Add(-tf.To.Sub(tf.From))
-		previous, err = homeValues(ctx, s, prior)
+		previous, _, _, err = homeValues(ctx, s, prior)
 		if err != nil {
 			return nil, 0, err
 		}
 	}
-	result := make([]HomeKPI, 4)
-	for i, key := range []string{"minutes", "plays", "artists", "streak"} {
-		k := HomeKPI{Key: key, Value: current[i]}
+	result := make([]HomeKPI, 3)
+	for i, metric := range []struct{ key, label string }{
+		{"minutes", "Listening time (minutes)"},
+		{"average", "Average plays / day"},
+		{"peak", "Plays on most active day"},
+	} {
+		key := metric.key
+		k := HomeKPI{Key: key, Label: metric.label, Value: int64(current[i]), Previous: int64(previous[i]), Compare: compare}
+		if key == "average" {
+			k.Average, k.PreviousAverage = float32(current[i]), float32(previous[i])
+		}
+		if key == "peak" {
+			k.Date = date
+		}
 		if compare {
-			// Keep display words localized and the percentage unsigned; zero has its own label.
 			k.Direction = "same"
 			if previous[i] == 0 && current[i] > 0 {
-				// ISSUE-072: no label when the baseline is empty (a percentage cannot be computed).
+				// An empty baseline has an absolute value but no defined percentage.
 				k.Direction = ""
 			} else if previous[i] != 0 {
-				delta := 100 * (float64(current[i]) - float64(previous[i])) / float64(previous[i])
+				delta := 100 * (current[i] - previous[i]) / previous[i]
 				if math.Round(math.Abs(delta)) != 0 {
 					k.Change = fmt.Sprintf("%.0f", math.Abs(delta))
 					k.Direction = "more"
@@ -81,5 +103,5 @@ func readHomeKPIs(ctx context.Context, s listening.StatsStore, tf db.Timeframe) 
 		}
 		result[i] = k
 	}
-	return result, current[1], nil
+	return result, count, nil
 }
