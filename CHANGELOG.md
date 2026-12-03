@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Removed unused legacy API-key lookups that ignored the profile, so keys can only be read, renamed, or deleted within their own profile (ISSUE-273).
+
 ## [0.125] - 2026-12-03
 
 - Account, Health center, and Server configuration menus now share the underlined ranking tabs (ISSUE-266).
