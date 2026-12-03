@@ -2271,8 +2271,8 @@ html:has(.home .period-selector) { scroll-padding-top: calc(var(--space-2) + 8re
 /* Apply shared spacing and surface tokens at this size. */
 .rewind-card { padding:24px 32px 40px; display:flex; flex-direction:column; gap:28px; }
 .rewind-header { text-align:center; }
-.rewind-header .date-range { margin-top:4px; }
-.rewind-header::after { content:""; display:block; width:70%; height:2px; margin:12px auto 0; background:var(--color-primary); transform:translateX(-8%); }
+.rewind-header::after { content:""; display:block; width:70%; height:2px; margin:var(--space-2) auto 0;
+  background:var(--color-primary); transform:translateX(-8%); }
 /* Keep label size unchanged while matching the reference weight. */
 .rewind-group h2 { font-weight:400; font-size:18px; color:var(--color-fg-secondary); text-transform:uppercase; margin-bottom:6px; }
 

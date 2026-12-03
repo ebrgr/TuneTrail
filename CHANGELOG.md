@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Rewind now capitalizes Portuguese month labels and uses a more compact heading without the date-time range (ISSUE-271).
+
 ## [0.130] - 2026-12-03
 
 ### Changed

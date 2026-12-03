@@ -9,13 +9,14 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/ebrgr/TuneTrail/internal/db"
-	"github.com/ebrgr/TuneTrail/internal/i18n"
 	"github.com/ebrgr/TuneTrail/internal/summary"
 	"github.com/ebrgr/TuneTrail/internal/webquery"
 )
 
+// serveRewind localizes navigation labels independently from the period title.
 func (h *Pages) serveRewind(w http.ResponseWriter, r *http.Request, p LivePage) {
 	now := h.options.Now()
 	selection, err := webquery.Rewind(r, now)
@@ -57,8 +58,7 @@ func (h *Pages) serveRewind(w http.ResponseWriter, r *http.Request, p LivePage) 
 	page := &RewindPage{
 		Title: title, Year: selection.Year, Month: selection.Month, ShowTime: selection.ShowTime,
 		InProgress: selection.InProgress, Stats: stats,
-		RangeLabel: rangeLabel(p.Locale, stats.IntervalFrom.In(loc), stats.IntervalTo.In(loc)),
-		Empty:      len(stats.TopArtists) == 0 || len(stats.TopAlbums) == 0 || len(stats.TopTracks) == 0,
+		Empty: len(stats.TopArtists) == 0 || len(stats.TopAlbums) == 0 || len(stats.TopTracks) == 0,
 	}
 	artistGroup, albumGroup, trackGroup := RewindGroup{Title: translated(p.Locale, "rewind.top_artist", "Top Artist")}, RewindGroup{Title: translated(p.Locale, "rewind.top_album", "Top Album")}, RewindGroup{Title: translated(p.Locale, "rewind.top_track", "Top Track")}
 	for _, entry := range stats.TopArtists {
@@ -73,19 +73,16 @@ func (h *Pages) serveRewind(w http.ResponseWriter, r *http.Request, p LivePage) 
 	page.Groups = []RewindGroup{artistGroup, albumGroup, trackGroup}
 	buildRewindChoices(page, selection.Query, "/"+p.Profile.Slug+"/rewind", now, first)
 	for i := range page.Months {
-		page.Months[i].Label = p.Locale.Month(time.Month(i+1), true)
+		label := []rune(p.Locale.Month(time.Month(i+1), true))
+		if len(label) > 0 {
+			label[0] = unicode.ToUpper(label[0])
+		}
+		page.Months[i].Label = string(label)
 	}
 	page.Monthly.Label = translated(p.Locale, "rewind.monthly", page.Monthly.Label)
 	page.Yearly.Label = translated(p.Locale, "rewind.yearly", page.Yearly.Label)
 	p.Rewind, p.Title, p.Timezone, p.Params = page, title, loc.String(), selection.Query
 	h.render(w, p)
-}
-
-// rangeLabel renders the local date and time without the zone: the query
-// timezone is internal to the recorte and must not be labeled to the user
-// (ISSUE-176, user decision 20/11/2026).
-func rangeLabel(v *i18n.View, from, to time.Time) string {
-	return v.Date(from) + from.Format(" 15:04:05") + " – " + v.Date(to) + to.Format(" 15:04:05")
 }
 
 // Each destination is fully represented in a link, so all controls work without JS.

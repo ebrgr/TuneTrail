@@ -62,20 +62,13 @@ func TestIssue176RewindInProgress(t *testing.T) {
 			t.Fatalf("%s: %d %s", tc.language, w.Code, w.Body.String())
 		}
 		body := w.Body.String()
-		m := regexp.MustCompile(`<p class="date-range">([^<]*)</p>`).FindStringSubmatch(body)
-		if len(m) != 2 {
-			t.Fatalf("%s: date-range label not found", tc.language)
+		// ISSUE-271 keeps the progress state but removes date-time bounds.
+		header := regexp.MustCompile(`(?s)<header class="rewind-header">(.*?)</header>`).FindStringSubmatch(body)
+		if len(header) != 2 || !strings.Contains(header[1], "<p>"+tc.label+"</p>") {
+			t.Fatalf("%s: progress label missing", tc.language)
 		}
-		label := m[1]
-		if !strings.Contains(label, "· "+tc.label) {
-			t.Fatalf("%s: label %q missing %q", tc.language, label, tc.label)
-		}
-		if strings.Contains(label, "UTC") || strings.Contains(label, "MST") {
-			t.Fatalf("%s: timezone leaked into the range label: %q", tc.language, label)
-		}
-		// The capped interval ends at the query instant: 2026-11-05 12:00.
-		if !strings.Contains(label, "12:00:00") {
-			t.Fatalf("%s: label %q does not end at the query instant", tc.language, label)
+		if strings.Contains(header[1], "date-range") || strings.Contains(header[1], "12:00:00") || strings.Contains(header[1], "UTC") {
+			t.Fatalf("%s: internal date-time bounds leaked into the header: %q", tc.language, header[1])
 		}
 		// 31 plays over the 309 civil days of 2026 up to November 5.
 		if want := `data-plays="31"`; !strings.Contains(body, want) {

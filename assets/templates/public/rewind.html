@@ -65,7 +65,7 @@
       <div class="card rewind-card">
         <header class="rewind-header">
           <h1 id="rewind-title">{{$rewind.Title}}</h1>
-          <p class="date-range">{{$rewind.RangeLabel}}{{if $rewind.InProgress}} · {{tr "ui.in_progress" "So far"}}{{end}}</p>
+          {{- if $rewind.InProgress}}<p>{{tr "ui.in_progress" "So far"}}</p>{{end}}
         </header>
         {{if $rewind.Empty}}
           <p class="rewind-empty">{{tr

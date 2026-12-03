@@ -202,6 +202,9 @@ INSERT INTO descriptive_metadata(profile_id,artist_id,source_id,kind,value,obser
 	for name, route := range map[string]string{"home": "/alpha?period=all_time&tz=America%2FSao_Paulo", "artist": "/alpha/artist/1", "album": "/alpha/album/1", "track": "/alpha/track/1", "artists": "/alpha/chart/top/artists?period=all_time", "albums": "/alpha/chart/top/albums?period=all_time", "tracks": "/alpha/chart/top/tracks?period=all_time", "genres": "/alpha/chart/top/genres?period=all_time", "decades": "/alpha/chart/top/decades?period=all_time", "countries": "/alpha/chart/top/countries?period=all_time"} {
 		save("public/"+name+"-pt-BR", route, localized, languageCookie)
 	}
+	// Export localized rewind states for fictional screenshot coverage.
+	save("public/rewind-pt-BR", "/alpha/rewind?year=2024&month=5&tz=UTC", localized, languageCookie)
+	save("public/rewind-year-pt-BR", "/alpha/rewind?year=2024&tz=UTC", localized, languageCookie)
 	// Export actual empty, disabled and page-two handlers for no-JavaScript visual checks.
 	disabled, err := NewHandler(referenceStore{s}, Options{Languages: catalog, Now: func() time.Time { return now }, EnrichmentEnabled: func(context.Context) (bool, error) { return false, nil }})
 	if err != nil {
