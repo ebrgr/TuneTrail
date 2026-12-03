@@ -10,7 +10,7 @@
       
       <link rel="stylesheet" href="/web-assets/themes.css?v=66bc901985364808cee8e5e0d95956857f9955372885ebd5ef567ec28115feb7">
       <script src="/web-assets/theme.js?v=58f98aa8e221f27ffc8595b8a3141c08dc91f0ea1241bc9e220ff1aa47b0bb01"></script>
-      <link rel="stylesheet" href="/web-assets/ui.css?v=ed424051060ab87f690164a379fb4e74696c33a9db121414e58b3b1f5ef80896">
+      <link rel="stylesheet" href="/web-assets/ui.css?v=0d1c807ed60bf53650725af1f1ae8c72db3801c162fb4fb1c57f900d6646654b">
       <script defer src="/web-assets/theme-picker.js?v=989ad20253975ee0c6e0c1ab891f18776c22a4bf2c5dbac534b0adc87cada702"></script>
       
       <script defer src="/web-assets/ui.js?v=ea8325bf79b4abd89126396760b6fa381531ad2c1a4d7e8284514ebdaa5b65a1"></script>
@@ -42,7 +42,7 @@
       data-cover-fallback-url="/web-assets/icons/Disc3.svg?v=7126dd36422a0ef86efa8d2a4bac38ba04df0dd92a3b33be1a4310558017aa15"
       data-i18n-delete-label="Excluir reprodução"
       data-assets="/web-assets"
-      data-ui-generation="0.10-52dfc382a2b6aa4ea7f02db88a7dfa5d795b302c4c23e1bfa37725a4cb9194b3"
+      data-ui-generation="0.10-d995bce265540e8a239684f81aa8165b20f17037313d8e58d6a18b60878bddfb"
       data-timezone="UTC"
       data-week-start="0"
       data-force-timezone="false"
@@ -233,7 +233,8 @@
 </nav>
       <div class="card rewind-card">
         <header class="rewind-header">
-          <h1 id="rewind-title">Sua retrospectiva de 2024</h1><p>Até agora</p>
+          <h1 id="rewind-title" aria-label="Sua retrospectiva de 2024"><span class="rewind-intro">Sua retrospectiva de</span>
+            <span class="rewind-period">2024</span></h1><p>Até agora</p>
         </header>
         
           
@@ -245,7 +246,7 @@
                     <img
                       src="/image/profile/1/00000000-0000-0000-0000-000000000000/300x300.webp"
                       srcset="/image/profile/1/00000000-0000-0000-0000-000000000000/128x128.webp 128w, /image/profile/1/00000000-0000-0000-0000-000000000000/300x300.webp 300w"
-                      sizes="210px"
+                      sizes="(min-width: 640px) 124px, 84px"
                       alt="Shared Artist"
                       width="210"
                       height="210"
@@ -283,7 +284,7 @@
                     <img
                       src="/image/profile/1/00000000-0000-0000-0000-000000000000/300x300.webp"
                       srcset="/image/profile/1/00000000-0000-0000-0000-000000000000/128x128.webp 128w, /image/profile/1/00000000-0000-0000-0000-000000000000/300x300.webp 300w"
-                      sizes="210px"
+                      sizes="(min-width: 640px) 124px, 84px"
                       alt="Shared Album"
                       width="210"
                       height="210"
@@ -321,7 +322,7 @@
                     <img
                       src="/image/profile/1/00000000-0000-0000-0000-000000000000/300x300.webp"
                       srcset="/image/profile/1/00000000-0000-0000-0000-000000000000/128x128.webp 128w, /image/profile/1/00000000-0000-0000-0000-000000000000/300x300.webp 300w"
-                      sizes="210px"
+                      sizes="(min-width: 640px) 124px, 84px"
                       alt="Fictional Dawn"
                       width="210"
                       height="210"
@@ -355,44 +356,47 @@
               </div>
             </section>
           
-          <div class="rewind-stats" aria-label="Estatísticas do período">
-            <div>
-              <b>36</b>
-              Minutos
+          <section class="rewind-statistics" aria-labelledby="rewind-statistics-title">
+            <h2 id="rewind-statistics-title" class="rewind-statistics-title">Estatísticas do período</h2>
+            <div class="rewind-stats">
+              <div>
+                <b>36</b>
+                Minutos
+              </div>
+              <div>
+                <b>7</b>
+                Faixas
+              </div>
+              <div>
+                <b>7</b>
+                Novas faixas
+              </div>
+              <div>
+                <b>12</b>
+                Reproduções
+              </div>
+              <div>
+                <b>4</b>
+                Álbuns
+              </div>
+              <div>
+                <b>4</b>
+                Novos álbuns
+              </div>
+              <div>
+                <b>0,1</b>
+                Reproduções / dia
+              </div>
+              <div>
+                <b>4</b>
+                Artistas
+              </div>
+              <div>
+                <b>4</b>
+                Novos artistas
+              </div>
             </div>
-            <div>
-              <b>7</b>
-              Faixas
-            </div>
-            <div>
-              <b>7</b>
-              Novas faixas
-            </div>
-            <div>
-              <b>12</b>
-              Reproduções
-            </div>
-            <div>
-              <b>4</b>
-              Álbuns
-            </div>
-            <div>
-              <b>4</b>
-              Novos álbuns
-            </div>
-            <div>
-              <b>0,1</b>
-              Reproduções / dia
-            </div>
-            <div>
-              <b>4</b>
-              Artistas
-            </div>
-            <div>
-              <b>4</b>
-              Novos artistas
-            </div>
-          </div>
+          </section>
         
       </div>
     </section>

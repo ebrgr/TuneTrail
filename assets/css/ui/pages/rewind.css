@@ -1,110 +1,61 @@
 /* Pages: rewind. */
 @layer pages {
-/* Rewind uses links and a GET form so selection also works without JavaScript. */
-
-/* Constrain this region without requiring a fixed layout width. */
-.rewind-layout { display:flex; flex-wrap:wrap; justify-content:center; align-items:flex-start; gap: var(--space-7); margin:40px auto; width:min(95%,1200px); }
-
-/* Constrain this region without requiring a fixed layout width. */
-.rewind-controls { width: min(100%,15.625rem); max-width:100%; }
-.rewind-controls h2 { font-size:20px; margin:20px 0 12px; text-align:center; }
-.rewind-year-nav { display:grid; grid-template-columns:44px 1fr 44px; align-items:center; text-align:center; margin:0 0 16px; }
-/* Match Koito typography without changing the existing 20px year size. */
+/* Center the controls and compact report together; links and GET forms still work without JS. */
+.rewind-layout { display:grid; grid-template-columns:minmax(0,1fr); gap:var(--space-5); width:min(95%,37.375rem); margin:40px auto; }
+.rewind-controls, .rewind-content { min-width:0; }
+.rewind-controls h2 { font-size:20px; text-align:center; margin-bottom:var(--space-4); }
+.rewind-year-nav { display:grid; grid-template-columns:44px 1fr 44px; align-items:center; margin-bottom:var(--space-4); }
 .rewind-year-nav h2 { margin:0; font-family:Jost,Inter,ui-sans-serif,system-ui,sans-serif; font-weight:500; }
 .rewind-year-nav a, .rewind-year-nav span { display:grid; place-items:center; min-height:44px; font-size:28px; }
 .rewind-year-nav a:focus-visible { outline:2px solid var(--color-primary); outline-offset:2px; }
-
-/* Apply shared spacing and surface tokens at this size. */
-.rewind-modes { display:flex; justify-content:center; gap: var(--space-3); margin-bottom:20px; }
-
-/* Let columns adapt to the available reading space. */
-.rewind-options { display:grid;
-  grid-template-columns:repeat(2,minmax(0,1fr));
-  gap: var(--space-2);
-  max-height:240px;
-  overflow:auto;
-  margin-bottom: var(--space-4);
-  }
-.rewind-months { max-height:none; overflow:visible; }
-.rewind-choice { display:block; text-align:center; border-radius:var(--border-radius); padding:8px 12px; }
+.rewind-options { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--space-2); max-height:240px; overflow:auto; }
+.rewind-months { grid-template-columns:repeat(4,minmax(0,1fr)); max-height:none; overflow:visible; }
+.rewind-choice { display:block; text-align:center; border-radius:var(--border-radius); padding:10px 8px; }
 .rewind-choice[aria-disabled] { color:var(--color-fg-tertiary); }
 .rewind-choice[href]:hover { background:var(--color-bg-secondary); }
+.rewind-time-form { display:flex; flex-wrap:wrap; justify-content:center; gap:var(--space-3); margin-top:var(--space-4); }
+.rewind-time-form label { display:inline-flex; align-items:center; gap:var(--space-2); font-size:14px; }
 
-/* Apply shared spacing and surface tokens at this size. */
-.rewind-time-form label { display:inline-flex; align-items:center; justify-content:center; gap:var(--space-2); text-align:center; }
-/* ISSUE-154: the whole controls column (heading, choices and checkbox) shares one center line. */
-.rewind-time-form { display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap: var(--space-3); margin-top:20px; }
+/* Period modes remain ordinary links, with an underline for the selected mode. */
+.rewind-modes { display:flex; gap:var(--space-5); margin-bottom:var(--space-4); border-bottom:1px solid var(--color-border); }
+.rewind-modes .rewind-choice { padding:0 0 10px; border:0; border-radius:0; }
+.rewind-modes [aria-current] { background:none; border-bottom:2px solid var(--color-primary); }
+.rewind-card { padding:var(--space-5) var(--space-4); display:flex; flex-direction:column; gap:28px; }
+.rewind-header { text-align:left; }
+.rewind-header h1 { margin:0; font-weight:600; overflow-wrap:anywhere; }
+.rewind-intro { display:block; font-size:14px; font-weight:400; color:var(--color-fg-secondary); margin-bottom:var(--space-1); }
+.rewind-period { display:block; font-size:26px; line-height:1.2; }
+.rewind-header p { color:var(--color-fg-secondary); margin-top:var(--space-2); }
 
-/* Constrain this region without requiring a fixed layout width. */
-.rewind-content { flex:1; min-width:0; max-width: min(100%,48.75rem); }
-.rewind-content h1 { font-size:clamp(28px,4vw,42px); overflow-wrap:anywhere; }
-
-/* Apply shared spacing and surface tokens at this size. */
-.rewind-card { padding:24px 32px 40px; display:flex; flex-direction:column; gap:28px; }
-.rewind-header { text-align:center; }
-.rewind-header::after { content:""; display:block; width:70%; height:2px; margin:var(--space-2) auto 0;
-  background:var(--color-primary); transform:translateX(-8%); }
-/* Keep label size unchanged while matching the reference weight. */
-.rewind-group h2 { font-weight:400; font-size:18px; color:var(--color-fg-secondary); text-transform:uppercase; margin-bottom:6px; }
-
-/* Apply shared spacing and surface tokens at this size. */
-.rewind-group-content { display:flex; flex-wrap:wrap; gap:20px; }
-
-/* Constrain this region without requiring a fixed layout width. */
-.rewind-group-content img { width: min(100%,13.125rem); height:210px; max-width:100%; object-fit:cover; border-radius:var(--border-radius); }
-
-/* Constrain this region without requiring a fixed layout width. */
-.rewind-group-items { min-width:0; flex:1; overflow-wrap:anywhere; }
+/* Both headings share the approved short accent rule. */
+.rewind-header::after, .rewind-statistics-title::after {
+  content:""; display:block; width:64px; height:2px; margin-top:var(--space-4); background:var(--color-primary);
+}
+.rewind-group-content { display:grid; grid-template-columns:84px minmax(0,1fr); gap:14px; align-items:start; }
+.rewind-group-content img { width:100%; height:auto; aspect-ratio:1; object-fit:cover; border-radius:var(--border-radius); }
+.rewind-group-items { min-width:0; overflow-wrap:anywhere; }
+.rewind-group h2 { font-weight:400; font-size:12px; color:var(--color-fg-secondary); text-transform:uppercase; margin-bottom:6px; }
+.rewind-top h3 { font-weight:600; font-size:21px; line-height:1.2; text-transform:none; margin-bottom:var(--space-1); }
+.rewind-top { margin-bottom:var(--space-2); }
 .rewind-group-items span { color:var(--color-fg-secondary); }
-/* Winners retain their current size, with reference weight and original casing. */
-.rewind-top h3 { font-weight:600; text-transform:none; font-size:clamp(22px,3vw,36px); line-height:1.1; margin-bottom:2px; }
-
-/* Apply shared spacing and surface tokens at this size. */
-.rewind-top { margin-bottom: var(--space-2); }
-.rewind-group-items p { line-height:1.4; margin-bottom:4px; }
+.rewind-group-items p, .rewind-top > span { font-size:14px; line-height:1.4; }
+/* Keep each play count immediately after its title, including on narrow screens. */
+.rewind-group-items p { display:block; margin-bottom:var(--space-1); }
 .rewind-group-items p:last-child { margin-bottom:0; }
+.rewind-statistics-title { border-top:1px solid var(--color-border); padding-top:20px; font-size:16px; font-weight:500; margin:0 0 24px; }
+.rewind-stats { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:20px 12px; font-size:14px; }
+.rewind-stats b { display:block; font-size:24px; font-weight:600; line-height:1.2; margin-bottom:var(--space-1); }
+.rewind-empty { color:var(--color-fg-secondary); }
 
-/* Let columns adapt to the available reading space. */
-.rewind-stats { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:20px; }
-.rewind-stats b { display:inline-block; position:relative; font-size:24px; margin-right:6px; }
-.rewind-stats b::after { content:""; position:absolute; left:-10px; bottom:-3px; width:100%; height:2px; background:var(--color-primary); }
-
-/* Apply shared spacing and surface tokens at this size. */
-.rewind-empty { margin-top: var(--space-5); }
-
-
-/* ISSUE-069: adapt to available space before expanding at the shared breakpoints. */
-
-/* Constrain this region without requiring a fixed layout width. */
- .rewind-controls { width:min(100%,25rem); }
-.rewind-content { flex-basis:100%; }
-
-/* Apply shared spacing and surface tokens at this size. */
-.rewind-card { padding:var(--space-5) var(--space-4); }
-.rewind-stats { grid-template-columns:1fr; }
-.rewind-group-content { flex-direction:column; }
-.rewind-group-items { flex-basis:auto; }
-
-/* Constrain this region without requiring a fixed layout width. */
-.rewind-group-content img { width:min(100%,13rem); height:auto; aspect-ratio:1; }
 @media(min-width:40rem) {
-
-/* Apply shared spacing and surface tokens at this size. */
-  .rewind-card { padding:var(--space-5) var(--space-6) var(--space-7); }
-
-/* Let columns adapt to the available reading space. */
+  .rewind-card { padding:var(--space-5); }
+  .rewind-period { font-size:28px; }
+  .rewind-group-content { grid-template-columns:124px minmax(0,1fr); gap:var(--space-5); }
+  .rewind-top h3 { font-size:24px; }
   .rewind-stats { grid-template-columns:repeat(3,minmax(0,1fr)); }
-
-/* Apply shared spacing and surface tokens at this size. */
-  .rewind-group-content { flex-direction:row; }
 }
 @media(min-width:64rem) {
-
-/* Constrain this region without requiring a fixed layout width. */
-  .rewind-controls { width:min(100%,16rem); }
-
-/* Apply shared spacing and surface tokens at this size. */
-  .rewind-content { flex-basis:0; }
+  .rewind-layout { grid-template-columns:10.375rem minmax(0,1fr); gap:30px; width:min(95%,49.625rem); }
+  .rewind-months { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
-
 }

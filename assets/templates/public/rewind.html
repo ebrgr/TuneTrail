@@ -64,7 +64,9 @@
         {{- template "partial/rewind-choice" $rewind.Yearly}}</nav>
       <div class="card rewind-card">
         <header class="rewind-header">
-          <h1 id="rewind-title">{{$rewind.Title}}</h1>
+          {{/* Keep the full localized title accessible while emphasizing the selected period. */ -}}
+          <h1 id="rewind-title" aria-label="{{$rewind.Title}}"><span class="rewind-intro">{{tr "rewind.intro" "Your Rewind for"}}</span>
+            <span class="rewind-period">{{$rewind.PeriodLabel}}</span></h1>
           {{- if $rewind.InProgress}}<p>{{tr "ui.in_progress" "So far"}}</p>{{end}}
         </header>
         {{if $rewind.Empty}}
@@ -82,7 +84,7 @@
                     <img
                       src="{{$item.Image.Medium}}"
                       srcset="{{$item.Image.Small}} 128w, {{$item.Image.Medium}} 300w"
-                      sizes="210px"
+                      sizes="(min-width: 640px) 124px, 84px"
                       alt="{{$item.Title}}"
                       width="210"
                       height="210"
@@ -103,44 +105,47 @@
               </div>
             </section>
           {{end}}
-          <div class="rewind-stats" aria-label="{{tr "ui.period_statistics" "Period statistics"}}">
-            <div>
-              <b>{{number $rewind.Stats.MinutesListened}}</b>
-              {{unit "unit.minutes" $rewind.Stats.MinutesListened}}
+          <section class="rewind-statistics" aria-labelledby="rewind-statistics-title">
+            <h2 id="rewind-statistics-title" class="rewind-statistics-title">{{tr "ui.period_statistics" "Period statistics"}}</h2>
+            <div class="rewind-stats">
+              <div>
+                <b>{{number $rewind.Stats.MinutesListened}}</b>
+                {{unit "unit.minutes" $rewind.Stats.MinutesListened}}
+              </div>
+              <div>
+                <b>{{number $rewind.Stats.UniqueTracks}}</b>
+                {{unit "unit.tracks" $rewind.Stats.UniqueTracks}}
+              </div>
+              <div>
+                <b>{{number $rewind.Stats.NewTracks}}</b>
+                {{unit "unit.new_tracks" $rewind.Stats.NewTracks}}
+              </div>
+              <div>
+                <b>{{number $rewind.Stats.Plays}}</b>
+                {{unit "unit.plays" $rewind.Stats.Plays}}
+              </div>
+              <div>
+                <b>{{number $rewind.Stats.UniqueAlbums}}</b>
+                {{unit "unit.albums" $rewind.Stats.UniqueAlbums}}
+              </div>
+              <div>
+                <b>{{number $rewind.Stats.NewAlbums}}</b>
+                {{unit "unit.new_albums" $rewind.Stats.NewAlbums}}
+              </div>
+              <div>
+                <b>{{decimal $rewind.Stats.AvgPlaysPerDay}}</b>
+                {{tr "ui.plays_day" "Plays / day"}}
+              </div>
+              <div>
+                <b>{{number $rewind.Stats.UniqueArtists}}</b>
+                {{unit "unit.artists" $rewind.Stats.UniqueArtists}}
+              </div>
+              <div>
+                <b>{{number $rewind.Stats.NewArtists}}</b>
+                {{unit "unit.new_artists" $rewind.Stats.NewArtists}}
+              </div>
             </div>
-            <div>
-              <b>{{number $rewind.Stats.UniqueTracks}}</b>
-              {{unit "unit.tracks" $rewind.Stats.UniqueTracks}}
-            </div>
-            <div>
-              <b>{{number $rewind.Stats.NewTracks}}</b>
-              {{unit "unit.new_tracks" $rewind.Stats.NewTracks}}
-            </div>
-            <div>
-              <b>{{number $rewind.Stats.Plays}}</b>
-              {{unit "unit.plays" $rewind.Stats.Plays}}
-            </div>
-            <div>
-              <b>{{number $rewind.Stats.UniqueAlbums}}</b>
-              {{unit "unit.albums" $rewind.Stats.UniqueAlbums}}
-            </div>
-            <div>
-              <b>{{number $rewind.Stats.NewAlbums}}</b>
-              {{unit "unit.new_albums" $rewind.Stats.NewAlbums}}
-            </div>
-            <div>
-              <b>{{decimal $rewind.Stats.AvgPlaysPerDay}}</b>
-              {{tr "ui.plays_day" "Plays / day"}}
-            </div>
-            <div>
-              <b>{{number $rewind.Stats.UniqueArtists}}</b>
-              {{unit "unit.artists" $rewind.Stats.UniqueArtists}}
-            </div>
-            <div>
-              <b>{{number $rewind.Stats.NewArtists}}</b>
-              {{unit "unit.new_artists" $rewind.Stats.NewArtists}}
-            </div>
-          </div>
+          </section>
         {{end}}
       </div>
     </section>

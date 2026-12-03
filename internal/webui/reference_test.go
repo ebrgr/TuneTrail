@@ -205,6 +205,11 @@ INSERT INTO descriptive_metadata(profile_id,artist_id,source_id,kind,value,obser
 	// Export localized rewind states for fictional screenshot coverage.
 	save("public/rewind-pt-BR", "/alpha/rewind?year=2024&month=5&tz=UTC", localized, languageCookie)
 	save("public/rewind-year-pt-BR", "/alpha/rewind?year=2024&tz=UTC", localized, languageCookie)
+	// Exercise compact rankings with durations and the empty-period presentation.
+	save("public/rewind-time", "/alpha/rewind?year=2024&month=5&tz=UTC&show_time=1", live, nil)
+	save("public/rewind-time-pt-BR", "/alpha/rewind?year=2024&month=5&tz=UTC&show_time=1", localized, languageCookie)
+	save("public/rewind-empty", "/empty/rewind?year=2024&month=5&tz=UTC", live, nil)
+	save("public/rewind-empty-pt-BR", "/empty/rewind?year=2024&month=5&tz=UTC", localized, languageCookie)
 	// Export actual empty, disabled and page-two handlers for no-JavaScript visual checks.
 	disabled, err := NewHandler(referenceStore{s}, Options{Languages: catalog, Now: func() time.Time { return now }, EnrichmentEnabled: func(context.Context) (bool, error) { return false, nil }})
 	if err != nil {

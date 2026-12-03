@@ -16,7 +16,7 @@ import (
 	"github.com/ebrgr/TuneTrail/internal/webquery"
 )
 
-// serveRewind localizes navigation labels independently from the period title.
+// serveRewind keeps the full document title while presenting a separate period heading.
 func (h *Pages) serveRewind(w http.ResponseWriter, r *http.Request, p LivePage) {
 	now := h.options.Now()
 	selection, err := webquery.Rewind(r, now)
@@ -35,6 +35,14 @@ func (h *Pages) serveRewind(w http.ResponseWriter, r *http.Request, p LivePage) 
 		if localized != "rewind.title" {
 			title = localized
 		}
+	}
+	periodLabel := strconv.Itoa(selection.Year)
+	if selection.Month > 0 {
+		month := []rune(p.Locale.Month(time.Month(selection.Month), false))
+		if len(month) > 0 {
+			month[0] = unicode.ToUpper(month[0])
+		}
+		periodLabel = string(month) + " " + periodLabel
 	}
 	stats, err := summary.GenerateSummary(r.Context(), h.store, int32(p.Profile.ID), selection.Timeframe, title, now)
 	if err != nil {
@@ -56,7 +64,8 @@ func (h *Pages) serveRewind(w http.ResponseWriter, r *http.Request, p LivePage) 
 		}
 	}
 	page := &RewindPage{
-		Title: title, Year: selection.Year, Month: selection.Month, ShowTime: selection.ShowTime,
+		PeriodLabel: periodLabel,
+		Title:       title, Year: selection.Year, Month: selection.Month, ShowTime: selection.ShowTime,
 		InProgress: selection.InProgress, Stats: stats,
 		Empty: len(stats.TopArtists) == 0 || len(stats.TopAlbums) == 0 || len(stats.TopTracks) == 0,
 	}

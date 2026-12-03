@@ -402,6 +402,7 @@
   "rewind.top_album": "Álbum mais ouvido",
   "rewind.top_track": "Faixa mais ouvida",
   "rewind.title": "Sua retrospectiva de {{.Period}}",
+  "rewind.intro": "Sua retrospectiva de",
   "js.delete_label": "Excluir reprodução",
   "js.delete_confirm": "Excluir esta reprodução?",
   "js.delete_error": "Não foi possível excluir esta reprodução. Tente novamente.",

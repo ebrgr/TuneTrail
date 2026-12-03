@@ -425,8 +425,28 @@
     "Status": 200
   },
   {
+    "Name": "public/rewind-empty",
+    "Route": "/empty/rewind?year=2024\u0026month=5\u0026tz=UTC",
+    "Status": 200
+  },
+  {
+    "Name": "public/rewind-empty-pt-BR",
+    "Route": "/empty/rewind?year=2024\u0026month=5\u0026tz=UTC",
+    "Status": 200
+  },
+  {
     "Name": "public/rewind-pt-BR",
     "Route": "/alpha/rewind?year=2024\u0026month=5\u0026tz=UTC",
+    "Status": 200
+  },
+  {
+    "Name": "public/rewind-time",
+    "Route": "/alpha/rewind?year=2024\u0026month=5\u0026tz=UTC\u0026show_time=1",
+    "Status": 200
+  },
+  {
+    "Name": "public/rewind-time-pt-BR",
+    "Route": "/alpha/rewind?year=2024\u0026month=5\u0026tz=UTC\u0026show_time=1",
     "Status": 200
   },
   {

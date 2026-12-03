@@ -15,7 +15,7 @@ type RewindGroup struct {
 	Items []RewindItem
 }
 type RewindPage struct {
-	Title                       string
+	Title, PeriodLabel          string
 	Year, Month                 int
 	ShowTime, InProgress, Empty bool
 	Stats                       *summary.Summary

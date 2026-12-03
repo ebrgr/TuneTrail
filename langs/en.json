@@ -402,6 +402,7 @@
   "rewind.top_album": "Top Album",
   "rewind.top_track": "Top Track",
   "rewind.title": "Your {{.Period}} Rewind",
+  "rewind.intro": "Your Rewind for",
   "js.delete_label": "Delete listening record",
   "js.delete_confirm": "Delete this listening record?",
   "js.delete_error": "Unable to delete this listening record. Please retry.",
