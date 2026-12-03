@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.130] - 2026-12-03
+
 ### Changed
 
 - Metadata rules are now server-wide: administrators manage them in Server configuration → Metadata rules, and they apply to new player listens of every profile. The Rules tab left My account; on upgrade, existing per-profile rules are merged and only rules an administrator had turned on stay on (ISSUE-270)
