@@ -138,14 +138,14 @@ func TestIdentityUsesRecordedNormalization(t *testing.T) {
 		require.NoError(t, err)
 	}
 	run(1700060000)
-	rule := activeRule(t, s, 1, videoSuffix)
+	rule := activeRule(t, s, videoSuffix)
 	run(1700060100)
 	rule.Operation = ingest.Replace
 	rule.Pattern = "Song [Official Video]"
 	rule.Replacement = "Different"
-	edited, err := s.SaveMetadataRule(t.Context(), 1, rule)
+	edited, err := s.SaveMetadataRule(t.Context(), rule)
 	require.NoError(t, err)
-	require.NoError(t, s.SetMetadataRuleActive(t.Context(), 1, edited.ID, edited.Revision, true))
+	require.NoError(t, s.SetMetadataRuleActive(t.Context(), edited.ID, edited.Revision, true))
 	run(1700060200)
 	require.Equal(t, []string{"Song [Official Video]", "Song", "Different"}, titles)
 }

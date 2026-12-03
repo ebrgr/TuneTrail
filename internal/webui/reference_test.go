@@ -330,11 +330,10 @@ INSERT INTO descriptive_metadata(profile_id,artist_id,source_id,kind,value,obser
 		suffix  string
 		handler http.Handler
 	}{{"", localizedAdmin}, {"-pt-BR", portuguese}} {
-		for _, tab := range []string{"account", "keys", "history", "relay", "rules"} {
+		// ISSUE-270: the rules left the account tabs; they are exported with the server sections below.
+		for _, tab := range []string{"account", "keys", "history", "relay"} {
 			save("admin/account-"+tab+locale.suffix, webassets.AccountTabURL(true, 1, tab), locale.handler, session)
-			if tab != "rules" {
-				save("admin/operated-"+tab+locale.suffix, webassets.AccountTabURL(false, 1, tab), locale.handler, session)
-			}
+			save("admin/operated-"+tab+locale.suffix, webassets.AccountTabURL(false, 1, tab), locale.handler, session)
 		}
 		for _, section := range adminweb.ServerSettingsSections {
 			if section.ID == "enrichment" {

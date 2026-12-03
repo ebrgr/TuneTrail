@@ -170,6 +170,10 @@ func cardOf(t *testing.T, body, id string) string {
 func TestSettingsCardsGroupFields(t *testing.T) {
 	snap := cfg.SettingsSnapshot{Revision: strings.Repeat("d", 64), Saved: map[string]string{}, Effective: map[string]string{}, Active: map[string]string{}, Origins: map[string]cfg.Origin{}, SavedOrigins: map[string]cfg.Origin{}}
 	for _, group := range settingGroups {
+		// ISSUE-270: the rules section has no setting fields and is rendered by its own handler.
+		if group.ID == "rules" {
+			continue
+		}
 		body := settingsPageTab(t, group.ID, snap)
 		card := cardOf(t, body, group.ID)
 		for _, spec := range settingsFields {

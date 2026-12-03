@@ -65,6 +65,8 @@ type settingsView struct {
 	RestartRequired, StateAvailable                          bool
 	Tab                                                      string
 	MusicBrainzDisabled                                      bool
+	// Rules is the metadata rules section, set only on its own tab (ISSUE-270).
+	Rules *rulesPage
 }
 
 var settingsFields = []settingSpec{
@@ -140,6 +142,12 @@ func displaySetting(value string) string {
 // renderSettings keeps submitted values and issues a fresh one-use ticket after each response.
 // renderSettings shows the form; profile only fills the shared profile header (ISSUE-123).
 func (h *Handler) renderSettings(r *http.Request, w http.ResponseWriter, id admin.Identity, snap cfg.SettingsSnapshot, draft map[string]string, revision, notice, message string, status int, profile *models.ListeningProfile) {
+	h.writeSettings(r, w, id, snap, draft, revision, notice, message, status, profile, nil)
+}
+
+// writeSettings renders the configuration document. rules fills the metadata rules section, which has
+// its own forms instead of setting fields (ISSUE-270).
+func (h *Handler) writeSettings(r *http.Request, w http.ResponseWriter, id admin.Identity, snap cfg.SettingsSnapshot, draft map[string]string, revision, notice, message string, status int, profile *models.ListeningProfile, rules *rulesPage) {
 	token, err := h.csrf.SessionToken(id)
 	if err != nil {
 		h.fail(w, err)
@@ -159,6 +167,7 @@ func (h *Handler) renderSettings(r *http.Request, w http.ResponseWriter, id admi
 	if v.Tab == "" {
 		v.Tab = "enrichment"
 	}
+	v.Rules = rules
 	v.MusicBrainzDisabled = snap.Active[cfg.DISABLE_MUSICBRAINZ_ENV] == "true"
 	fieldsByGroup := make(map[string][]settingField, len(settingGroups))
 	for _, spec := range settingsFields {
@@ -328,7 +337,8 @@ func (h *Handler) settingsAction(w http.ResponseWriter, r *http.Request, id admi
 		return
 	}
 	tab := f.SingleValue("tab")
-	if tab == "" || len(f.Values["tab"]) != 1 || adminweb.SettingsTab("/admin/settings/"+tab) != tab || (strings.HasPrefix(path, "settings/enrichment/test/") && tab != "enrichment") || (path == "settings/subsonic/test" && tab != "subsonic") {
+	// ISSUE-270: the rules section has no setting fields; its forms post to their own actions.
+	if tab == "" || tab == "rules" || len(f.Values["tab"]) != 1 || adminweb.SettingsTab("/admin/settings/"+tab) != tab || (strings.HasPrefix(path, "settings/enrichment/test/") && tab != "enrichment") || (path == "settings/subsonic/test" && tab != "subsonic") {
 		h.fail(w, db.ErrInvalidInput)
 		return
 	}

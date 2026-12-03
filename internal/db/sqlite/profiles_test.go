@@ -26,7 +26,7 @@ import (
 // building the current schema.
 func migrationDB(t *testing.T, version int64) (*Sqlite, *goose.Provider, string) {
 	t.Helper()
-	if version != 2 && version != currentSchemaVersion {
+	if version != 2 && version != consolidatedVersion && version != currentSchemaVersion {
 		t.Fatalf("schema %d is neither Koito v2 nor the current schema", version)
 	}
 	filename := filepath.Join(t.TempDir(), "koito.db")

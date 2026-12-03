@@ -111,8 +111,13 @@ const (
 	TabKeys    = "keys"
 	TabHistory = "history"
 	TabRelay   = "relay"
-	// TabRules holds the metadata rules, which only the owner manages (ISSUE-193).
-	TabRules = "rules"
+)
+
+// ISSUE-270: the metadata rules moved from the account tabs to the server configuration. The old tab
+// address stays recognized only to redirect.
+const (
+	LegacyRulesPath = AccountDestination + "/rules"
+	ServerRulesPath = "/admin/settings/rules"
 )
 
 // accountTabOrder is the visual order of the tabs.
@@ -121,7 +126,6 @@ var accountTabOrder = []struct{ Tab, Label, Fallback string }{
 	{TabKeys, "account.tab.keys", "API keys"},
 	{TabHistory, "account.tab.history", "History"},
 	{TabRelay, "account.tab.relay", "Relay"},
-	{TabRules, "account.tab.rules", "Rules"},
 }
 
 // AccountTabURL returns the address of a tab. In self mode the target is the session's own
@@ -162,13 +166,10 @@ func TabFromSection(section string) (string, bool) {
 }
 
 // AccountTabs lists the tabs for a target profile, marking current. The caller decides
-// the mode from the session, never from the request. Rules appear only to the owner (ISSUE-193).
+// the mode from the session, never from the request.
 func AccountTabs(self bool, profileID int32, current string) []NavLink {
 	tabs := make([]NavLink, 0, len(accountTabOrder))
 	for _, t := range accountTabOrder {
-		if !self && t.Tab == TabRules {
-			continue
-		}
 		tabs = append(tabs, NavLink{URL: AccountTabURL(self, profileID, t.Tab), Label: t.Label, Fallback: t.Fallback, Current: t.Tab == current})
 	}
 	return tabs
@@ -182,7 +183,7 @@ const LegacyProfilePath = AccountDestination + "/profile"
 func IsAccountPath(p string) bool {
 	switch p {
 	case AccountDestination, LegacyProfilePath, AccountDestination + "/" + TabKeys,
-		AccountDestination + "/" + TabHistory, AccountDestination + "/" + TabRelay, AccountDestination + "/" + TabRules:
+		AccountDestination + "/" + TabHistory, AccountDestination + "/" + TabRelay, LegacyRulesPath:
 		return true
 	}
 	return false

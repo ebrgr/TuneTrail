@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/require"
 )
 
@@ -211,12 +212,12 @@ func requireEquivalent(t *testing.T, chainPath, builtPath string) {
 	}
 	// goose numbers its history rows, so its own sequence follows the number of migrations.
 	require.EqualValues(t, chainVersion+1, chain.sequence["goose_db_version"])
-	require.EqualValues(t, currentSchemaVersion+1, built.sequence["goose_db_version"])
+	require.EqualValues(t, consolidatedVersion+1, built.sequence["goose_db_version"])
 	delete(chain.sequence, "goose_db_version")
 	delete(built.sequence, "goose_db_version")
 	require.Equal(t, chain.sequence, built.sequence, "sqlite_sequence")
 	require.Equal(t, versionHistory(chainVersion), chain.versions)
-	require.Equal(t, versionHistory(currentSchemaVersion), built.versions)
+	require.Equal(t, versionHistory(consolidatedVersion), built.versions)
 	for pragma, values := range map[string][2]int{"application_id": {0, consolidatedApplicationID}, "user_version": {0, 0}} {
 		for i, path := range []string{chainPath, builtPath} {
 			conn := openFile(t, path)
@@ -228,12 +229,19 @@ func requireEquivalent(t *testing.T, chainPath, builtPath string) {
 	}
 }
 
-// migrateWithEmbedded takes a database to the current schema the way production does.
+// consolidatedVersion is the embedded migration that replaced the development chain (ISSUE-195). Later
+// migrations, such as 004 of ISSUE-270, change the schema on purpose and are tested on their own.
+const consolidatedVersion = 3
+
+// migrateWithEmbedded takes a database to the consolidated schema with the embedded files, the way
+// production did before any later migration.
 func migrateWithEmbedded(t testing.TB, conn *sql.DB) {
 	t.Helper()
 	memoryMu.Lock()
 	defer memoryMu.Unlock()
-	require.NoError(t, migrateDatabase(conn))
+	goose.SetBaseFS(migrationFiles)
+	require.NoError(t, goose.SetDialect("sqlite3"))
+	require.NoError(t, goose.UpTo(conn, ".", consolidatedVersion))
 }
 
 // TestConsolidatedSchemaMatchesChain compares both paths from an empty database and from Koito v2.

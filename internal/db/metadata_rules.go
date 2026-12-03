@@ -6,24 +6,24 @@ import (
 	"github.com/ebrgr/TuneTrail/internal/ingest"
 )
 
-// MetadataRuleStore keeps the literal metadata rules of one listening profile (ISSUE-193). Every method
-// is scoped by the profile ID: a rule of another profile behaves as a missing one (ErrNotFound).
+// MetadataRuleStore keeps the literal metadata rules (ISSUE-193). Since ISSUE-270 they are server-wide:
+// one ordered list, managed by administrators, that applies to every profile.
 type MetadataRuleStore interface {
 	// MetadataRules returns the rules in the order they run.
-	MetadataRules(context.Context, int32) ([]ingest.Rule, error)
+	MetadataRules(context.Context) ([]ingest.Rule, error)
 	// SaveMetadataRule creates a rule when ID is zero, at the end of the order. Otherwise it replaces the
 	// definition of the given revision. Both leave the rule inactive unless nothing changed.
-	SaveMetadataRule(context.Context, int32, ingest.Rule) (ingest.Rule, error)
+	SaveMetadataRule(context.Context, ingest.Rule) (ingest.Rule, error)
 	// SetMetadataRuleActive turns one reviewed revision on or off.
-	SetMetadataRuleActive(ctx context.Context, profile int32, id, revision int64, active bool) error
+	SetMetadataRuleActive(ctx context.Context, id, revision int64, active bool) error
 	// MoveMetadataRule swaps a rule with its neighbour; up moves it earlier.
-	MoveMetadataRule(ctx context.Context, profile int32, id int64, up bool) error
-	DeleteMetadataRule(ctx context.Context, profile int32, id int64) error
-	// MetadataRuleClients lists the origins recently seen in the profile.
-	MetadataRuleClients(context.Context, int32) ([]string, error)
-	// PreviewMetadataRules runs the active rules, plus the given one, over recent receipts of the
+	MoveMetadataRule(ctx context.Context, id int64, up bool) error
+	DeleteMetadataRule(ctx context.Context, id int64) error
+	// MetadataRuleClients lists the origins recently seen in any profile.
+	MetadataRuleClients(context.Context) ([]string, error)
+	// PreviewMetadataRules runs the active rules, plus the given one, over recent player receipts of every
 	// profile without storing anything. Zero previews the active rules alone.
-	PreviewMetadataRules(ctx context.Context, profile int32, include int64) (RulePreview, error)
+	PreviewMetadataRules(ctx context.Context, include int64) (RulePreview, error)
 }
 
 // RulePreview is the simulated effect of the rules on recent player receipts.

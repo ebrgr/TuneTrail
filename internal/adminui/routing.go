@@ -46,7 +46,9 @@ func IsAction(path string) bool {
 	if path == "/admin/settings/enrichment/test/navidrome" || path == "/admin/settings/enrichment/test/musicbrainz" || path == "/admin/settings/enrichment/test/listenbrainz" {
 		return true
 	}
-	if path == "/admin/redeem" || path == "/admin/login" || path == "/admin/logout" || path == "/admin/account/password" || path == "/admin/profile/create" || path == "/admin/settings/save" || path == "/admin/settings/subsonic/test" {
+	if path == "/admin/redeem" || path == "/admin/login" || path == "/admin/logout" || path == "/admin/account/password" || path == "/admin/profile/create" || path == "/admin/settings/save" || path == "/admin/settings/subsonic/test" ||
+		// ISSUE-270: the server-wide metadata rules.
+		path == "/admin/settings/rules/save" || path == "/admin/settings/rules/active" || path == "/admin/settings/rules/move" || path == "/admin/settings/rules/delete" {
 		return true
 	}
 	if len(p) >= 4 && p[0] == "admin" && p[1] == "profile" {
@@ -58,7 +60,7 @@ func IsAction(path string) bool {
 		}
 		if len(p) == 5 {
 			switch p[3] + "/" + p[4] {
-			case "keys/create", "relay/save", "relay/test", "relay/disable", "relay/remove", "rules/save", "rules/active", "rules/move", "rules/delete":
+			case "keys/create", "relay/save", "relay/test", "relay/disable", "relay/remove":
 				return true
 			}
 		}

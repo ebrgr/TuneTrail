@@ -58,6 +58,9 @@ func (h *Handler) action(w http.ResponseWriter, r *http.Request, identity admin.
 	case "settings/save", "settings/subsonic/test", "settings/enrichment/test/navidrome", "settings/enrichment/test/musicbrainz", "settings/enrichment/test/listenbrainz":
 		h.settingsAction(w, r, identity, f, path)
 		return
+	case "settings/rules/save", "settings/rules/active", "settings/rules/move", "settings/rules/delete":
+		h.rulesAction(w, r, identity, f, strings.TrimPrefix(path, "settings/"))
+		return
 	case "logout":
 		if !fields(f) {
 			h.fail(w, db.ErrInvalidInput)
@@ -277,9 +280,6 @@ func (h *Handler) action(w http.ResponseWriter, r *http.Request, identity admin.
 		if done, err = h.relayAction(w, r, identity, f, profile, operation, self); done {
 			return
 		}
-	case "rules/save", "rules/active", "rules/move", "rules/delete":
-		h.rulesAction(w, r, identity, f, profile, operation)
-		return
 	default:
 		kp := strings.Split(operation, "/")
 		if len(kp) != 3 || kp[0] != "keys" {

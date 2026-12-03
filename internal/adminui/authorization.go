@@ -43,7 +43,9 @@ func (h *Handler) authorizeAction(r *http.Request, id admin.Identity) error {
 		return admin.AuthorizeAction(id.User, admin.ManageAccount, nil)
 	case "profile/create":
 		return admin.AuthorizeAction(id.User, admin.ManageAccounts, nil)
-	case "settings/save", "settings/subsonic/test", "settings/enrichment/test/navidrome", "settings/enrichment/test/musicbrainz", "settings/enrichment/test/listenbrainz":
+	case "settings/save", "settings/subsonic/test", "settings/enrichment/test/navidrome", "settings/enrichment/test/musicbrainz", "settings/enrichment/test/listenbrainz",
+		// ISSUE-270: the metadata rules are server configuration.
+		"settings/rules/save", "settings/rules/active", "settings/rules/move", "settings/rules/delete":
 		return admin.AuthorizeAction(id.User, admin.ManageServer, nil)
 	}
 	parts := strings.Split(path, "/")
@@ -56,10 +58,6 @@ func (h *Handler) authorizeAction(r *http.Request, id admin.Identity) error {
 	}
 	op := strings.Join(parts[2:], "/")
 	switch op {
-	case "rules/save", "rules/active", "rules/move", "rules/delete":
-		// Only the owner manages rules, and any other profile reads as missing (ISSUE-193).
-		_, err := admin.RuleProfile(r.Context(), h.store, id.User, n)
-		return err
 	case "account-token", "account-role":
 		// Resolve the profile owner before granting either root account capability.
 		action := admin.IssueAccountToken

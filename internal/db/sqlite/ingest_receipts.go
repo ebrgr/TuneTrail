@@ -90,10 +90,11 @@ func (s *Sqlite) AdmitOccurrence(ctx context.Context, batch ingest.Batch) ([]ing
 		}
 		batchConflict := previousBatchDigest != "" && previousBatchDigest != comparableBatchDigest
 		// Only listens sent by players are corrected, by the rules active when they arrive (ISSUE-193).
+		// The rules are server-wide since ISSUE-270, so every profile reads the same list.
 		var rules []ingest.Rule
 		if fromPlayer(batch.Source, batch.FileFormat) {
 			var err error
-			rules, err = metadataRules(ctx, tx, batch.ProfileID, " AND active=1")
+			rules, err = metadataRules(ctx, tx, " AND active=1")
 			if err != nil {
 				return err
 			}

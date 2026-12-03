@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Metadata rules are now server-wide: administrators manage them in Server configuration → Metadata rules, and they apply to new player listens of every profile. The Rules tab left My account; on upgrade, existing per-profile rules are merged and only rules an administrator had turned on stay on (ISSUE-270)
+
 ## [0.129] - 2026-12-03
 
 - History export now freezes its snapshot from the exporting profile's own listens, so the listens of other profiles no longer set a profile's export boundary (ISSUE-274).

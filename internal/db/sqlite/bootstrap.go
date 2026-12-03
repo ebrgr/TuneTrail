@@ -22,8 +22,9 @@ import (
 )
 
 // currentSchemaVersion is the latest embedded migration understood by bootstrap. Version 3 is the
-// consolidated schema, which Koito v2 reaches in one step (ISSUE-195); later migrations follow it.
-const currentSchemaVersion = 3
+// consolidated schema, which Koito v2 reaches in one step (ISSUE-195); later migrations follow it. Version 4
+// makes the metadata rules server-wide (ISSUE-270).
+const currentSchemaVersion = 4
 
 // consolidatedApplicationID is the PRAGMA application_id written by the consolidated migration. The
 // development versions used the numbers 3 to 33 with other schemas and the same goose history, so the

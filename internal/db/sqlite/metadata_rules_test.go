@@ -80,7 +80,7 @@ func TestRulesCorrectTheCatalogAndKeepTheReceipt(t *testing.T) {
 			s := convertedOccurrenceFixture(t)
 			var rules []ingest.Rule
 			for _, rule := range []ingest.Rule{videoSuffix, topicSuffix, deluxeSuffix} {
-				rules = append(rules, activeRule(t, s, 1, rule))
+				rules = append(rules, activeRule(t, s, rule))
 			}
 			snapshot := ingest.Snapshot{Title: "Song [Official Video]", Artist: "Band - Topic", Release: release, Client: "player"}
 			id := listen(t, s, snapshot, 1000)
@@ -106,15 +106,15 @@ func TestRulesCorrectTheCatalogAndKeepTheReceipt(t *testing.T) {
 	}
 }
 
-// TestRulesReachOnlyNewPlayerListens keeps history, pending receipts, file imports, manual listens and
-// other profiles as they were.
+// TestRulesReachOnlyNewPlayerListens keeps history, pending receipts, file imports and manual listens as
+// they were, and corrects new player listens of every profile (ISSUE-270).
 func TestRulesReachOnlyNewPlayerListens(t *testing.T) {
 	s := convertedOccurrenceFixture(t)
 	snapshot := ingest.Snapshot{Title: "Song [Official Video]", Artist: "Artist"}
 	history := listen(t, s, snapshot, 2000)
 	waiting := admitPlayer(t, s, 1, snapshot, 2100)
 	before := column(t, s, `SELECT e.receipt_id||e.state||l.track_id FROM ingest_events e JOIN listens l USING(profile_id,event_id) ORDER BY 1`)
-	activeRule(t, s, 1, videoSuffix)
+	activeRule(t, s, videoSuffix)
 	require.Equal(t, before, column(t, s, `SELECT e.receipt_id||e.state||l.track_id FROM ingest_events e JOIN listens l USING(profile_id,event_id) ORDER BY 1`))
 	// Admitted before the rule existed, resolved after.
 	resolveOccurrenceFixture(t, s, nil)
@@ -138,10 +138,10 @@ func TestRulesReachOnlyNewPlayerListens(t *testing.T) {
 	require.True(t, saved)
 	require.Equal(t, 1, scalar(t, s, `SELECT count(*) FROM listens WHERE origin='manual' AND track_id=?`, track))
 
+	// ISSUE-270: the rules are server-wide, so a new player listen of another profile is corrected too.
 	other := admitPlayer(t, s, 2, snapshot, 5000)
 	resolveOccurrenceFixture(t, s, nil)
-	require.Empty(t, recorded(t, s, other))
-	require.Equal(t, 1, scalar(t, s, `SELECT count(*) FROM ingest_events WHERE receipt_id=? AND occurrence_id=?`, other, track))
+	require.Contains(t, recorded(t, s, other), `"title":"Song"`)
 
 	// A batch sent by a player with listen_type import is corrected like any other delivery.
 	offline := playerBatch(snapshot, "offline", "")
@@ -159,23 +159,23 @@ func TestRetryUsesTheRecordedResult(t *testing.T) {
 	for name, change := range map[string]func(*testing.T, *Sqlite, ingest.Rule){
 		"edited": func(t *testing.T, s *Sqlite, rule ingest.Rule) {
 			rule.Operation, rule.Pattern, rule.Replacement = ingest.Replace, "Song [Official Video]", "Edited"
-			saved, err := s.SaveMetadataRule(t.Context(), 1, rule)
+			saved, err := s.SaveMetadataRule(t.Context(), rule)
 			require.NoError(t, err)
-			require.NoError(t, s.SetMetadataRuleActive(t.Context(), 1, saved.ID, saved.Revision, true))
+			require.NoError(t, s.SetMetadataRuleActive(t.Context(), saved.ID, saved.Revision, true))
 		},
 		"deleted": func(t *testing.T, s *Sqlite, rule ingest.Rule) {
-			require.NoError(t, s.DeleteMetadataRule(t.Context(), 1, rule.ID))
+			require.NoError(t, s.DeleteMetadataRule(t.Context(), rule.ID))
 		},
 		"turned off": func(t *testing.T, s *Sqlite, rule ingest.Rule) {
-			require.NoError(t, s.SetMetadataRuleActive(t.Context(), 1, rule.ID, rule.Revision, false))
+			require.NoError(t, s.SetMetadataRuleActive(t.Context(), rule.ID, rule.Revision, false))
 		},
 		"joined by another": func(t *testing.T, s *Sqlite, _ ingest.Rule) {
-			activeRule(t, s, 1, ingest.Rule{Field: ingest.FieldTitle, Operation: ingest.Replace, Pattern: "Song", Replacement: "Later"})
+			activeRule(t, s, ingest.Rule{Field: ingest.FieldTitle, Operation: ingest.Replace, Pattern: "Song", Replacement: "Later"})
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := convertedOccurrenceFixture(t)
-			rule := activeRule(t, s, 1, videoSuffix)
+			rule := activeRule(t, s, videoSuffix)
 			clock := time.Now()
 			s.ingestClock = func() time.Time { return clock }
 			id := admitPlayer(t, s, 1, ingest.Snapshot{Title: "Song [Official Video]", Artist: "Artist"}, 1000)
@@ -201,7 +201,7 @@ func TestDuplicatesCompareTheCorrectedText(t *testing.T) {
 		s := convertedOccurrenceFixture(t)
 		require.NoError(t, s.SetIngestReview(t.Context(), 1, review))
 		clean := listen(t, s, ingest.Snapshot{Title: "Song", Artist: "Artist"}, 1000)
-		activeRule(t, s, 1, videoSuffix)
+		activeRule(t, s, videoSuffix)
 		dirty := listen(t, s, ingest.Snapshot{Title: "Song [Official Video]", Artist: "Artist"}, 1000)
 		requireReceiptState(t, s, dirty, state)
 		require.Equal(t, trackOf(t, s, clean), trackOf(t, s, dirty))
@@ -214,12 +214,12 @@ func TestDuplicatesCompareTheCorrectedText(t *testing.T) {
 func TestTrustedReplayKeepsTheRecordedResult(t *testing.T) {
 	s := convertedOccurrenceFixture(t)
 	require.NoError(t, s.SetIngestReview(t.Context(), 1, true))
-	rule := activeRule(t, s, 1, videoSuffix)
+	rule := activeRule(t, s, videoSuffix)
 	batch := playerBatch(ingest.Snapshot{Title: "Song [Official Video]", Artist: "Artist"}, "", "trusted-1")
 	first, err := s.AdmitOccurrence(t.Context(), batch)
 	require.NoError(t, err)
 	resolveOccurrenceFixture(t, s, nil)
-	require.NoError(t, s.DeleteMetadataRule(t.Context(), 1, rule.ID))
+	require.NoError(t, s.DeleteMetadataRule(t.Context(), rule.ID))
 	again, err := s.AdmitOccurrence(t.Context(), batch)
 	require.NoError(t, err)
 	require.NotEqual(t, first[0].ReceiptID, again[0].ReceiptID)
@@ -243,7 +243,7 @@ func TestIdentifiersKeepPriorityOverCorrectedText(t *testing.T) {
 			// A player declares an unproven track MBID, so the fixture stores it on the existing entry.
 			first := listen(t, s, snapshot, 1000)
 			execSQL(t, s, `UPDATE occurrences SET track_mbid=nullif(?,'') WHERE id=?`, snapshot.TrackMBID, trackOf(t, s, first))
-			activeRule(t, s, 1, videoSuffix)
+			activeRule(t, s, videoSuffix)
 			second := listen(t, s, snapshot, 2000)
 			requireReceiptState(t, s, second, "accepted")
 			require.Equal(t, trackOf(t, s, first), trackOf(t, s, second))
@@ -257,7 +257,7 @@ func TestIdentifiersKeepPriorityOverCorrectedText(t *testing.T) {
 		first := listen(t, s, snapshot, 1000)
 		execSQL(t, s, `UPDATE recordings SET musicbrainz_id=?,mbid_source='validated'
 			WHERE id=(SELECT recording_id FROM occurrences WHERE id=?)`, fixtureRecording, trackOf(t, s, first))
-		activeRule(t, s, 1, videoSuffix)
+		activeRule(t, s, videoSuffix)
 		// A clean entry without the identifier must lose to the one the identifier names.
 		other := listen(t, s, ingest.Snapshot{Title: "Song", Artist: "Artist", Release: "Album"}, 1500)
 		require.NotEqual(t, trackOf(t, s, first), trackOf(t, s, other))
@@ -271,7 +271,7 @@ func TestIdentifiersKeepPriorityOverCorrectedText(t *testing.T) {
 		first := listen(t, s, snapshot, 1000)
 		execSQL(t, s, `UPDATE recordings SET musicbrainz_id=?,mbid_source='validated'
 			WHERE id=(SELECT recording_id FROM occurrences WHERE id=?)`, fixtureRecording, trackOf(t, s, first))
-		activeRule(t, s, 1, deluxeSuffix)
+		activeRule(t, s, deluxeSuffix)
 		second := listen(t, s, snapshot, 2000)
 		requireReceiptState(t, s, second, "accepted")
 		require.Equal(t, "Album", heard(t, s, second)[2])
@@ -283,7 +283,7 @@ func TestIdentifiersKeepPriorityOverCorrectedText(t *testing.T) {
 		s := convertedOccurrenceFixture(t)
 		snapshot := ingest.Snapshot{Title: "Song", Artist: "Artist", Release: "Album (Deluxe)", DiscNumber: 1, TrackNumber: 2}
 		first := listen(t, s, snapshot, 1000)
-		activeRule(t, s, 1, deluxeSuffix)
+		activeRule(t, s, deluxeSuffix)
 		second := listen(t, s, snapshot, 2000)
 		requireReceiptState(t, s, second, "accepted")
 		require.NotEqual(t, trackOf(t, s, first), trackOf(t, s, second))
@@ -297,7 +297,7 @@ func TestIdentifiersKeepPriorityOverCorrectedText(t *testing.T) {
 		release := uuid.New()
 		execSQL(t, s, `UPDATE releases SET musicbrainz_id=? WHERE id=(SELECT release_id FROM occurrences WHERE id=?)`,
 			release.String(), trackOf(t, s, first))
-		activeRule(t, s, 1, deluxeSuffix)
+		activeRule(t, s, deluxeSuffix)
 		snapshot.ReleaseMBID = release.String()
 		second := admitPlayer(t, s, 1, snapshot, 2000)
 		resolveOccurrenceFixture(t, s, &occurrenceReleaseFixture{releases: map[uuid.UUID]*mbz.MusicBrainzRelease{
@@ -309,7 +309,7 @@ func TestIdentifiersKeepPriorityOverCorrectedText(t *testing.T) {
 		s := convertedOccurrenceFixture(t)
 		snapshot := ingest.Snapshot{Title: "Song [Official Video]", Artist: "Artist", Recording: fixtureRecording}
 		first := listen(t, s, snapshot, 1000)
-		activeRule(t, s, 1, videoSuffix)
+		activeRule(t, s, videoSuffix)
 		second := listen(t, s, snapshot, 2000)
 		require.Equal(t, "Song", heard(t, s, second)[0])
 		require.NotEqual(t, trackOf(t, s, first), trackOf(t, s, second))
@@ -320,7 +320,7 @@ func TestIdentifiersKeepPriorityOverCorrectedText(t *testing.T) {
 		s := convertedOccurrenceFixture(t)
 		artist := uuid.NewString()
 		execSQL(t, s, `UPDATE artists SET musicbrainz_id=? WHERE id=1`, artist)
-		activeRule(t, s, 1, topicSuffix)
+		activeRule(t, s, topicSuffix)
 		id := listen(t, s, ingest.Snapshot{Title: "New song", Artist: "Other name - Topic", ArtistMBIDs: []string{artist}}, 1000)
 		requireReceiptState(t, s, id, "accepted")
 		require.Equal(t, 1, scalar(t, s, `SELECT count(*) FROM occurrence_credits WHERE occurrence_id=? AND artist_id=1 AND name='Other name'`,
@@ -330,7 +330,7 @@ func TestIdentifiersKeepPriorityOverCorrectedText(t *testing.T) {
 		s := convertedOccurrenceFixture(t)
 		execSQL(t, s, `INSERT INTO artists(id) VALUES(501),(502);
 			INSERT INTO artist_aliases VALUES(501,'Twin','Canonical',1),(502,'Twin','Canonical',1)`)
-		activeRule(t, s, 1, topicSuffix)
+		activeRule(t, s, topicSuffix)
 		id := listen(t, s, ingest.Snapshot{Title: "New song", Artist: "Twin - Topic", Release: "New album",
 			ArtistMbidMappings: []ingest.ArtistMapping{{Name: "Twin - Topic", MBID: uuid.NewString()}}}, 1000)
 		requireReceiptState(t, s, id, "accepted")
@@ -358,8 +358,8 @@ func TestCorrectionNeverRemovesMusicBrainzProof(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := convertedOccurrenceFixture(t)
-			activeRule(t, s, 1, videoSuffix)
-			activeRule(t, s, 1, deluxeSuffix)
+			activeRule(t, s, videoSuffix)
+			activeRule(t, s, deluxeSuffix)
 			track := mbz.MusicBrainzReleaseTrack{Title: test.track, Position: 1, ID: uuid.NewString()}
 			track.Recording.ID = fixtureRecording
 			client := &occurrenceReleaseFixture{releases: map[uuid.UUID]*mbz.MusicBrainzRelease{releaseID: {ID: releaseID.String(),
@@ -414,8 +414,8 @@ func TestRelayAndExportOfACorrectedListen(t *testing.T) {
 	s := convertedOccurrenceFixture(t)
 	require.NoError(t, s.SetProfileRelay(t.Context(), 1, "https://relay.test/prefix", "fictional"))
 	execSQL(t, s, `UPDATE relay_destinations SET awaiting_approval=0`)
-	activeRule(t, s, 1, videoSuffix)
-	activeRule(t, s, 1, topicSuffix)
+	activeRule(t, s, videoSuffix)
+	activeRule(t, s, topicSuffix)
 	artist := uuid.New()
 	id := listen(t, s, ingest.Snapshot{Title: "Song [Official Video]", Artist: "Band - Topic", ArtistNames: []string{"Band - Topic"},
 		Release: "Album", ArtistMbidMappings: []ingest.ArtistMapping{{Name: "Band - Topic", MBID: artist.String()}}}, time.Now().Unix()-10)
@@ -468,10 +468,10 @@ func TestMetadataLookupsReadTheCorrectedText(t *testing.T) {
 				execSQL(t, s, `DELETE FROM metadata_values`)
 				seen = nil
 			}
-			activeRule(t, s, 1, videoSuffix)
+			activeRule(t, s, videoSuffix)
 			if !kept {
 				// A corrected artist names another album, which would not keep the received text.
-				activeRule(t, s, 1, topicSuffix)
+				activeRule(t, s, topicSuffix)
 			}
 			id := listen(t, s, snapshot, 1000)
 			requireReceiptState(t, s, id, "accepted")
@@ -495,19 +495,19 @@ func TestMetadataLookupsReadTheCorrectedText(t *testing.T) {
 func TestRuleStorage(t *testing.T) {
 	s := convertedOccurrenceFixture(t)
 	ctx := t.Context()
-	first, err := s.SaveMetadataRule(ctx, 1, videoSuffix)
+	first, err := s.SaveMetadataRule(ctx, videoSuffix)
 	require.NoError(t, err)
 	require.Equal(t, int64(1), first.Revision)
 	require.False(t, first.Active)
 	// A caller cannot create an active rule.
 	asked := topicSuffix
 	asked.Active, asked.Revision = true, 9
-	second, err := s.SaveMetadataRule(ctx, 1, asked)
+	second, err := s.SaveMetadataRule(ctx, asked)
 	require.NoError(t, err)
 	require.False(t, second.Active)
-	third := activeRule(t, s, 1, deluxeSuffix)
+	third := activeRule(t, s, deluxeSuffix)
 	order := func() []int64 {
-		rules, err := s.MetadataRules(ctx, 1)
+		rules, err := s.MetadataRules(ctx)
 		require.NoError(t, err)
 		var ids []int64
 		for _, rule := range rules {
@@ -516,16 +516,16 @@ func TestRuleStorage(t *testing.T) {
 		return ids
 	}
 	require.Equal(t, []int64{first.ID, second.ID, third.ID}, order())
-	require.NoError(t, s.MoveMetadataRule(ctx, 1, third.ID, true))
+	require.NoError(t, s.MoveMetadataRule(ctx, third.ID, true))
 	require.Equal(t, []int64{first.ID, third.ID, second.ID}, order())
-	require.NoError(t, s.MoveMetadataRule(ctx, 1, first.ID, false))
+	require.NoError(t, s.MoveMetadataRule(ctx, first.ID, false))
 	require.Equal(t, []int64{third.ID, first.ID, second.ID}, order())
-	require.NoError(t, s.MoveMetadataRule(ctx, 1, third.ID, true))
-	require.NoError(t, s.MoveMetadataRule(ctx, 1, second.ID, false))
+	require.NoError(t, s.MoveMetadataRule(ctx, third.ID, true))
+	require.NoError(t, s.MoveMetadataRule(ctx, second.ID, false))
 	require.Equal(t, []int64{third.ID, first.ID, second.ID}, order())
 
 	// Saving the same definition keeps the rule on; a change turns it off under a new revision.
-	same, err := s.SaveMetadataRule(ctx, 1, third)
+	same, err := s.SaveMetadataRule(ctx, third)
 	require.NoError(t, err)
 	require.True(t, same.Active)
 	require.Equal(t, third.Revision, same.Revision)
@@ -534,113 +534,94 @@ func TestRuleStorage(t *testing.T) {
 		func(r *ingest.Rule) { r.Client = "player" }, func(r *ingest.Rule) { r.Operation = ingest.RemovePrefix },
 		func(r *ingest.Rule) { r.Operation, r.Replacement = ingest.Replace, "x" }, func(r *ingest.Rule) { r.Replacement = "y" },
 	} {
-		require.NoError(t, s.SetMetadataRuleActive(ctx, 1, same.ID, same.Revision, true))
+		require.NoError(t, s.SetMetadataRuleActive(ctx, same.ID, same.Revision, true))
 		next := same
 		change(&next)
-		saved, err := s.SaveMetadataRule(ctx, 1, next)
+		saved, err := s.SaveMetadataRule(ctx, next)
 		require.NoError(t, err)
 		require.False(t, saved.Active)
 		require.Equal(t, same.Revision+1, saved.Revision)
 		// The page that showed the previous revision can neither edit nor activate it.
-		_, err = s.SaveMetadataRule(ctx, 1, same)
+		_, err = s.SaveMetadataRule(ctx, same)
 		require.ErrorIs(t, err, db.ErrConflict)
-		require.ErrorIs(t, s.SetMetadataRuleActive(ctx, 1, same.ID, same.Revision, true), db.ErrConflict)
-		rules, err := s.MetadataRules(ctx, 1)
+		require.ErrorIs(t, s.SetMetadataRuleActive(ctx, same.ID, same.Revision, true), db.ErrConflict)
+		rules, err := s.MetadataRules(ctx)
 		require.NoError(t, err)
 		require.Equal(t, saved, rules[0])
 		same = saved
 	}
 	bad := videoSuffix
 	bad.Pattern = " "
-	_, err = s.SaveMetadataRule(ctx, 1, bad)
+	_, err = s.SaveMetadataRule(ctx, bad)
 	require.ErrorIs(t, err, db.ErrInvalidInput)
 
-	require.NoError(t, s.DeleteMetadataRule(ctx, 1, second.ID))
-	require.ErrorIs(t, s.DeleteMetadataRule(ctx, 1, second.ID), db.ErrNotFound)
+	require.NoError(t, s.DeleteMetadataRule(ctx, second.ID))
+	require.ErrorIs(t, s.DeleteMetadataRule(ctx, second.ID), db.ErrNotFound)
 	for n := 2; n < ingest.MaxRules; n++ {
-		_, err := s.SaveMetadataRule(ctx, 1, videoSuffix)
+		_, err := s.SaveMetadataRule(ctx, videoSuffix)
 		require.NoError(t, err)
 	}
-	_, err = s.SaveMetadataRule(ctx, 1, videoSuffix)
+	_, err = s.SaveMetadataRule(ctx, videoSuffix)
 	require.ErrorIs(t, err, db.ErrRuleLimit)
 	require.ErrorIs(t, err, db.ErrInvalidInput)
-	require.Equal(t, ingest.MaxRules, scalar(t, s, `SELECT count(*) FROM metadata_rules WHERE profile_id=1`))
-	// The limit is per profile, and an edit is still possible at the limit.
-	_, err = s.SaveMetadataRule(ctx, 2, videoSuffix)
-	require.NoError(t, err)
+	// ISSUE-270: the limit counts the whole server, and an edit is still possible at the limit.
+	require.Equal(t, ingest.MaxRules, scalar(t, s, `SELECT count(*) FROM server_metadata_rules`))
 	same.Pattern = "edited at the limit"
-	_, err = s.SaveMetadataRule(ctx, 1, same)
+	_, err = s.SaveMetadataRule(ctx, same)
 	require.NoError(t, err)
 	// A deleted ID never names a later rule.
-	newest := int64(scalar(t, s, `SELECT max(id) FROM metadata_rules`))
-	require.NoError(t, s.DeleteMetadataRule(ctx, 2, newest))
-	replacement, err := s.SaveMetadataRule(ctx, 2, videoSuffix)
+	newest := int64(scalar(t, s, `SELECT max(id) FROM server_metadata_rules`))
+	require.NoError(t, s.DeleteMetadataRule(ctx, newest))
+	replacement, err := s.SaveMetadataRule(ctx, videoSuffix)
 	require.NoError(t, err)
 	require.Greater(t, replacement.ID, newest)
 }
 
-// TestRulesAreIsolatedByProfile gives another profile no way to read, change, order, preview or apply them.
-func TestRulesAreIsolatedByProfile(t *testing.T) {
+// TestRulesApplyToEveryProfile checks the server-wide rules of ISSUE-270: one list corrects the player
+// listens of every profile, the preview reads the receipts of all of them against each one's own history,
+// the origins come from every profile, and removing a profile leaves the rules in place.
+func TestRulesApplyToEveryProfile(t *testing.T) {
 	s := convertedOccurrenceFixture(t)
 	ctx := t.Context()
-	mine := activeRule(t, s, 1, videoSuffix)
-	second := activeRule(t, s, 1, topicSuffix)
-	foreign, err := s.MetadataRules(ctx, 2)
+	video := activeRule(t, s, videoSuffix)
+	deluxe := activeRule(t, s, deluxeSuffix)
+	rules, err := s.MetadataRules(ctx)
 	require.NoError(t, err)
-	require.Empty(t, foreign)
-	edit := mine
-	edit.Pattern = "stolen"
-	_, err = s.SaveMetadataRule(ctx, 2, edit)
-	require.ErrorIs(t, err, db.ErrNotFound)
-	require.ErrorIs(t, s.SetMetadataRuleActive(ctx, 2, mine.ID, mine.Revision, false), db.ErrNotFound)
-	require.ErrorIs(t, s.MoveMetadataRule(ctx, 2, second.ID, true), db.ErrNotFound)
-	require.ErrorIs(t, s.DeleteMetadataRule(ctx, 2, mine.ID), db.ErrNotFound)
-	_, err = s.PreviewMetadataRules(ctx, 2, mine.ID)
-	require.ErrorIs(t, err, db.ErrNotFound)
-	rules, err := s.MetadataRules(ctx, 1)
-	require.NoError(t, err)
-	require.Equal(t, []ingest.Rule{mine, second}, rules)
+	require.Equal(t, []ingest.Rule{video, deluxe}, rules)
 
-	// Moving one profile's rules leaves the other's positions alone.
-	theirs := activeRule(t, s, 2, deluxeSuffix)
-	require.NoError(t, s.MoveMetadataRule(ctx, 1, second.ID, true))
-	require.Equal(t, 1, scalar(t, s, `SELECT position FROM metadata_rules WHERE id=?`, theirs.ID))
-	// A preview reads only the receipts and the rules of its own profile.
+	// The preview examines the receipts of both profiles, newest first.
 	admitPlayer(t, s, 1, ingest.Snapshot{Title: "Mine [Official Video]", Artist: "Artist", Release: "X (Deluxe)", Client: "first"}, 10)
 	admitPlayer(t, s, 2, ingest.Snapshot{Title: "Theirs [Official Video]", Artist: "Artist", Release: "Y (Deluxe)", Client: "second"}, 20)
-	preview, err := s.PreviewMetadataRules(ctx, 2, 0)
+	preview, err := s.PreviewMetadataRules(ctx, 0)
 	require.NoError(t, err)
-	require.Equal(t, 1, preview.Examined)
-	require.Len(t, preview.Items, 1)
-	require.Equal(t, "Theirs [Official Video]", preview.Items[0].After.Title)
-	require.Equal(t, "Y", preview.Items[0].After.Release)
+	require.Equal(t, 2, preview.Examined)
+	require.Len(t, preview.Items, 2)
+	titles := []string{preview.Items[0].After.Title, preview.Items[1].After.Title}
+	require.ElementsMatch(t, []string{"Mine", "Theirs"}, titles)
+	// Both profiles recorded a corrected receipt when it arrived.
+	for _, profile := range []int32{1, 2} {
+		require.Equal(t, 1, scalar(t, s, `SELECT count(*) FROM ingest_normalizations n JOIN ingest_events e USING(receipt_id) WHERE e.profile_id=?`, profile))
+	}
+
 	// A file import of ListenBrainz history is not a player, and a shortened name cannot scope a rule.
 	_, err = s.AdmitOccurrence(ctx, ingest.Batch{ProfileID: 1, Source: ingest.ShadowSourceFile, FileFormat: "listenbrainz",
 		Operation: "import", FileDigest: ingest.Digest([]byte("origins")), ReceivedAt: time.Now(),
 		Items: []ingest.Item{{ListenedAt: time.Unix(50, 0), Snapshot: ingest.Snapshot{Title: "File", Artist: "Artist", Client: "importer"}}}})
 	require.NoError(t, err)
 	admitPlayer(t, s, 1, ingest.Snapshot{Title: "Long", Artist: "Artist", Client: strings.Repeat("c", 130)}, 60)
-	offered, err := s.MetadataRuleClients(ctx, 1)
+	offered, err := s.MetadataRuleClients(ctx)
 	require.NoError(t, err)
+	require.Subset(t, offered, []string{"first", "second"})
 	require.NotContains(t, offered, "importer")
 	require.NotContains(t, offered, strings.Repeat("c", 120))
-	for profile, client := range map[int32]string{1: "first", 2: "second"} {
-		clients, err := s.MetadataRuleClients(ctx, profile)
-		require.NoError(t, err)
-		require.Contains(t, clients, client)
-		require.NotContains(t, clients, map[int32]string{1: "second", 2: "first"}[profile])
-	}
-	require.NoError(t, s.DeleteMetadataRule(ctx, 2, theirs.ID))
 
-	// Removing a profile removes its rules and recorded results, and nothing of the other.
-	activeRule(t, s, 2, deluxeSuffix)
-	admitPlayer(t, s, 2, ingest.Snapshot{Title: "Theirs", Artist: "Artist", Release: "Y (Deluxe)"}, 30)
-	admitPlayer(t, s, 1, ingest.Snapshot{Title: "Mine [Official Video]", Artist: "Artist"}, 40)
+	// Removing a profile removes its recorded results and nothing else; the rules stay.
 	mineResults := scalar(t, s, `SELECT count(*) FROM ingest_normalizations n JOIN ingest_events e USING(receipt_id) WHERE e.profile_id=1`)
-	require.Positive(t, mineResults)
 	execSQL(t, s, `DELETE FROM listening_profiles WHERE id=2`)
-	require.Zero(t, scalar(t, s, `SELECT count(*) FROM metadata_rules WHERE profile_id=2`))
 	require.Equal(t, mineResults, scalar(t, s, `SELECT count(*) FROM ingest_normalizations`))
+	rules, err = s.MetadataRules(ctx)
+	require.NoError(t, err)
+	require.Len(t, rules, 2)
 }
 
 // databaseState digests every table, so a single written row or counter shows.
@@ -681,15 +662,15 @@ func TestPreviewShowsTheEffectAndWritesNothing(t *testing.T) {
 	for _, id := range []string{clean, twin, alone, positioned, empty} {
 		requireReceiptState(t, s, id, "accepted")
 	}
-	strip := activeRule(t, s, 1, videoSuffix)
-	require.NoError(t, s.SetMetadataRuleActive(ctx, 1, strip.ID, strip.Revision, false))
+	strip := activeRule(t, s, videoSuffix)
+	require.NoError(t, s.SetMetadataRuleActive(ctx, strip.ID, strip.Revision, false))
 
-	preview, err := s.PreviewMetadataRules(ctx, 1, 0)
+	preview, err := s.PreviewMetadataRules(ctx, 0)
 	require.NoError(t, err)
 	require.Zero(t, preview.Changed, "no rule is on")
 	before := databaseState(t, s)
 	changes := scalar(t, s, `SELECT total_changes()`)
-	preview, err = s.PreviewMetadataRules(ctx, 1, strip.ID)
+	preview, err = s.PreviewMetadataRules(ctx, strip.ID)
 	require.NoError(t, err)
 	require.Equal(t, changes, scalar(t, s, `SELECT total_changes()`))
 	require.Equal(t, before, databaseState(t, s))
@@ -733,7 +714,7 @@ func TestPreviewShowsTheEffectAndWritesNothing(t *testing.T) {
 	// With review off, the same second is a duplicate and a nearby second is recorded.
 	require.NoError(t, s.SetIngestReview(ctx, 1, false))
 	same := listen(t, s, ingest.Snapshot{Title: "Song [Official Video]", Artist: "Artist", Client: "other"}, 1000)
-	preview, err = s.PreviewMetadataRules(ctx, 1, strip.ID)
+	preview, err = s.PreviewMetadataRules(ctx, strip.ID)
 	require.NoError(t, err)
 	for _, item := range preview.Items {
 		if item.Receipt == same {
@@ -747,26 +728,26 @@ func TestPreviewShowsTheEffectAndWritesNothing(t *testing.T) {
 	}
 
 	// The preview runs the rules that are on plus the chosen one, in the stored order.
-	rename := activeRule(t, s, 1, ingest.Rule{Field: ingest.FieldTitle, Operation: ingest.Replace, Pattern: "Solo", Replacement: "Renamed"})
+	rename := activeRule(t, s, ingest.Rule{Field: ingest.FieldTitle, Operation: ingest.Replace, Pattern: "Solo", Replacement: "Renamed"})
 	for _, want := range []string{"Renamed", "Solo"} {
-		preview, err = s.PreviewMetadataRules(ctx, 1, strip.ID)
+		preview, err = s.PreviewMetadataRules(ctx, strip.ID)
 		require.NoError(t, err)
 		for _, item := range preview.Items {
 			if item.Receipt == alone {
 				require.Equal(t, want, item.After.Title)
 			}
 		}
-		require.NoError(t, s.MoveMetadataRule(ctx, 1, rename.ID, true))
+		require.NoError(t, s.MoveMetadataRule(ctx, rename.ID, true))
 	}
-	_, err = s.PreviewMetadataRules(ctx, 1, 999)
+	_, err = s.PreviewMetadataRules(ctx, 999)
 	require.ErrorIs(t, err, db.ErrNotFound)
 }
 
 // TestPreviewIsBounded reads recent player receipts only and explains at most a page of them.
 func TestPreviewIsBounded(t *testing.T) {
 	s := convertedOccurrenceFixture(t)
-	rule := activeRule(t, s, 1, videoSuffix)
-	require.NoError(t, s.SetMetadataRuleActive(t.Context(), 1, rule.ID, rule.Revision, false))
+	rule := activeRule(t, s, videoSuffix)
+	require.NoError(t, s.SetMetadataRuleActive(t.Context(), rule.ID, rule.Revision, false))
 	items := make([]ingest.Item, previewReceipts+30)
 	for i := range items {
 		items[i] = ingest.Item{Ordinal: i, ListenedAt: time.Unix(int64(1000+10*i), 0),
@@ -779,7 +760,7 @@ func TestPreviewIsBounded(t *testing.T) {
 		Operation: "import", FileDigest: ingest.Digest([]byte("file")), ReceivedAt: time.Now().Add(time.Hour),
 		Items: []ingest.Item{{ListenedAt: time.Unix(1, 0), Snapshot: ingest.Snapshot{Title: "From a file", Artist: "Artist"}}}})
 	require.NoError(t, err)
-	preview, err := s.PreviewMetadataRules(t.Context(), 1, rule.ID)
+	preview, err := s.PreviewMetadataRules(t.Context(), rule.ID)
 	require.NoError(t, err)
 	require.Equal(t, previewReceipts, preview.Examined)
 	// The newest receipt came from a file: it neither matches nor takes a place among those read.
@@ -791,7 +772,7 @@ func TestPreviewIsBounded(t *testing.T) {
 // TestRecordedResultIsSmall stores only the changed text and the rule versions.
 func TestRecordedResultIsSmall(t *testing.T) {
 	s := convertedOccurrenceFixture(t)
-	activeRule(t, s, 1, videoSuffix)
+	activeRule(t, s, videoSuffix)
 	id := admitPlayer(t, s, 1, ingest.Snapshot{Title: "Song [Official Video]", Artist: "Artist", Release: "Album"}, 10)
 	var result map[string]json.RawMessage
 	require.NoError(t, json.Unmarshal([]byte(recorded(t, s, id)[2:]), &result))

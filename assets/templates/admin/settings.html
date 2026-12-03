@@ -36,6 +36,8 @@
                 {{- .Title}}{{if .Pending}} · {{tr "admin.settings.restart_tag" "Restart needed"}}{{end}}</a>
             {{- end}}
           </nav>
+          {{/* ISSUE-270: the metadata rules are a server section with their own forms, outside the settings form. */}}
+          {{if eq .Tab "rules"}}{{template "admin/server-rules" .}}{{else}}
           <form method="post" action="/admin/settings/save" class="server-settings-form">
             <input type="hidden" name="csrf_token" value="{{.CSRF}}">
             <input type="hidden" name="submission_token" value="{{.Submission}}">
@@ -109,7 +111,7 @@
               {{if eq .Tab "subsonic"}}<button type="submit" class="account-secondary" formaction="/admin/settings/subsonic/test">
                 {{- tr "admin.text.test_subsonic_without_saving" "Test Subsonic without saving"}}</button>{{end}}
             </div>
-          </form>
+          </form>{{end}}
           {{/* ISSUE-127: outside the form, so the password can never be part of a submission. No field has a name. */}}
           {{if eq .Tab "subsonic"}}<dialog
             id="subsonic-credentials"

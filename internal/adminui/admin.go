@@ -317,6 +317,11 @@ func (h *Handler) dispatch(w http.ResponseWriter, r *http.Request) {
 			h.failForSession(w, r, identity, err)
 			return
 		}
+		// ISSUE-270: the metadata rules section reads its own query (the preview to show).
+		if r.URL.Path == webassets.ServerRulesPath {
+			h.serverRulesPage(w, r, identity)
+			return
+		}
 		h.settingsPage(w, r, identity)
 		return
 	}

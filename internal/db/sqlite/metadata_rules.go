@@ -6,13 +6,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strconv"
 
 	"github.com/ebrgr/TuneTrail/internal/db"
 	"github.com/ebrgr/TuneTrail/internal/ingest"
 )
 
-// Storage of the literal metadata rules (ISSUE-193). Every statement is scoped by profile.
+// Storage of the literal metadata rules (ISSUE-193). Since ISSUE-270 they are server-wide: one ordered list
+// that applies to the player listens of every profile.
 
 type ruleQueryer interface {
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
@@ -20,10 +20,10 @@ type ruleQueryer interface {
 
 const metadataRuleColumns = `id,revision,field,operation,pattern,replacement,client,active`
 
-// metadataRules reads the rules of one profile in the order they run.
-func metadataRules(ctx context.Context, q ruleQueryer, profile int32, filter string, args ...any) ([]ingest.Rule, error) {
-	rows, err := q.QueryContext(ctx, `SELECT `+metadataRuleColumns+` FROM metadata_rules WHERE profile_id=?`+filter+`
-		ORDER BY position,id`, append([]any{profile}, args...)...)
+// metadataRules reads the server rules in the order they run (ISSUE-270: no longer scoped by profile).
+func metadataRules(ctx context.Context, q ruleQueryer, filter string, args ...any) ([]ingest.Rule, error) {
+	rows, err := q.QueryContext(ctx, `SELECT `+metadataRuleColumns+` FROM server_metadata_rules WHERE 1=1`+filter+`
+		ORDER BY position,id`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -39,32 +39,33 @@ func metadataRules(ctx context.Context, q ruleQueryer, profile int32, filter str
 	return rules, rows.Err()
 }
 
-// MetadataRules returns the rules of the profile in the order they run.
-func (s *Sqlite) MetadataRules(ctx context.Context, profile int32) ([]ingest.Rule, error) {
-	return metadataRules(ctx, s.db, profile, "")
+// MetadataRules returns the server rules in the order they run.
+func (s *Sqlite) MetadataRules(ctx context.Context) ([]ingest.Rule, error) {
+	return metadataRules(ctx, s.db, "")
 }
 
 // SaveMetadataRule validates and stores a definition. An edit is bound to the revision the owner saw and
-// returns the rule to inactive, so the new definition is previewed before it applies.
-func (s *Sqlite) SaveMetadataRule(ctx context.Context, profile int32, rule ingest.Rule) (ingest.Rule, error) {
-	if profile <= 0 || rule.ID < 0 || !rule.Valid() {
+// returns the rule to inactive, so the new definition is previewed before it applies. The limit counts the
+// whole server since ISSUE-270.
+func (s *Sqlite) SaveMetadataRule(ctx context.Context, rule ingest.Rule) (ingest.Rule, error) {
+	if rule.ID < 0 || !rule.Valid() {
 		return ingest.Rule{}, db.ErrInvalidInput
 	}
 	err := s.withIngestWriter(ctx, func(tx *sql.Conn) error {
 		if rule.ID == 0 {
 			var count int
-			if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM metadata_rules WHERE profile_id=?`, profile).Scan(&count); err != nil {
+			if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM server_metadata_rules`).Scan(&count); err != nil {
 				return err
 			}
 			if count >= ingest.MaxRules {
 				return db.ErrRuleLimit
 			}
 			rule.Revision, rule.Active = 1, false
-			return tx.QueryRowContext(ctx, `INSERT INTO metadata_rules(profile_id,position,field,operation,pattern,replacement,client)
-				SELECT ?,coalesce(max(position),0)+1,?,?,?,?,? FROM metadata_rules WHERE profile_id=? RETURNING id`,
-				profile, rule.Field, rule.Operation, rule.Pattern, rule.Replacement, rule.Client, profile).Scan(&rule.ID)
+			return tx.QueryRowContext(ctx, `INSERT INTO server_metadata_rules(position,field,operation,pattern,replacement,client)
+				SELECT coalesce(max(position),0)+1,?,?,?,?,? FROM server_metadata_rules RETURNING id`,
+				rule.Field, rule.Operation, rule.Pattern, rule.Replacement, rule.Client).Scan(&rule.ID)
 		}
-		stored, err := metadataRules(ctx, tx, profile, " AND id=?", rule.ID)
+		stored, err := metadataRules(ctx, tx, " AND id=?", rule.ID)
 		if err != nil {
 			return err
 		}
@@ -83,8 +84,8 @@ func (s *Sqlite) SaveMetadataRule(ctx context.Context, profile int32, rule inges
 			return nil
 		}
 		rule.Revision, rule.Active = current.Revision+1, false
-		_, err = tx.ExecContext(ctx, `UPDATE metadata_rules SET field=?,operation=?,pattern=?,replacement=?,client=?,active=0,revision=?
-			WHERE profile_id=? AND id=?`, rule.Field, rule.Operation, rule.Pattern, rule.Replacement, rule.Client, rule.Revision, profile, rule.ID)
+		_, err = tx.ExecContext(ctx, `UPDATE server_metadata_rules SET field=?,operation=?,pattern=?,replacement=?,client=?,active=0,revision=?
+			WHERE id=?`, rule.Field, rule.Operation, rule.Pattern, rule.Replacement, rule.Client, rule.Revision, rule.ID)
 		return err
 	})
 	if err != nil {
@@ -94,10 +95,10 @@ func (s *Sqlite) SaveMetadataRule(ctx context.Context, profile int32, rule inges
 }
 
 // SetMetadataRuleActive refuses a revision other than the one the owner reviewed.
-func (s *Sqlite) SetMetadataRuleActive(ctx context.Context, profile int32, id, revision int64, active bool) error {
+func (s *Sqlite) SetMetadataRuleActive(ctx context.Context, id, revision int64, active bool) error {
 	return s.withIngestWriter(ctx, func(tx *sql.Conn) error {
-		result, err := tx.ExecContext(ctx, `UPDATE metadata_rules SET active=? WHERE profile_id=? AND id=? AND revision=?`,
-			active, profile, id, revision)
+		result, err := tx.ExecContext(ctx, `UPDATE server_metadata_rules SET active=? WHERE id=? AND revision=?`,
+			active, id, revision)
 		if err != nil {
 			return err
 		}
@@ -105,7 +106,7 @@ func (s *Sqlite) SetMetadataRuleActive(ctx context.Context, profile int32, id, r
 			return err
 		}
 		var exists bool
-		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM metadata_rules WHERE profile_id=? AND id=?)`, profile, id).Scan(&exists); err != nil {
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM server_metadata_rules WHERE id=?)`, id).Scan(&exists); err != nil {
 			return err
 		}
 		if exists {
@@ -115,11 +116,11 @@ func (s *Sqlite) SetMetadataRuleActive(ctx context.Context, profile int32, id, r
 	})
 }
 
-// MoveMetadataRule rewrites the positions of the profile with the rule one step earlier or later.
+// MoveMetadataRule rewrites the positions of the server list with the rule one step earlier or later.
 // Moving past either end changes nothing.
-func (s *Sqlite) MoveMetadataRule(ctx context.Context, profile int32, id int64, up bool) error {
+func (s *Sqlite) MoveMetadataRule(ctx context.Context, id int64, up bool) error {
 	return s.withIngestWriter(ctx, func(tx *sql.Conn) error {
-		rules, err := metadataRules(ctx, tx, profile, "")
+		rules, err := metadataRules(ctx, tx, "")
 		if err != nil {
 			return err
 		}
@@ -141,7 +142,7 @@ func (s *Sqlite) MoveMetadataRule(ctx context.Context, profile int32, id int64, 
 		}
 		rules[at], rules[other] = rules[other], rules[at]
 		for i, rule := range rules {
-			if _, err := tx.ExecContext(ctx, `UPDATE metadata_rules SET position=? WHERE profile_id=? AND id=?`, i+1, profile, rule.ID); err != nil {
+			if _, err := tx.ExecContext(ctx, `UPDATE server_metadata_rules SET position=? WHERE id=?`, i+1, rule.ID); err != nil {
 				return err
 			}
 		}
@@ -150,8 +151,8 @@ func (s *Sqlite) MoveMetadataRule(ctx context.Context, profile int32, id int64, 
 }
 
 // DeleteMetadataRule removes a rule. Results already recorded on receipts stay.
-func (s *Sqlite) DeleteMetadataRule(ctx context.Context, profile int32, id int64) error {
-	result, err := s.db.ExecContext(ctx, `DELETE FROM metadata_rules WHERE profile_id=? AND id=?`, profile, id)
+func (s *Sqlite) DeleteMetadataRule(ctx context.Context, id int64) error {
+	result, err := s.db.ExecContext(ctx, `DELETE FROM server_metadata_rules WHERE id=?`, id)
 	if err != nil {
 		return err
 	}
@@ -164,11 +165,12 @@ func (s *Sqlite) DeleteMetadataRule(ctx context.Context, profile int32, id int64
 
 // MetadataRuleClients reads the player origins from the source summary of the health page; file imports have
 // their own source instance. That summary shortens names to 120 characters, so a shortened one is left
-// out: a scope compares the whole name.
-func (s *Sqlite) MetadataRuleClients(ctx context.Context, profile int32) ([]string, error) {
+// out: a scope compares the whole name. Since ISSUE-270 the list joins the API sources of every profile,
+// each matched exactly as its own source instance.
+func (s *Sqlite) MetadataRuleClients(ctx context.Context) ([]string, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT DISTINCT client FROM ingest_source_summary
-		WHERE profile_id=? AND source_instance_id=? AND client<>'' AND length(client)<120 ORDER BY client LIMIT 100`,
-		profile, receiptSourcePrefix(ingest.ShadowSourceListenBrainz)+strconv.Itoa(int(profile)))
+		WHERE source_instance_id=?||profile_id AND client<>'' AND length(client)<120 ORDER BY client LIMIT 100`,
+		receiptSourcePrefix(ingest.ShadowSourceListenBrainz))
 	if err != nil {
 		return nil, err
 	}

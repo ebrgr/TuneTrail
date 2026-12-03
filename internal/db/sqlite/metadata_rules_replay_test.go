@@ -32,7 +32,7 @@ func TestRedeliveryIgnoresRuleChanges(t *testing.T) {
 				s := convertedOccurrenceFixture(t)
 				var rule ingest.Rule
 				if startsActive {
-					rule = activeRule(t, s, 1, suffix)
+					rule = activeRule(t, s, suffix)
 				}
 				batch := playerBatch(snapshot, keys[0], keys[1])
 				first, err := s.AdmitOccurrence(t.Context(), batch)
@@ -53,23 +53,23 @@ func TestRedeliveryIgnoresRuleChanges(t *testing.T) {
 					require.Zero(t, scalar(t, s, `SELECT count(*) FROM ingest_observations WHERE receipt_id=?`, receipt), step)
 				}
 				if rule.ID == 0 {
-					rule, err = s.SaveMetadataRule(t.Context(), 1, suffix)
+					rule, err = s.SaveMetadataRule(t.Context(), suffix)
 					require.NoError(t, err)
 					again("created")
-					require.NoError(t, s.SetMetadataRuleActive(t.Context(), 1, rule.ID, rule.Revision, true))
+					require.NoError(t, s.SetMetadataRuleActive(t.Context(), rule.ID, rule.Revision, true))
 				}
 				again("active")
 				resolveOccurrenceFixture(t, s, nil)
 				again("resolved")
-				rule, err = s.SaveMetadataRule(t.Context(), 1, ingest.Rule{ID: rule.ID, Revision: rule.Revision, Field: ingest.FieldTitle,
+				rule, err = s.SaveMetadataRule(t.Context(), ingest.Rule{ID: rule.ID, Revision: rule.Revision, Field: ingest.FieldTitle,
 					Operation: ingest.Replace, Pattern: "Song [Official Video]", Replacement: "Other"})
 				require.NoError(t, err)
 				again("edited")
-				require.NoError(t, s.SetMetadataRuleActive(t.Context(), 1, rule.ID, rule.Revision, true))
+				require.NoError(t, s.SetMetadataRuleActive(t.Context(), rule.ID, rule.Revision, true))
 				again("edited and active")
-				require.NoError(t, s.SetMetadataRuleActive(t.Context(), 1, rule.ID, rule.Revision, false))
+				require.NoError(t, s.SetMetadataRuleActive(t.Context(), rule.ID, rule.Revision, false))
 				again("inactive")
-				require.NoError(t, s.DeleteMetadataRule(t.Context(), 1, rule.ID))
+				require.NoError(t, s.DeleteMetadataRule(t.Context(), rule.ID))
 				again("deleted")
 				require.Equal(t, 1, scalar(t, s, `SELECT count(*) FROM listens WHERE listened_at=5000`))
 			})
@@ -78,11 +78,11 @@ func TestRedeliveryIgnoresRuleChanges(t *testing.T) {
 }
 
 // activeRule creates a rule and turns it on.
-func activeRule(t *testing.T, s *Sqlite, profile int32, rule ingest.Rule) ingest.Rule {
+func activeRule(t *testing.T, s *Sqlite, rule ingest.Rule) ingest.Rule {
 	t.Helper()
-	saved, err := s.SaveMetadataRule(t.Context(), profile, rule)
+	saved, err := s.SaveMetadataRule(t.Context(), rule)
 	require.NoError(t, err)
-	require.NoError(t, s.SetMetadataRuleActive(t.Context(), profile, saved.ID, saved.Revision, true))
+	require.NoError(t, s.SetMetadataRuleActive(t.Context(), saved.ID, saved.Revision, true))
 	saved.Active = true
 	return saved
 }

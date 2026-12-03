@@ -45,16 +45,6 @@
     "Status": 200
   },
   {
-    "Name": "admin/account-rules",
-    "Route": "/account/rules",
-    "Status": 200
-  },
-  {
-    "Name": "admin/account-rules-pt-BR",
-    "Route": "/account/rules",
-    "Status": 200
-  },
-  {
     "Name": "admin/album",
     "Route": "/alpha/manage/album/1",
     "Status": 200
@@ -207,6 +197,16 @@
   {
     "Name": "admin/settings-network-pt-BR",
     "Route": "/admin/settings/network",
+    "Status": 200
+  },
+  {
+    "Name": "admin/settings-rules",
+    "Route": "/admin/settings/rules",
+    "Status": 200
+  },
+  {
+    "Name": "admin/settings-rules-pt-BR",
+    "Route": "/admin/settings/rules",
     "Status": 200
   },
   {

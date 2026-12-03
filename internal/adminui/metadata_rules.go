@@ -18,7 +18,7 @@ import (
 // Fixed messages of a refused rule form; their keys live in adminMessages (ISSUE-193).
 const (
 	msgRuleInvalid = "Check the rule. Text is required, up to 200 characters. A replacement is used only to replace an exact value."
-	msgRuleLimit   = "This profile already has the maximum number of rules. Delete one before adding another."
+	msgRuleLimit   = "The server already has the maximum number of rules. Delete one before adding another."
 )
 
 // ruleRow is one rule with its place in the order.
@@ -39,7 +39,7 @@ type rulePreviewItem struct {
 	Applied []ruleStep
 }
 
-// rulesPage is the data of the rules tab.
+// rulesPage is the data of the metadata rules section of the server configuration (ISSUE-270).
 type rulesPage struct {
 	Rules   []ruleRow
 	Clients []string
@@ -53,9 +53,15 @@ type rulesPage struct {
 	Items    []rulePreviewItem
 }
 
-// rulesPage reads the rules of the own profile and, when asked, simulates them without writing.
-func (h *Handler) rulesPage(ctx context.Context, actor *models.User, profile int32, st accountState) (*rulesPage, error) {
-	rules, clients, err := admin.MetadataRules(ctx, h.store, actor, profile)
+// rulesState carries the preview to show and the draft of a refused form.
+type rulesState struct {
+	Preview string
+	Draft   ingest.Rule
+}
+
+// rulesPage reads the server rules and, when asked, simulates them without writing.
+func (h *Handler) rulesPage(ctx context.Context, actor *models.User, st rulesState) (*rulesPage, error) {
+	rules, clients, err := admin.MetadataRules(ctx, h.store, actor)
 	if err != nil {
 		return nil, err
 	}
@@ -76,7 +82,7 @@ func (h *Handler) rulesPage(ctx context.Context, actor *models.User, profile int
 			return nil, db.ErrInvalidInput
 		}
 	}
-	preview, err := admin.PreviewMetadataRules(ctx, h.store, actor, profile, include)
+	preview, err := admin.PreviewMetadataRules(ctx, h.store, actor, include)
 	if err != nil {
 		return nil, err
 	}
@@ -93,9 +99,47 @@ func (h *Handler) rulesPage(ctx context.Context, actor *models.User, profile int
 	return page, nil
 }
 
-// rulesAction runs one rule form of the owner. A refused rule returns to the tab with its explanation.
-func (h *Handler) rulesAction(w http.ResponseWriter, r *http.Request, identity admin.Identity, f *adminweb.PreparedForm,
-	profile *models.ListeningProfile, operation string) {
+// serverRulesPage shows the rules section of the server configuration. It accepts only ?preview=, and
+// the dispatcher has already required an administrator (ISSUE-270).
+func (h *Handler) serverRulesPage(w http.ResponseWriter, r *http.Request, id admin.Identity) {
+	var st rulesState
+	if q := r.URL.Query(); len(q) != 0 {
+		if len(q) != 1 || len(q["preview"]) != 1 || q.Get("preview") == "" {
+			h.fail(w, db.ErrInvalidInput)
+			return
+		}
+		st.Preview = q.Get("preview")
+	}
+	h.renderRules(w, r, id, st, h.takeNotice(id.SessionID, 0, i18n.ViewOf(w)), "", http.StatusOK)
+}
+
+// renderRules renders the rules inside the server configuration shell, which carries the section tabs.
+func (h *Handler) renderRules(w http.ResponseWriter, r *http.Request, id admin.Identity, st rulesState, notice, message string, status int) {
+	if h.settings == nil {
+		textError(w, "Configuration is unavailable.", http.StatusServiceUnavailable)
+		return
+	}
+	snap, err := h.settings.Read(r.Context())
+	if err != nil {
+		textError(w, "Configuration could not be read. Check the configuration file and try again.", http.StatusServiceUnavailable)
+		return
+	}
+	page, err := h.rulesPage(r.Context(), id.User, st)
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	// Render on the rules address even after a POST, so the section tabs mark it.
+	r = r.Clone(r.Context())
+	u := *r.URL
+	u.Path = webassets.ServerRulesPath
+	r.URL = &u
+	h.writeSettings(r, w, id, snap, nil, snap.Revision, notice, message, status, nil, page)
+}
+
+// rulesAction runs one rule form of an administrator. A refused rule returns to the section with its
+// explanation; any other outcome redirects to the section.
+func (h *Handler) rulesAction(w http.ResponseWriter, r *http.Request, identity admin.Identity, f *adminweb.PreparedForm, operation string) {
 	number := func(name string) (int64, error) {
 		n, err := strconv.ParseInt(f.SingleValue(name), 10, 64)
 		if err != nil || n <= 0 {
@@ -109,7 +153,7 @@ func (h *Handler) rulesAction(w http.ResponseWriter, r *http.Request, identity a
 	notice, key := "Rule updated.", "admin.rules.updated"
 	switch operation {
 	case "rules/save":
-		if !fields(f, "profile_slug", "rule", "revision", "field", "operation", "pattern", "replacement", "origin") {
+		if !fields(f, "rule", "revision", "field", "operation", "pattern", "replacement", "origin") {
 			err = db.ErrInvalidInput
 			break
 		}
@@ -126,7 +170,7 @@ func (h *Handler) rulesAction(w http.ResponseWriter, r *http.Request, identity a
 		} else {
 			draft = rule
 		}
-		_, err = admin.SaveMetadataRule(ctx, h.store, actor, profile.ID, rule)
+		_, err = admin.SaveMetadataRule(ctx, h.store, actor, rule)
 		notice, key = "Rule saved. A new or changed rule is off: preview it before turning it on.", "admin.rules.saved"
 	case "rules/active":
 		var id, revision int64
@@ -134,27 +178,29 @@ func (h *Handler) rulesAction(w http.ResponseWriter, r *http.Request, identity a
 		if id, err = number("rule"); err == nil {
 			revision, err = number("revision")
 		}
-		if err != nil || !fields(f, "profile_slug", "rule", "revision", "active") || active != "0" && active != "1" {
+		if err != nil || !fields(f, "rule", "revision", "active") || active != "0" && active != "1" {
 			err = db.ErrInvalidInput
 			break
 		}
-		err = admin.SetMetadataRuleActive(ctx, h.store, actor, profile.ID, id, revision, active == "1")
+		err = admin.SetMetadataRuleActive(ctx, h.store, actor, id, revision, active == "1")
 	case "rules/move":
 		var id int64
 		direction := f.SingleValue("direction")
-		if id, err = number("rule"); err != nil || !fields(f, "profile_slug", "rule", "direction") || direction != "up" && direction != "down" {
+		if id, err = number("rule"); err != nil || !fields(f, "rule", "direction") || direction != "up" && direction != "down" {
 			err = db.ErrInvalidInput
 			break
 		}
-		err = admin.MoveMetadataRule(ctx, h.store, actor, profile.ID, id, direction == "up")
+		err = admin.MoveMetadataRule(ctx, h.store, actor, id, direction == "up")
 	case "rules/delete":
 		var id int64
-		if id, err = number("rule"); err != nil || !fields(f, "profile_slug", "rule", "confirm") || f.SingleValue("confirm") != "1" {
+		if id, err = number("rule"); err != nil || !fields(f, "rule", "confirm") || f.SingleValue("confirm") != "1" {
 			err = db.ErrInvalidInput
 			break
 		}
-		err = admin.DeleteMetadataRule(ctx, h.store, actor, profile.ID, id)
+		err = admin.DeleteMetadataRule(ctx, h.store, actor, id)
 		notice, key = "Rule deleted.", "admin.rules.deleted"
+	default:
+		err = db.ErrNotFound
 	}
 	if err != nil {
 		status, message := errorMessage(err)
@@ -168,10 +214,10 @@ func (h *Handler) rulesAction(w http.ResponseWriter, r *http.Request, identity a
 		case operation == "rules/save" && status == http.StatusBadRequest:
 			message = msgRuleInvalid
 		}
-		st := accountState{Error: localMessage(i18n.ViewOf(w), message), Draft: draft}
-		h.renderProfileTab(w, r, identity, profile, webassets.TabRules, true, st, status, "")
+		h.renderRules(w, r, identity, rulesState{Draft: draft}, "", message, status)
 		return
 	}
-	h.putNoticeData(identity.SessionID, profile.ID, key, notice, nil)
-	http.Redirect(w, r, webassets.AccountTabURL(true, profile.ID, webassets.TabRules), http.StatusSeeOther)
+	// Server notices are kept under profile 0, as the other configuration sections do.
+	h.putNoticeData(identity.SessionID, 0, key, notice, nil)
+	http.Redirect(w, r, webassets.ServerRulesPath, http.StatusSeeOther)
 }

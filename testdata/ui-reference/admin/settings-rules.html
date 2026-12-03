@@ -3,13 +3,9 @@
   <html lang="en" data-theme="yuu">
     <head>
       
-      
-      
-      
-      
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-      <title>Account — TuneTrail</title>
+      <title>Administration — TuneTrail</title>
       <link rel="icon" type="image/png" href="/web-assets/public/favicon-96x96.png?v=335a635bf556278f18614175f0090e71487e5ff3ef26be1d68c57e0e30449285">
       
       <link rel="stylesheet" href="/web-assets/themes.css?v=689a9f914ac843c4aff5f0a9bf28006b4329db7f66e964f13464957b648412c1">
@@ -89,13 +85,13 @@
         <section class="nav-admin-actions" aria-labelledby="nav-account-title">
           <h2 class="nav-group-title" id="nav-account-title">Account</h2>
           
-  <a class="nav-button" href="/account" aria-current="page">
+  <a class="nav-button" href="/account" >
     <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-lock-keyhole" aria-hidden="true"><circle cx="12" cy="16" r="1"></circle><rect x="3" y="10" width="18" height="12" rx="2"></rect><path d="M7 10V7a5 5 0 0 1 10 0v3"></path></svg>
 <span class="nav-action-label">My account</span>
   </a>
 
           
-  <a class="nav-button" href="/admin/sign-out?return=%2Faccount%2Frules" >
+  <a class="nav-button" href="/admin/sign-out?return=%2Fadmin%2Fsettings%2Frules" >
     <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-log-out" aria-hidden="true"><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/></svg>
 <span class="nav-action-label">Sign out</span>
   </a>
@@ -116,7 +112,7 @@
 <span class="nav-action-label">Health</span>
   </a>
 
-  <a class="nav-button" href="/admin/settings" >
+  <a class="nav-button" href="/admin/settings" aria-current="page">
     <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-server" aria-hidden="true"><rect width="20" height="8" x="2" y="2" rx="2" ry="2"></rect><rect width="20" height="8" x="2" y="14" rx="2" ry="2"></rect><line x1="6" x2="6.01" y1="6" y2="6"></line><line x1="6" x2="6.01" y1="18" y2="18"></line></svg>
 <span class="nav-action-label">Server configuration</span>
   </a>
@@ -522,7 +518,7 @@
       <option value="en">English</option>
       <option value="pt-BR">Português (Brasil)</option>
     </select></label>
-    <input type="hidden" name="return_to" value="/account/rules">
+    <input type="hidden" name="return_to" value="/admin/settings/rules">
     <button type="submit">Apply language</button>
   </form>
 
@@ -535,7 +531,8 @@
 
       <div class="admin-shell">
         <main id="admin-main" class="admin-main">
-          <h1 id="page-title">My account</h1>
+          <h1>Server configuration</h1>
+          <p>These settings apply to the whole server. Some changes require a restart; environment overrides retain priority.</p>
           
   
 
@@ -544,36 +541,23 @@
 
           
           
-            
-              
-  <p class="sr-only" role="status" data-enhance-status></p>
-  
-  
-    <p class="account-who">You · reference-admin</p>
-  
-
-  
-  <nav class="underline-tabs account-tabs" aria-label="Account sections">
-    <a href="/account" >Account</a><a href="/account/keys" >API keys</a><a href="/account/history" >History</a><a href="/account/relay" >Relay</a><a href="/account/rules" aria-current="page">Rules</a>
-  </nav>
-  
-    
-  
-
-  
-  
-  
-  <div class="account-grid">
-    
-      
+          <nav class="underline-tabs server-settings-tabs" aria-label="Server configuration sections">
+              <a href="/admin/settings/enrichment" >Metadata sources</a>
+              <a href="/admin/settings/general" >General and log</a>
+              <a href="/admin/settings/time" >Time</a>
+              <a href="/admin/settings/musicbrainz" >MusicBrainz</a>
+              <a href="/admin/settings/images" >Images</a>
+              <a href="/admin/settings/subsonic" >Subsonic</a>
+              <a href="/admin/settings/network" >Network and relay</a>
+              <a href="/admin/settings/rules" aria-current="page">Metadata rules</a>
+          </nav>
+          
+          
   
   <div class="metadata-rules">
-    
-  
-
     <section class="account-card" aria-labelledby="rules-about-title">
       <h2 id="rules-about-title">Metadata rules</h2>
-      <p>Rules correct the title, artist and album of new listens sent by your players. Past listens, file imports and manual listens keep their text.</p>
+      <p>Rules correct the title, artist and album of new listens that players send to any profile. Past listens, file imports and manual listens keep their text.</p>
       <p class="account-warning">The catalog is shared: the resulting name enters the catalog that every profile uses.</p>
       <ul>
         <li>Rules run from top to bottom, each on the result of the previous one.</li>
@@ -592,11 +576,10 @@
     <section id="rules-new" class="account-card" aria-labelledby="rules-new-title">
       <h2 id="rules-new-title">New rule</h2>
       
-        <form method="post" class="account-form" action="/admin/profile/4/rules/save">
+        <form method="post" class="account-form" action="/admin/settings/rules/save">
           
   <input type="hidden" name="csrf_token" value="REFERENCE_TOKEN">
   <input type="hidden" name="submission_token" value="REFERENCE_TOKEN">
-  <input type="hidden" name="profile_slug" value="user-1">
 
           
   <label>Field
@@ -633,11 +616,9 @@
     
   </div>
 
-    
-  </div>
-
-            
           
+          
+          <p><a href="/admin/settings/rules">Reload saved configuration</a> · <a href="/admin">Back to administration</a></p>
         </main>
         <footer class="admin-footer">
           TuneTrail ·

@@ -1,13 +1,14 @@
-{{/* ISSUE-193: literal metadata rules of the own profile. Every action is a plain POST form and the
-     preview is a plain GET link, so the tab works without scripts. */}}
-{{define "admin/profile-rules"}}
+{{/* ISSUE-193: literal metadata rules. Every action is a plain POST form and the preview is a plain GET
+     link, so the section works without scripts. ISSUE-270: the rules are server-wide and live in the
+     server configuration, where only administrators reach them; the settings page shows its own messages. */}}
+{{define "admin/server-rules"}}
   {{$page := .Rules}}
   <div class="metadata-rules">
-    {{template "admin/message" (msg "error" "rules-error" .AccountPage.Error)}}
     <section class="account-card" aria-labelledby="rules-about-title">
       <h2 id="rules-about-title">{{tr "admin.rules.title" "Metadata rules"}}</h2>
       <p>{{tr "admin.rules.scope"
-        "Rules correct the title, artist and album of new listens sent by your players. Past listens, file imports and manual listens keep their text."}}</p>
+        "Rules correct the title, artist and album of new listens that players send to any profile. Past listens, file imports and manual listens keep their text."
+      }}</p>
       <p class="account-warning">{{tr "admin.rules.shared_catalog"
         "The catalog is shared: the resulting name enters the catalog that every profile uses."}}</p>
       <ul>
@@ -33,8 +34,8 @@
               </p>
               <p>{{template "admin/rule-text" .Rule}}</p>
               <div class="rules-actions">
-                <a class="account-secondary" href="/account/rules?preview={{.ID}}#rules-preview">{{tr "admin.rules.preview" "Preview"}}</a>
-                <form method="post" action="/admin/profile/{{$.Profile.ID}}/rules/active">
+                <a class="account-secondary" href="/admin/settings/rules?preview={{.ID}}#rules-preview">{{tr "admin.rules.preview" "Preview"}}</a>
+                <form method="post" action="/admin/settings/rules/active">
                   {{template "admin/rule-hidden" $}}
                   <input type="hidden" name="rule" value="{{.ID}}">
                   <input type="hidden" name="revision" value="{{.Revision}}">
@@ -44,7 +45,7 @@
                     <button class="account-action" name="active" value="1">{{tr "admin.rules.activate" "Turn on"}}</button>
                   {{end}}
                 </form>
-                <form method="post" action="/admin/profile/{{$.Profile.ID}}/rules/move">
+                <form method="post" action="/admin/settings/rules/move">
                   {{template "admin/rule-hidden" $}}
                   <input type="hidden" name="rule" value="{{.ID}}">
                   <button class="account-secondary" name="direction" value="up" {{if .First}}disabled{{end}}>
@@ -57,7 +58,7 @@
               </div>
               <details>
                 <summary>{{tr "admin.rules.edit" "Edit"}}</summary>
-                <form method="post" class="account-form" action="/admin/profile/{{$.Profile.ID}}/rules/save">
+                <form method="post" class="account-form" action="/admin/settings/rules/save">
                   {{template "admin/rule-hidden" $}}
                   <input type="hidden" name="rule" value="{{.ID}}">
                   <input type="hidden" name="revision" value="{{.Revision}}">
@@ -68,7 +69,7 @@
               </details>
               <details>
                 <summary>{{tr "admin.rules.delete" "Delete"}}</summary>
-                <form method="post" class="account-form" action="/admin/profile/{{$.Profile.ID}}/rules/delete">
+                <form method="post" class="account-form" action="/admin/settings/rules/delete">
                   {{template "admin/rule-hidden" $}}
                   <input type="hidden" name="rule" value="{{.ID}}">
                   <label><input type="checkbox" name="confirm" value="1" required>
@@ -79,7 +80,7 @@
             </li>
           {{end}}
         </ol>
-        <a class="account-secondary" href="/account/rules?preview=active#rules-preview">
+        <a class="account-secondary" href="/admin/settings/rules?preview=active#rules-preview">
           {{- tr "admin.rules.preview_active" "Preview the rules that are on" -}}
         </a>
       {{else}}
@@ -89,14 +90,14 @@
     <section id="rules-new" class="account-card" aria-labelledby="rules-new-title">
       <h2 id="rules-new-title">{{tr "admin.rules.new_title" "New rule"}}</h2>
       {{if lt (len $page.Rules) $page.Max}}
-        <form method="post" class="account-form" action="/admin/profile/{{.Profile.ID}}/rules/save">
+        <form method="post" class="account-form" action="/admin/settings/rules/save">
           {{template "admin/rule-hidden" .}}
           {{template "admin/rule-fields" $page.Draft}}
           <small class="form-help">{{tr "admin.rules.new_help" "A new rule starts off. Preview it, then turn it on."}}</small>
           <button class="account-action">{{tr "admin.rules.create" "Create rule"}}</button>
         </form>
       {{else}}
-        <p>{{tr "admin.rules.error_limit" "This profile already has the maximum number of rules. Delete one before adding another."}}</p>
+        <p>{{tr "admin.rules.error_limit" "The server already has the maximum number of rules. Delete one before adding another."}}</p>
       {{end}}
       <p class="form-help">{{trn "admin.rules.limits" "Up to {{.Max}} rules, with up to 200 characters in each text." "Max" $page.Max}}</p>
       <datalist id="rules-origins">{{range $page.Clients}}<option value="{{.}}"></option>{{end}}</datalist>
@@ -108,7 +109,6 @@
 {{define "admin/rule-hidden"}}
   <input type="hidden" name="csrf_token" value="{{.CSRF}}">
   <input type="hidden" name="submission_token" value="{{.Submission}}">
-  <input type="hidden" name="profile_slug" value="{{.Profile.Slug}}">
 {{end}}
 
 {{define "admin/rule-fields"}}

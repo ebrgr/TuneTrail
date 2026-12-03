@@ -3,13 +3,9 @@
   <html lang="pt-BR" data-theme="yuu">
     <head>
       
-      
-      
-      
-      
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-      <title>Conta — TuneTrail</title>
+      <title>Administração — TuneTrail</title>
       <link rel="icon" type="image/png" href="/web-assets/public/favicon-96x96.png?v=335a635bf556278f18614175f0090e71487e5ff3ef26be1d68c57e0e30449285">
       
       <link rel="stylesheet" href="/web-assets/themes.css?v=689a9f914ac843c4aff5f0a9bf28006b4329db7f66e964f13464957b648412c1">
@@ -89,13 +85,13 @@
         <section class="nav-admin-actions" aria-labelledby="nav-account-title">
           <h2 class="nav-group-title" id="nav-account-title">Conta</h2>
           
-  <a class="nav-button" href="/account" aria-current="page">
+  <a class="nav-button" href="/account" >
     <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-lock-keyhole" aria-hidden="true"><circle cx="12" cy="16" r="1"></circle><rect x="3" y="10" width="18" height="12" rx="2"></rect><path d="M7 10V7a5 5 0 0 1 10 0v3"></path></svg>
 <span class="nav-action-label">Minha conta</span>
   </a>
 
           
-  <a class="nav-button" href="/admin/sign-out?return=%2Faccount%2Frules" >
+  <a class="nav-button" href="/admin/sign-out?return=%2Fadmin%2Fsettings%2Frules" >
     <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-log-out" aria-hidden="true"><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/></svg>
 <span class="nav-action-label">Sair</span>
   </a>
@@ -116,7 +112,7 @@
 <span class="nav-action-label">Saúde</span>
   </a>
 
-  <a class="nav-button" href="/admin/settings" >
+  <a class="nav-button" href="/admin/settings" aria-current="page">
     <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-server" aria-hidden="true"><rect width="20" height="8" x="2" y="2" rx="2" ry="2"></rect><rect width="20" height="8" x="2" y="14" rx="2" ry="2"></rect><line x1="6" x2="6.01" y1="6" y2="6"></line><line x1="6" x2="6.01" y1="18" y2="18"></line></svg>
 <span class="nav-action-label">Configuração do servidor</span>
   </a>
@@ -522,7 +518,7 @@
       <option value="en">English</option>
       <option value="pt-BR" selected>Português (Brasil)</option>
     </select></label>
-    <input type="hidden" name="return_to" value="/account/rules">
+    <input type="hidden" name="return_to" value="/admin/settings/rules">
     <button type="submit">Aplicar idioma</button>
   </form>
 
@@ -535,7 +531,8 @@
 
       <div class="admin-shell">
         <main id="admin-main" class="admin-main">
-          <h1 id="page-title">Minha conta</h1>
+          <h1>Configuração do servidor</h1>
+          <p>Estas configurações valem para todo o servidor. Algumas alterações exigem reinício; variáveis de ambiente têm prioridade.</p>
           
   
 
@@ -544,36 +541,23 @@
 
           
           
-            
-              
-  <p class="sr-only" role="status" data-enhance-status></p>
-  
-  
-    <p class="account-who">Você · reference-admin</p>
-  
-
-  
-  <nav class="underline-tabs account-tabs" aria-label="Seções da conta">
-    <a href="/account" >Conta</a><a href="/account/keys" >Chaves de API</a><a href="/account/history" >Histórico</a><a href="/account/relay" >Relay</a><a href="/account/rules" aria-current="page">Regras</a>
-  </nav>
-  
-    
-  
-
-  
-  
-  
-  <div class="account-grid">
-    
-      
+          <nav class="underline-tabs server-settings-tabs" aria-label="Seções da configuração do servidor">
+              <a href="/admin/settings/enrichment" >Fontes de metadados</a>
+              <a href="/admin/settings/general" >Geral e log</a>
+              <a href="/admin/settings/time" >Horário</a>
+              <a href="/admin/settings/musicbrainz" >MusicBrainz</a>
+              <a href="/admin/settings/images" >Imagens</a>
+              <a href="/admin/settings/subsonic" >Subsonic</a>
+              <a href="/admin/settings/network" >Rede e relay</a>
+              <a href="/admin/settings/rules" aria-current="page">Regras de metadados</a>
+          </nav>
+          
+          
   
   <div class="metadata-rules">
-    
-  
-
     <section class="account-card" aria-labelledby="rules-about-title">
       <h2 id="rules-about-title">Regras de metadados</h2>
-      <p>As regras corrigem título, artista e álbum das novas escutas enviadas pelos seus players. Escutas antigas, importações de arquivo e escutas manuais mantêm o texto.</p>
+      <p>As regras corrigem título, artista e álbum das novas escutas que os players enviam a qualquer perfil. Escutas antigas, importações de arquivo e escutas manuais mantêm o texto.</p>
       <p class="account-warning">O catálogo é compartilhado: o nome resultante entra no catálogo usado por todos os perfis.</p>
       <ul>
         <li>As regras rodam de cima para baixo, cada uma sobre o resultado da anterior.</li>
@@ -592,11 +576,10 @@
     <section id="rules-new" class="account-card" aria-labelledby="rules-new-title">
       <h2 id="rules-new-title">Nova regra</h2>
       
-        <form method="post" class="account-form" action="/admin/profile/4/rules/save">
+        <form method="post" class="account-form" action="/admin/settings/rules/save">
           
   <input type="hidden" name="csrf_token" value="REFERENCE_TOKEN">
   <input type="hidden" name="submission_token" value="REFERENCE_TOKEN">
-  <input type="hidden" name="profile_slug" value="user-1">
 
           
   <label>Campo
@@ -633,11 +616,9 @@
     
   </div>
 
-    
-  </div>
-
-            
           
+          
+          <p><a href="/admin/settings/rules">Recarregar configuração salva</a> · <a href="/admin">Voltar à administração</a></p>
         </main>
         <footer class="admin-footer">
           TuneTrail ·

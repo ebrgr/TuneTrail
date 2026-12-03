@@ -1,10 +1,12 @@
 package sqlite
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"database/sql/driver"
 	"encoding/json"
+	"errors"
 	"slices"
 	"strings"
 
@@ -21,12 +23,15 @@ const (
 type previewReceipt struct {
 	id, event, snapshot string
 	listened            sql.NullInt64
+	// profile and received place a receipt of any profile in the server-wide preview (ISSUE-270).
+	profile  int32
+	received int64
 }
 
 // PreviewMetadataRules simulates the active rules, plus the one given, on the recent player receipts of
-// the profile. It compares each receipt with the current catalog and history, asks no external service
-// and writes nothing: its transaction is always rolled back (ISSUE-193).
-func (s *Sqlite) PreviewMetadataRules(ctx context.Context, profile int32, include int64) (db.RulePreview, error) {
+// every profile. It compares each receipt with the current catalog and history of its own profile, asks no
+// external service and writes nothing: its transaction is always rolled back (ISSUE-193, ISSUE-270).
+func (s *Sqlite) PreviewMetadataRules(ctx context.Context, include int64) (db.RulePreview, error) {
 	var preview db.RulePreview
 	conn, err := s.db.Conn(ctx)
 	if err != nil {
@@ -42,7 +47,7 @@ func (s *Sqlite) PreviewMetadataRules(ctx context.Context, profile int32, includ
 			_ = conn.Raw(func(any) error { return driver.ErrBadConn })
 		}
 	}()
-	rules, err := metadataRules(ctx, conn, profile, " AND (active=1 OR id=?)", include)
+	rules, err := metadataRules(ctx, conn, " AND (active=1 OR id=?)", include)
 	if err != nil {
 		return preview, err
 	}
@@ -52,11 +57,9 @@ func (s *Sqlite) PreviewMetadataRules(ctx context.Context, profile int32, includ
 	if len(rules) == 0 {
 		return preview, nil
 	}
-	review, err := ingestReviewEnabled(ctx, conn, profile)
-	if err != nil {
-		return preview, err
-	}
-	receipts, err := recentPlayerReceipts(ctx, conn, profile)
+	// The duplicate check depends on the review setting of each receipt's profile.
+	reviews := make(map[int32]bool)
+	receipts, err := recentPlayerReceipts(ctx, conn)
 	if err != nil {
 		return preview, err
 	}
@@ -77,6 +80,14 @@ func (s *Sqlite) PreviewMetadataRules(ctx context.Context, profile int32, includ
 		preview.Changed++
 		if len(preview.Items) == previewItems {
 			continue
+		}
+		profile := receipt.profile
+		review, known := reviews[profile]
+		if !known {
+			if review, err = ingestReviewEnabled(ctx, conn, profile); err != nil {
+				return preview, err
+			}
+			reviews[profile] = review
 		}
 		corrected := snapshot
 		claimed := claimedReceipt{id: receipt.id, profile: profile, source: ingest.ShadowSourceListenBrainz, unix: receipt.listened.Int64}
@@ -112,25 +123,57 @@ func (s *Sqlite) PreviewMetadataRules(ctx context.Context, profile int32, includ
 	return preview, nil
 }
 
-// recentPlayerReceipts reads the newest receipts that rules would have applied to.
-func recentPlayerReceipts(ctx context.Context, conn *sql.Conn, profile int32) ([]previewReceipt, error) {
-	rows, err := conn.QueryContext(ctx, `SELECT receipt_id,coalesce(event_id,''),original_snapshot,
-		CASE WHEN typeof(listened_at)='integer' THEN listened_at END
-		FROM ingest_events WHERE profile_id=? AND source_type=? AND file_format IS NULL AND state<>'invalid'
-		ORDER BY received_at DESC,receipt_id DESC LIMIT ?`, profile, ingest.ShadowSourceListenBrainz, previewReceipts)
+// recentPlayerReceipts reads the newest receipts that rules would have applied to, across every profile
+// (ISSUE-270). Each profile is read through its own received-time index and the lists are merged, so the
+// preview never scans the whole receipt table.
+func recentPlayerReceipts(ctx context.Context, conn *sql.Conn) ([]previewReceipt, error) {
+	profiles, err := conn.QueryContext(ctx, `SELECT id FROM listening_profiles ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	var result []previewReceipt
-	for rows.Next() {
-		var r previewReceipt
-		if err := rows.Scan(&r.id, &r.event, &r.snapshot, &r.listened); err != nil {
+	var ids []int32
+	for profiles.Next() {
+		var id int32
+		if err := profiles.Scan(&id); err != nil {
+			profiles.Close()
 			return nil, err
 		}
-		result = append(result, r)
+		ids = append(ids, id)
 	}
-	return result, rows.Err()
+	if err := errors.Join(profiles.Err(), profiles.Close()); err != nil {
+		return nil, err
+	}
+	var result []previewReceipt
+	for _, profile := range ids {
+		rows, err := conn.QueryContext(ctx, `SELECT receipt_id,coalesce(event_id,''),original_snapshot,
+			CASE WHEN typeof(listened_at)='integer' THEN listened_at END,received_at
+			FROM ingest_events WHERE profile_id=? AND source_type=? AND file_format IS NULL AND state<>'invalid'
+			ORDER BY received_at DESC,receipt_id DESC LIMIT ?`, profile, ingest.ShadowSourceListenBrainz, previewReceipts)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			r := previewReceipt{profile: profile}
+			if err := rows.Scan(&r.id, &r.event, &r.snapshot, &r.listened, &r.received); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			result = append(result, r)
+		}
+		if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+			return nil, err
+		}
+	}
+	slices.SortStableFunc(result, func(a, b previewReceipt) int {
+		if a.received != b.received {
+			return cmp.Compare(b.received, a.received)
+		}
+		return strings.Compare(b.id, a.id)
+	})
+	if len(result) > previewReceipts {
+		result = result[:previewReceipts]
+	}
+	return result, nil
 }
 
 // previewText copies the fields a rule can change.

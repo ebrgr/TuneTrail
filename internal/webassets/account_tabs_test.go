@@ -4,10 +4,10 @@ import "testing"
 
 // TestAccountTabs126 checks the tab addresses of both modes: the own account never carries
 // an ID, the administration context always does, and legacy sections map to a tab. The rules
-// tab exists only for the owner (ISSUE-193).
+// left the account tabs for the server configuration (ISSUE-270).
 func TestAccountTabs126(t *testing.T) {
 	self := AccountTabs(true, 7, TabKeys)
-	want := []string{"/account", "/account/keys", "/account/history", "/account/relay", "/account/rules"}
+	want := []string{"/account", "/account/keys", "/account/history", "/account/relay"}
 	if len(self) != len(want) {
 		t.Fatalf("got %d tabs, want %d", len(self), len(want))
 	}
@@ -32,6 +32,9 @@ func TestAccountTabs126(t *testing.T) {
 		if got, ok := TabFromSection(section); !ok || got != tab {
 			t.Errorf("TabFromSection(%q) = %q, %v", section, got, ok)
 		}
+	}
+	if !IsAccountPath(LegacyRulesPath) {
+		t.Error("the old rules address must stay recognized to redirect")
 	}
 	if _, ok := TabFromSection("settings"); ok {
 		t.Error("an unknown section must not map to a tab")

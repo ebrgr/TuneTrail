@@ -9,7 +9,6 @@ import (
 	"github.com/ebrgr/TuneTrail/internal/adminweb"
 	"github.com/ebrgr/TuneTrail/internal/db"
 	"github.com/ebrgr/TuneTrail/internal/i18n"
-	"github.com/ebrgr/TuneTrail/internal/ingest"
 	"github.com/ebrgr/TuneTrail/internal/models"
 	"github.com/ebrgr/TuneTrail/internal/webassets"
 )
@@ -22,9 +21,6 @@ type accountState struct {
 	// IdentityDraft shows the typed identity instead of the saved one after a refused save (ISSUE-269).
 	IdentityDraft, RequireLogin bool
 	Username, Name              string
-	// Preview selects the rules preview and Draft repopulates a refused rule form (ISSUE-193).
-	Preview string
-	Draft   ingest.Rule
 	// RelayDraft shows the typed relay instead of the saved one after a test or a refused save (ISSUE-268).
 	RelayDraft           bool
 	RelayURL, RelayToken string

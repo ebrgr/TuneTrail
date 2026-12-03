@@ -17,6 +17,8 @@ var slugPattern = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 var ServerSettingsSections = [...]struct{ ID, Title string }{
 	{"enrichment", "Metadata sources"}, {"general", "General and log"}, {"time", "Time"},
 	{"musicbrainz", "MusicBrainz"}, {"images", "Images"}, {"subsonic", "Subsonic"}, {"network", "Network and relay"},
+	// ISSUE-270: the server-wide metadata rules have their own forms and no setting fields.
+	{"rules", "Metadata rules"},
 }
 
 // SettingsTab recognizes only configuration read routes, never their action endpoints.

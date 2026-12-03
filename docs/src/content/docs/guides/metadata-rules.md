@@ -5,8 +5,9 @@ description: Correct the title, artist and album of new listens with literal rul
 
 A metadata rule corrects text that a player sends in the same way every time,
 such as ` [Official Video]` at the end of a title or ` - Topic` after an artist
-name. Each listening profile has its own rules, and only the profile owner can
-see and change them. Open **My account → Rules**.
+name. The rules belong to the server: one list applies to every listening
+profile, and only administrators can see and change it. Open **Server
+configuration → Metadata rules**.
 
 ## Write a rule
 
@@ -29,21 +30,21 @@ An artist rule runs on the artist text and on each name of the artist list,
 separately. If it would turn two artists that carry identifiers into one name,
 the artist text stays as received.
 
-A profile holds up to 50 rules, with up to 200 characters in each text.
+The server holds up to 50 rules, with up to 200 characters in each text.
 
 ## Preview before turning it on
 
 A new or changed rule is off. **Preview** runs the rules that are on, plus the
-chosen one, over recent listens received from your players. For each matching
-listen it shows the received and corrected text, the rules in order, the catalog
+chosen one, over recent listens that players sent to any profile. Each listen is
+compared with the history of its own profile. For each matching listen it shows the received and corrected text, the rules in order, the catalog
 entry and the duplicate check, with and without the rules. The preview saves
 nothing and does not consult external services, so a result that depends on
 MusicBrainz can differ when the listen is processed.
 
 ## What changes and what does not
 
-- Rules apply to listens that players send after the rule is turned on.
-  Existing history, file imports and manual listens keep their text.
+- Rules apply to listens that players send to any profile after the rule is
+  turned on. Existing history, file imports and manual listens keep their text.
 - The corrected text is used by the catalog, the duplicate check and metadata
   lookups. The catalog is shared, so the resulting name appears there for every
   profile.
@@ -58,3 +59,11 @@ MusicBrainz can differ when the listen is processed.
   rules changed since.
 
 Turning off or deleting a rule affects only later listens.
+
+## Upgrading from per-profile rules
+
+Before version 4 of the database each profile had its own rules. The upgrade
+joins them into the server list: identical rules become one, an administrator's
+copy comes first, and only rules an administrator had turned on stay on. Other
+rules arrive turned off, so an administrator can preview them before turning
+them on. No rule is removed.

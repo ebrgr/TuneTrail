@@ -40,8 +40,6 @@ func operationTab(operation string) string {
 		return webassets.TabKeys
 	case strings.HasPrefix(operation, "relay/"):
 		return webassets.TabRelay
-	case strings.HasPrefix(operation, "rules/"):
-		return webassets.TabRules
 	case operation == "import":
 		return webassets.TabHistory
 	}
@@ -98,14 +96,20 @@ func (h *Handler) accountTab(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path != webassets.AccountDestination {
 		tab = strings.TrimPrefix(r.URL.Path, "/account/")
 	}
-	// Only the rules tab reads a query: the preview it should show (ISSUE-193).
-	var preview string
-	if query := r.URL.Query(); len(query) != 0 {
-		if tab != webassets.TabRules || len(query) != 1 || len(query["preview"]) != 1 || query.Get("preview") == "" {
-			h.fail(w, db.ErrInvalidInput)
-			return
+	// ISSUE-270: the rules left the account; the old address leads administrators to the server section
+	// and everyone else to their account.
+	if r.URL.Path == webassets.LegacyRulesPath {
+		target := webassets.AccountDestination
+		if admin.AuthorizeAction(identity.User, admin.ManageServer, nil) == nil {
+			target = webassets.ServerRulesPath
 		}
-		preview = query.Get("preview")
+		http.Redirect(w, r, target, http.StatusSeeOther)
+		return
+	}
+	// Account tabs take no query.
+	if len(r.URL.Query()) != 0 {
+		h.fail(w, db.ErrInvalidInput)
+		return
 	}
 	// ISSUE-269: the Profile tab is part of the account document.
 	if r.URL.Path == webassets.LegacyProfilePath {
@@ -121,7 +125,7 @@ func (h *Handler) accountTab(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, err)
 		return
 	}
-	h.renderProfileTab(w, r, identity, own, tab, true, accountState{Preview: preview}, http.StatusOK, "")
+	h.renderProfileTab(w, r, identity, own, tab, true, accountState{}, http.StatusOK, "")
 }
 
 // renderProfileTab renders one tab of the account shell for the target profile, or only the
@@ -165,8 +169,6 @@ func (h *Handler) renderProfileTab(w http.ResponseWriter, r *http.Request, id ad
 			v.RelayURL, v.RelayToken = st.RelayURL, st.RelayToken
 		}
 		v.ServerAdmin = admin.AuthorizeAction(id.User, admin.ManageServer, nil) == nil
-	case webassets.TabRules:
-		v.Rules, err = h.rulesPage(r.Context(), id.User, profile.ID, st)
 	case webassets.TabAccount:
 		v.Account, err = h.store.ProfileAccount(r.Context(), profile.ID)
 		if !st.IdentityDraft {
