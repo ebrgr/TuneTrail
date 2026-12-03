@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.128] - 2026-12-03
+
 ### Changed
 
 - New installations create the administrator `default` (password `changeme`) with the profile `/default`; an invalid `TUNETRAIL_DEFAULT_USERNAME` or `TUNETRAIL_DEFAULT_PASSWORD` stops the first startup with a clear message (ISSUE-275)
