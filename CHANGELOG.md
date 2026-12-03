@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.123] - 2026-12-02
+
 ### Added
 
 - Profile owners can edit music metadata with manual values that take precedence on media pages, charts and rankings (ISSUE-248)
