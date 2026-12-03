@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.127] - 2026-12-03
+
 ### Added
 
 - Eleven new appearance themes inspired by popular terminal palettes: Dracula, Nord, Nord Snow, Catppuccin Latte and Macchiato, Gotham, Gotham Day, Gruvbox Dark and Light, Tokyo Night and Tokyo Night Day (ISSUE-278)
