@@ -151,7 +151,13 @@ var profileIsolationExceptions = []profileIsolationException{
 	{
 		file:   "internal/db/sqlite/relay_schema.go",
 		table:  "relay_destinations",
-		stmt:   `UPDATE relay_destinations SET pause_class=NULL,paused_until=NULL,config_version=config_version+1 WHERE pause_class='policy_blocked' OR (? AND (pause_class LIKE 'policy_blocked:http_not_allowed:%' OR pause_class='policy_blocked:seed_skipped_non_admin:')) OR (? AND pause_class LIKE 'policy_blocked:private_network_not_allowed:%' AND pause_class NOT IN ('policy_blocked:private_network_not_allowed:loopback','policy_blocked:private_network_not_allowed:link_local'))`,
+		stmt:   `UPDATE relay_destinations SET awaiting_approval=0 WHERE awaiting_approval=1 AND pause_class IS NOT 'disabled'`,
+		reason: "startup relay health routine turns on drafts left by earlier versions on every profile, a global state repair (ISSUE-268)",
+	},
+	{
+		file:   "internal/db/sqlite/relay_schema.go",
+		table:  "relay_destinations",
+		stmt:   `UPDATE relay_destinations SET pause_class=NULL,paused_until=NULL,config_version=config_version+1 WHERE pause_class='policy_blocked' OR (? AND (pause_class LIKE 'policy_blocked:http_not_allowed:%' OR pause_class='policy_blocked:seed_skipped_non_admin:')) OR (? AND pause_class LIKE 'policy_blocked:private_network_not_allowed:%')`,
 		reason: "startup relay health routine lifts policy pauses on every destination whose network policy the server now allows, a global state repair",
 	},
 	{
