@@ -13,7 +13,7 @@ PROCESS_TZ = "UTC"
 BASE = 1714521600  # 2024-05-01T00:00:00Z
 IMAGE = "11111111-1111-4111-8111-111111111111"
 EXPECTED = {"alpha": 3, "beta": 2, "empty": 0}
-SCHEMA_VERSION = 4  # ISSUE-270: server-wide metadata rules
+SCHEMA_VERSION = 5  # ISSUE-270: server-wide metadata rules; ISSUE-137: regex rules
 # Fixed bcrypt hash for the public fictional password "validation-password".
 FIXTURE_PASSWORD_HASH = "$2a$10$8v5K53tXJgGKfBra.QNXmutgDII0KmVr62LAVwvD7Je9Ia2f0g8J."
 

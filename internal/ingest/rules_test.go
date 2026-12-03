@@ -241,7 +241,7 @@ func TestRuleValidation(t *testing.T) {
 	}
 	invalid := []Rule{
 		{Field: "album_artist", Operation: Replace, Pattern: "a", Replacement: "b"},
-		title("regex", "a", ""), title(Replace, "", "b"), title(Replace, "  ", "b"), title(Replace, "a", ""), title(Replace, "a", "  "),
+		title("glob", "a", ""), title(Replace, "", "b"), title(Replace, "  ", "b"), title(Replace, "a", ""), title(Replace, "a", "  "),
 		title(Replace, "a", "a"), title(RemovePrefix, "a", "b"), title(RemoveSuffix, "", ""), title(RemoveSuffix, longest+"x", ""),
 		title(Replace, "a", longest+"x"), title(RemoveSuffix, "a\nb", ""), title(Replace, "a", "b\x00"), title(RemoveSuffix, "\xff", ""),
 		scoped(" "), scoped(strings.Repeat("a", MaxRuleClientText+1)), scoped("a\tb"),

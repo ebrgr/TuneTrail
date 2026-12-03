@@ -1,6 +1,6 @@
 ---
 title: Metadata rules
-description: Correct the title, artist and album of new listens with literal rules and a preview.
+description: Correct the title, artist and album of new listens with literal or regular expression rules and a preview.
 ---
 
 A metadata rule corrects text that a player sends in the same way every time,
@@ -14,12 +14,14 @@ configuration → Metadata rules**.
 | Choice | Options |
 | --- | --- |
 | Field | Title, artist or album |
-| Action | Replace exact value, remove prefix or remove suffix |
+| Action | Replace exact value, remove prefix, remove suffix, or regular expression |
 | Origin | Empty for every player, or the exact player or client name |
 
-The text is compared literally. Capital letters and spaces count, and there are
-no wildcards or regular expressions. To remove ` [Official Video]` without
-leaving a trailing space, type the space before the bracket.
+The first three actions compare text literally. Capital letters and spaces
+count, and there are no wildcards. To remove ` [Official Video]` without
+leaving a trailing space, type the space before the bracket. When the text
+varies, such as a year after "Remastered", use a
+[regular expression](#regular-expressions).
 
 Rules run from top to bottom, and each one receives the result of the previous
 one. Use **Move up** and **Move down** to change the order. A change that would
@@ -31,6 +33,68 @@ separately. If it would turn two artists that carry identifiers into one name,
 the artist text stays as received.
 
 The server holds up to 50 rules, with up to 200 characters in each text.
+
+## Regular expressions
+
+A regular expression rule finds text by a pattern instead of an exact value.
+Every part of the field that matches is replaced by the **Replacement**, or
+removed when the replacement is empty. Spaces left at the start or end are
+then trimmed.
+
+TuneTrail uses Go's [RE2 syntax](https://github.com/google/re2/wiki/Syntax),
+which always runs quickly, whatever the text. The pieces you need most:
+
+| Piece | Meaning | Example |
+| --- | --- | --- |
+| `(?i)` at the start | Ignore capital letters | `(?i)remaster` finds `Remaster` and `REMASTER` |
+| `\s` | One space | `\s*` is any number of spaces, `\s+` at least one |
+| `\d{4}` | Four digits, such as a year | `Remastered \d{4}` |
+| `?` | The piece before it is optional | `remaster(ed)?` finds `remaster` and `remastered` |
+| `(a\|b)` | Either `a` or `b` | `(remaster\|deluxe)` |
+| `[(\[]` | One of the characters listed | an opening parenthesis or bracket |
+| `[^)]*` | Any text up to a closing parenthesis | |
+| `$` and `^` | End and start of the field | anchor a suffix with `$` |
+| `\(` `\)` `\[` `\.` | The character itself | `\(Live\)` |
+
+The replacement is inserted as typed: `$1` is not expanded. A pattern that
+does not compile, or that would match empty text (such as `a*`), is refused.
+The pattern and the replacement hold up to 200 characters.
+
+Tips:
+
+- Anchor suffixes with `$`, so the pattern only touches the end of the field.
+- Keep patterns narrow and try them with **Preview** before turning them on.
+- Test a pattern on sample text in a site such as [regex101](https://regex101.com)
+  with the Golang flavor selected.
+
+## Remaster and deluxe editions
+
+Streaming services often add the edition to the title or the album, so the same
+song or album appears more than once. These rules make new listens join the
+original entry. Create each one, preview it, then turn it on.
+
+| Field | Pattern | Received | Becomes |
+| --- | --- | --- | --- |
+| Title | `(?i)\s+-\s+(\d{4}\s+)?remaster(ed)?(\s+\d{4})?(\s+version)?$` | `Here Comes the Sun - Remastered 2009` | `Here Comes the Sun` |
+| | | `Dreams - 2004 Remaster` | `Dreams` |
+| Title | `(?i)\s*[(\[](\d{4}\s+)?remaster(ed)?(\s+\d{4})?(\s+version)?[)\]]$` | `Song (Remastered 2011)` | `Song` |
+| Album | `(?i)\s*[(\[][^)\]]*(remaster\|deluxe)[^)\]]*[)\]]$` | `Abbey Road (Remastered 2019)` | `Abbey Road` |
+| | | `Rumours (Super Deluxe Edition)` | `Rumours` |
+| | | `Rumours [2004 Remaster]` | `Rumours` |
+
+To remove only one exact form, a literal **Remove suffix** rule with
+` (Deluxe Edition)` is enough.
+
+Keep in mind:
+
+- Only new listens from players change. Listens already in the history keep the
+  edition in their text.
+- A deluxe album rule also moves its bonus tracks to the base album, because
+  the album name becomes the same. Leave the deluxe part out of the album
+  pattern if you prefer to keep them apart.
+- A live recording with `Live` in its edition, such as `(Live Remaster)`, also
+  matches the album pattern above. Recordings with different MusicBrainz IDs are
+  never merged by a rule.
 
 ## Preview before turning it on
 

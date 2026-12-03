@@ -17,7 +17,7 @@ import (
 
 // Fixed messages of a refused rule form; their keys live in adminMessages (ISSUE-193).
 const (
-	msgRuleInvalid = "Check the rule. Text is required, up to 200 characters. A replacement is used only to replace an exact value."
+	msgRuleInvalid = "Check the rule. Text is required, up to 200 characters. A replacement is used only to replace an exact value or in a regular expression, which must be valid and must not match empty text."
 	msgRuleLimit   = "The server already has the maximum number of rules. Delete one before adding another."
 )
 

@@ -13,7 +13,7 @@
         "The catalog is shared: the resulting name enters the catalog that every profile uses."}}</p>
       <ul>
         <li>{{tr "admin.rules.about_order" "Rules run from top to bottom, each on the result of the previous one."}}</li>
-        <li>{{tr "admin.rules.about_literal" "Text is compared exactly, including capital letters and spaces."}}</li>
+        <li>{{tr "admin.rules.about_literal" "Text is compared exactly, including capital letters and spaces, except in regular expression rules."}}</li>
         <li>{{tr "admin.rules.about_empty" "A change that would leave a field empty is skipped."}}</li>
         <li>{{tr "admin.rules.about_identifiers"
           "Identifiers such as MBID and ISRC never change. If a correction would lose an identification, the catalog uses the received text."}}</li>
@@ -124,12 +124,14 @@
       <option value="replace" {{if eq .Operation "replace"}}selected{{end}}>{{template "admin/rule-operation" "replace"}}</option>
       <option value="prefix" {{if eq .Operation "prefix"}}selected{{end}}>{{template "admin/rule-operation" "prefix"}}</option>
       <option value="suffix" {{if eq .Operation "suffix"}}selected{{end}}>{{template "admin/rule-operation" "suffix"}}</option>
+      {{/* ISSUE-137: a regular expression rule, for suffixes that vary such as remaster years. */}}
+      <option value="regex" {{if eq .Operation "regex"}}selected{{end}}>{{template "admin/rule-operation" "regex"}}</option>
     </select>
   </label>
   <label>{{tr "admin.rules.pattern" "Text to find"}}
     <input name="pattern" value="{{.Pattern}}" maxlength="200" required autocomplete="off">
   </label>
-  <label>{{tr "admin.rules.replacement" "Replacement (only to replace an exact value)"}}
+  <label>{{tr "admin.rules.replacement" "Replacement (to replace an exact value; optional in a regular expression)"}}
     <input name="replacement" value="{{.Replacement}}" maxlength="200" autocomplete="off">
   </label>
   <label>{{tr "admin.rules.origin" "Origin: player or client (empty for all)"}}
@@ -146,13 +148,14 @@
 {{define "admin/rule-operation"}}
   {{- if eq . "replace"}}{{tr "admin.rules.operation_replace" "Replace exact value"}}
   {{- else if eq . "prefix"}}{{tr "admin.rules.operation_prefix" "Remove prefix"}}
+  {{- else if eq . "regex"}}{{tr "admin.rules.operation_regex" "Regular expression"}}
   {{- else}}{{tr "admin.rules.operation_suffix" "Remove suffix"}}{{end -}}
 {{end}}
 
 {{/* The rule text keeps its spaces visible inside the dashed box. */}}
 {{define "admin/rule-text"}}
   {{- template "admin/rule-field" .Field}} · {{template "admin/rule-operation" .Operation}} <samp class="rules-text">{{.Pattern}}</samp>
-  {{- if eq .Operation "replace"}} → <samp class="rules-text">{{.Replacement}}</samp>{{end}} ·
+  {{- if or (eq .Operation "replace") (and (eq .Operation "regex") .Replacement)}} → <samp class="rules-text">{{.Replacement}}</samp>{{end}} ·
   {{if .Client}}{{tr "admin.rules.only_origin" "Only from"}} <samp class="rules-text">{{.Client}}</samp>
   {{- else}}{{tr "admin.rules.all_origins" "All origins"}}{{end -}}
 {{end}}

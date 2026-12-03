@@ -555,7 +555,7 @@
       <p class="account-warning">The catalog is shared: the resulting name enters the catalog that every profile uses.</p>
       <ul>
         <li>Rules run from top to bottom, each on the result of the previous one.</li>
-        <li>Text is compared exactly, including capital letters and spaces.</li>
+        <li>Text is compared exactly, including capital letters and spaces, except in regular expression rules.</li>
         <li>A change that would leave a field empty is skipped.</li>
         <li>Identifiers such as MBID and ISRC never change. If a correction would lose an identification, the catalog uses the received text.</li>
         <li>The relay forwards the text received from the player.</li>
@@ -588,12 +588,14 @@
       <option value="replace" >Replace exact value</option>
       <option value="prefix" >Remove prefix</option>
       <option value="suffix" >Remove suffix</option>
+      
+      <option value="regex" >Regular expression</option>
     </select>
   </label>
   <label>Text to find
     <input name="pattern" value="" maxlength="200" required autocomplete="off">
   </label>
-  <label>Replacement (only to replace an exact value)
+  <label>Replacement (to replace an exact value; optional in a regular expression)
     <input name="replacement" value="" maxlength="200" autocomplete="off">
   </label>
   <label>Origin: player or client (empty for all)

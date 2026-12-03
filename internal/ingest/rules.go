@@ -2,8 +2,10 @@ package ingest
 
 import (
 	"encoding/json"
+	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"unicode"
 	"unicode/utf8"
 )
@@ -19,12 +21,30 @@ const (
 	FieldRelease = "release"
 )
 
-// The literal operations of a rule. None of them reads the pattern as an expression.
+// The operations of a rule. The first three are literal; Regex reads the pattern as a Go (RE2) regular
+// expression, which runs in linear time, and replaces every match (ISSUE-137, decision-024).
 const (
 	Replace      = "replace"
 	RemovePrefix = "prefix"
 	RemoveSuffix = "suffix"
+	Regex        = "regex"
 )
+
+// compiled caches the expressions of regex rules, so a rule is compiled once per pattern (ISSUE-137).
+var compiled sync.Map
+
+// expression returns the compiled pattern of a regex rule, or nil when it does not compile.
+func expression(pattern string) *regexp.Regexp {
+	if cached, ok := compiled.Load(pattern); ok {
+		return cached.(*regexp.Regexp)
+	}
+	re, err := regexp.Compile(pattern)
+	if err != nil {
+		return nil
+	}
+	compiled.Store(pattern, re)
+	return re
+}
 
 // Limits of the rules of one profile, enforced by the server. Lengths count characters.
 const (
@@ -59,6 +79,12 @@ func (r Rule) Valid() bool {
 		return text(r.Replacement, MaxRuleText) && r.Replacement != r.Pattern
 	case RemovePrefix, RemoveSuffix:
 		return r.Replacement == ""
+	case Regex:
+		// The replacement may be empty, to remove the match. An expression that matches the empty text
+		// would insert the replacement everywhere, so it is refused (ISSUE-137). Validation compiles without
+		// caching, so patterns typed in refused forms do not stay in memory.
+		re, err := regexp.Compile(r.Pattern)
+		return err == nil && !re.MatchString("") && (r.Replacement == "" || text(r.Replacement, MaxRuleText))
 	}
 	return false
 }
@@ -84,6 +110,17 @@ func (r Rule) apply(value string) (result string, matched, ignored bool) {
 			return value, false, false
 		}
 		result = rest
+	case Regex:
+		// Every match is replaced by the literal replacement ($ is not expanded), and spaces left at the
+		// ends are trimmed, so " (Remastered 2011)" needs no leading-space care (ISSUE-137).
+		re := expression(r.Pattern)
+		if re == nil || !re.MatchString(value) {
+			return value, false, false
+		}
+		result = strings.TrimSpace(re.ReplaceAllLiteralString(value, r.Replacement))
+		if result == value {
+			return value, false, false
+		}
 	default:
 		return value, false, false
 	}
