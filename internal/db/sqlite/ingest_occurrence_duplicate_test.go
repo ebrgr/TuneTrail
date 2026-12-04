@@ -5,7 +5,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/db"
 	"github.com/ebrgr/TuneTrail/internal/ingest"
 	"github.com/stretchr/testify/require"
 )
@@ -43,7 +42,8 @@ func TestOccurrenceDistinctSameSecond(t *testing.T) {
 	}
 }
 
-// TestOccurrenceTrustedReplay preserves the key and bounds the review queue across resends.
+// TestOccurrenceTrustedReplay replays a trusted external key as a silent duplicate in both review
+// modes: the original receipt answers and no review is opened (ISSUE-229).
 func TestOccurrenceTrustedReplay(t *testing.T) {
 	for _, review := range []bool{false, true} {
 		t.Run(fmt.Sprintf("review=%t", review), func(t *testing.T) {
@@ -62,29 +62,46 @@ func TestOccurrenceTrustedReplay(t *testing.T) {
 			}
 			original := admit()
 			resolveOccurrenceFixture(t, s, nil)
-			replay := admit()
-			require.Equal(t, replay.ReceiptID, admit().ReceiptID)
-			require.Equal(t, 1, scalar(t, s, `SELECT count(*) FROM listens WHERE profile_id=1 AND listened_at=5000`))
-			require.Equal(t, 1, scalar(t, s, `SELECT count(*) FROM ingest_events WHERE external_id_trusted=1 AND external_event_id='stable'`))
-			requireReceiptState(t, s, original.ReceiptID, "accepted")
-			if !review {
+			for range 2 {
+				replay := admit()
 				require.Equal(t, original.ReceiptID, replay.ReceiptID)
+				require.True(t, replay.Replay)
 				require.False(t, replay.Pending)
-				return
 			}
-			require.NotEqual(t, original.ReceiptID, replay.ReceiptID)
-			require.True(t, replay.Pending)
-			requireReceiptState(t, s, replay.ReceiptID, "pending_duplicate")
+			requireReceiptState(t, s, original.ReceiptID, "accepted")
+			require.Equal(t, 1, scalar(t, s, `SELECT count(*) FROM listens WHERE profile_id=1 AND listened_at=5000`))
+			require.Equal(t, 1, scalar(t, s, `SELECT count(*) FROM ingest_events WHERE external_event_id='stable'`))
+			require.Zero(t, scalar(t, s, `SELECT count(*) FROM ingest_events WHERE state LIKE 'pending%'`))
 			health, err := s.IngestHealth(ctx, 1)
 			require.NoError(t, err)
-			require.Len(t, health.Reviews, 1)
-			require.Len(t, health.Reviews[0].Candidates, 1)
-			require.NoError(t, s.ResolveIngestReview(ctx, 1, 1, db.IngestReviewDecision{
-				Receipt: replay.ReceiptID, Candidate: health.Reviews[0].Candidates[0].Event, Value: "same", Version: 1,
-			}))
-			requireReceiptState(t, s, replay.ReceiptID, "duplicate")
-			require.False(t, admit().Pending)
-			require.Equal(t, 1, scalar(t, s, `SELECT count(*) FROM listens WHERE profile_id=1 AND listened_at=5000`))
+			require.Empty(t, health.Reviews)
 		})
 	}
+}
+
+// TestOccurrenceUntrustedDuplicateStillReviewed keeps the review for a duplicate that has no
+// trusted external key: same track and second, different untrusted deliveries (ISSUE-229).
+func TestOccurrenceUntrustedDuplicateStillReviewed(t *testing.T) {
+	ctx := t.Context()
+	s := convertedOccurrenceFixture(t)
+	require.NoError(t, s.SetIngestReview(ctx, 1, true))
+	item := ingest.Item{ListenedAt: time.Unix(5000, 0), Snapshot: ingest.Snapshot{Title: "Untrusted", Artist: "Artist", Release: "Album"}}
+	admit := func(op string) ingest.Result {
+		t.Helper()
+		result, err := s.AdmitOccurrence(ctx, ingest.Batch{ProfileID: 1, Source: ingest.ShadowSourceListenBrainz,
+			Operation: op, ReceivedAt: time.Now(), Items: []ingest.Item{item}})
+		require.NoError(t, err)
+		require.Len(t, result, 1)
+		return result[0]
+	}
+	first := admit("single")
+	resolveOccurrenceFixture(t, s, nil)
+	requireReceiptState(t, s, first.ReceiptID, "accepted")
+	second := admit("import")
+	require.NotEqual(t, first.ReceiptID, second.ReceiptID)
+	resolveOccurrenceFixture(t, s, nil)
+	requireReceiptState(t, s, second.ReceiptID, "pending_duplicate")
+	health, err := s.IngestHealth(ctx, 1)
+	require.NoError(t, err)
+	require.Len(t, health.Reviews, 1)
 }

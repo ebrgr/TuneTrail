@@ -246,11 +246,8 @@ func receiveActiveItem(ctx context.Context, tx *sql.Conn, b ingest.Batch, i prep
 				return result, err
 			}
 		}
-		// File replays keep their ordinal-based receipt semantics.
-		if b.FileDigest == "" &&
-			i.ExternalID != "" && previous.Digest == digest && (previous.State == "accepted" || previous.State == "duplicate") {
-			return reviewTrustedReplay(ctx, tx, b, i.Item, previous.ID, batchID, result)
-		}
+		// A trusted external key resent with the same content replays its original receipt as a
+		// silent duplicate, even with review enabled: no pending review is opened (ISSUE-229).
 		return result, nil
 	}
 	id := uuid.NewString()

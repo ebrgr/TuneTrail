@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/ebrgr/TuneTrail/internal/db"
-	"github.com/ebrgr/TuneTrail/internal/ingest"
 	"github.com/stretchr/testify/require"
 )
 
@@ -214,43 +213,6 @@ func TestIngestDiscardSetDrift(t *testing.T) {
 	require.Equal(t, 2, scalar(t, s, `SELECT count(*) FROM ingest_events WHERE receipt_id IN ('bulk-00501','bulk-00502')`))
 	require.ErrorIs(t, s.DiscardIngestPending(ctx, 1, 7, "", p.Batch.Digest), db.ErrConflict)
 	require.Equal(t, 2, scalar(t, s, `SELECT count(*) FROM ingest_events WHERE receipt_id IN ('bulk-00501','bulk-00502')`))
-}
-
-// TestIngestDiscardTrustedReplay checks repeated discards even within the same second.
-func TestIngestDiscardTrustedReplay(t *testing.T) {
-	s := convertedOccurrenceFixture(t)
-	ctx := t.Context()
-	require.NoError(t, s.SetIngestReview(ctx, 1, true))
-	now := time.Unix(1714564800, 0)
-	s.ingestClock = func() time.Time { return now }
-	batch := ingest.Batch{ProfileID: 1, Source: ingest.ShadowSourceListenBrainz, Operation: "single", ReceivedAt: now,
-		Items: []ingest.Item{{ExternalNamespace: "fixture", ExternalID: "stable", ListenedAt: time.Unix(5000, 0),
-			Snapshot: ingest.Snapshot{Title: "Trusted replay", Artist: "Artist", Release: "Album"}}}}
-	admit := func() ingest.Result {
-		t.Helper()
-		result, err := s.AdmitOccurrence(ctx, batch)
-		require.NoError(t, err)
-		require.Len(t, result, 1)
-		return result[0]
-	}
-	original := admit()
-	resolveOccurrenceFixture(t, s, nil)
-	first := admit()
-	require.True(t, first.Pending)
-	require.NotEqual(t, original.ReceiptID, first.ReceiptID)
-	receipt := first.ReceiptID
-	p, err := s.IngestDiscardPreview(ctx, 1, receipt, 1)
-	require.NoError(t, err)
-	old := p.Receipts[0].Digest
-	require.NoError(t, s.DiscardIngestPending(ctx, 1, 7, receipt, old))
-	require.Equal(t, receipt, admit().ReceiptID)
-	require.ErrorIs(t, s.DiscardIngestPending(ctx, 1, 7, receipt, old), db.ErrConflict)
-	p, err = s.IngestDiscardPreview(ctx, 1, receipt, 1)
-	require.NoError(t, err)
-	require.NoError(t, s.DiscardIngestPending(ctx, 1, 8, receipt, p.Receipts[0].Digest))
-	require.Equal(t, 2, scalar(t, s, `SELECT count(*) FROM ingest_discards
-		WHERE receipt_id=? AND discarded_at=? AND actor_id IN (7,8)`, receipt, now.Unix()))
-	require.Equal(t, 1, scalar(t, s, `SELECT count(*) FROM listens WHERE profile_id=1 AND listened_at=5000`))
 }
 
 // TestIngestDiscardRetention preserves the boundary and scopes cleanup to the acting profile.

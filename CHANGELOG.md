@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Resending a listen with the same trusted external ID is now dropped as a silent duplicate even with duplicate review on, instead of opening a pending review (ISSUE-229).
+
 ## [0.137] - 2026-12-03
 
 - No user-visible changes (ISSUE-169).

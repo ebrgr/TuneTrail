@@ -209,8 +209,8 @@ func TestDuplicatesCompareTheCorrectedText(t *testing.T) {
 	}
 }
 
-// TestTrustedReplayKeepsTheRecordedResult copies the original result to the review receipt, whatever the
-// rules say by then.
+// TestTrustedReplayKeepsTheRecordedResult answers a trusted replay with the original receipt and its
+// recorded result, whatever the rules say by then, without opening a review (ISSUE-229).
 func TestTrustedReplayKeepsTheRecordedResult(t *testing.T) {
 	s := convertedOccurrenceFixture(t)
 	require.NoError(t, s.SetIngestReview(t.Context(), 1, true))
@@ -222,8 +222,8 @@ func TestTrustedReplayKeepsTheRecordedResult(t *testing.T) {
 	require.NoError(t, s.DeleteMetadataRule(t.Context(), rule.ID))
 	again, err := s.AdmitOccurrence(t.Context(), batch)
 	require.NoError(t, err)
-	require.NotEqual(t, first[0].ReceiptID, again[0].ReceiptID)
-	require.Equal(t, recorded(t, s, first[0].ReceiptID), recorded(t, s, again[0].ReceiptID))
+	require.Equal(t, first[0].ReceiptID, again[0].ReceiptID)
+	require.False(t, again[0].Pending)
 	require.Contains(t, recorded(t, s, again[0].ReceiptID), `"title":"Song"`)
 }
 
