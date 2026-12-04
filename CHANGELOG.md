@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.136] - 2026-12-03
+
+- No user-visible changes (ISSUE-086).
+
 ## [0.135] - 2026-12-03
 
 - Add accessible mini bar charts for listening time and play distribution in the home Quick Facts cards (ISSUE-167).
