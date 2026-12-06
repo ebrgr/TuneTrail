@@ -103,6 +103,7 @@ type IngestInboxGroup struct {
 	KeyPresent                                   bool
 	Total, Accepted, Duplicate, Invalid, Pending int64
 	Missing, Incomplete                          int64
+	Origin                                       IngestInboxOrigin
 	Examples                                     [2]*IngestInboxExample
 }
 
@@ -125,4 +126,9 @@ type IngestDiscardPreview struct {
 type IngestDiscardReceipt struct {
 	Receipt, State, Source, Reason, ParkReason, Digest string
 	Received                                           time.Time
+}
+
+// IngestInboxOrigin contains only bounded, declared source labels, never the raw snapshot.
+type IngestInboxOrigin struct {
+	Client, SubmissionClient, MediaPlayer, ClientVersion string
 }

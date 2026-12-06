@@ -35,7 +35,7 @@ func prepareFileItem(ordinal int, snapshot ingest.Snapshot, at time.Time, native
 	}
 	shorten(&snapshot.Client, 255)
 	for _, value := range []*string{
-		&snapshot.ClientVersion, &snapshot.Release, &snapshot.TrackMBID, &snapshot.MBIDSource,
+		&snapshot.MediaPlayer, &snapshot.SubmissionClient, &snapshot.ClientVersion, &snapshot.Release, &snapshot.TrackMBID, &snapshot.MBIDSource,
 		&snapshot.MBIDDeclaredAt, &snapshot.ReleaseGroupMBID, &snapshot.MappedRecording,
 		&snapshot.ReleaseMBID, &snapshot.MappedReleaseMBID, &snapshot.Recording,
 	} {
@@ -78,7 +78,7 @@ func prepareFileItem(ordinal int, snapshot ingest.Snapshot, at time.Time, native
 			snapshot.ArtistMbidMappings = nil
 			snapshot.TruncatedFields++
 		}
-		for _, field := range []*string{&snapshot.ClientVersion, &snapshot.NativeReleaseImage, &snapshot.Release, &snapshot.Client} {
+		for _, field := range []*string{&snapshot.MediaPlayer, &snapshot.SubmissionClient, &snapshot.ClientVersion, &snapshot.NativeReleaseImage, &snapshot.Release, &snapshot.Client} {
 			probe.Snapshot = snapshot
 			if encoded, _ := probe.Encode(); len(encoded) <= ingest.MaxItemBytes {
 				break

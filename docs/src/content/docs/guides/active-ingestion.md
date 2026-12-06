@@ -349,3 +349,46 @@ data also removes these entries.
 
 Use listen deletion for receipts linked to a listen. Listens already sent to
 a relay remain at the destination.
+
+## Origins in the Health Inbox
+
+**Health → Inbox** groups receipts by API key (or file import) and client.
+The **Client / player** filter matches the exact group label, including case,
+in the selected profile and 24-hour, 7-day, or 30-day window. When a player is
+reported, that player is the group label; otherwise the submission client is
+used. This filter does not search for the submission client behind a player.
+Key and client filters apply together, including the missing-metadata count.
+
+Each group shows the origin declared in its most recent receipt. Different
+versions or submission clients may share the same group. These labels are
+unverified declarations from the sender, not authenticated identities. Display
+labels are limited to 120 characters and omit control and invisible formatting
+characters. The Inbox projects only the selected fields; it does not display
+raw snapshots, API key values, request headers, or arbitrary extension URLs.
+
+| Source | Client / player group | Separate declarations available |
+| --- | --- | --- |
+| ListenBrainz API with `media_player` (for example, Pano forwarding Navidrome playback) | `media_player` | New receipts retain `media_player`, `submission_client`, and `submission_client_version` (stored as `client_version`) when supplied. |
+| ListenBrainz API without `media_player` (including Pano configurations that omit it) | `submission_client`, or empty | New receipts retain `submission_client` and its version when supplied; no player is inferred. |
+| ListenBrainz file import | Same selection as the API | The same declarations are retained when present in the file. |
+| Last.fm import | `lastfm` | No separate player or submission-client version. |
+| Maloja import | `maloja` | No separate player or submission-client version. |
+| Spotify import | `spotify` | No separate player or submission-client version. |
+| Koito import | The imported listen's `client`, when present | No separate player or submission-client version is inferred. |
+| TuneTrail archive import | The exported listen's `client`, when present | Separate original receipt declarations are not reconstructed from the listen. |
+| History carried over by the schema-v2 upgrade | No Inbox receipt | The upgrade preserves the listen's `client` but does not create receipts. This history is absent from Inbox counts. |
+
+Older receipts only retain the mixed `client` label and, when provided, the
+submission client's `client_version`. That label could mean a player or a
+submission client; TuneTrail does not guess which. **Partial origin** means
+some origin information exists but the receipt does not identify both the
+submission client and player. **Origin not provided** means neither client
+nor player was recorded. A version is displayed when supplied, even if the
+sender omitted both names. Historical receipts are not rewritten.
+
+New receipt snapshots use digest version `sha256-json-v4` because the separate
+origin declarations change the snapshot bytes. Keyed retries against older
+receipts use the original v1, v2, or v3 projection, so adding these declarations
+does not turn an identical retry into a conflicting submission. The legacy
+`client` field, generated health grouping, daily counts, and database schema
+remain unchanged.

@@ -348,6 +348,14 @@
         {{end}}
       </select>
     </label>
+    <label>{{tr "admin.health.client_filter" "Client / player"}}
+      <select name="client">
+        <option value="">{{tr "admin.health.all_clients" "All clients / players"}}</option>
+        {{range .InboxClients}}
+          <option value="{{.Client}}" {{if eq .Client $.InboxClient}}selected{{end}}>{{.Origin.Client}}</option>
+        {{end}}
+      </select>
+    </label>
     <label>{{tr "admin.health.window" "Time window"}}
       <select name="days">
         <option value="1" {{if eq .InboxDays 1}}selected{{end}}>24 h</option>
@@ -359,7 +367,20 @@
   </form>
   {{range .Inbox}}
     <details>
-      <summary>{{template "admin/health-inbox-key" .}} · {{if .Client}}{{.Client}}{{else}}{{template "admin/health-unknown"}}{{end}} ({{.Total}})</summary>
+      <summary>{{template "admin/health-inbox-key" .}} ·
+        {{if .Origin.Client}}{{.Origin.Client}}{{else}}{{tr "admin.health.missing_origin" "Origin not provided"}}{{end}} ({{.Total}})
+      </summary>
+      {{with .Origin}}
+      <p>{{tr "admin.health.latest_origin" "Origin declared in the latest receipt"}}:
+        {{if or .Client .SubmissionClient .MediaPlayer}}
+          {{if .SubmissionClient}}{{tr "admin.health.origin_client" "Client"}}: {{.SubmissionClient}}
+          {{else}}{{with .Client}}{{tr "admin.health.origin_client" "Client"}}: {{.}}{{end}}{{end}}
+          {{with .MediaPlayer}} · {{tr "admin.health.origin_player" "Player"}}: {{.}}{{end}}
+          {{if not (and .SubmissionClient .MediaPlayer)}} · {{tr "admin.health.partial_origin" "Partial origin"}}{{end}}
+        {{else}}{{tr "admin.health.missing_origin" "Origin not provided"}}{{end}}
+        {{with .ClientVersion}} · {{tr "admin.health.origin_version" "Version"}}: {{.}}{{end}}
+      </p>
+      {{end}}
       <dl>
         <dt>{{tr "admin.health.total" "Received"}}</dt><dd>{{.Total}}</dd>
         <dt>{{tr "admin.health.accepted" "Accepted"}}</dt><dd>{{.Accepted}}</dd>

@@ -15,7 +15,8 @@ func ListenBrainzSnapshot(meta listenbrainz.LbzTrackMeta) Snapshot {
 	info := meta.AdditionalInfo
 	s := Snapshot{Artist: meta.ArtistName, Title: meta.TrackName, Release: meta.ReleaseName,
 		ArtistNames: info.ArtistNames, DurationMS: int64(info.DurationMs), Client: info.SubmissionClient,
-		ClientVersion: info.SubmissionClientVersion}
+		ClientVersion: info.SubmissionClientVersion,
+		MediaPlayer:   info.MediaPlayer, SubmissionClient: info.SubmissionClient}
 	// Prefer seconds when both units provide a usable playback time.
 	s.DurationPlayed = listenBrainzPlayedSeconds(info.DurationPlayed, 1)
 	if s.DurationPlayed == nil {
@@ -41,6 +42,7 @@ func ListenBrainzSnapshot(meta listenbrainz.LbzTrackMeta) Snapshot {
 	if info.Duration != 0 {
 		s.DurationMS = int64(info.Duration) * 1000
 	}
+	// Preserve the historical client grouping while retaining both source declarations.
 	if info.MediaPlayer != "" {
 		s.Client = info.MediaPlayer
 	}

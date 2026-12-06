@@ -1,4 +1,13 @@
 {
+  "admin.health.all_clients": "All clients / players",
+  "admin.health.client_filter": "Client / player",
+  "admin.health.latest_origin": "Origin declared in the latest receipt",
+  "admin.health.origin_client": "Client",
+  "admin.health.origin_version": "Version",
+  "admin.health.origin_player": "Player",
+  "admin.health.partial_origin": "Partial origin",
+  "admin.health.missing_origin": "Origin not provided",
+
   "metadata.values": "Values",
   "metadata.source.manual": "Manual",
   "metadata.disabled": "Genres, decades and countries appear when metadata enrichment is enabled.",

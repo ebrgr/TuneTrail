@@ -52,7 +52,8 @@ func TestOccurrenceTrustedReplay(t *testing.T) {
 			require.NoError(t, s.SetIngestReview(ctx, 1, review))
 			batch := ingest.Batch{ProfileID: 1, Source: ingest.ShadowSourceListenBrainz, Operation: "single", ReceivedAt: time.Now(),
 				Items: []ingest.Item{{ExternalNamespace: "fixture", ExternalID: "stable", ListenedAt: time.Unix(5000, 0),
-					Snapshot: ingest.Snapshot{Title: "Trusted replay", Artist: "Artist", Release: "Album"}}}}
+					Snapshot: ingest.Snapshot{Title: "Trusted replay", Artist: "Artist", Release: "Album",
+						Client: "Navidrome", MediaPlayer: "Navidrome", SubmissionClient: "Pano", ClientVersion: "1.2"}}}}
 			admit := func() ingest.Result {
 				t.Helper()
 				result, err := s.AdmitOccurrence(ctx, batch)
@@ -68,6 +69,8 @@ func TestOccurrenceTrustedReplay(t *testing.T) {
 				require.True(t, replay.Replay)
 				require.False(t, replay.Pending)
 			}
+			// Origin declarations must not turn an identical resend into a new observation.
+			require.Zero(t, scalar(t, s, `SELECT count(*) FROM ingest_observations WHERE receipt_id=?`, original.ReceiptID))
 			requireReceiptState(t, s, original.ReceiptID, "accepted")
 			require.Equal(t, 1, scalar(t, s, `SELECT count(*) FROM listens WHERE profile_id=1 AND listened_at=5000`))
 			require.Equal(t, 1, scalar(t, s, `SELECT count(*) FROM ingest_events WHERE external_event_id='stable'`))

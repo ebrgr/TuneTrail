@@ -3,7 +3,10 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
+	"strings"
 	"time"
+	"unicode"
 
 	"github.com/ebrgr/TuneTrail/internal/db"
 )
@@ -101,6 +104,31 @@ func (s *Sqlite) IngestInbox(ctx context.Context, profile int32, key *int64, sin
 	}
 	rows.Close()
 	for i := range groups {
+		// Read only allowlisted origin fields from the latest receipt in this profile-owned group.
+		var raw string
+		err := tx.QueryRowContext(ctx, `SELECT json_object(
+          'client',health_client,
+          'submission_client',CASE WHEN json_valid(original_snapshot) THEN CASE WHEN json_type(original_snapshot,'$.submission_client')='text' THEN substr(json_extract(original_snapshot,'$.submission_client'),1,1024) END END,
+          'media_player',CASE WHEN json_valid(original_snapshot) THEN CASE WHEN json_type(original_snapshot,'$.media_player')='text' THEN substr(json_extract(original_snapshot,'$.media_player'),1,1024) END END,
+          'client_version',CASE WHEN json_valid(original_snapshot) THEN CASE WHEN json_type(original_snapshot,'$.client_version')='text' THEN substr(json_extract(original_snapshot,'$.client_version'),1,1024) END END)
+          FROM ingest_events WHERE profile_id=? AND inbox_key=? AND health_client=?
+          AND source_type<>'enrichment-history' AND received_at BETWEEN ? AND ?
+          ORDER BY received_at DESC,receipt_id DESC LIMIT 1`, profile, groups[i].Key, groups[i].Client, since.Unix(), through.Unix()).Scan(&raw)
+		if err != nil {
+			return nil, err
+		}
+		var fields map[string]json.RawMessage
+		if err := json.Unmarshal([]byte(raw), &fields); err != nil {
+			return nil, err
+		}
+		origin := &groups[i].Origin
+		for name, target := range map[string]*string{"client": &origin.Client, "submission_client": &origin.SubmissionClient, "media_player": &origin.MediaPlayer, "client_version": &origin.ClientVersion} {
+			var value string
+			if json.Unmarshal(fields[name], &value) == nil {
+				*target = inboxOriginText(value)
+			}
+		}
+
 		for j, count := range []int64{groups[i].Missing, groups[i].Incomplete} {
 			if count == 0 {
 				continue
@@ -131,6 +159,19 @@ func inboxExample(ctx context.Context, tx *sql.Tx, profile int32, group db.Inges
 		  AND inbox_metadata IN (1,2) AND received_at BETWEEN ? AND ?
 		ORDER BY received_at DESC,receipt_id DESC LIMIT 1`, profile, group.Key, group.Client, metadata, since, through).
 		Scan(&sample.Title, &sample.Artist, &seconds, &sample.Client)
+	sample.Client = inboxOriginText(sample.Client)
 	sample.At = time.Unix(seconds, 0).UTC()
 	return &sample, err
+}
+
+// inboxOriginText removes control characters and bounds untrusted display labels by rune count.
+func inboxOriginText(value string) string {
+	value = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
+			return -1
+		}
+		return r
+	}, value)
+	runes := []rune(strings.TrimSpace(value))
+	return string(runes[:min(120, len(runes))])
 }

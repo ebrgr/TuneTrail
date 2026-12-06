@@ -130,9 +130,11 @@ type view struct {
 	Discard                             db.IngestDiscardPreview
 	DiscardTarget                       string
 	Inbox                               []db.IngestInboxGroup
+	InboxClients                        []db.IngestInboxGroup
 	InboxKeys                           []db.IngestInboxGroup
 	InboxMetadataIssues                 int64
 	InboxDays                           int
+	InboxClient                         string
 	InboxKey                            string
 	RelayToken                          string
 	RelayState                          relay.Status

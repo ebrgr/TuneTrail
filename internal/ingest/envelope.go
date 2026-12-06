@@ -14,7 +14,8 @@ import (
 const (
 	LegacyDigestVersion = "sha256-json-v1"
 	DigestVersionV2     = "sha256-json-v2"
-	DigestVersion       = "sha256-json-v3"
+	DigestVersionV3     = "sha256-json-v3"
+	DigestVersion       = "sha256-json-v4"
 )
 
 // These source types own temporary shadow integration identities.
@@ -44,6 +45,8 @@ type Snapshot struct {
 	ReleaseGroupMBID     string            `json:"release_group_mbid,omitempty"`
 	ArtistNames          []string          `json:"artist_names,omitempty"`
 	Client               string            `json:"client,omitempty"`
+	MediaPlayer          string            `json:"media_player,omitempty"`
+	SubmissionClient     string            `json:"submission_client,omitempty"`
 	ClientVersion        string            `json:"client_version,omitempty"`
 	MappedRecording      string            `json:"mapped_recording_mbid,omitempty"`
 	ReleaseMBID          string            `json:"release_mbid,omitempty"`
@@ -185,6 +188,14 @@ func (i Item) LegacyDigest(source, fileFormat string) string {
 	return i.DigestV2(source, fileFormat)
 }
 
+// DigestV3 excludes the origin declarations added in v4 for historical keyed retries.
+func (i Item) DigestV3() string {
+	i.Snapshot.MediaPlayer = ""
+	i.Snapshot.SubmissionClient = ""
+	_, digest := i.Encode()
+	return digest
+}
+
 // DigestV2 emulates the ListenBrainz adapter's earlier compaction for stored v2 keys.
 func (i Item) DigestV2(source, fileFormat string) string {
 	if source == ShadowSourceListenBrainz || (source == ShadowSourceFile && fileFormat == "listenbrainz") {
@@ -194,8 +205,7 @@ func (i Item) DigestV2(source, fileFormat string) string {
 			}
 		}
 	}
-	_, digest := i.Encode()
-	return digest
+	return i.DigestV3()
 }
 
 // OriginalTime returns the timestamp as supplied by the adapter, when present.

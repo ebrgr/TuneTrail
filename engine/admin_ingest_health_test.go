@@ -457,3 +457,34 @@ func TestIngestHealthDiscard(t *testing.T) {
 	require.NoError(t, err)
 	require.EqualValues(t, 2, count)
 }
+
+// TestIngestHealthOrigins renders only allowlisted origin declarations and filters by health_client.
+func TestIngestHealthOrigins(t *testing.T) {
+	a := newProfileTestApp(t)
+	for _, input := range []struct{ title, key, info string }{
+		{"New origin", "first-key", `"media_player":"Navidrome","submission_client":"Pano","submission_client_version":"1.2","private":"SECRET_HEADER","origin_url":"https://SECRET_URL"`},
+		{"Boundary origin", "first-key", fmt.Sprintf(`"media_player":%q,"submission_client":%q,"submission_client_version":"v\n\t1"`, strings.Repeat("é", 120), strings.Repeat("界", 120))},
+		{"Legacy origin", "first-key", `"submission_client":"Legacy"`},
+		{"Absent origin", "first-key", `"private":"SECRET_SNAPSHOT"`},
+		{"Other profile", "second-key", `"media_player":"Private player","submission_client":"Private client"`},
+	} {
+		payload := `{"listen_type":"single","payload":[{"listened_at":1714564800,"track_metadata":{"artist_name":"A","track_name":"` + input.title + `","additional_info":{` + input.info + `}}}]}`
+		response := a.request("POST", "/apis/listenbrainz/1/submit-listens", payload, input.key, false)
+		require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+	}
+	page := a.request("GET", "/admin/health?profile=1&days=7", "", "", true)
+	require.Equal(t, http.StatusOK, page.Code)
+	body := page.Body.String()
+	for _, text := range []string{"Client: Pano", "Version: 1.2", "Player: Navidrome", "Partial origin", "Origin not provided", strings.Repeat("é", 120), strings.Repeat("界", 120), "Version: v1"} {
+		require.Contains(t, body, text)
+	}
+	for _, text := range []string{"SECRET_", "Private player", "Private client", "Other profile", "first-key", "second-key"} {
+		require.NotContains(t, body, text)
+	}
+	filtered := a.request("GET", "/admin/health?profile=1&days=7&client=Navidrome", "", "", true)
+	require.Equal(t, http.StatusOK, filtered.Code)
+	require.Contains(t, filtered.Body.String(), "New origin")
+	require.NotContains(t, filtered.Body.String(), "Legacy origin")
+	require.NotContains(t, filtered.Body.String(), "Absent origin")
+	require.Contains(t, filtered.Body.String(), "Missing or incomplete metadata: 1")
+}

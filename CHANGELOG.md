@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- Health Inbox shows declared clients, versions and players, marks missing or partial origins, and filters receipts by client/player. (ISSUE-192)
+
 ## [0.138] - 2026-12-04
 
 - Resending a listen with the same trusted external ID is now dropped as a silent duplicate even with duplicate review on, instead of opening a pending review (ISSUE-229).
