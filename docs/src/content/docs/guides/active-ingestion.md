@@ -119,8 +119,9 @@ When no occurrence of that recording has the same title and credits, an exact
 title and credit match elsewhere still wins, so a corrected track keeps
 receiving listens from a player that repeats an old ID.
 A recording ID sent with a listen stays *declared* until a release confirms it.
-When a release confirms the ID, tracks that shared the declared ID but present a
-different title or credits move together to a new recording without ID; their
+When a release confirms the ID, tracks whose own listens declared the same ID
+but present a different title or credits move together to a new recording
+without ID (tracks joined by a merge stay); their
 listens stay, receipts are revised with `recording_reconciled`, and the
 metadata sources are asked again.
 The Inbox reports the missing album as incomplete metadata. Accepted listens

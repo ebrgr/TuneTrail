@@ -79,14 +79,18 @@ func clearOccurrenceAbsences(ctx context.Context, w bridgedTrackWriter, occurren
 }
 
 // separateUnprovenSiblings applies rule R1 (ISSUE-243) before a declared recording is promoted by
-// release proof: siblings that do not present the proven title and credits leave together for a
-// new recording without MBID, and their empty answers are forgotten. Equivalent siblings stay, so
+// release proof: siblings whose own receipts declared the proven MBID but do not present the proven
+// title and credits leave together for a new recording without MBID, and their empty answers are
+// forgotten. Siblings joined by an administrator's merge, or by history without receipts, declared
+// nothing and stay. Equivalent siblings stay, so
 // the same track heard with and without an album keeps one recording. Recordings that are already
 // validated, or whose MBID differs from the proof, are not promoted here and are left alone.
 func separateUnprovenSiblings(ctx context.Context, w recordingWriter, recording, proven int64, proofMBID, title string, credits []byte) error {
 	rows, err := w.QueryContext(ctx, `SELECT o.id FROM occurrences o JOIN recordings r ON r.id=o.recording_id
 		WHERE o.recording_id=?3 AND o.id<>?4 AND r.mbid_source='legacy_declared'
 		  AND (r.musicbrainz_id IS NULL OR r.musicbrainz_id=?5)
+		  AND EXISTS (SELECT 1 FROM ingest_events e WHERE e.occurrence_id=o.id
+		      AND json_extract(e.original_snapshot,'$.recording_mbid')=?5)
 		  AND NOT (`+occurrenceEquivalentSQL+`)
 		ORDER BY o.id`, title, string(credits), recording, proven, proofMBID)
 	if err != nil {
@@ -218,7 +222,7 @@ func (s *Sqlite) SetOccurrenceRecordingMBID(ctx context.Context, occurrence int3
 		if _, err := w.ExecContext(ctx, `UPDATE recordings SET musicbrainz_id=?,mbid_source='legacy_declared' WHERE id=?`, next, recording); err != nil {
 			return err
 		}
-		return s.forgetOccurrenceAnswers(ctx, w, int64(occurrence))
+		return s.forgetOccurrenceAnswers(ctx, w, int64(occurrence), current.String)
 	})
 }
 
@@ -256,7 +260,14 @@ func clearOccurrenceMBIDIn(ctx context.Context, w bridgedTrackWriter, occurrence
 }
 
 // forgetOccurrenceAnswers frees a new lookup of a changed occurrence in every profile (decision-013).
-func (s *Sqlite) forgetOccurrenceAnswers(ctx context.Context, w recordingWriter, occurrence int64) error {
+// Declarations of the replaced MBID stored by earlier lookups are dropped, so they cannot become
+// the next lookup key of a recording left without MBID.
+func (s *Sqlite) forgetOccurrenceAnswers(ctx context.Context, w recordingWriter, occurrence int64, replaced string) error {
+	if replaced != "" {
+		if _, err := w.ExecContext(ctx, `DELETE FROM metadata_values WHERE occurrence_id=? AND kind='mbid' AND value=?`, occurrence, replaced); err != nil {
+			return err
+		}
+	}
 	if err := clearOccurrenceAbsences(ctx, w, occurrence); err != nil {
 		return err
 	}

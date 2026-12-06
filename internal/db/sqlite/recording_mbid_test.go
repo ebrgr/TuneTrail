@@ -66,6 +66,8 @@ func TestPromotionSeparatesUnprovenSiblings(t *testing.T) {
 	require.Equal(t, 1, scalar(t, s, `SELECT count(*) FROM ingest_revisions WHERE reason_codes='["recording_reconciled"]'`))
 	require.Zero(t, scalar(t, s, `SELECT count(*) FROM enrichment_absences WHERE occurrence_id=?`, songB))
 	require.Zero(t, scalar(t, s, `SELECT count(*) FROM recording_moves`))
+	// The player keeps declaring the MBID for Song B: the listen joins the separated occurrence.
+	require.Equal(t, songB, standaloneOccurrence(t, s, "Song B", fixtureRecording, 650, "b-again"))
 }
 
 // TestPromotionOfExistingOccurrence applies R1 where an existing album occurrence is proven.
@@ -79,7 +81,8 @@ func TestPromotionOfExistingOccurrence(t *testing.T) {
 	album := int64(scalar(t, s, `SELECT occurrence_id FROM ingest_events WHERE receipt_id=?`, first))
 	require.Equal(t, 1, scalar(t, s, `SELECT count(*) FROM recordings WHERE id=? AND mbid_source='legacy_declared'`, recordingOf(t, s, album)))
 	// A different track shares the declared recording, as an unproven declaration would.
-	songB := standaloneOccurrence(t, s, "Song B", "", 601, "b")
+	// Song B declared the same MBID, which R1 requires before separating it.
+	songB := standaloneOccurrence(t, s, "Song B", fixtureRecording, 601, "b")
 	emptied := recordingOf(t, s, songB)
 	require.NoError(t, moveOccurrenceRecordingTx(t, s, songB, int64(emptied), int64(recordingOf(t, s, album))))
 	require.Zero(t, scalar(t, s, `SELECT count(*) FROM recordings WHERE id=?`, emptied))
@@ -122,8 +125,18 @@ func TestCorrectStandaloneRecordingMBID(t *testing.T) {
 	require.ErrorIs(t, err, db.ErrConflict)
 	require.Equal(t, int32(other), taken.Occurrence)
 
+	// An earlier lookup stored the wrong MBID as a declaration for this occurrence.
+	execSQL(t, s, `INSERT INTO metadata_values(profile_id,recording_id,occurrence_id,event_id,kind,value,instance,source,observed_at)
+		SELECT 1,o.recording_id,o.id,l.event_id,'mbid',?,'https://musicbrainz.org','musicbrainz','2026-12-06'
+		FROM occurrences o JOIN listens l ON l.track_id=o.id WHERE o.id=?`, wrong, song)
 	corrected := uuid.New()
 	require.NoError(t, s.SetOccurrenceRecordingMBID(ctx, int32(song), corrected))
+	require.Zero(t, scalar(t, s, `SELECT count(*) FROM metadata_values WHERE occurrence_id=? AND value=?`, song, wrong))
+	// The next lookup asks for the corrected MBID, not the one the receipt carried.
+	lookup := ingest.Snapshot{Title: "Song", Artist: "Artist", Recording: wrong}
+	claim := &enrichmentClaim{profile: 1, occurrence: song, recording: int64(recordingOf(t, s, song))}
+	require.NoError(t, s.enrichmentKnownIDs(ctx, claim, &lookup, "https://musicbrainz.org"))
+	require.Equal(t, corrected.String(), lookup.Recording)
 	require.Equal(t, 1, scalar(t, s, `SELECT count(*) FROM recordings WHERE id=? AND musicbrainz_id=? AND mbid_source='legacy_declared'`,
 		recordingOf(t, s, song), corrected.String()))
 	// The correction frees a new lookup (decision-013).
@@ -234,4 +247,26 @@ func TestSplitKeepsPendingReceiptConsistent(t *testing.T) {
 	version := int64(scalar(t, s, `SELECT resolution_version FROM ingest_events WHERE receipt_id=?`, pending))
 	require.NoError(t, s.ResolveIngestReview(ctx, 1, 1, db.IngestReviewDecision{Receipt: pending, Candidate: event, Value: "same", Version: version}))
 	require.Equal(t, 1, scalar(t, s, `SELECT count(*) FROM ingest_events WHERE receipt_id=? AND state='duplicate' AND recording_id=?`, pending, recordingOf(t, s, songB)))
+}
+
+// TestPromotionKeepsEditorialMerge keeps a sibling joined by an administrator's merge: R1 separates
+// only siblings whose own receipts declared the proven MBID.
+func TestPromotionKeepsEditorialMerge(t *testing.T) {
+	ctx := context.Background()
+	s := convertedOccurrenceFixture(t)
+	client, item := provenRelease("Song A")
+	unproven := &occurrenceReleaseFixture{releases: map[uuid.UUID]*mbz.MusicBrainzRelease{}}
+	first := admitOccurrenceFixture(t, s, item, 600, "unproven")
+	resolveOccurrenceFixture(t, s, unproven)
+	album := int64(scalar(t, s, `SELECT occurrence_id FROM ingest_events WHERE receipt_id=?`, first))
+	remaster := standaloneOccurrence(t, s, "Song A - 2011 Remaster", "", 601, "remaster")
+	require.NoError(t, s.MergeTracks(ctx, int32(remaster), int32(album)))
+	require.Equal(t, recordingOf(t, s, album), recordingOf(t, s, remaster))
+
+	again := admitOccurrenceFixture(t, s, item, 700, "proof")
+	resolveOccurrenceFixture(t, s, client)
+	requireReceiptState(t, s, again, "accepted")
+	require.Equal(t, 1, scalar(t, s, `SELECT count(*) FROM recordings WHERE id=? AND musicbrainz_id=? AND mbid_source='validated'`,
+		recordingOf(t, s, album), fixtureRecording))
+	require.Equal(t, recordingOf(t, s, album), recordingOf(t, s, remaster), "the editorial merge survives the proof")
 }

@@ -26,6 +26,18 @@ var profileIsolationExceptions = []profileIsolationException{
 	// Shared catalog: mappings, merges and planning work across profiles by design.
 	{
 		file:   "internal/db/sqlite/recording_identity.go",
+		table:  "metadata_values",
+		stmt:   `DELETE FROM metadata_values WHERE occurrence_id=? AND kind='mbid' AND value=?`,
+		reason: "a corrected or separated shared-catalog occurrence (ISSUE-243) drops the replaced MBID declared by every profile's lookups, so it cannot become the next lookup key",
+	},
+	{
+		file:   "internal/db/sqlite/recording_identity.go",
+		table:  "ingest_events",
+		stmt:   `SELECT o.id FROM occurrences o JOIN recordings r ON r.id=o.recording_id WHERE o.recording_id=?3 AND o.id<>?4 AND r.mbid_source='legacy_declared' AND (r.musicbrainz_id IS NULL OR r.musicbrainz_id=?5) AND EXISTS (SELECT 1 FROM ingest_events e WHERE e.occurrence_id=o.id AND json_extract(e.original_snapshot,'$.recording_mbid')=?5) AND NOT ((EXISTS (SELECT 1 FROM track_aliases t WHERE t.track_id=o.id AND t.alias=?1 AND (t.is_primary=1 OR t.source NOT LIKE 'ProfileImport:%')) OR (o.legacy_track_id IS NULL AND o.presented_title=?1)) AND NOT EXISTS ( SELECT 1 FROM json_each(?2) c WHERE NOT EXISTS ( SELECT 1 FROM artist_tracks t WHERE t.track_id=o.id AND ( t.artist_id=c.value->>'id' OR (c.value->>'id'=0 AND EXISTS ( SELECT 1 FROM artist_aliases a WHERE a.artist_id=t.artist_id AND a.alias=c.value->>'name' AND (a.is_primary=1 OR a.source NOT LIKE 'ProfileImport:%')))) UNION ALL SELECT 1 FROM occurrence_credits oc WHERE oc.occurrence_id=o.id AND (oc.artist_id=c.value->>'id' OR ((c.value->>'id'=0 OR oc.artist_id IS NULL) AND oc.name=c.value->>'name'))))) ORDER BY o.id`,
+		reason: "rule R1 (ISSUE-243) reads which occurrences of a shared-catalog recording declared the proven MBID in any profile's receipts, before the promotion that affects every profile",
+	},
+	{
+		file:   "internal/db/sqlite/recording_identity.go",
 		table:  "ingest_events",
 		stmt:   `UPDATE ingest_events SET recording_id=? WHERE occurrence_id=? AND recording_id=? AND state NOT IN ('accepted','duplicate')`,
 		reason: "separating a shared-catalog occurrence (ISSUE-243) keeps the pending receipts of every profile consistent with its new recording",

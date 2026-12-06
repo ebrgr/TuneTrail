@@ -366,17 +366,22 @@ func (s *Sqlite) runEnrichmentStep(ctx context.Context, c *enrichmentClaim, d en
 // The instance parameter is the comparison key; instance_key maps legacy raw URLs onto it.
 func (s *Sqlite) enrichmentKnownIDs(ctx context.Context, c *enrichmentClaim, snapshot *ingest.Snapshot, instance string) error {
 	instance = enrichment.InstanceKey(instance)
-	var recording sql.NullString
-	err := s.db.QueryRowContext(ctx, `SELECT coalesce(r.musicbrainz_id,(SELECT min(value) FROM metadata_values
-		WHERE profile_id=? AND recording_id=? AND kind='mbid' AND instance_key(instance)=? HAVING count(DISTINCT value)=1))
-		FROM recordings r WHERE r.id=?`, c.profile, c.recording, instance, c.recording).Scan(&recording)
+	var catalog, recording sql.NullString
+	err := s.db.QueryRowContext(ctx, `SELECT r.musicbrainz_id,(SELECT min(value) FROM metadata_values
+		WHERE profile_id=? AND recording_id=? AND kind='mbid' AND instance_key(instance)=? HAVING count(DISTINCT value)=1)
+		FROM recordings r WHERE r.id=?`, c.profile, c.recording, instance, c.recording).Scan(&catalog, &recording)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
 	if err != nil {
 		return err
 	}
-	if uuidFromSnapshot(snapshot.Recording, snapshot.MappedRecording) == uuid.Nil && recording.Valid {
+	switch {
+	case catalog.Valid:
+		// ISSUE-243: the catalog recording MBID, validated or corrected by an administrator,
+		// outranks a declaration the receipt carried when it was received.
+		snapshot.Recording, snapshot.MappedRecording = catalog.String, ""
+	case uuidFromSnapshot(snapshot.Recording, snapshot.MappedRecording) == uuid.Nil && recording.Valid:
 		snapshot.Recording = recording.String
 	}
 	c.artists = make(map[string]int64)

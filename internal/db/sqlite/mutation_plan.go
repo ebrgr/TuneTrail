@@ -420,7 +420,7 @@ func (s *Sqlite) ApplyCatalogMutation(ctx context.Context, p db.CatalogPlan) err
 			if p.ClearSourceMBID {
 				err = clearOccurrenceMBIDIn(ctx, tx, int64(p.From))
 				if err == nil {
-					err = s.forgetOccurrenceAnswers(ctx, tx, int64(p.From))
+					err = s.forgetOccurrenceAnswers(ctx, tx, int64(p.From), p.SourceMBID)
 				}
 			}
 			if err == nil {
@@ -430,7 +430,7 @@ func (s *Sqlite) ApplyCatalogMutation(ctx context.Context, p db.CatalogPlan) err
 	} else if p.Action == "split" {
 		err = splitOccurrenceIn(ctx, tx, int64(p.From))
 		if err == nil {
-			err = s.forgetOccurrenceAnswers(ctx, tx, int64(p.From))
+			err = s.forgetOccurrenceAnswers(ctx, tx, int64(p.From), p.SourceMBID)
 		}
 	} else {
 		table := map[string]string{"artist": "artists", "album": "releases", "track": "tracks"}[p.Kind]

@@ -55,7 +55,9 @@ or a release confirmed it.
 
 - If no other track shares the recording, enter a corrected ID and save it.
   Leave the field blank to clear the ID. The change applies to all profiles
-  and asks the metadata sources again.
+  and asks the metadata sources again. A corrected ID is used for every later
+  lookup; after clearing, listens that arrived with the old ID can still use it
+  as a lookup hint, so prefer entering the right ID when you know it.
 - If the ID already belongs to another recording, the page offers to review a
   merge into it. The merge clears this track's ID first and can be undone for
   30 days.
