@@ -115,9 +115,12 @@ name rules for credits exported without an artist ID.
 A matching title or exact alias and the same ordered artist credits reuse an
 existing release-less occurrence. An explicit recording MusicBrainz ID
 identifies the recording, and multiple matching occurrences stay pending.
-When no occurrence of that recording has the same title and credits, an exact
+When that recording has no occurrence with the same title and credits, an exact
 title and credit match elsewhere still wins, so a corrected track keeps
-receiving listens from a player that repeats an old ID.
+receiving listens from a player that repeats an old ID; a corrected track whose
+listens declared that ID also wins when the ID is no longer in the catalog. An
+ID unknown to the catalog otherwise creates its own recording, so a new version
+with the same title stays apart.
 A recording ID sent with a listen stays *declared* until a release confirms it.
 When a release confirms the ID, tracks whose own listens declared the same ID
 but present a different title or credits move together to a new recording

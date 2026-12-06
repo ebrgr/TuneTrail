@@ -69,6 +69,12 @@ or a release confirmed it.
 
 Tracks with an album keep their MusicBrainz ID in the metadata form above.
 
+When a release later confirms a declared ID, only tracks whose own received
+listens declared that ID and that show a different title or artists leave the
+recording. Tracks from history without receipts, such as listens brought over
+from a Koito v2 database, and tracks joined by a merge stay and are confirmed
+together with it. Use **Review separating this track** for those if needed.
+
 #### Deleting Items
 
 Use **Delete** and review the affected items and listens before confirming. Deleting a track occurrence removes its listens and keeps the other occurrences of the same recording. For a single listen, open the history in the relevant profile and select the event you want to remove.

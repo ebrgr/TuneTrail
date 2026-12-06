@@ -270,3 +270,15 @@ func TestPromotionKeepsEditorialMerge(t *testing.T) {
 		recordingOf(t, s, album), fixtureRecording))
 	require.Equal(t, recordingOf(t, s, album), recordingOf(t, s, remaster), "the editorial merge survives the proof")
 }
+
+// TestUnknownMBIDKeepsOwnRecording keeps a new version apart: an MBID unknown to the catalog creates
+// its own recording even when a release-less track with the same title and artist has another MBID.
+func TestUnknownMBIDKeepsOwnRecording(t *testing.T) {
+	s := convertedOccurrenceFixture(t)
+	studio := standaloneOccurrence(t, s, "Song", fixtureRecording, 500, "studio")
+	live := "fa000000-0000-4000-8000-0000000000dd"
+	other := standaloneOccurrence(t, s, "Song", live, 501, "live")
+	require.NotEqual(t, studio, other)
+	require.Equal(t, 1, scalar(t, s, `SELECT count(*) FROM recordings WHERE id=? AND musicbrainz_id=?`, recordingOf(t, s, other), live))
+	require.Equal(t, 1, scalar(t, s, `SELECT count(*) FROM recordings WHERE id=? AND musicbrainz_id=?`, recordingOf(t, s, studio), fixtureRecording))
+}

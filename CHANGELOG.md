@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- Correct or clear the MusicBrainz ID of a track without an album, separate it from a recording shared by different tracks without losing listens, or review a merge when the corrected ID belongs to another recording; each change asks the metadata sources again. A release that confirms an ID no longer validates different tracks that only declared it: they move to their own recording, while merged tracks stay. A listen without an album now joins an existing track with the same title and artists even when it declares a different ID, so same-named versions are counted together; metadata lookups use the catalog's recording ID before the one a listen declared (ISSUE-243).
+- Correct or clear the MusicBrainz ID of a track without an album, separate it from a recording shared by different tracks without losing listens, or review a merge when the corrected ID belongs to another recording; each change asks the metadata sources again. A release that confirms an ID no longer validates different tracks that only declared it: they move to their own recording, while merged tracks stay. A listen without an album that repeats an ID already used elsewhere, or that an administrator corrected, joins the existing track with the same title and artists; an ID new to the catalog still creates its own recording. Metadata lookups use the catalog's recording ID before the one a listen declared (ISSUE-243).
 
 ## [0.139] - 2026-12-06
 

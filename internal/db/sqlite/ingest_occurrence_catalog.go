@@ -283,14 +283,22 @@ func resolveStandaloneOccurrence(ctx context.Context, tx *sql.Conn, snapshot ing
 			return match, nil, err
 		}
 	}
-	candidate, candidates, err := standaloneCandidates(ctx, tx, string(credits), profile, mbid, match.recording, snapshot.Title)
+	candidate, candidates, err := standaloneCandidates(ctx, tx, string(credits), profile, mbid, match.recording, snapshot.Title, "")
 	if err != nil {
 		return match, nil, err
 	}
-	// ISSUE-243: an exact title and credit match outranks a declared MBID that names no such
-	// presentation, so a corrected occurrence keeps receiving a player's stale declaration.
+	// ISSUE-243: an exact title and credit match outranks a declared MBID whose existing recording
+	// has no such presentation, so a corrected occurrence keeps receiving a player's stale
+	// declaration. An MBID unknown to the catalog still creates its own recording, so a new
+	// version (live, remaster) with the same title is not folded into another recording.
 	if mbid != "" && len(candidates) == 0 {
-		candidate, candidates, err = standaloneCandidates(ctx, tx, string(credits), profile, "", 0, snapshot.Title)
+		// Without a recording for the MBID, only an occurrence whose own receipts declared it
+		// (one corrected or cleared by an administrator) may take the listen.
+		declaredBy := ""
+		if match.recording == 0 {
+			declaredBy = mbid
+		}
+		candidate, candidates, err = standaloneCandidates(ctx, tx, string(credits), profile, "", 0, snapshot.Title, declaredBy)
 		if err != nil {
 			return match, nil, err
 		}
@@ -302,14 +310,17 @@ func resolveStandaloneOccurrence(ctx context.Context, tx *sql.Conn, snapshot ing
 }
 
 // standaloneCandidates lists release-less occurrences presenting the title with the exact ordered
-// credits, limited to one recording when mbid is set.
-func standaloneCandidates(ctx context.Context, tx *sql.Conn, credits string, profile int32, mbid string, recording int64, title string) (occurrenceMatch, []string, error) {
+// credits, limited to one recording when mbid is set and, when declaredBy is set, to occurrences
+// whose own receipts declared that recording MBID (ISSUE-243).
+func standaloneCandidates(ctx context.Context, tx *sql.Conn, credits string, profile int32, mbid string, recording int64, title, declaredBy string) (occurrenceMatch, []string, error) {
 	var match occurrenceMatch
 	rows, err := tx.QueryContext(ctx, `
 		WITH credits AS (SELECT key AS position,value->>'name' AS name,value->>'id' AS artist_id FROM json_each(?))
 		SELECT o.id,o.recording_id,EXISTS(SELECT 1 FROM listens own WHERE own.track_id=o.id AND own.profile_id=?) AS heard
 		FROM occurrences o
 		WHERE o.release_id IS NULL AND (?='' OR o.recording_id=?)
+		  AND (?='' OR EXISTS (SELECT 1 FROM ingest_events e WHERE e.occurrence_id=o.id
+		      AND json_extract(e.original_snapshot,'$.recording_mbid')=?))
 		  AND (o.presented_title=? OR EXISTS (
 		    SELECT 1 FROM track_aliases t WHERE t.track_id=o.id AND t.alias=? AND (t.is_primary=1 OR t.source NOT LIKE 'ProfileImport:%')))
 		  AND (SELECT count(*) FROM occurrence_credits oc WHERE oc.occurrence_id=o.id)=(SELECT count(*) FROM credits)
@@ -326,7 +337,7 @@ func standaloneCandidates(ctx context.Context, tx *sql.Conn, credits string, pro
                     AND EXISTS (SELECT 1 FROM artist_aliases a WHERE a.artist_id=oc.artist_id AND a.alias=c.name COLLATE BINARY
                         AND (a.is_primary=1 OR a.source NOT LIKE 'ProfileImport:%')
                         AND (a.source NOT LIKE 'ProfileImport:%' OR a.source='ProfileImport:'||?))))))
-		ORDER BY heard DESC,o.id LIMIT 33`, credits, profile, mbid, recording, title, title, profile, profile, profile, profile)
+		ORDER BY heard DESC,o.id LIMIT 33`, credits, profile, mbid, recording, declaredBy, declaredBy, title, title, profile, profile, profile, profile)
 	if err != nil {
 		return match, nil, err
 	}
