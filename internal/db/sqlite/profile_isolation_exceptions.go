@@ -25,6 +25,24 @@ type profileIsolationException struct {
 var profileIsolationExceptions = []profileIsolationException{
 	// Shared catalog: mappings, merges and planning work across profiles by design.
 	{
+		file:   "internal/db/sqlite/recording_identity.go",
+		table:  "ingest_events",
+		stmt:   `UPDATE ingest_events SET recording_id=? WHERE occurrence_id=? AND recording_id=? AND state NOT IN ('accepted','duplicate')`,
+		reason: "separating a shared-catalog occurrence (ISSUE-243) keeps the pending receipts of every profile consistent with its new recording",
+	},
+	{
+		file:   "internal/db/sqlite/recording_identity.go",
+		table:  "enrichment_absences",
+		stmt:   `DELETE FROM enrichment_absences WHERE occurrence_id=?`,
+		reason: "a corrected or separated shared-catalog occurrence (ISSUE-243) is asked again by every profile that heard it (decision-013)",
+	},
+	{
+		file:   "internal/db/sqlite/recording_identity.go",
+		table:  "identity_absences",
+		stmt:   `DELETE FROM identity_absences WHERE occurrence_id=?`,
+		reason: "a corrected or separated shared-catalog occurrence (ISSUE-243) is asked again by every profile that heard it (decision-013)",
+	},
+	{
 		file:   "internal/db/sqlite/archive.go",
 		table:  "archive_catalog",
 		stmt:   `SELECT m.local_id FROM archive_catalog m JOIN t ON t.id=m.local_id WHERE m.namespace=? AND m.kind=? AND m.source_id=? AND m.trusted=1 LIMIT 1`,

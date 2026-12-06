@@ -446,38 +446,45 @@ func (s *Sqlite) ReconsultEnrichmentAbsences(ctx context.Context, profile int32,
 			if _, err := tx.ExecContext(ctx, `DELETE FROM identity_absences WHERE profile_id=? AND occurrence_id IN (SELECT l.track_id FROM listens l WHERE l.profile_id=? AND `+entity+`)`, profile, profile, item.ID); err != nil {
 				return err
 			}
-			// Every consultation of the entity that starts after this request must bypass the
-			// providers' in-memory caches, including work that was already queued.
-			key := reconsultKey{profile: profile, kind: item.Kind, id: item.ID}
-			s.markReconsulted(key)
-			var inFlight bool
-			err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM enrichment_jobs j
-				JOIN ingest_events e ON e.receipt_id=j.receipt_id
-				JOIN listens l ON l.profile_id=e.profile_id AND l.event_id=e.event_id
-				WHERE l.profile_id=? AND j.state IN ('pending','working') AND `+entity+`)`, profile, item.ID).Scan(&inFlight)
-			if err != nil {
-				return err
-			}
-			if inFlight {
-				// The running job sees the marks gone and asks the sources again.
-				continue
-			}
-			receipt, err := absenceRequeueReceipt(ctx, tx, profile, item)
-			if errors.Is(err, sql.ErrNoRows) {
-				// No listen with a receipt to queue and no in-flight work: nothing will consult
-				// the entity, so the bypass memory can go.
-				s.unmarkReconsulted(key)
-				continue
-			}
-			if err != nil {
-				return err
-			}
-			if err := reopenEnrichmentJob(ctx, tx, receipt); err != nil {
+			if err := s.requeueAbsenceEntity(ctx, tx, profile, item); err != nil {
 				return err
 			}
 		}
 		return nil
 	})
+}
+
+// requeueAbsenceEntity queues one entity of one profile for a fresh consultation after its marks were
+// deleted. ISSUE-243 reuses it for a corrected or separated occurrence inside its own transaction.
+func (s *Sqlite) requeueAbsenceEntity(ctx context.Context, tx bridgedTrackWriter, profile int32, item db.EnrichmentAbsenceRef) error {
+	entity := absenceEntityCondition(item.Kind)
+	// Every consultation of the entity that starts after this request must bypass the
+	// providers' in-memory caches, including work that was already queued.
+	key := reconsultKey{profile: profile, kind: item.Kind, id: item.ID}
+	s.markReconsulted(key)
+	var inFlight bool
+	err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM enrichment_jobs j
+		JOIN ingest_events e ON e.receipt_id=j.receipt_id
+		JOIN listens l ON l.profile_id=e.profile_id AND l.event_id=e.event_id
+		WHERE l.profile_id=? AND j.state IN ('pending','working') AND `+entity+`)`, profile, item.ID).Scan(&inFlight)
+	if err != nil {
+		return err
+	}
+	if inFlight {
+		// The running job sees the marks gone and asks the sources again.
+		return nil
+	}
+	receipt, err := absenceRequeueReceipt(ctx, tx, profile, item)
+	if errors.Is(err, sql.ErrNoRows) {
+		// No listen with a receipt to queue and no in-flight work: nothing will consult
+		// the entity, so the bypass memory can go.
+		s.unmarkReconsulted(key)
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return reopenEnrichmentJob(ctx, tx, receipt)
 }
 
 // absenceEntityCondition matches the listens of one entity for the reconsult queries.
@@ -496,7 +503,7 @@ func absenceEntityCondition(kind db.EnrichmentAbsenceKind) string {
 }
 
 // absenceRequeueReceipt picks the most recent listen of the entity whose receipt can run the chain.
-func absenceRequeueReceipt(ctx context.Context, tx *sql.Conn, profile int32, item db.EnrichmentAbsenceRef) (string, error) {
+func absenceRequeueReceipt(ctx context.Context, tx bridgedTrackWriter, profile int32, item db.EnrichmentAbsenceRef) (string, error) {
 	var receipt string
 	err := tx.QueryRowContext(ctx, `SELECT e.receipt_id FROM ingest_events e
 		JOIN listens l ON l.profile_id=e.profile_id AND l.event_id=e.event_id
@@ -507,7 +514,7 @@ func absenceRequeueReceipt(ctx context.Context, tx *sql.Conn, profile int32, ite
 
 // reopenEnrichmentJob queues a receipt for a fresh enrichment pass without disturbing work that is
 // already pending or running.
-func reopenEnrichmentJob(ctx context.Context, tx *sql.Conn, receipt string) error {
+func reopenEnrichmentJob(ctx context.Context, tx bridgedTrackWriter, receipt string) error {
 	var state string
 	err := tx.QueryRowContext(ctx, `SELECT state FROM enrichment_jobs WHERE receipt_id=?`, receipt).Scan(&state)
 	switch {

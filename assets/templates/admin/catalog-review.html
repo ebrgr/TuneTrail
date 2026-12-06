@@ -49,11 +49,22 @@
   }}{{if .Dialog}}</h2>{{else}}</h1>{{end}}
   <section class="account-card review-card" aria-labelledby="review-summary-title">
     {{template "admin/heading" (heading .Dialog 0 "review-summary-title" (tr "admin.review.summary" "Impact summary"))}}
-    {{- if and (eq .Kind "track") (eq .Plan.Action "merge")}}
+    {{- if eq .Plan.Action "split"}}
+      {{template "admin/message" (msg "warning" "" (tr
+        "admin.review.recording_split"
+        "This separates this track from its shared recording for all profiles. No listen is deleted; rankings count it apart. The track leaves without MusicBrainz ID, and the metadata sources are asked again."
+      ))}}
+    {{- else if and (eq .Kind "track") (eq .Plan.Action "merge")}}
       {{template "admin/message" (msg "warning" "" (tr
         "admin.review.recording_reconciliation"
         "This merges only the recording identity. Both tracks keep their releases and listens. Administrators can undo it within 30 days."
       ))}}
+      {{- if .Plan.ClearSourceMBID}}
+        {{template "admin/message" (msg "warning" "" (tr
+          "admin.review.clear_source_mbid"
+          "The source track's MusicBrainz ID is cleared first, so it can join the recording that owns the corrected ID."
+        ))}}
+      {{- end}}
     {{- else}}
       {{template "admin/message" (msg "warning" "" (tr
         "admin.text.this_changes_the_shared_catalog_for_all_profiles_this_action_cannot_be_undone"
@@ -131,6 +142,17 @@
         }}</li>
       {{- end}}
     </ul>
+    {{- if eq .Plan.Action "split"}}
+      {{template "admin/heading" (heading .Dialog 1 "" (tr
+        "admin.review.split_remaining"
+        "Profiles with listens of the tracks that keep the recording"
+      ))}}
+      <ul class="review-list">
+        {{range .Plan.DestinationProfiles}}
+          <li>{{.Name}} (ID {{.ID}}): {{.Listens}} {{tr "admin.review.destination_listens" "destination-linked listens"}}</li>
+        {{- end}}
+      </ul>
+    {{- end}}
     {{- if eq .Plan.Action "merge"}}
       {{template "admin/heading" (heading .Dialog 1 "" (tr
         "admin.text.profiles_with_destination_linked_listens"

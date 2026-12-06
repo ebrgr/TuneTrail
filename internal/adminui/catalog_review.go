@@ -52,7 +52,7 @@ func (h *Handler) reviewCatalog(w http.ResponseWriter, r *http.Request, identity
 		}
 	}
 	for k, v := range q {
-		if len(v) != 1 || (k != "action" && k != "to" && k != "reverse" && k != "replace_image") {
+		if len(v) != 1 || (k != "action" && k != "to" && k != "reverse" && k != "replace_image" && k != "clear_mbid") {
 			h.fail(w, db.ErrInvalidInput)
 			return
 		}
@@ -78,6 +78,15 @@ func (h *Handler) reviewCatalog(w http.ResponseWriter, r *http.Request, identity
 			return
 		}
 		request.ReplaceImage = replace == "1"
+		// ISSUE-243: a corrected MBID owned by another recording is merged after clearing this one.
+		clear := q.Get("clear_mbid")
+		if clear != "" && clear != "1" {
+			h.fail(w, db.ErrInvalidInput)
+			return
+		}
+		request.ClearSourceMBID = clear == "1"
+	} else if request.Action == "split" && !q.Has("to") && !q.Has("reverse") && !q.Has("replace_image") && !q.Has("clear_mbid") {
+		// ISSUE-243: one standalone occurrence leaves its shared recording.
 	} else {
 		h.fail(w, db.ErrInvalidInput)
 		return
@@ -116,7 +125,7 @@ func (h *Handler) reviewCatalog(w http.ResponseWriter, r *http.Request, identity
 	}
 	h.catalogPlans[token] = pendingCatalogPlan{Session: identity.SessionID, ProfileID: p.ID, ProfileSlug: p.Slug, RouteID: id, Kind: kind, Plan: plan, Expires: now.Add(10 * time.Minute)}
 	h.mu.Unlock()
-	view := catalogReviewView{Nav: h.navigation(r, identity, p, ""), Dialog: partial == "1", Locale: i18n.ViewOf(w), Profile: p, RouteID: id, Kind: kind, CSRF: csrf, Token: token.String(), Plan: plan, ReturnPath: fmt.Sprintf("/%s/manage/%s/%d", url.PathEscape(p.Slug), kind, id) + "/" + request.Action}
+	view := catalogReviewView{Nav: h.navigation(r, identity, p, ""), Dialog: partial == "1", Locale: i18n.ViewOf(w), Profile: p, RouteID: id, Kind: kind, CSRF: csrf, Token: token.String(), Plan: plan, ReturnPath: fmt.Sprintf("/%s/manage/%s/%d", url.PathEscape(p.Slug), kind, id) + "/" + returnTask(request.Action)}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	var out strings.Builder
 	tmpl, err := h.adminTemplate(view.Locale)
@@ -185,6 +194,8 @@ func (h *Handler) confirmCatalog(w http.ResponseWriter, r *http.Request, identit
 	target := "/" + url.PathEscape(p.Slug)
 	if review.Plan.Action == "merge" {
 		target = h.mediaDestination(r.Context(), p, kind, review.Plan.To)
+	} else if review.Plan.Action == "split" {
+		target = h.mediaDestination(r.Context(), p, kind, review.Plan.From)
 	}
 	// The client navigates only after the reviewed mutation succeeds.
 	if dialogRequested(r) {
@@ -193,4 +204,12 @@ func (h *Handler) confirmCatalog(w http.ResponseWriter, r *http.Request, identit
 		return
 	}
 	http.Redirect(w, r, target, http.StatusSeeOther)
+}
+
+// returnTask names the editor task a cancelled review returns to; a split starts from the editor.
+func returnTask(action string) string {
+	if action == "split" {
+		return "edit"
+	}
+	return action
 }

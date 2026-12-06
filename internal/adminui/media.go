@@ -20,6 +20,12 @@ import (
 	"github.com/google/uuid"
 )
 
+// recordingStore is the optional recording identity editor of standalone occurrences (ISSUE-243).
+type recordingStore interface {
+	Store
+	db.RecordingIdentityStore
+}
+
 var errInvalidListenTimezone = fmt.Errorf("invalid listen timezone: %w", db.ErrInvalidInput)
 
 type mergeCandidate struct {
@@ -53,11 +59,15 @@ type mediaView struct {
 	AmbiguousTime                   bool
 	Artists                         []*models.Artist
 	UnlinkedCredits                 []db.OccurrenceCredit
-	Standalone                      bool
-	AlbumID                         int32
-	Listens                         []*models.Listen
-	Values                          url.Values
-	Query                           url.Values
+	// Recording is the identity behind a standalone occurrence (ISSUE-243); MergeOffer names the
+	// occurrence whose recording already owns a corrected MBID.
+	Recording  *db.OccurrenceRecording
+	MergeOffer int32
+	Standalone bool
+	AlbumID    int32
+	Listens    []*models.Listen
+	Values     url.Values
+	Query      url.Values
 	// Section is set when only one section is rendered as a fragment (ISSUE-124).
 	Section   string
 	Task      string
@@ -74,6 +84,8 @@ func actionSection(action string) string {
 		return "metadata"
 	case "artist-add", "artist-remove", "credit-link", "primary-artist":
 		return "artists"
+	case "recording-mbid":
+		return "recording"
 	case "listen-add", "listen-delete":
 		return "listens"
 	}
@@ -329,6 +341,12 @@ func (h *Handler) mediaPage(w http.ResponseWriter, r *http.Request, identity adm
 			v.Standalone = x.AlbumID == 0
 			if v.Standalone {
 				v.UnlinkedCredits, err = h.store.GetUnlinkedOccurrenceCredits(ctx, id)
+				// The recording identity has its own form because no legacy track carries it.
+				if rs, ok := h.store.(recordingStore); ok && err == nil {
+					var recording db.OccurrenceRecording
+					recording, err = rs.GetOccurrenceRecording(ctx, id)
+					v.Recording = &recording
+				}
 			} else {
 				album, e := h.store.GetAlbum(ctx, db.GetAlbumOpts{ID: x.AlbumID})
 				if e != nil {
@@ -540,6 +558,14 @@ func (h *Handler) mediaPage(w http.ResponseWriter, r *http.Request, identity adm
 			v.AmbiguousTime = true
 			v.Error = "This local time occurs twice. Specify the UTC offset."
 		}
+		// A corrected MBID owned by another recording becomes a reviewed merge offer (ISSUE-243).
+		var taken *db.RecordingMBIDTakenError
+		if errors.As(actionErr, &taken) {
+			v.MergeOffer = taken.Occurrence
+			v.Error = "This MusicBrainz ID already belongs to another recording. Review a merge into it instead."
+		} else if action == "recording-mbid" && errors.Is(actionErr, db.ErrConflict) {
+			v.Error = "This recording is shared with other tracks. Separate this track first."
+		}
 		if action == "metadata" && form != nil {
 			v.MBID = form.SingleValue("mbid")
 			if kind == "album" {
@@ -641,6 +667,13 @@ func (h *Handler) mediaAction(w http.ResponseWriter, r *http.Request, identity a
 			various = &b
 		}
 		err = admin.UpdateMediaMetadata(r.Context(), h.store, identity.User, kind, id, f.SingleValue("mbid"), various)
+	case "recording-mbid":
+		rs, ok := h.store.(recordingStore)
+		if kind != "track" || !ok || !fields(f, "profile_id", "profile_slug", "mbid") {
+			err = db.ErrInvalidInput
+			break
+		}
+		err = admin.SetOccurrenceRecordingMBID(r.Context(), rs, identity.User, id, f.SingleValue("mbid"))
 	case "credit-link":
 		if kind != "track" || !fields(f, "profile_id", "profile_slug", "position", "credit_name", "artist_id") {
 			err = db.ErrInvalidInput

@@ -115,6 +115,14 @@ name rules for credits exported without an artist ID.
 A matching title or exact alias and the same ordered artist credits reuse an
 existing release-less occurrence. An explicit recording MusicBrainz ID
 identifies the recording, and multiple matching occurrences stay pending.
+When no occurrence of that recording has the same title and credits, an exact
+title and credit match elsewhere still wins, so a corrected track keeps
+receiving listens from a player that repeats an old ID.
+A recording ID sent with a listen stays *declared* until a release confirms it.
+When a release confirms the ID, tracks that shared the declared ID but present a
+different title or credits move together to a new recording without ID; their
+listens stay, receipts are revised with `recording_reconciled`, and the
+metadata sources are asked again.
 The Inbox reports the missing album as incomplete metadata. Accepted listens
 are eligible for relay, and v2 history archives preserve the empty release.
 An artist and track title are required.

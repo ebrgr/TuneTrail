@@ -20,7 +20,7 @@ import (
 func catalogFingerprint(ctx context.Context, tx *sql.Tx, p db.CatalogPlan) (string, error) {
 	h := sha256.New()
 	enc := json.NewEncoder(h)
-	if err := enc.Encode([]any{p.Action, p.Kind, p.From, p.To, p.ReplaceImage}); err != nil {
+	if err := enc.Encode([]any{p.Action, p.Kind, p.From, p.To, p.ReplaceImage, p.ClearSourceMBID}); err != nil {
 		return "", err
 	}
 	for _, q := range []string{
@@ -78,7 +78,10 @@ func catalogFingerprint(ctx context.Context, tx *sql.Tx, p db.CatalogPlan) (stri
 
 // planCatalogIn probes source/destination credits directly before counting shared catalog impact.
 func planCatalogIn(ctx context.Context, tx *sql.Tx, p db.CatalogPlan) (db.CatalogPlan, error) {
-	if p.From <= 0 || (p.Action != "delete" && p.Action != "merge") || (p.Action == "delete" && (p.To != 0 || p.ReplaceImage)) || (p.Action == "merge" && (p.To <= 0 || p.From == p.To)) {
+	// ISSUE-243 adds "split" (one standalone occurrence leaves a shared recording) and a track merge
+	// that first clears the standalone source's MBID.
+	if p.From <= 0 || (p.Action != "delete" && p.Action != "merge" && p.Action != "split") || (p.Action == "delete" && (p.To != 0 || p.ReplaceImage)) || (p.Action == "merge" && (p.To <= 0 || p.From == p.To)) ||
+		(p.Action == "split" && (p.Kind != "track" || p.To != 0 || p.ReplaceImage)) || (p.ClearSourceMBID && (p.Kind != "track" || p.Action != "merge")) {
 		return p, db.ErrInvalidInput
 	}
 	p.Profiles = nil
@@ -124,6 +127,21 @@ func planCatalogIn(ctx context.Context, tx *sql.Tx, p db.CatalogPlan) (db.Catalo
 	p.SourceName, p.SourceImage, p.SourceMBID, err = name(p.From)
 	if err != nil {
 		return p, err
+	}
+	if p.Action == "split" || p.ClearSourceMBID {
+		// Only standalone occurrences own a recording identity apart from the legacy track bridge.
+		var standalone bool
+		var siblings int64
+		if err = tx.QueryRowContext(ctx, `SELECT o.legacy_track_id IS NULL,(SELECT count(*) FROM occurrences x
+			WHERE x.recording_id=o.recording_id AND x.id<>o.id) FROM occurrences o WHERE o.id=?`, p.From).Scan(&standalone, &siblings); err != nil {
+			return p, err
+		}
+		if !standalone {
+			return p, db.ErrInvalidInput
+		}
+		if p.Action == "split" && siblings == 0 {
+			return p, db.ErrConflict
+		}
 	}
 	if p.Action == "merge" {
 		p.DestinationName, p.DestinationImage, p.DestinationMBID, err = name(p.To)
@@ -281,7 +299,7 @@ func planCatalogIn(ctx context.Context, tx *sql.Tx, p db.CatalogPlan) (db.Catalo
 		return p, err
 	}
 	rows.Close()
-	if p.Action == "merge" {
+	if p.Action == "merge" || p.Action == "split" {
 		var destinationTracks string
 		var destArgs []any
 		switch p.Kind {
@@ -294,6 +312,11 @@ func planCatalogIn(ctx context.Context, tx *sql.Tx, p db.CatalogPlan) (db.Catalo
 		case "track":
 			destinationTracks = `SELECT id FROM occurrences WHERE recording_id=(SELECT recording_id FROM occurrences WHERE id=?)`
 			destArgs = []any{p.To}
+			if p.Action == "split" {
+				// A split lists the occurrences that keep the recording.
+				destinationTracks += ` AND id<>?`
+				destArgs = []any{p.From, p.From}
+			}
 		}
 		destRows, e := tx.QueryContext(ctx, `SELECT p.id,p.display_name,COUNT(*) FROM listens l JOIN listening_profiles p ON p.id=l.profile_id WHERE l.track_id IN (`+destinationTracks+`) GROUP BY p.id,p.display_name ORDER BY p.id`, destArgs...)
 		if e != nil {
@@ -394,7 +417,20 @@ func (s *Sqlite) ApplyCatalogMutation(ctx context.Context, p db.CatalogPlan) err
 		case "album":
 			err = mergeAlbumsIn(ctx, tx, p.From, p.To, p.ReplaceImage)
 		case "track":
-			err = mergeTracksIn(ctx, tx, p.From, p.To)
+			if p.ClearSourceMBID {
+				err = clearOccurrenceMBIDIn(ctx, tx, int64(p.From))
+				if err == nil {
+					err = s.forgetOccurrenceAnswers(ctx, tx, int64(p.From))
+				}
+			}
+			if err == nil {
+				err = mergeTracksIn(ctx, tx, p.From, p.To)
+			}
+		}
+	} else if p.Action == "split" {
+		err = splitOccurrenceIn(ctx, tx, int64(p.From))
+		if err == nil {
+			err = s.forgetOccurrenceAnswers(ctx, tx, int64(p.From))
 		}
 	} else {
 		table := map[string]string{"artist": "artists", "album": "releases", "track": "tracks"}[p.Kind]

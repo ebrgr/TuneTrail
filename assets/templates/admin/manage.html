@@ -142,6 +142,45 @@
   </div>
 {{end}}
 
+{{/* ISSUE-243: a track without album keeps its MusicBrainz ID in the recording, not in a legacy
+     track, so it has its own form. A shared recording is separated first through a reviewed plan. */}}
+{{define "manage/recording"}}
+  <div id="recording" class="manage-section" data-section>
+    {{if eq .Section "recording"}}{{template "manage/message" .}}{{end}}
+          <h2>{{tr "admin.recording.title" "Recording"}}</h2>
+          <p>{{tr "admin.recording.mbid" "Recording MusicBrainz ID:"}}
+            {{if .Recording.MBID}}{{.Recording.MBID}}{{else}}{{tr "admin.review.none" "none"}}{{end}}
+            {{- if eq .Recording.Source "validated"}} ({{tr "admin.recording.validated" "confirmed by a release"}})
+            {{- else if .Recording.MBID}} ({{tr "admin.recording.declared" "declared by a source"}}){{end}}</p>
+          {{if .MergeOffer}}
+            <p><a href="/{{.Profile.Slug}}/manage/track/{{.ID}}/review?action=merge&amp;to={{.MergeOffer}}&amp;clear_mbid=1">{{trn
+              "admin.recording.review_merge" "Review merge into the track that owns this ID (ID {{.ID}})" "ID" .MergeOffer}}</a></p>
+          {{end}}
+          {{if .Recording.Siblings}}
+            <p>{{trn "admin.recording.shared"
+              "This recording is shared with {{.Count}} other tracks, which are counted together in rankings."
+              "Count" .Recording.Siblings}}</p>
+            <p><a href="/{{.Profile.Slug}}/manage/track/{{.ID}}/review?action=split">
+              {{- tr "admin.recording.review_split" "Review separating this track"}}</a></p>
+          {{else}}
+          <form class="manage-metadata" method="post" data-enhance action="/{{.Profile.Slug}}/manage/track/{{.ID}}/recording-mbid">
+            <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+            {{if .Submission}}
+              <input type="hidden" name="submission_token" value="{{.Submission}}">
+            {{end}}
+            <input type="hidden" name="profile_id" value="{{.Profile.ID}}">
+            <input type="hidden" name="return_to" value="{{.ReturnTo}}">
+            <input type="hidden" name="profile_slug" value="{{.Profile.Slug}}">
+            <label>{{tr "admin.text.musicbrainz_id" "MusicBrainz ID"}} <input name="mbid"
+              value="{{if and .Values (.Values.Has "mbid")}}{{.Values.Get "mbid"}}{{else}}{{.Recording.MBID}}{{end}}"></label>
+            <p>{{tr "admin.recording.hint"
+              "Leave blank to clear the ID. The change applies to all profiles and asks the metadata sources again."}}</p>
+            <button>{{tr "admin.recording.save" "Save recording ID"}}</button>
+          </form>
+          {{end}}
+  </div>
+{{end}}
+
 {{define "manage/artists"}}
   <div id="artists" class="manage-section" data-section>
     {{if eq .Section "artists"}}{{template "manage/message" .}}{{end}}
@@ -493,7 +532,7 @@
           {{- else if eq .Task "edit"}}
             {{if not .Standalone}}{{template "manage/aliases" .}}{{end}}
             {{template "manage/artists" .}}
-            {{if not .Standalone}}{{template "manage/metadata" .}}{{end}}
+            {{if not .Standalone}}{{template "manage/metadata" .}}{{else if .Recording}}{{template "manage/recording" .}}{{end}}
           {{- else if or (eq .Task "listens") (eq .Task "add-listen")}}
             {{template "manage/listens" .}}
           {{- else if eq .Task "listen"}}

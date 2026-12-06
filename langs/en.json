@@ -1111,5 +1111,20 @@
   "admin.text.save": "Save",
   "admin.health.comma_help": "Separate with commas",
   "metadata.edit": "Edit metadata",
-  "metadata.edit_invalid": "Check the dates and country code, then save again."
+  "metadata.edit_invalid": "Check the dates and country code, then save again.",
+  "admin.action.split": "split",
+  "admin.recording.title": "Recording",
+  "admin.recording.mbid": "Recording MusicBrainz ID:",
+  "admin.recording.validated": "confirmed by a release",
+  "admin.recording.declared": "declared by a source",
+  "admin.recording.review_merge": "Review merge into the track that owns this ID (ID {{.ID}})",
+  "admin.recording.shared": "This recording is shared with {{.Count}} other tracks, which are counted together in rankings.",
+  "admin.recording.review_split": "Review separating this track",
+  "admin.recording.hint": "Leave blank to clear the ID. The change applies to all profiles and asks the metadata sources again.",
+  "admin.recording.save": "Save recording ID",
+  "admin.review.recording_split": "This separates this track from its shared recording for all profiles. No listen is deleted; rankings count it apart. The track leaves without MusicBrainz ID, and the metadata sources are asked again.",
+  "admin.review.clear_source_mbid": "The source track's MusicBrainz ID is cleared first, so it can join the recording that owns the corrected ID.",
+  "admin.review.split_remaining": "Profiles with listens of the tracks that keep the recording",
+  "admin.message.this_musicbrainz_id_already_belongs_to_another_recording": "This MusicBrainz ID already belongs to another recording. Review a merge into it instead.",
+  "admin.message.this_recording_is_shared_separate_this_track_first": "This recording is shared with other tracks. Separate this track first."
 }

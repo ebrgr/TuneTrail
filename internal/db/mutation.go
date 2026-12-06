@@ -3,9 +3,11 @@ package db
 // CatalogPlan is a point-in-time review of one global catalog operation.
 // Fingerprint is opaque and must be checked again in the write transaction.
 type CatalogPlan struct {
-	Action, Kind                                                                               string
-	From, To                                                                                   int32
-	ReplaceImage                                                                               bool
+	Action, Kind string
+	From, To     int32
+	ReplaceImage bool
+	// ClearSourceMBID clears a standalone source occurrence's MBID before a track merge (ISSUE-243).
+	ClearSourceMBID                                                                            bool
 	SourceName, DestinationName, SourceImage, DestinationImage                                 string
 	SourceTracks, SourceAlbums, SourceListens, RemovedTracks, RemovedListens, DuplicateListens int64
 	DestinationProfiles                                                                        []CatalogImpactProfile

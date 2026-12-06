@@ -283,6 +283,28 @@ func resolveStandaloneOccurrence(ctx context.Context, tx *sql.Conn, snapshot ing
 			return match, nil, err
 		}
 	}
+	candidate, candidates, err := standaloneCandidates(ctx, tx, string(credits), profile, mbid, match.recording, snapshot.Title)
+	if err != nil {
+		return match, nil, err
+	}
+	// ISSUE-243: an exact title and credit match outranks a declared MBID that names no such
+	// presentation, so a corrected occurrence keeps receiving a player's stale declaration.
+	if mbid != "" && len(candidates) == 0 {
+		candidate, candidates, err = standaloneCandidates(ctx, tx, string(credits), profile, "", 0, snapshot.Title)
+		if err != nil {
+			return match, nil, err
+		}
+	}
+	if len(candidates) == 1 {
+		return candidate, nil, nil
+	}
+	return match, candidates, nil
+}
+
+// standaloneCandidates lists release-less occurrences presenting the title with the exact ordered
+// credits, limited to one recording when mbid is set.
+func standaloneCandidates(ctx context.Context, tx *sql.Conn, credits string, profile int32, mbid string, recording int64, title string) (occurrenceMatch, []string, error) {
+	var match occurrenceMatch
 	rows, err := tx.QueryContext(ctx, `
 		WITH credits AS (SELECT key AS position,value->>'name' AS name,value->>'id' AS artist_id FROM json_each(?))
 		SELECT o.id,o.recording_id,EXISTS(SELECT 1 FROM listens own WHERE own.track_id=o.id AND own.profile_id=?) AS heard
@@ -304,7 +326,7 @@ func resolveStandaloneOccurrence(ctx context.Context, tx *sql.Conn, snapshot ing
                     AND EXISTS (SELECT 1 FROM artist_aliases a WHERE a.artist_id=oc.artist_id AND a.alias=c.name COLLATE BINARY
                         AND (a.is_primary=1 OR a.source NOT LIKE 'ProfileImport:%')
                         AND (a.source NOT LIKE 'ProfileImport:%' OR a.source='ProfileImport:'||?))))))
-		ORDER BY heard DESC,o.id LIMIT 33`, string(credits), profile, mbid, match.recording, snapshot.Title, snapshot.Title, profile, profile, profile, profile)
+		ORDER BY heard DESC,o.id LIMIT 33`, credits, profile, mbid, recording, title, title, profile, profile, profile, profile)
 	if err != nil {
 		return match, nil, err
 	}
@@ -331,10 +353,7 @@ func resolveStandaloneOccurrence(ctx context.Context, tx *sql.Conn, snapshot ing
 	if err := rows.Err(); err != nil {
 		return match, nil, err
 	}
-	if len(candidates) == 1 {
-		return candidate, nil, nil
-	}
-	return match, candidates, nil
+	return candidate, candidates, nil
 }
 
 // A mapped MBID remains a hint. A source declaration can identify a recording
@@ -478,6 +497,14 @@ func createOccurrence(ctx context.Context, tx *sql.Conn, snapshot ingest.Snapsho
 		return match, err
 	}
 	if proof.recording != "" {
+		// R1 (ISSUE-243): siblings that are not this track leave before the promotion.
+		credits, err := occurrenceCreditJSON(snapshot, proof.artists)
+		if err != nil {
+			return match, err
+		}
+		if err = separateUnprovenSiblings(ctx, tx, match.recording, match.id, proof.recording, snapshot.Title, credits); err != nil {
+			return match, err
+		}
 		if _, err = tx.ExecContext(ctx, `UPDATE recordings SET mbid_source='validated' WHERE id=? AND musicbrainz_id=?`, match.recording, proof.recording); err != nil {
 			return match, err
 		}

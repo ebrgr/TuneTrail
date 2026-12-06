@@ -47,6 +47,26 @@ An administrator can undo a track merge for 30 days using
 occurrences again, undo that later merge first. Metadata edits preserve the undo window. Deleting an occurrence removes its entry from the undo history. Later track merge and undo operations prune expired entries. Artist and album merges move
 catalog associations into the destination and cannot be undone through this endpoint.
 
+#### Recording ID of a track without an album
+
+A track without an album keeps its MusicBrainz ID in its recording. Its **Edit**
+page shows a **Recording** section with the ID and whether a source declared it
+or a release confirmed it.
+
+- If no other track shares the recording, enter a corrected ID and save it.
+  Leave the field blank to clear the ID. The change applies to all profiles
+  and asks the metadata sources again.
+- If the ID already belongs to another recording, the page offers to review a
+  merge into it. The merge clears this track's ID first and can be undone for
+  30 days.
+- If other tracks share the recording, which happens when different tracks
+  declared the same ID, use **Review separating this track**. The review lists
+  the listens of every profile. Separating keeps every listen, gives the track
+  its own recording without ID, revises its receipts with `recording_reconciled`
+  and asks the metadata sources again. Rankings count it apart from then on.
+
+Tracks with an album keep their MusicBrainz ID in the metadata form above.
+
 #### Deleting Items
 
 Use **Delete** and review the affected items and listens before confirming. Deleting a track occurrence removes its listens and keeps the other occurrences of the same recording. For a single listen, open the history in the relevant profile and select the event you want to remove.

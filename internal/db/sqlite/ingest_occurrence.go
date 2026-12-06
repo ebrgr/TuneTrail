@@ -379,6 +379,14 @@ func (s *Sqlite) finishOccurrence(ctx context.Context, r claimedReceipt, proof o
 			}
 		} else if proof.recording != "" {
 			// Only independent proof can promote a provisional recording or add a track MBID.
+			// R1 (ISSUE-243): siblings that are not this track leave before the promotion.
+			credits, err := occurrenceCreditJSON(r.snapshot, proof.artists)
+			if err != nil {
+				return err
+			}
+			if err := separateUnprovenSiblings(ctx, tx, match.recording, match.id, proof.recording, r.snapshot.Title, credits); err != nil {
+				return err
+			}
 			if _, err := tx.ExecContext(ctx, `UPDATE recordings SET musicbrainz_id=?,mbid_source='validated'
 				WHERE id=? AND (musicbrainz_id IS NULL OR musicbrainz_id=?)`, proof.recording, match.recording, proof.recording); err != nil {
 				return err

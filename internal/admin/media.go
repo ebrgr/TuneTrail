@@ -171,3 +171,27 @@ func LinkOccurrenceCredit(ctx context.Context, s interface {
 	}
 	return s.LinkOccurrenceCredit(db.WithoutProfile(ctx), occurrence, position, name, artist)
 }
+
+// SetOccurrenceRecordingMBID corrects (or, with an empty value, clears) the declared recording MBID
+// of a standalone occurrence (ISSUE-243). It requires catalog management because the recording is
+// shared by every profile.
+func SetOccurrenceRecordingMBID(ctx context.Context, s interface {
+	SessionReader
+	db.RecordingIdentityStore
+}, user *models.User, occurrence int32, rawMBID string) error {
+	if err := AuthorizeService(ctx, s, user, ManageCatalog, nil); err != nil {
+		return err
+	}
+	if occurrence <= 0 {
+		return db.ErrInvalidInput
+	}
+	var mbid uuid.UUID
+	if rawMBID = strings.TrimSpace(rawMBID); rawMBID != "" {
+		var err error
+		mbid, err = uuid.Parse(rawMBID)
+		if err != nil || mbid == uuid.Nil {
+			return db.ErrInvalidInput
+		}
+	}
+	return s.SetOccurrenceRecordingMBID(db.WithoutProfile(ctx), occurrence, mbid)
+}

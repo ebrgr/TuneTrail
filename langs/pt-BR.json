@@ -1111,5 +1111,20 @@
   "admin.text.save": "Salvar",
   "admin.health.comma_help": "Separe por vírgula",
   "metadata.edit": "Editar metadados",
-  "metadata.edit_invalid": "Confira as datas e o código do país e salve novamente."
+  "metadata.edit_invalid": "Confira as datas e o código do país e salve novamente.",
+  "admin.action.split": "separação",
+  "admin.recording.title": "Gravação",
+  "admin.recording.mbid": "ID MusicBrainz da gravação:",
+  "admin.recording.validated": "confirmado por um lançamento",
+  "admin.recording.declared": "declarado por uma fonte",
+  "admin.recording.review_merge": "Revisar a mesclagem na faixa dona deste ID (ID {{.ID}})",
+  "admin.recording.shared": "Esta gravação é compartilhada com {{.Count}} outras faixas, que são contadas juntas nos rankings.",
+  "admin.recording.review_split": "Revisar a separação desta faixa",
+  "admin.recording.hint": "Deixe em branco para limpar o ID. A mudança vale para todos os perfis e consulta de novo as fontes de metadados.",
+  "admin.recording.save": "Salvar ID da gravação",
+  "admin.review.recording_split": "Isto separa esta faixa da gravação compartilhada para todos os perfis. Nenhuma escuta é apagada; os rankings passam a contá-la à parte. A faixa sai sem ID MusicBrainz, e as fontes de metadados são consultadas de novo.",
+  "admin.review.clear_source_mbid": "O ID MusicBrainz da faixa de origem é limpo antes, para que ela entre na gravação dona do ID corrigido.",
+  "admin.review.split_remaining": "Perfis com escutas das faixas que ficam na gravação",
+  "admin.message.this_musicbrainz_id_already_belongs_to_another_recording": "Este ID MusicBrainz já pertence a outra gravação. Revise uma mesclagem nela.",
+  "admin.message.this_recording_is_shared_separate_this_track_first": "Esta gravação é compartilhada com outras faixas. Separe esta faixa antes."
 }
