@@ -464,7 +464,7 @@ func TestIngestHealthOrigins(t *testing.T) {
 	for _, input := range []struct{ title, key, info string }{
 		{"New origin", "first-key", `"media_player":"Navidrome","submission_client":"Pano","submission_client_version":"1.2","private":"SECRET_HEADER","origin_url":"https://SECRET_URL"`},
 		{"Boundary origin", "first-key", fmt.Sprintf(`"media_player":%q,"submission_client":%q,"submission_client_version":"v\n\t1"`, strings.Repeat("é", 120), strings.Repeat("界", 120))},
-		{"Legacy origin", "first-key", `"submission_client":"Legacy"`},
+		{"Submission-only origin", "first-key", `"submission_client":"Pano standalone"`},
 		{"Absent origin", "first-key", `"private":"SECRET_SNAPSHOT"`},
 		{"Other profile", "second-key", `"media_player":"Private player","submission_client":"Private client"`},
 	} {
@@ -475,7 +475,7 @@ func TestIngestHealthOrigins(t *testing.T) {
 	page := a.request("GET", "/admin/health?profile=1&days=7", "", "", true)
 	require.Equal(t, http.StatusOK, page.Code)
 	body := page.Body.String()
-	for _, text := range []string{"Client: Pano", "Version: 1.2", "Player: Navidrome", "Partial origin", "Origin not provided", strings.Repeat("é", 120), strings.Repeat("界", 120), "Version: v1"} {
+	for _, text := range []string{"Client: Pano", "Version: 1.2", "Player: Navidrome", "Origin not provided", strings.Repeat("é", 120), strings.Repeat("界", 120), "Version: v1"} {
 		require.Contains(t, body, text)
 	}
 	for _, text := range []string{"SECRET_", "Private player", "Private client", "Other profile", "first-key", "second-key"} {
@@ -484,7 +484,37 @@ func TestIngestHealthOrigins(t *testing.T) {
 	filtered := a.request("GET", "/admin/health?profile=1&days=7&client=Navidrome", "", "", true)
 	require.Equal(t, http.StatusOK, filtered.Code)
 	require.Contains(t, filtered.Body.String(), "New origin")
-	require.NotContains(t, filtered.Body.String(), "Legacy origin")
+	require.NotContains(t, filtered.Body.String(), "Submission-only origin")
 	require.NotContains(t, filtered.Body.String(), "Absent origin")
 	require.Contains(t, filtered.Body.String(), "Missing or incomplete metadata: 1")
+}
+
+// TestIngestHealthPartialOrigin distinguishes legacy mixed labels from declared submission clients.
+func TestIngestHealthPartialOrigin(t *testing.T) {
+	for _, tc := range []struct {
+		name, snapshot, version, label string
+		partial, missing               bool
+	}{
+		{"submission client without player", `{"client":"Pano","submission_client":"Pano"}`, ingest.DigestVersion, "Client: Pano", false, false},
+		{"legacy client only", `{"client":"Old client"}`, ingest.DigestVersionV3, "Client: Old client", true, false},
+		{"no origin", `{}`, ingest.DigestVersionV3, "Origin not provided", false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := newProfileTestApp(t)
+			// Seed historical snapshots without rewriting immutable receipts through the new adapter.
+			require.NoError(t, a.store.Exec(`INSERT INTO integrations(id,profile_id,source_type,created_at)
+				VALUES('origin-fixture',1,'listenbrainz',0)`))
+			require.NoError(t, a.store.Exec(`INSERT INTO ingest_events(receipt_id,profile_id,source_instance_id,schema_version,
+				source_type,adapter_version,batch_id,item_ordinal,operation,received_at,time_precision,time_semantics,
+				original_snapshot,snapshot_digest,digest_version)
+				VALUES('origin-fixture',1,'origin-fixture',1,'listenbrainz','1','origin-fixture',0,'single',?,
+				'second','start',?,'fixture',?)`, time.Now().Unix(), tc.snapshot, tc.version))
+			page := a.request(http.MethodGet, "/admin/health?profile=1&days=7", "", "", true)
+			require.Equal(t, http.StatusOK, page.Code)
+			body := page.Body.String()
+			require.Contains(t, body, tc.label)
+			require.Equal(t, tc.partial, strings.Contains(body, "Partial origin"))
+			require.Equal(t, tc.missing, strings.Contains(body, "Origin not provided"))
+		})
+	}
 }

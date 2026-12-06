@@ -376,7 +376,7 @@
           {{if .SubmissionClient}}{{tr "admin.health.origin_client" "Client"}}: {{.SubmissionClient}}
           {{else}}{{with .Client}}{{tr "admin.health.origin_client" "Client"}}: {{.}}{{end}}{{end}}
           {{with .MediaPlayer}} · {{tr "admin.health.origin_player" "Player"}}: {{.}}{{end}}
-          {{if not (and .SubmissionClient .MediaPlayer)}} · {{tr "admin.health.partial_origin" "Partial origin"}}{{end}}
+          {{if and (not .SubmissionClient) .Client}} · {{tr "admin.health.partial_origin" "Partial origin"}}{{end}}
         {{else}}{{tr "admin.health.missing_origin" "Origin not provided"}}{{end}}
         {{with .ClientVersion}} · {{tr "admin.health.origin_version" "Version"}}: {{.}}{{end}}
       </p>

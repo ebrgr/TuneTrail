@@ -381,9 +381,10 @@ raw snapshots, API key values, request headers, or arbitrary extension URLs.
 Older receipts only retain the mixed `client` label and, when provided, the
 submission client's `client_version`. That label could mean a player or a
 submission client; TuneTrail does not guess which. **Partial origin** means
-some origin information exists but the receipt does not identify both the
-submission client and player. **Origin not provided** means neither client
-nor player was recorded. A version is displayed when supplied, even if the
+the receipt retains a mixed `client` label without a separate
+`submission_client`, as in older receipts. A declared submission client is
+complete origin information even when no player is supplied. **Origin not
+provided** means neither client nor player was recorded. A version is displayed when supplied, even if the
 sender omitted both names. Historical receipts are not rewritten.
 
 New receipt snapshots use digest version `sha256-json-v4` because the separate
