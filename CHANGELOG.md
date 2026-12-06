@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.139] - 2026-12-06
+
 ### Added
 
 - Health Inbox shows declared clients, versions and players, marks missing or partial origins, and filters receipts by client/player. (ISSUE-192)
