@@ -25,6 +25,8 @@ type Item struct {
 	Various     bool
 	Release     string
 	ShowRelease bool
+	// Change is nil when the ranking is not compared with a previous period.
+	Change *RankChange
 }
 type ListenView struct {
 	EventID   string
@@ -39,6 +41,7 @@ type Card struct {
 	Title, URL string
 	Items      []Item
 	Error      bool
+	Comparison *RankComparison
 }
 type Pager struct {
 	Current        int
@@ -61,6 +64,7 @@ type LivePage struct {
 	KPIs                                       []HomeKPI
 	Cards                                      []Card
 	Items                                      []Item
+	Comparison                                 *RankComparison
 	Listens                                    []ListenView
 	Playing                                    *Item
 	Activity                                   *ActivityGrid

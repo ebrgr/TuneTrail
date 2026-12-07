@@ -120,6 +120,24 @@
   color: var(--color-fg-secondary)
 }
 
+/* ISSUE-093: movement sits under the play count, so ranking grids keep their columns. */
+.rank-change {
+  position: relative;
+  display: block;
+  margin-top: 2px;
+  font-size: 0.85em
+}
+.rank-change-up, .rank-change-down {
+  color: var(--color-fg);
+  font-weight: 600
+}
+.rank-change-up > [aria-hidden] {
+  border-bottom: 2px solid var(--color-success)
+}
+.rank-change-down > [aria-hidden] {
+  border-bottom: 2px solid var(--color-info)
+}
+
 /* Constrain this region without requiring a fixed layout width. */
 .last-played {
   width: 100%;

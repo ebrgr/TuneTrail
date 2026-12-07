@@ -58,7 +58,12 @@ func (h *Pages) loadHome(ctx context.Context, p *LivePage) {
 		items, _, err := h.ranking(ctx, p.Profile.Slug, kind, o)
 		bad := fail(kind, err)
 		q := "?period=" + p.Period
-		p.Cards = append(p.Cards, Card{Kind: kind, Title: translated(p.Locale, "card."+kind, "Top "+kind), URL: "/" + p.Profile.Slug + "/chart/top/" + kind + q, Items: items, Error: bad})
+		card := Card{Kind: kind, Title: translated(p.Locale, "card."+kind, "Top "+kind), URL: "/" + p.Profile.Slug + "/chart/top/" + kind + q, Items: items, Error: bad}
+		// ISSUE-093: only the track list shows positions; the cover cards do not.
+		if cmp, ok := db.ComparisonRanges(p.Options.Timeframe, now); ok && kind == "tracks" && !bad {
+			card.Comparison = h.compareRanking(ctx, kind, o, cmp, card.Items, p.Locale)
+		}
+		p.Cards = append(p.Cards, card)
 	}
 	recent, err := h.store.GetListensPaginated(ctx, db.GetItemsOpts{Page: 1, Limit: 28, Timeframe: all})
 	if !fail("listens", err) {

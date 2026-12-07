@@ -117,6 +117,21 @@
   "ranking.filters": "Filters",
   "ranking.grouping": "Track grouping",
   "ranking.unknown_release": "Unknown release",
+  "ranking.compared_with": "Compared with",
+  "ranking.same_stage": "same stage as now",
+  "ranking.up": "Up {{.N}}",
+  "ranking.down": "Down {{.N}}",
+  "ranking.new": "New",
+  "ranking.new_label": "New: not played in the previous period",
+  "ranking.same_label": "Same position as in the previous period",
+  "quantity.rank_up": {
+    "one": "Up {{.Count}} place since the previous period",
+    "other": "Up {{.Count}} places since the previous period"
+  },
+  "quantity.rank_down": {
+    "one": "Down {{.Count}} place since the previous period",
+    "other": "Down {{.Count}} places since the previous period"
+  },
   "admin.health.relay_untracked": "Relay deliveries are not tracked for this database.",
   "admin.health.external_id": "Trusted external ID",
   "admin.health.recorded": "Recorded",

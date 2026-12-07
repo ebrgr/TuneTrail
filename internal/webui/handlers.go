@@ -193,7 +193,16 @@ func (h *Pages) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if metadataKind(kind) {
 			err = h.loadMetadataRanking(ctx, &p, kind)
 		} else {
+			// ISSUE-093: comparable selections are resolved once, in the request
+			// zone and handler clock, so both intervals share their boundary.
+			cmp, comparable := db.ComparisonRanges(p.Options.Timeframe, h.options.Now())
+			if comparable {
+				p.Options.Timeframe = cmp.Current
+			}
 			p.Items, p.Pager, err = h.ranking(ctx, slug, kind, p.Options)
+			if err == nil && comparable {
+				p.Comparison = h.compareRanking(ctx, kind, p.Options, cmp, p.Items, p.Locale)
+			}
 		}
 	case "search":
 		p.Title = "Search"

@@ -244,6 +244,7 @@
               {{if .Error}}
                 <p class="error">{{tr "ui.ranking_unavailable" "Ranking unavailable."}}</p>
               {{else}}
+                {{- with .Comparison}}{{template "partial/rank-comparison" .}}{{end}}
                 {{template "partial/ranking" .Items}}
               {{end}}
             {{end}}
@@ -373,7 +374,9 @@
             {{- end}}
           </div>
         </div>
-        <span class="plays">{{quantity "quantity.plays" .Count}}</span>
+        <span class="plays">{{quantity "quantity.plays" .Count}}
+          {{- with .Change}}{{template "partial/rank-change" .}}{{end -}}
+        </span>
       </li>
     {{else}}
       <li>{{tr
@@ -490,6 +493,7 @@
     {{else}}
       <section class="ranking-catalog" aria-label="{{.Title}}">
         <h2 class="section-title">{{.Title}}</h2>
+        {{- with .Comparison}}{{template "partial/rank-comparison" .}}{{end}}
         {{if and .Items (eq .Pager.Current 1)}}
           {{/* The leader is the first row of this page's existing result, never a second query. */}}
           {{with index .Items 0}}{{template "partial/ranking-leader" .}}{{end}}
@@ -513,10 +517,27 @@
       <a class="media-title" href="{{.URL}}">{{.Title}}</a>
       {{template "partial/artists" .}}
       {{if .ShowRelease}}<span class="media-artist">{{if .Release}}{{.Release}}{{else}}{{tr "ranking.unknown_release" "Unknown release"}}{{end}}</span>{{end}}
-      <span class="plays">{{quantity "quantity.plays" .Count}}</span>
+      <span class="plays">{{quantity "quantity.plays" .Count}}
+        {{- with .Change}}{{template "partial/rank-change" .}}{{end -}}
+      </span>
     </div>
   </div>
 {{end}}
+
+{{/* ISSUE-093: direction is written out; the arrow and color only reinforce it. */}}
+{{define "partial/rank-change"}}
+  <span class="rank-change rank-change-{{.Direction}}">
+    <span aria-hidden="true">{{with .Arrow}}{{.}} {{end}}{{.Text}}</span>
+    <span class="sr-only">{{.Label}}</span>
+  </span>
+{{- end}}
+
+{{define "partial/rank-comparison"}}
+  <p class="date-range rank-comparison">
+    {{tr "ranking.compared_with" "Compared with"}} {{date .From}} {{.From.Format "15:04"}} – {{date .To}} {{.To.Format "15:04"}}
+    {{- if .ToDate}} · {{tr "ranking.same_stage" "same stage as now"}}{{end}}
+  </p>
+{{- end}}
 
 {{define "partial/filters"}}
   <form class="listing-filters" method="get">

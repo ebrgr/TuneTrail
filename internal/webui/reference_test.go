@@ -229,6 +229,17 @@ INSERT INTO descriptive_metadata(profile_id,artist_id,source_id,kind,value,obser
 	if err := s.Exec(`DELETE FROM listens WHERE event_id LIKE 'facts-previous-%'`); err != nil {
 		t.Fatal(err)
 	}
+	// ISSUE-093: temporary April plays make May rankings show every kind of movement.
+	if err := s.Exec(`INSERT INTO listens(profile_id,track_id,listened_at,event_id) VALUES
+ (1,5,1713614400,'rank-previous-1'),(1,5,1713614401,'rank-previous-2'),(1,5,1713614402,'rank-previous-3'),
+ (1,4,1713614403,'rank-previous-4'),(1,4,1713614404,'rank-previous-5'),(1,6,1713614405,'rank-previous-6')`); err != nil {
+		t.Fatal(err)
+	}
+	save("public/tracks-compare", "/alpha/chart/top/tracks?year=2024&month=5&tz=UTC", live, nil)
+	save("public/tracks-compare-pt-BR", "/alpha/chart/top/tracks?year=2024&month=5&tz=UTC", localized, languageCookie)
+	if err := s.Exec(`DELETE FROM listens WHERE event_id LIKE 'rank-previous-%'`); err != nil {
+		t.Fatal(err)
+	}
 	// Export actual empty, disabled and page-two handlers for no-JavaScript visual checks.
 	disabled, err := NewHandler(referenceStore{s}, Options{Languages: catalog, Now: func() time.Time { return now }, EnrichmentEnabled: func(context.Context) (bool, error) { return false, nil }})
 	if err != nil {

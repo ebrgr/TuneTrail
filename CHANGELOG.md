@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Artist, album and track rankings, and the Home track list, show whether each item moved up, moved down, kept its position or is new compared with the previous period (ISSUE-093).
+
 ## [0.0.147] - 2026-12-07
 
 - Server configuration fields show their conf.toml key inside the collapsed details of each field, so someone editing the file by hand finds the right key (ISSUE-200).

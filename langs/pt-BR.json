@@ -117,6 +117,21 @@
   "ranking.filters": "Filtros",
   "ranking.grouping": "Agrupamento de faixas",
   "ranking.unknown_release": "Lançamento desconhecido",
+  "ranking.compared_with": "Comparado com",
+  "ranking.same_stage": "mesmo trecho até agora",
+  "ranking.up": "Subiu {{.N}}",
+  "ranking.down": "Caiu {{.N}}",
+  "ranking.new": "Novo",
+  "ranking.new_label": "Novo: não ouvido no período anterior",
+  "ranking.same_label": "Mesma posição do período anterior",
+  "quantity.rank_up": {
+    "one": "Subiu {{.Count}} posição em relação ao período anterior",
+    "other": "Subiu {{.Count}} posições em relação ao período anterior"
+  },
+  "quantity.rank_down": {
+    "one": "Caiu {{.Count}} posição em relação ao período anterior",
+    "other": "Caiu {{.Count}} posições em relação ao período anterior"
+  },
   "admin.health.relay_untracked": "Este banco não rastreia as entregas do relay.",
   "admin.health.external_id": "ID externo confiável",
   "admin.health.recorded": "Registrado",

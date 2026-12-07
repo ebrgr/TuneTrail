@@ -83,6 +83,16 @@ unconfirmed recording identities stay separate, even if their titles match.
 A recording is new to a profile in the period when that profile first heard
 any of its occurrences.
 
+## Changes in position
+
+With a day, week, month or year selected, or a calendar month, ISO week or year
+from the filters, the artist, album and track rankings and the Home track list
+show how each item moved: **Up**, **Down**, **Same** or **New**. **New** means
+the profile did not play it in the previous period, even if it played it before.
+A calendar period still in progress is compared with the same stage of the
+previous one. Nothing is shown for all time, or when the previous period has no
+plays.
+
 ## API compatibility
 
 Players continue to submit to `/apis/listenbrainz/1/submit-listens` with
