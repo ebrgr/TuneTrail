@@ -6,7 +6,8 @@
 
 {{/* ISSUE-128: deleting a profile's listens of one item is two cards, the impact summary and the
      confirmation in a danger zone. The button, the cancel link and data-delete-count are hooks that
-     the dialog script and the tests rely on. */}}
+     the dialog script and the tests rely on. ISSUE-148: with zero listens to remove the summary
+     says so and the button is disabled server-side, so the page and the dialog match without JS. */}}
 {{define "manage/profile-delete-content"}}
   <div class="profile-delete">
     {{if .Dialog}}<h2>{{else}}<h1 id="page-title">{{end}}{{trn
@@ -16,10 +17,14 @@
     }}{{if .Dialog}}</h2>{{else}}</h1>{{end}}
     <section class="account-card review-card" aria-labelledby="delete-summary-title">
       {{template "admin/heading" (heading .Dialog 0 "delete-summary-title" (tr "admin.review.summary" "Impact summary"))}}
-      {{template "admin/message" (msg "warning" "" (tr
-        "admin.delete.irreversible"
-        "This cannot be undone. Only listens in this profile will be removed; the shared catalog and other profiles stay intact."
-      ))}}
+      {{if eq .Personal.Count 0}}
+        {{template "admin/message" (msg "warning" "" (tr "admin.delete.none" "There are no listens to remove."))}}
+      {{else}}
+        {{template "admin/message" (msg "warning" "" (tr
+          "admin.delete.irreversible"
+          "This cannot be undone. Only listens in this profile will be removed; the shared catalog and other profiles stay intact."
+        ))}}
+      {{end}}
       <dl class="review-facts">
         <div><dt>{{tr "admin.text.profile" "Profile"}}</dt><dd>{{.Profile.DisplayName}}</dd></div>
         <div>
@@ -42,7 +47,7 @@
         <input type="hidden" name="profile_slug" value="{{.Profile.Slug}}">
         <input type="hidden" name="plan" value="{{.Token}}">
         <input type="hidden" name="confirm" value="1">
-        <button class="account-action" type="submit">{{tr "admin.delete.confirm" "Delete listens"}}</button>
+        <button class="account-action" type="submit"{{if eq .Personal.Count 0}} disabled{{end}}>{{tr "admin.delete.confirm" "Delete listens"}}</button>
         <a class="account-secondary" href="{{.ReturnPath}}" data-task-cancel>{{tr "admin.text.cancel" "Cancel"}}</a>
       </form>
     </section>

@@ -238,6 +238,7 @@
   "admin.delete.count": "Listens to delete in {{.Profile}}: {{.Count}}.",
   "admin.delete.collaborations": "Tracks in collaboration with other artists are not removed.",
   "admin.delete.confirm": "Delete listens",
+  "admin.delete.none": "There are no listens to remove.",
   "admin.manage.remove_alias": "Remove alias {{.Alias}}",
   "admin.merge.search_hint": "Type a name to find items.",
   "admin.listen.offset": "UTC offset",
