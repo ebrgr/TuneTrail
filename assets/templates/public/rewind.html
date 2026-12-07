@@ -1,10 +1,18 @@
+{{/* ISSUE-284: a partial clock marks a year that has not ended. */}}
+{{define "partial/rewind-in-progress"}}
+  {{- if .InProgress -}}
+    <span class="rewind-in-progress" title="{{tr "ui.in_progress" "So far"}}"
+      aria-label="{{tr "ui.in_progress" "So far"}}">◔</span>
+  {{- end -}}
+{{end}}
+
 {{define "partial/rewind-choice"}}
   {{if .Current}}
-    <span class="card rewind-choice" aria-current="date">{{.Label}}{{if .InProgress}} ({{tr "ui.in_progress" "So far"}}){{end}}</span>
+    <span class="card rewind-choice" aria-current="date">{{.Label}}{{template "partial/rewind-in-progress" .}}</span>
   {{else if .Disabled}}
-    <span class="rewind-choice" aria-disabled="true">{{.Label}}{{if .InProgress}} ({{tr "ui.in_progress" "So far"}}){{end}}</span>
+    <span class="rewind-choice" aria-disabled="true">{{.Label}}{{template "partial/rewind-in-progress" .}}</span>
   {{else}}
-    <a class="rewind-choice" href="{{.URL}}">{{.Label}}{{if .InProgress}} ({{tr "ui.in_progress" "So far"}}){{end}}</a>
+    <a class="rewind-choice" href="{{.URL}}">{{.Label}}{{template "partial/rewind-in-progress" .}}</a>
   {{end}}
 {{end}}
 
@@ -29,7 +37,7 @@
         <nav class="rewind-options rewind-months" aria-label="{{tr "ui.months" "Months"}}">{{range $rewind.Months}}{{template "partial/rewind-choice" .}}
           {{- end}}</nav>
       {{else}}
-        <h2>{{tr "ui.years" "Years"}}</h2>
+        <h2 class="rewind-controls-title">{{tr "ui.years" "Years"}}</h2>
         <nav class="rewind-options" aria-label="{{tr "ui.years" "Years"}}">
           {{range $rewind.Years}}
             {{template "partial/rewind-choice" .}}

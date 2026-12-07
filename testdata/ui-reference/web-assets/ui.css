@@ -2253,6 +2253,15 @@ html:has(.home .period-selector) { scroll-padding-top: calc(var(--space-2) + 8re
 .rewind-options { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--space-2); max-height:240px; overflow:auto; }
 .rewind-months { grid-template-columns:repeat(4,minmax(0,1fr)); max-height:none; overflow:visible; }
 .rewind-choice { display:block; text-align:center; border-radius:var(--border-radius); padding:10px 8px; }
+/* ISSUE-284: the Years heading matches the monthly year heading (size, font, 44px row), and year boxes share one size. */
+.rewind-controls .rewind-controls-title {
+  display:grid; place-items:center; min-height:44px; margin:0 0 var(--space-4);
+  font-family:Jost,Inter,ui-sans-serif,system-ui,sans-serif; font-size:20px; font-weight:500;
+  text-transform:uppercase; text-align:center;
+}
+.rewind-options .rewind-choice { display:flex; align-items:center; justify-content:center; gap:4px; min-height:42px; white-space:nowrap; }
+/* ISSUE-284: a dot marks a year that has not ended; its name comes from title/aria-label. */
+.rewind-in-progress { color:var(--color-primary); font-weight:700; line-height:1; }
 .rewind-choice[aria-disabled] { color:var(--color-fg-tertiary); }
 .rewind-choice[href]:hover { background:var(--color-bg-secondary); }
 .rewind-time-form { display:flex; flex-wrap:wrap; justify-content:center; gap:var(--space-3); margin-top:var(--space-4); }

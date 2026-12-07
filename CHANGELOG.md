@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Rewind year list: uppercase Years heading aligned with the monthly year, equal-size year boxes, and a partial-clock mark (◔) instead of "So far" for the year in progress (ISSUE-284).
+
 ## [0.0.145] - 2026-12-06
 
 - Annual Rewind includes the current year from December 1 in your timezone, marked as in progress (ISSUE-284).

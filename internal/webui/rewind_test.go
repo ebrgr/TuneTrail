@@ -255,13 +255,16 @@ func TestRewindDecemberHTML(t *testing.T) {
 	if w.Code != 200 {
 		t.Fatalf("status %d", w.Code)
 	}
-	for _, want := range []string{`aria-current="date">2026 (So far)</span>`, `<p>So far</p>`} {
+	for _, want := range []string{"aria-current=\"date\">2026" + inProgressMark + "</span>", `<p>So far</p>`} {
 		if !strings.Contains(w.Body.String(), want) {
 			t.Fatalf("missing %s", want)
 		}
 	}
 	w = pageRequest(h, "/alpha/rewind?year=2025&tz=Asia/Tokyo")
-	if w.Code != 200 || !strings.Contains(w.Body.String(), `2026 (So far)</a>`) {
+	if w.Code != 200 || !strings.Contains(w.Body.String(), "2026"+inProgressMark+"</a>") {
 		t.Fatal("partial year link missing")
 	}
 }
+
+// inProgressMark is the partial-clock marker rendered for a year in progress (ISSUE-284).
+const inProgressMark = "<span class=\"rewind-in-progress\" title=\"So far\"\n      aria-label=\"So far\">◔</span>"
