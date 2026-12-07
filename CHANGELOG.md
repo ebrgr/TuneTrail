@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.0.155] - 2026-12-07
+
 - The image page used without JavaScript now lays out the artwork upload in the same single column as the dialog, with a Cancel button that returns to the item and no drag hint, which cannot work there (ISSUE-152).
 
 ## [0.0.154] - 2026-12-07
