@@ -406,7 +406,7 @@ does not turn an identical retry into a conflicting submission. The legacy
 `client` field, generated health grouping, daily counts, and database schema
 remain unchanged.
 
-## First listens in Rewind
+## Discoveries in Rewind
 
 Monthly and yearly Rewind show the number and percentage of artists, known
 releases and recordings first heard in that profile’s history. Each category

@@ -70,8 +70,8 @@
 
 /* Discovery categories remain readable independently of missing release metadata. */
 .rewind-discoveries { border-top:1px solid var(--color-border); padding-top:20px; font-size:14px; }
-.rewind-discoveries h2 { font-size:16px; font-weight:500; margin-bottom:var(--space-3); }
-.rewind-discoveries > p { color:var(--color-fg-secondary); margin-bottom:var(--space-4); }
+/* The heading stands alone, so it keeps extra room above the categories. */
+.rewind-discoveries h2 { font-size:16px; font-weight:500; margin-bottom:var(--space-5); }
 .rewind-discovery-grid h3 { font-size:12px; font-weight:500; margin-bottom:var(--space-2); }
 .rewind-discovery-grid a { color:var(--color-fg); text-decoration:underline; text-underline-offset:3px; }
 .rewind-discovery-grid a:focus-visible { outline:2px solid var(--color-fg); outline-offset:3px; }

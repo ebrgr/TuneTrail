@@ -1142,8 +1142,7 @@
   "admin.review.split_remaining": "Profiles with listens of the tracks that keep the recording",
   "admin.message.this_musicbrainz_id_already_belongs_to_another_recording": "This MusicBrainz ID already belongs to another recording. Review a merge into it instead.",
   "admin.message.this_recording_is_shared_separate_this_track_first": "This recording is shared with other tracks. Separate this track first.",
-  "rewind.first_listens": "First listens",
-  "rewind.discovery_explanation": "First listens in this profile’s history. Items with undated listens are excluded from period discoveries.",
+  "rewind.first_listens": "Discoveries",
   "rewind.of": "of",
   "rewind.discovery_leader": "Most played discovery",
   "rewind.no_data": "No data"

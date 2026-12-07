@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- Monthly and yearly Rewind show first-listen proportions and their most played discoveries, keep categories visible without albums, and exclude undated events consistently (ISSUE-261).
+- Monthly and yearly Rewind add a Discoveries section with first-listen proportions and the most played discovery of each kind, with its cover, keep categories visible without albums, and exclude undated events consistently (ISSUE-261).
 
 ## [0.0.152] - 2026-12-07
 

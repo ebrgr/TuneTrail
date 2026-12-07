@@ -316,10 +316,10 @@ func TestRewindMissingAlbum261(t *testing.T) {
 		if strings.Contains(body, "Not enough data") || strings.Contains(body, "<script> & discovery") {
 			t.Fatal("missing release hid report or escaped title was lost")
 		}
-		if lang == "pt-BR" && (!strings.Contains(body, "Primeiras reproduções") || !strings.Contains(body, "Sem dados") || !strings.Contains(body, "100,0%")) {
+		if lang == "pt-BR" && (!strings.Contains(body, ">Descobertas</h2>") || !strings.Contains(body, "Sem dados") || !strings.Contains(body, "100,0%")) {
 			t.Fatal("missing Portuguese discoveries")
 		}
-		if lang == "en" && (!strings.Contains(body, "First listens") || !strings.Contains(body, "No data") || !strings.Contains(body, "100.0%")) {
+		if lang == "en" && (!strings.Contains(body, ">Discoveries</h2>") || !strings.Contains(body, "No data") || !strings.Contains(body, "100.0%")) {
 			t.Fatal("missing English discoveries")
 		}
 	}
