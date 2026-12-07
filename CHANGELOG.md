@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.0.144] - 2026-12-06
+
 - Home and Rewind reuse historical statistics and avoid repeated history scans for faster loading (ISSUE-177).
 
 ## [0.0.143] - 2026-12-06
