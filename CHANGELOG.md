@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.141] - 2026-12-06
+
 - A new listen whose artist, album or track differs from an existing entry only by letter case (Unicode-aware, accents kept) joins that entry when it is the only match and no MusicBrainz ID contradicts it; several matches go to identity review. The catalog keeps its first spelling and the receipt records `case_fold_match` with rule `casefold-v1` (ISSUE-136).
 
 ## [0.140] - 2026-12-06
