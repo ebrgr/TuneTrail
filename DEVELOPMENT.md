@@ -16,7 +16,7 @@ make build       # binário ./tunetrail com templates e assets incorporados
 make multiuser.check  # só a jornada multiusuário (também incluída em make e2e)
 ```
 
-A raiz permite selecionar um perfil, `/<slug>` abre sua página e `/admin` acessa a administração. O `.env` é carregado pelo Makefile e pela configuração do VS Code, não por `go run` diretamente. Dados locais ficam em `.local/koito`; não os use para testes destrutivos. Consulte `docs/src/content/docs/guides` para importação e configuração.
+A raiz permite selecionar um perfil, `/<slug>` abre sua página e `/admin` acessa a administração. O `.env` é carregado pelo Makefile e pela configuração do VS Code, não por `go run` diretamente. Dados locais ficam em `.local/tunetrail` (configurado em `TUNETRAIL_CONFIG_DIR`); não os use para testes destrutivos. Consulte `docs/src/content/docs/guides` para importação e configuração.
 
 O React foi removido. `KOITO_WEB_UI` pode ser omitida ou definida como `go`; o antigo valor `react` impede a inicialização com mensagem explícita. Para voltar a uma versão antiga é necessário planejar separadamente a compatibilidade do banco e dos dados posteriores ao backup.
 
