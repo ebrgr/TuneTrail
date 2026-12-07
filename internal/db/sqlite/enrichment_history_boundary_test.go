@@ -278,16 +278,14 @@ func assertHistoricalBoundaryClean(t *testing.T, s *Sqlite) {
 }
 
 // TestHistoricalBoundaryDeletion covers tuple and event deletion, personal history, catalog delete
-// confirmations, whole-database purge and profile removal, preserving other profiles when scoped.
+// operations, whole-database purge and profile removal, preserving other profiles when scoped.
 func TestHistoricalBoundaryDeletion(t *testing.T) {
-	for _, kind := range []string{"listen-tuple", "listen-event", "profile-history", "global-history", "catalog-track", "catalog-album", "catalog-artist", "catalog-confirmation", "profile-account"} {
+	for _, kind := range []string{"listen-tuple", "listen-event", "profile-history", "global-history", "catalog-track", "catalog-album", "catalog-artist", "profile-account"} {
 		t.Run(kind, func(t *testing.T) {
 			s := convertedOccurrenceFixture(t)
 			personal, err := s.PreviewProfileDelete(t.Context(), 1, "track", 1)
 			require.NoError(t, err)
 			require.EqualValues(t, 2, personal.Count)
-			catalog, err := s.PreviewCatalogMutation(t.Context(), db.CatalogPlan{Action: "delete", Kind: "track", From: 1})
-			require.NoError(t, err)
 			boundaryHistory(t, s)
 			execSQL(t, s, `INSERT INTO enrichment_provider_runs(receipt_id,provider,chain,state,finished_at) SELECT receipt_id,'history-fixture','identity','failed',1 FROM enrichment_jobs`)
 			var first, last string
@@ -319,11 +317,6 @@ func TestHistoricalBoundaryDeletion(t *testing.T) {
 				require.NoError(t, s.DeleteAlbum(t.Context(), 1))
 			case "catalog-artist":
 				require.NoError(t, s.DeleteArtist(t.Context(), 1))
-			case "catalog-confirmation":
-				plan, err := s.PreviewCatalogMutation(t.Context(), db.CatalogPlan{Action: "delete", Kind: "track", From: 1})
-				require.NoError(t, err)
-				require.Equal(t, catalog, plan, "synthetic checkpoints do not change catalog-delete counts or confirmation")
-				require.NoError(t, s.ApplyCatalogMutation(t.Context(), catalog))
 			case "profile-account":
 				require.NoError(t, s.DeleteListeningProfile(t.Context(), 2, "Two", 1))
 			}

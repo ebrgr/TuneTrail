@@ -249,11 +249,8 @@ func TestArtistOccurrenceMutations(t *testing.T) {
 	t.Run("catalog delete", func(t *testing.T) {
 		s := artistOccurrenceFixture(t)
 		ctx := t.Context()
-		p, err := s.PreviewCatalogMutation(ctx, db.CatalogPlan{Action: "delete", Kind: "artist", From: 1})
-		require.NoError(t, err)
-		require.EqualValues(t, 2, p.SourceListens)
-		require.EqualValues(t, 1, p.RemovedListens)
-		require.NoError(t, s.ApplyCatalogMutation(ctx, p))
+		// Direct artist deletion preserves standalone credits as unresolved names.
+		require.NoError(t, s.DeleteArtist(ctx, 1))
 		track, err := s.GetTrack(db.WithProfile(ctx, 1), db.GetTrackOpts{ID: 3})
 		require.NoError(t, err)
 		require.Equal(t, []models.SimpleArtist{{Name: "One"}}, track.Artists)
@@ -261,7 +258,7 @@ func TestArtistOccurrenceMutations(t *testing.T) {
 	t.Run("track preview credits", func(t *testing.T) {
 		s := artistOccurrenceFixture(t)
 		execSQL(t, s, `INSERT INTO occurrence_credits(occurrence_id,position,name) VALUES(3,1,'Guest');`)
-		p, err := s.PreviewCatalogMutation(t.Context(), db.CatalogPlan{Action: "delete", Kind: "track", From: 3})
+		p, err := s.PreviewCatalogMutation(t.Context(), db.CatalogPlan{Action: "merge", Kind: "track", From: 3, To: 2})
 		require.NoError(t, err)
 		require.Len(t, p.SourceArtists, 2)
 		require.Equal(t, "One", p.SourceArtists[0].Name)

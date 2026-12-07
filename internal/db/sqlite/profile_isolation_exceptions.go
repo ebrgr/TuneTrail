@@ -96,12 +96,6 @@ var profileIsolationExceptions = []profileIsolationException{
 		stmt:   `SELECT COUNT(*) FROM listens WHERE track_id IN (SELECT track_id FROM artist_tracks WHERE artist_id=? UNION SELECT occurrence_id FROM occurrence_credits WHERE artist_id=? UNION SELECT id FROM tracks WHERE release_id IN (SELECT release_id FROM artist_releases WHERE artist_id=?))`,
 		reason: "mutation planning counts listens across every profile to size the impact of a catalog merge before it runs",
 	},
-	{
-		file:   "internal/db/sqlite/mutation_plan.go",
-		table:  "listens",
-		stmt:   `SELECT COUNT(*) FROM listens WHERE track_id IN (SELECT id FROM tracks WHERE release_id IN (SELECT ar.release_id FROM artist_releases ar WHERE ar.artist_id=? AND NOT EXISTS (SELECT 1 FROM artist_releases other WHERE other.release_id=ar.release_id AND other.artist_id<>?)))`,
-		reason: "mutation planning counts listens across every profile to size the impact of a catalog merge before it runs",
-	},
 
 	// Administration: root-only global operations.
 	{

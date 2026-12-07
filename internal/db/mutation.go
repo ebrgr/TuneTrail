@@ -9,17 +9,16 @@ type CatalogPlan struct {
 	// ClearSourceMBID clears a standalone source occurrence's MBID before a track merge (ISSUE-243).
 	ClearSourceMBID bool
 	// ClearDestinationMBID applies the same cleanup to a standalone merge destination.
-	ClearDestinationMBID                                                                       bool
-	SourceName, DestinationName, SourceImage, DestinationImage                                 string
-	SourceTracks, SourceAlbums, SourceListens, RemovedTracks, RemovedListens, DuplicateListens int64
-	DestinationProfiles                                                                        []CatalogImpactProfile
-	Profiles                                                                                   []CatalogImpactProfile
-	SourceMBID, DestinationMBID                                                                string
-	SourceAliases, DestinationAliases                                                          []string
-	SourceArtists, DestinationArtists                                                          []CatalogImpactArtist
-	RemovedAlbums                                                                              int64
-	AffectedTrackIDs                                                                           []int32
-	Fingerprint                                                                                string
+	ClearDestinationMBID                                        bool
+	SourceName, DestinationName, SourceImage, DestinationImage  string
+	SourceTracks, SourceAlbums, SourceListens, DuplicateListens int64
+	DestinationProfiles                                         []CatalogImpactProfile
+	Profiles                                                    []CatalogImpactProfile
+	SourceMBID, DestinationMBID                                 string
+	SourceAliases, DestinationAliases                           []string
+	SourceArtists, DestinationArtists                           []CatalogImpactArtist
+	AffectedTrackIDs                                            []int32
+	Fingerprint                                                 string
 }
 type CatalogImpactProfile struct {
 	ID      int32

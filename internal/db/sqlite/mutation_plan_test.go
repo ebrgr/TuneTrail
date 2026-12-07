@@ -35,19 +35,17 @@ func TestCatalogPlanStaleAndScopedMerge(t *testing.T) {
 		})
 	}
 }
-func TestPlanAccountsForArtistAlbumTrigger(t *testing.T) {
+func TestDirectDeleteAccountsForArtistAlbumTrigger(t *testing.T) {
 	s := mergeFixture(t)
 	ctx := context.Background()
 	require.NoError(t, s.Exec(`INSERT INTO artist_tracks(artist_id,track_id,is_primary) VALUES(2,1,0)`))
-	plan, err := s.PreviewCatalogMutation(ctx, db.CatalogPlan{Action: "delete", Kind: "artist", From: 1})
-	require.NoError(t, err)
-	require.EqualValues(t, 1, plan.RemovedTracks)
-	require.EqualValues(t, 2, plan.RemovedListens)
-	require.Len(t, plan.Profiles, 2)
-	require.NoError(t, s.ApplyCatalogMutation(ctx, plan))
+	// Direct deletion still follows the album cascade outside reviewed plans.
+	require.NoError(t, s.DeleteArtist(ctx, 1))
 	require.Zero(t, scalar(t, s, `SELECT COUNT(*) FROM tracks WHERE id=1`))
 	require.Equal(t, 1, scalar(t, s, `SELECT COUNT(*) FROM tracks WHERE id=2`))
 }
+
+// TestPlanRollbackAndIntegrity separates invalid IDs from unsupported actions.
 func TestPlanRollbackAndIntegrity(t *testing.T) {
 	s := mergeFixture(t)
 	ctx := context.Background()
@@ -57,7 +55,7 @@ func TestPlanRollbackAndIntegrity(t *testing.T) {
 	require.NoError(t, s.Exec(`CREATE TRIGGER fail_confirmed_merge BEFORE UPDATE OF recording_id ON occurrences BEGIN SELECT RAISE(ABORT,'injected'); END`))
 	require.Error(t, s.ApplyCatalogMutation(ctx, plan))
 	require.Equal(t, before, mergeSnapshot(t, s))
-	for _, p := range []db.CatalogPlan{{Action: "merge", Kind: "track", From: 1, To: 1}, {Action: "merge", Kind: "album", From: 1, To: 999}, {Action: "delete", Kind: "artist", From: -1}} {
+	for _, p := range []db.CatalogPlan{{Action: "merge", Kind: "track", From: 1, To: 1}, {Action: "merge", Kind: "album", From: 1, To: 999}, {Action: "merge", Kind: "artist", From: -1, To: 2}} {
 		_, err = s.PreviewCatalogMutation(ctx, p)
 		require.Error(t, err)
 	}
@@ -95,13 +93,12 @@ func TestArtistAlbumOnlyRelationIncludesAffectedListeners(t *testing.T) {
 	require.NoError(t, s.Exec(`INSERT INTO artist_releases(artist_id,release_id,is_primary) VALUES(2,1,0)`))
 	require.NoError(t, s.Exec(`DELETE FROM artist_tracks WHERE artist_id=1 AND track_id=1`))
 	require.NoError(t, s.Exec(`INSERT INTO artist_tracks(artist_id,track_id,is_primary) VALUES(2,1,1)`))
-	plan, err := s.PreviewCatalogMutation(ctx, db.CatalogPlan{Action: "delete", Kind: "artist", From: 1})
+	// Album-only relationships must remain visible on both sides of a merge.
+	plan, err := s.PreviewCatalogMutation(ctx, db.CatalogPlan{Action: "merge", Kind: "artist", From: 1, To: 2})
 	require.NoError(t, err)
 	require.EqualValues(t, 1, plan.SourceTracks)
 	require.EqualValues(t, 2, plan.SourceListens)
 	require.Len(t, plan.Profiles, 2)
-	require.Zero(t, plan.RemovedTracks)
-	require.Zero(t, plan.RemovedListens)
 	merge, err := s.PreviewCatalogMutation(ctx, db.CatalogPlan{Action: "merge", Kind: "artist", From: 2, To: 1})
 	require.NoError(t, err)
 	require.Len(t, merge.DestinationProfiles, 2)
@@ -123,6 +120,28 @@ func TestCatalogMergeBothDirectionsPerProfile(t *testing.T) {
 			for _, p := range []int{1, 2} {
 				require.Equal(t, 1, scalar(t, s, `SELECT COUNT(*) FROM listens WHERE profile_id=? AND track_id=?`, p, ids[1]))
 			}
+		})
+	}
+}
+
+// TestCatalogDeletePlanRejected preserves every catalog row and both personal histories.
+func TestCatalogDeletePlanRejected(t *testing.T) {
+	for _, kind := range []string{"artist", "album", "track"} {
+		t.Run(kind, func(t *testing.T) {
+			s := mergeFixture(t)
+			before := mergeSnapshot(t, s)
+			p := db.CatalogPlan{Action: "delete", Kind: kind, From: 1}
+			_, err := s.PreviewCatalogMutation(t.Context(), p)
+			require.ErrorIs(t, err, db.ErrInvalidInput)
+			// Even an internally retained plan with a matching fingerprint cannot execute.
+			tx, err := s.db.BeginTx(t.Context(), nil)
+			require.NoError(t, err)
+			p.Fingerprint, err = catalogFingerprint(t.Context(), tx, p)
+			require.NoError(t, err)
+			require.NoError(t, tx.Rollback())
+			require.ErrorIs(t, s.ApplyCatalogMutation(t.Context(), p), db.ErrInvalidInput)
+			require.Equal(t, before, mergeSnapshot(t, s))
+			assertForeignKeys(t, s)
 		})
 	}
 }

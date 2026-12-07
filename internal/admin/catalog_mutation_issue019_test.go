@@ -40,7 +40,7 @@ func TestCatalogMutationKeepsNewPlayback(t *testing.T) {
 	for _, replacement := range []int32{7, 8} {
 		memkv.Store.Set("now-playing:19001", listening.NowPlayingEntry{TrackID: 7})
 		memkv.Store.Set("now-playing:19002", listening.NowPlayingEntry{TrackID: 9})
-		plan := db.CatalogPlan{Kind: "track", Action: "delete", AffectedTrackIDs: []int32{7}}
+		plan := db.CatalogPlan{Kind: "track", Action: "merge", From: 7, To: 8, AffectedTrackIDs: []int32{7}}
 		require.NoError(t, ApplyCatalogMutation(context.Background(), cacheMutationStore{replacement}, &models.User{ID: 1, Status: "active", Role: models.UserRoleAdmin, SessionID: uuid.New()}, plan))
 		first, ok := memkv.Store.Get("now-playing:19001")
 		require.True(t, ok)

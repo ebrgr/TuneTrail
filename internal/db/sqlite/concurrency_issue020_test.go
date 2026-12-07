@@ -36,15 +36,17 @@ func TestIngestBetweenReviewAndConfirmKeepsBothProfilesAndRejectsStalePlan(t *te
 	assertForeignKeys(t, s)
 }
 
-// TestIngestBetweenDeleteReviewAndConfirmRejectsStalePlan protects the new listen.
+// TestIngestBetweenDeleteReviewAndConfirmRejectsStalePlan protects personal deletion and the other profile.
 func TestIngestBetweenDeleteReviewAndConfirmRejectsStalePlan(t *testing.T) {
 	s := mergeFixture(t)
 	ctx := context.Background()
-	plan, err := s.PreviewCatalogMutation(ctx, db.CatalogPlan{Action: "delete", Kind: "track", From: 1})
+	plan, err := s.PreviewProfileDelete(ctx, 1, "track", 1)
 	require.NoError(t, err)
 	_, err = s.SaveManualListen(ctx, db.SaveListenOpts{ProfileID: 1, TrackID: 1, Time: time.Unix(999999, 0)})
 	require.NoError(t, err)
-	require.ErrorIs(t, s.ApplyCatalogMutation(ctx, plan), db.ErrConflict)
+	_, err = s.ApplyProfileDelete(ctx, plan)
+	require.ErrorIs(t, err, db.ErrConflict)
+	require.Equal(t, 1, scalar(t, s, `SELECT COUNT(*) FROM listens WHERE profile_id=2 AND track_id=1`))
 	require.Equal(t, 1, scalar(t, s, `SELECT COUNT(*) FROM listens WHERE profile_id=1 AND track_id=1 AND listened_at=999999`))
 	require.Equal(t, 1, scalar(t, s, `SELECT COUNT(*) FROM tracks WHERE id=1`))
 	assertForeignKeys(t, s)

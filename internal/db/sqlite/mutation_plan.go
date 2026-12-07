@@ -79,9 +79,8 @@ func catalogFingerprint(ctx context.Context, tx *sql.Tx, p db.CatalogPlan) (stri
 
 // planCatalogIn probes source/destination credits directly before counting shared catalog impact.
 func planCatalogIn(ctx context.Context, tx *sql.Tx, p db.CatalogPlan) (db.CatalogPlan, error) {
-	// ISSUE-243 adds "split" (one standalone occurrence leaves a shared recording) and a track merge
-	// that first clears the standalone side's MBID.
-	if p.From <= 0 || (p.Action != "delete" && p.Action != "merge" && p.Action != "split") || (p.Action == "delete" && (p.To != 0 || p.ReplaceImage)) || (p.Action == "merge" && (p.To <= 0 || p.From == p.To)) ||
+	// Only merge and split can be reviewed; legacy global deletes are rejected before any lookup.
+	if p.From <= 0 || (p.Action != "merge" && p.Action != "split") || (p.Action == "merge" && (p.To <= 0 || p.From == p.To)) ||
 		(p.Action == "split" && (p.Kind != "track" || p.To != 0 || p.ReplaceImage)) || ((p.ClearSourceMBID || p.ClearDestinationMBID) && (p.Kind != "track" || p.Action != "merge")) || (p.ClearSourceMBID && p.ClearDestinationMBID) {
 		return p, db.ErrInvalidInput
 	}
@@ -222,8 +221,7 @@ func planCatalogIn(ctx context.Context, tx *sql.Tx, p db.CatalogPlan) (db.Catalo
 		}
 	}
 
-	// Source-linked tracks determine affected personal histories; deletion of an artist
-	// additionally includes albums removed by the existing last-artist trigger.
+	// Source-linked tracks determine the personal histories affected by merge or split.
 	var tracks string
 	var args []any
 	switch p.Kind {
@@ -342,30 +340,6 @@ func planCatalogIn(ctx context.Context, tx *sql.Tx, p db.CatalogPlan) (db.Catalo
 		}
 		destRows.Close()
 	}
-	if p.Action == "delete" {
-		if p.Kind == "artist" {
-			p.RemovedAlbums, err = count(`SELECT COUNT(*) FROM artist_releases ar WHERE ar.artist_id=? AND NOT EXISTS (SELECT 1 FROM artist_releases other WHERE other.release_id=ar.release_id AND other.artist_id<>?)`, p.From, p.From)
-		} else if p.Kind == "album" {
-			p.RemovedAlbums = 1
-		}
-		if err != nil {
-			return p, err
-		}
-		removed := tracks
-		removedArgs := args
-		if p.Kind == "artist" {
-			removed = `SELECT id FROM tracks WHERE release_id IN (SELECT ar.release_id FROM artist_releases ar WHERE ar.artist_id=? AND NOT EXISTS (SELECT 1 FROM artist_releases other WHERE other.release_id=ar.release_id AND other.artist_id<>?))`
-			removedArgs = []any{p.From, p.From}
-		}
-		p.RemovedTracks, err = count(`SELECT COUNT(*) FROM (`+removed+`)`, removedArgs...)
-		if err != nil {
-			return p, err
-		}
-		p.RemovedListens, err = count(`SELECT COUNT(*) FROM listens WHERE track_id IN (`+removed+`)`, removedArgs...)
-		if err != nil {
-			return p, err
-		}
-	}
 	p.Fingerprint, err = catalogFingerprint(ctx, tx, p)
 	return p, err
 }
@@ -444,30 +418,10 @@ func (s *Sqlite) ApplyCatalogMutation(ctx context.Context, p db.CatalogPlan) err
 			err = s.forgetOccurrenceAnswers(ctx, tx, int64(p.From), p.SourceMBID)
 		}
 	} else {
-		table := map[string]string{"artist": "artists", "album": "releases", "track": "tracks"}[p.Kind]
-		var result sql.Result
-		// Track deletion follows the occurrence bridge and handles standalone entries.
-		if p.Kind == "track" {
-			result, err = deleteOccurrenceIn(ctx, tx, p.From)
-		} else {
-			result, err = tx.ExecContext(ctx, `DELETE FROM `+table+` WHERE id=?`, p.From)
-		}
-		if err == nil {
-			var n int64
-			n, err = result.RowsAffected()
-			if err == nil && n != 1 {
-				err = db.ErrConflict
-			}
-		}
+		return db.ErrInvalidInput
 	}
 	if err != nil {
 		return staleWriteConflict(fmt.Errorf("catalog operation: %w", err))
-	}
-	// Confirmed deletes use the same historical-identity cleanup as direct catalog deletion.
-	if p.Action == "delete" {
-		if err := deleteHistoricalIntegrations(ctx, tx, 0); err != nil {
-			return staleWriteConflict(err)
-		}
 	}
 	return staleWriteConflict(tx.Commit())
 }

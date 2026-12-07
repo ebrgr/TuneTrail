@@ -86,14 +86,10 @@ func TestArtistOccurrenceMeasurements(t *testing.T) {
 			return e
 		},
 		"profile_track_delete_preview": func() error { _, e := s.PreviewProfileDelete(ctx, 1, "track", 1); return e },
-		"catalog_track_preview": func() error {
-			_, e := s.PreviewCatalogMutation(ctx, db.CatalogPlan{Action: "delete", Kind: "track", From: 10922})
-			return e
-		},
-		"artist_page":    func() error { _, e := s.GetArtist(ctx, db.GetArtistOpts{ID: 1}); return e },
-		"artist_ranking": func() error { _, e := s.GetTopArtistsPaginated(ctx, opts); return e },
-		"artist_count":   func() error { _, e := s.CountArtists(ctx, all); return e },
-		"artist_new":     func() error { _, e := s.CountNewArtists(ctx, all); return e },
+		"artist_page":                  func() error { _, e := s.GetArtist(ctx, db.GetArtistOpts{ID: 1}); return e },
+		"artist_ranking":               func() error { _, e := s.GetTopArtistsPaginated(ctx, opts); return e },
+		"artist_count":                 func() error { _, e := s.CountArtists(ctx, all); return e },
+		"artist_new":                   func() error { _, e := s.CountNewArtists(ctx, all); return e },
 		"artist_listens": func() error {
 			_, e := s.CountListensToItem(ctx, db.TimeListenedOpts{ArtistID: 1, Timeframe: all})
 			return e
@@ -115,10 +111,6 @@ func TestArtistOccurrenceMeasurements(t *testing.T) {
 		"track_artists":          func() error { _, e := s.GetArtistsForTrack(ctx, 10922); return e },
 		"track_page":             func() error { _, e := s.GetTrack(ctx, db.GetTrackOpts{ID: 10922}); return e },
 		"profile_delete_preview": func() error { _, e := s.PreviewProfileDelete(ctx, 1, "artist", 1); return e },
-		"catalog_delete_preview": func() error {
-			_, e := s.PreviewCatalogMutation(ctx, db.CatalogPlan{Action: "delete", Kind: "artist", From: 1})
-			return e
-		},
 		"catalog_merge_preview": func() error {
 			_, e := s.PreviewCatalogMutation(ctx, db.CatalogPlan{Action: "merge", Kind: "artist", From: 1, To: 2})
 			return e
