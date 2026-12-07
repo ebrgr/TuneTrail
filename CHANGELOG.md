@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.0.146] - 2026-12-07
+
 - Rewind year list: uppercase Years heading aligned with the monthly year, equal-size year boxes, and a partial-clock mark (◔) instead of "So far" for the year in progress (ISSUE-284).
 
 ## [0.0.145] - 2026-12-06
