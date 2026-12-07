@@ -65,6 +65,12 @@
           "The source track's MusicBrainz ID is cleared first, so it can join the recording that owns the corrected ID."
         ))}}
       {{- end}}
+      {{- if .Plan.ClearDestinationMBID}}
+        {{template "admin/message" (msg "warning" "" (tr
+          "admin.review.clear_destination_mbid"
+          "The destination track's MusicBrainz ID is cleared first. The source recording's ID is preserved; both occurrences keep their releases and listens."
+        ))}}
+      {{- end}}
     {{- else}}
       {{template "admin/message" (msg "warning" "" (tr
         "admin.text.this_changes_the_shared_catalog_for_all_profiles_this_action_cannot_be_undone"

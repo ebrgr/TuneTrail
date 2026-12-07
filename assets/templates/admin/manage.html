@@ -571,10 +571,22 @@
     <ul>
       {{range .MergeCandidates}}
         <li><a class="manage-result"
-          aria-label="{{trn "admin.manage.review_merge" "Review merge into {{.Name}} (ID {{.ID}})" "Name" .Name "ID" .ID}}"
-          href="/{{$.Profile.Slug}}/manage/{{$.Kind}}/{{$.ID}}/review?action=merge&amp;to={{.ID}}">
+          aria-label="{{trn
+            "admin.manage.review_merge"
+            "Review merge into {{.Name}} (ID {{.ID}})"
+            "Name" .Name "ID" .ID
+          }}{{if .Standalone}} · {{tr "ranking.unknown_release" "Unknown release"}}{{end}}
+          {{- if .ClearMBID}} · {{tr
+            "admin.merge.review_clear_mbid"
+            "Review clearing the standalone track’s MusicBrainz ID before merging"
+          }}{{end}}"
+          href="/{{$.Profile.Slug}}/manage/{{$.Kind}}/{{$.ID}}/review?action=merge&amp;to={{.ID}}{{if .ClearMBID}}&amp;clear_mbid={{.ClearMBID}}{{end}}">
           {{if .Image}}<img src="{{.Image}}" alt="" width="64" height="64" loading="lazy">{{end}}
-          <span><strong>{{.Name}}</strong>{{if .Artists}}<small>{{range $i,$artist:=.Artists}}{{if $i}}, {{end}}{{$artist.Name}}{{end}}</small>{{end}}</span>
+          <span><strong>{{.Name}}</strong>
+            {{if .Standalone}}<small>{{tr "ranking.unknown_release" "Unknown release"}}</small>{{end}}
+            {{if .ClearMBID}}<small>{{tr "admin.merge.review_clear_mbid" "Review clearing the standalone track’s MusicBrainz ID before merging"}}</small>{{end}}
+            {{if .Artists}}<small>{{range $i,$artist:=.Artists}}{{if $i}}, {{end}}{{$artist.Name}}{{end}}</small>{{end}}
+          </span>
           <small>{{trn "admin.merge.result_id" "ID {{.ID}} · Review impact" "ID" .ID}}</small>
         </a></li>
       {{else}}

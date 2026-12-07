@@ -80,11 +80,13 @@ func (h *Handler) reviewCatalog(w http.ResponseWriter, r *http.Request, identity
 		request.ReplaceImage = replace == "1"
 		// ISSUE-243: a corrected MBID owned by another recording is merged after clearing this one.
 		clear := q.Get("clear_mbid")
-		if clear != "" && clear != "1" {
+		if clear != "" && clear != "1" && clear != "destination" {
 			h.fail(w, db.ErrInvalidInput)
 			return
 		}
 		request.ClearSourceMBID = clear == "1"
+		// Destination cleanup preserves an album-to-standalone review direction.
+		request.ClearDestinationMBID = clear == "destination"
 	} else if request.Action == "split" && !q.Has("to") && !q.Has("reverse") && !q.Has("replace_image") && !q.Has("clear_mbid") {
 		// ISSUE-243: one standalone occurrence leaves its shared recording.
 	} else {

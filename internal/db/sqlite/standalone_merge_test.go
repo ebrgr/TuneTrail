@@ -1,0 +1,104 @@
+package sqlite
+
+import (
+	"testing"
+
+	"github.com/ebrgr/TuneTrail/internal/db"
+	"github.com/stretchr/testify/require"
+)
+
+// TestStandaloneMerge244 covers discovery, both directions and cleanup without changing releases.
+func TestStandaloneMerge244(t *testing.T) {
+	for _, reverse := range []bool{false, true} {
+		for _, identified := range []bool{false, true} {
+			name := "album-to-standalone"
+			if reverse {
+				name = "standalone-to-album"
+			}
+			if identified {
+				name += "-two-mbids"
+			}
+			t.Run(name, func(t *testing.T) {
+				s := mergeFixture(t)
+				ctx := db.WithProfile(t.Context(), 1)
+				execSQL(t, s, `INSERT INTO recordings(id) VALUES(90);
+                    INSERT INTO occurrences(id,recording_id,presented_title) VALUES(90,90,'One');
+                    INSERT INTO occurrence_credits VALUES(90,0,'One',1);
+                    INSERT INTO listens(profile_id,track_id,listened_at) VALUES(1,90,101),(2,90,102)`)
+				if identified {
+					execSQL(t, s, `UPDATE recordings SET musicbrainz_id='fa000000-0000-4000-8000-000000000001' WHERE id=(SELECT recording_id FROM occurrences WHERE id=1);
+                        UPDATE recordings SET musicbrainz_id='fa000000-0000-4000-8000-000000000002' WHERE id=90`)
+				}
+				found, err := s.SearchTracks(ctx, "One")
+				require.NoError(t, err)
+				require.Len(t, found, 2)
+				require.EqualValues(t, 90, found[1].ID)
+				require.Zero(t, found[1].AlbumID)
+				require.NotEmpty(t, found[1].Artists)
+				from, to := int32(1), int32(90)
+				if reverse {
+					from, to = to, from
+				}
+				original := recordingOf(t, s, 90)
+				request := db.CatalogPlan{Action: "merge", Kind: "track", From: from, To: to,
+					ClearSourceMBID: identified && reverse, ClearDestinationMBID: identified && !reverse}
+				plan, err := s.PreviewCatalogMutation(t.Context(), request)
+				require.NoError(t, err)
+				require.NoError(t, s.ApplyCatalogMutation(t.Context(), plan))
+				require.Equal(t, recordingOf(t, s, 1), recordingOf(t, s, 90))
+				require.Equal(t, 6, scalar(t, s, `SELECT count(*) FROM listens`))
+				require.Equal(t, 1, scalar(t, s, `SELECT count(*) FROM occurrences WHERE id=90 AND release_id IS NULL`))
+				ranking, err := s.GetTopTracksPaginated(ctx, db.GetItemsOpts{Page: 1, Limit: 20, Timeframe: db.Timeframe{Period: db.PeriodAllTime}})
+				require.NoError(t, err)
+				require.Len(t, ranking.Items, 2)
+				require.EqualValues(t, 2, ranking.Items[0].Item.ListenCount)
+				require.NotEmpty(t, ranking.Items[0].Item.Artists)
+				require.ErrorIs(t, s.ApplyCatalogMutation(t.Context(), plan), db.ErrConflict)
+				require.NoError(t, s.UndoTrackMerge(t.Context(), from, to))
+				require.Equal(t, original, recordingOf(t, s, 90))
+				require.NotEqual(t, recordingOf(t, s, 1), recordingOf(t, s, 90))
+				if identified {
+					require.Equal(t, 0, scalar(t, s, `SELECT count(*) FROM recordings WHERE musicbrainz_id='fa000000-0000-4000-8000-000000000002'`))
+				}
+				// Profile-scoped discovery cannot expose a standalone occurrence heard only elsewhere.
+				execSQL(t, s, `DELETE FROM listens WHERE profile_id=1 AND track_id=90`)
+				found, err = s.SearchTracks(ctx, "One")
+				require.NoError(t, err)
+				require.Len(t, found, 1)
+			})
+		}
+	}
+}
+
+// TestSharedStandaloneDestination244 leaves siblings and their declared ID out of destination cleanup.
+func TestSharedStandaloneDestination244(t *testing.T) {
+	s := convertedOccurrenceFixture(t)
+	ctx := t.Context()
+	wrong := "fa000000-0000-4000-8000-0000000000aa"
+	song := standaloneOccurrence(t, s, "Song", wrong, 500, "song")
+	sibling := standaloneOccurrence(t, s, "Other song", wrong, 501, "sibling")
+	client, item := provenRelease("Song")
+	receipt := admitOccurrenceFixture(t, s, item, 502, "album")
+	resolveOccurrenceFixture(t, s, client)
+	album := int32(scalar(t, s, `SELECT occurrence_id FROM ingest_events WHERE receipt_id=?`, receipt))
+	original := recordingOf(t, s, song)
+	require.Equal(t, original, recordingOf(t, s, sibling))
+	request := db.CatalogPlan{Action: "merge", Kind: "track", From: album, To: int32(song), ClearDestinationMBID: true}
+	plan, err := s.PreviewCatalogMutation(ctx, request)
+	require.NoError(t, err)
+	// A caller cannot toggle the side to clear on an already reviewed plan.
+	tampered := plan
+	tampered.ClearDestinationMBID = false
+	require.ErrorIs(t, s.ApplyCatalogMutation(ctx, tampered), db.ErrConflict)
+	require.NoError(t, s.ApplyCatalogMutation(ctx, plan))
+	require.Equal(t, recordingOf(t, s, int64(album)), recordingOf(t, s, song))
+	require.Equal(t, original, recordingOf(t, s, sibling))
+	require.Equal(t, 1, scalar(t, s, `SELECT count(*) FROM recordings WHERE id=? AND musicbrainz_id=?`, original, wrong))
+	require.NoError(t, s.UndoTrackMerge(ctx, album, int32(song)))
+	require.NotEqual(t, original, recordingOf(t, s, song), "undo keeps the explicit separation and MBID cleanup")
+	require.Equal(t, 1, scalar(t, s, `SELECT count(*) FROM recordings WHERE id=? AND musicbrainz_id IS NULL`, recordingOf(t, s, song)))
+	require.Equal(t, original, recordingOf(t, s, sibling))
+	require.Equal(t, 1, scalar(t, s, `SELECT count(*) FROM ingest_events e JOIN occurrences o ON o.id=e.occurrence_id WHERE o.id=? AND e.recording_id=o.recording_id`, song))
+	_, err = s.PreviewCatalogMutation(ctx, db.CatalogPlan{Action: "merge", Kind: "track", From: int32(song), To: album, ClearDestinationMBID: true})
+	require.ErrorIs(t, err, db.ErrInvalidInput, "cleanup cannot clear an album's recording")
+}

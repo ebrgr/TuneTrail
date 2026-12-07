@@ -20,7 +20,8 @@ import (
 func catalogFingerprint(ctx context.Context, tx *sql.Tx, p db.CatalogPlan) (string, error) {
 	h := sha256.New()
 	enc := json.NewEncoder(h)
-	if err := enc.Encode([]any{p.Action, p.Kind, p.From, p.To, p.ReplaceImage, p.ClearSourceMBID}); err != nil {
+	// The cleanup side is part of the reviewed operation, not an editable confirmation field.
+	if err := enc.Encode([]any{p.Action, p.Kind, p.From, p.To, p.ReplaceImage, p.ClearSourceMBID, p.ClearDestinationMBID}); err != nil {
 		return "", err
 	}
 	for _, q := range []string{
@@ -79,9 +80,9 @@ func catalogFingerprint(ctx context.Context, tx *sql.Tx, p db.CatalogPlan) (stri
 // planCatalogIn probes source/destination credits directly before counting shared catalog impact.
 func planCatalogIn(ctx context.Context, tx *sql.Tx, p db.CatalogPlan) (db.CatalogPlan, error) {
 	// ISSUE-243 adds "split" (one standalone occurrence leaves a shared recording) and a track merge
-	// that first clears the standalone source's MBID.
+	// that first clears the standalone side's MBID.
 	if p.From <= 0 || (p.Action != "delete" && p.Action != "merge" && p.Action != "split") || (p.Action == "delete" && (p.To != 0 || p.ReplaceImage)) || (p.Action == "merge" && (p.To <= 0 || p.From == p.To)) ||
-		(p.Action == "split" && (p.Kind != "track" || p.To != 0 || p.ReplaceImage)) || (p.ClearSourceMBID && (p.Kind != "track" || p.Action != "merge")) {
+		(p.Action == "split" && (p.Kind != "track" || p.To != 0 || p.ReplaceImage)) || ((p.ClearSourceMBID || p.ClearDestinationMBID) && (p.Kind != "track" || p.Action != "merge")) || (p.ClearSourceMBID && p.ClearDestinationMBID) {
 		return p, db.ErrInvalidInput
 	}
 	p.Profiles = nil
@@ -128,12 +129,17 @@ func planCatalogIn(ctx context.Context, tx *sql.Tx, p db.CatalogPlan) (db.Catalo
 	if err != nil {
 		return p, err
 	}
-	if p.Action == "split" || p.ClearSourceMBID {
+	if p.Action == "split" || p.ClearSourceMBID || p.ClearDestinationMBID {
+		// Cleanup is limited to the explicitly reviewed standalone occurrence on either side.
+		clearID := p.From
+		if p.ClearDestinationMBID {
+			clearID = p.To
+		}
 		// Only standalone occurrences own a recording identity apart from the legacy track bridge.
 		var standalone bool
 		var siblings int64
 		if err = tx.QueryRowContext(ctx, `SELECT o.legacy_track_id IS NULL,(SELECT count(*) FROM occurrences x
-			WHERE x.recording_id=o.recording_id AND x.id<>o.id) FROM occurrences o WHERE o.id=?`, p.From).Scan(&standalone, &siblings); err != nil {
+			WHERE x.recording_id=o.recording_id AND x.id<>o.id) FROM occurrences o WHERE o.id=?`, clearID).Scan(&standalone, &siblings); err != nil {
 			return p, err
 		}
 		if !standalone {
@@ -417,10 +423,15 @@ func (s *Sqlite) ApplyCatalogMutation(ctx context.Context, p db.CatalogPlan) err
 		case "album":
 			err = mergeAlbumsIn(ctx, tx, p.From, p.To, p.ReplaceImage)
 		case "track":
-			if p.ClearSourceMBID {
-				err = clearOccurrenceMBIDIn(ctx, tx, int64(p.From))
+			if p.ClearSourceMBID || p.ClearDestinationMBID {
+				// Reuse the recording cleanup without changing the requested merge direction.
+				clearID, replaced := p.From, p.SourceMBID
+				if p.ClearDestinationMBID {
+					clearID, replaced = p.To, p.DestinationMBID
+				}
+				err = clearOccurrenceMBIDIn(ctx, tx, int64(clearID))
 				if err == nil {
-					err = s.forgetOccurrenceAnswers(ctx, tx, int64(p.From), p.SourceMBID)
+					err = s.forgetOccurrenceAnswers(ctx, tx, int64(clearID), replaced)
 				}
 			}
 			if err == nil {

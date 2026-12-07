@@ -888,16 +888,22 @@ func (s *Sqlite) CountNewTracks(ctx context.Context, timeframe db.Timeframe) (in
 	return count, err
 }
 
+// SearchTracks includes heard standalone occurrences without inventing a release association.
 func (s *Sqlite) SearchTracks(ctx context.Context, q string) ([]*models.Track, error) {
 	rows, err := s.queryContext(ctx, `
-		SELECT DISTINCT t.id, t.title, t.musicbrainz_id, t.release_id, r.image
-		FROM track_aliases ta
-		JOIN tracks_with_title t ON ta.track_id = t.id
-		JOIN releases r ON t.release_id = r.id
-		WHERE (ta.alias LIKE ? OR ta.alias LIKE ?)
-        AND (? = 0 OR EXISTS (SELECT 1 FROM listens l WHERE l.track_id=t.id))
+		SELECT o.id, COALESCE(o.presented_title, (
+            SELECT alias FROM track_aliases WHERE track_id=o.legacy_track_id AND is_primary=1 LIMIT 1
+        ), ''), rec.musicbrainz_id, COALESCE(o.release_id,0), r.image
+        FROM occurrences o
+        JOIN recordings rec ON rec.id=o.recording_id
+        LEFT JOIN releases r ON o.release_id=r.id
+        WHERE (o.presented_title LIKE ? OR EXISTS (
+            SELECT 1 FROM track_aliases ta WHERE ta.track_id=o.legacy_track_id AND ta.alias LIKE ?
+        ))
+        AND (? = 0 OR EXISTS (SELECT 1 FROM listens l WHERE l.track_id=o.id))
+        ORDER BY o.id
 		LIMIT 50`,
-		q+"%", "%"+q+"%", db.ProfileID(ctx),
+		"%"+q+"%", "%"+q+"%", db.ProfileID(ctx),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("SearchTracks: %w", err)

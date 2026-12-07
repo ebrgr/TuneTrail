@@ -1,4 +1,6 @@
 {
+  "admin.merge.review_clear_mbid": "Revisar a limpeza do ID MusicBrainz da faixa sem álbum antes de mesclar",
+  "admin.review.clear_destination_mbid": "O ID MusicBrainz da faixa de destino é limpo primeiro. O ID da gravação de origem é preservado; ambas as ocorrências mantêm seus lançamentos e escutas.",
   "admin.health.all_clients": "Todos os clientes / players",
   "admin.health.client_filter": "Cliente / player",
   "admin.health.latest_origin": "Origem declarada no recibo mais recente",

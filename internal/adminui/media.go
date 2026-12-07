@@ -29,10 +29,12 @@ type recordingStore interface {
 var errInvalidListenTimezone = fmt.Errorf("invalid listen timezone: %w", db.ErrInvalidInput)
 
 type mergeCandidate struct {
-	ID      int32
-	Name    string
-	Image   string
-	Artists []models.SimpleArtist
+	Standalone bool
+	ClearMBID  string
+	ID         int32
+	Name       string
+	Image      string
+	Artists    []models.SimpleArtist
 }
 type mediaView struct {
 	Nav                             webassets.Nav
@@ -423,7 +425,16 @@ func (h *Handler) mediaPage(w http.ResponseWriter, r *http.Request, identity adm
 						found, err = h.store.SearchTracks(ctx, v.MergeQuery)
 						for _, x := range found {
 							if x.ID != id {
-								v.MergeCandidates = append(v.MergeCandidates, mergeCandidate{ID: x.ID, Name: x.Title, Image: x.Image.Small, Artists: x.Artists})
+								// Offer the existing cleanup only for the standalone side of two identified recordings.
+								candidate := mergeCandidate{ID: x.ID, Name: x.Title, Image: x.Image.Small, Artists: x.Artists, Standalone: x.AlbumID == 0}
+								if v.MBID != "" && x.MbzID != nil && v.MBID != x.MbzID.String() {
+									if v.Standalone {
+										candidate.ClearMBID = "1"
+									} else if candidate.Standalone {
+										candidate.ClearMBID = "destination"
+									}
+								}
+								v.MergeCandidates = append(v.MergeCandidates, candidate)
 							}
 						}
 					}

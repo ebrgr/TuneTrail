@@ -1,4 +1,6 @@
 {
+  "admin.merge.review_clear_mbid": "Review clearing the standalone track’s MusicBrainz ID before merging",
+  "admin.review.clear_destination_mbid": "The destination track's MusicBrainz ID is cleared first. The source recording's ID is preserved; both occurrences keep their releases and listens.",
   "admin.health.all_clients": "All clients / players",
   "admin.health.client_filter": "Client / player",
   "admin.health.latest_origin": "Origin declared in the latest receipt",

@@ -35,6 +35,15 @@ Note that you can only edit images on an artist or album page, as the image show
 #### Merging Items
 
 Open **Merge** on a track and choose the occurrence you want to reconcile.
+Search also finds tracks without an album, labeled **Unknown release**
+(**Lançamento desconhecido** in Portuguese). Select a destination yourself; no
+automatic merge is suggested. You can merge in either direction. When both
+recordings have a MusicBrainz ID, the result offers a review that clears the
+standalone track's ID first and preserves the album recording's ID, including
+when the standalone track is the destination. If that track shares a recording,
+only that occurrence leaves it before merging. Undo restores the recording
+association, but does not restore the cleared ID.
+
 The review shows the affected profiles. Merging tracks joins only their
 recording identity. Both the source and destination tracks keep their releases,
 metadata and listens, including multiple events in the same second. A known
@@ -128,9 +137,11 @@ Deletion and merging require a separate global impact review and final POST.
 The review names the source, destination and surviving ID. **In the Go editor the
 current item starts as the source**; use Reverse direction to change that choice
 and always read the review.
-A changed catalog/history requires a fresh review. Destination aliases, MBID and
-other metadata are retained; source aliases are removed. Track duplicate listens
-are consolidated only within the same profile and timestamp. No undo is provided.
+A changed catalog/history requires a fresh review. Artist and album merges keep
+the destination metadata and remove source aliases; they cannot be undone.
+Track merges preserve both occurrences, their metadata and every listen, apart
+from an explicitly reviewed recording ID cleanup. They can be undone for 30 days
+as described above.
 
 ## Album participation after track edits
 

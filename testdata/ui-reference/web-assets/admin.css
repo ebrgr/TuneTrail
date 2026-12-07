@@ -347,6 +347,8 @@ body[data-admin-ui] { padding-bottom: var(--nav-bottom); }
   .admin-main label { flex:1 1 11rem; width:auto; }
 }
 
+/* Keep merge candidate labels readable on full management pages as well as dialogs. */
+.manage-search-results .manage-result span small { display:block; }
 }
 /* ISSUE-125: account cards and the token redemption form. Only theme tokens and the shared
    states are used: global a:hover, the global :focus-visible ring (not redefined here),
