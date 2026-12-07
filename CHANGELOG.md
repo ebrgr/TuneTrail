@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.0.147] - 2026-12-07
+
 - Server configuration fields show their conf.toml key inside the collapsed details of each field, so someone editing the file by hand finds the right key (ISSUE-200).
 
 ## [0.0.146] - 2026-12-07
