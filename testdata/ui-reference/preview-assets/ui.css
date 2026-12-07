@@ -2337,6 +2337,11 @@ html:has(.home .period-selector) { scroll-padding-top: calc(var(--space-2) + 8re
 .rewind-discovery-grid a:focus-visible { outline:2px solid var(--color-fg); outline-offset:3px; }
 .rewind-discovery-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: var(--space-4); }
 .rewind-discovery-grid section { min-width: 0; overflow-wrap: anywhere; }
+/* The leader shows a 64px cover with its label, name and plays stacked beside it. */
+.rewind-discovery-leader { display:flex; align-items:center; gap:var(--space-3); margin-top:var(--space-2); }
+.rewind-discovery-leader img { width:64px; height:64px; flex:none; object-fit:cover; border-radius:var(--border-radius); }
+.rewind-discovery-leader > div { display:flex; flex-direction:column; min-width:0; }
+.rewind-discovery-leader span { color:var(--color-fg-secondary); font-size:12px; }
 }
 /* Utilities: always win over components (hidden, screen-reader only). */
 @layer utilities {

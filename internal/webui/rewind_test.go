@@ -308,7 +308,7 @@ func TestRewindMissingAlbum261(t *testing.T) {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, req)
 		body := w.Body.String()
-		for _, want := range []string{`rewind-discoveries-title`, `100`, `href="/alpha/track/200"`, `&lt;script&gt;`, `rewind-statistics-title`} {
+		for _, want := range []string{`rewind-discoveries-title`, `100`, `href="/alpha/track/200"`, `&lt;script&gt;`, `class="rewind-discovery-leader"`, `width="64"`, `rewind-statistics-title`} {
 			if !strings.Contains(body, want) {
 				t.Errorf("%s missing %q", lang, want)
 			}

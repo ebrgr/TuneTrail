@@ -156,8 +156,26 @@
                   <h3>{{.Title}}</h3>
                   {{if .Unique}}
                     <p>{{number .New}} {{tr "rewind.of" "of"}} {{number .Unique}} ({{decimal .Percent}}%)</p>
-                    {{if .Leader}}<p>{{tr "rewind.discovery_leader" "Most played discovery"}}:
-                      <a href="{{.Leader.URL}}">{{.Leader.Title}}</a> · {{quantity "quantity.plays" .Leader.Count}}</p>{{end}}
+                    {{with .Leader}}
+                      {{/* The cover is decorative: the linked name beside it already identifies the item. */}}
+                      <div class="rewind-discovery-leader">
+                        <img
+                          src="{{.Image.XS}}"
+                          srcset="{{.Image.XS}} 64w, {{.Image.Small}} 128w"
+                          sizes="64px"
+                          width="64"
+                          height="64"
+                          alt=""
+                          loading="lazy"
+                          data-cover
+                        >
+                        <div>
+                          <span>{{tr "rewind.discovery_leader" "Most played discovery"}}</span>
+                          <a href="{{.URL}}">{{.Title}}</a>
+                          <span>{{quantity "quantity.plays" .Count}}</span>
+                        </div>
+                      </div>
+                    {{end}}
                   {{else}}
                     <p>{{tr "rewind.no_data" "No data"}}</p>
                   {{end}}
