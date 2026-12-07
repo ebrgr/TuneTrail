@@ -34,11 +34,13 @@ func TestRankPositions093(t *testing.T) {
 			(1,3,111,'legacy'),(1,4,112,'legacy'),
 			(1,1,201,'legacy');
 	`)
+	// ISSUE-282: shift the fixture past the undated cutoff, keeping its relative intervals.
+	execSQL(t, s, `UPDATE listens SET listened_at=listened_at+31536000`)
 	ctx := context.Background()
 	alpha, beta := db.WithProfile(ctx, 1), db.WithProfile(ctx, 2)
 	positions := func(ctx context.Context, kind string, opts db.GetItemsOpts, ids ...int32) db.RankPositions {
 		t.Helper()
-		opts.Timeframe = db.Timeframe{FromUnix: 100, ToUnix: 199}
+		opts.Timeframe = db.Timeframe{FromUnix: db.DatedListenStart + 100, ToUnix: db.DatedListenStart + 199}
 		got, err := s.RankPositions(ctx, kind, opts, ids)
 		require.NoError(t, err)
 		return got
@@ -65,7 +67,7 @@ func TestRankPositions093(t *testing.T) {
 
 	// Rankings and positions agree on the same interval, so nothing moves.
 	for _, opts := range []db.GetItemsOpts{{}, release, {ArtistID: 1}} {
-		opts.Page, opts.Limit, opts.Timeframe = 1, 100, db.Timeframe{FromUnix: 100, ToUnix: 199}
+		opts.Page, opts.Limit, opts.Timeframe = 1, 100, db.Timeframe{FromUnix: db.DatedListenStart + 100, ToUnix: db.DatedListenStart + 199}
 		tracks, err := s.GetTopTracksPaginated(alpha, opts)
 		require.NoError(t, err)
 		for _, item := range tracks.Items {
@@ -74,7 +76,7 @@ func TestRankPositions093(t *testing.T) {
 			require.Equal(t, item.Rank, found.Ranks[item.Item.ID], "track %d %+v", item.Item.ID, opts)
 		}
 	}
-	all := db.GetItemsOpts{Page: 1, Limit: 100, Timeframe: db.Timeframe{FromUnix: 100, ToUnix: 199}}
+	all := db.GetItemsOpts{Page: 1, Limit: 100, Timeframe: db.Timeframe{FromUnix: db.DatedListenStart + 100, ToUnix: db.DatedListenStart + 199}}
 	artists, err := s.GetTopArtistsPaginated(alpha, all)
 	require.NoError(t, err)
 	require.NotEmpty(t, artists.Items)
@@ -93,7 +95,7 @@ func TestRankPositions093(t *testing.T) {
 	}
 
 	// An empty interval reports that there is nothing to compare with.
-	empty, err := s.RankPositions(alpha, db.RankTracks, db.GetItemsOpts{Timeframe: db.Timeframe{FromUnix: 1, ToUnix: 99}}, []int32{1})
+	empty, err := s.RankPositions(alpha, db.RankTracks, db.GetItemsOpts{Timeframe: db.Timeframe{FromUnix: db.DatedListenStart + 1, ToUnix: db.DatedListenStart + 99}}, []int32{1})
 	require.NoError(t, err)
 	require.False(t, empty.Listened)
 	require.Empty(t, empty.Ranks)

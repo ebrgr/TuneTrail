@@ -18,7 +18,8 @@ func (s *Sqlite) RankPositions(ctx context.Context, kind string, opts db.GetItem
 	if len(ids) == 0 {
 		return result, nil
 	}
-	t1, t2 := db.TimeframeToTimeRange(opts.Timeframe)
+	// Same range rule as the paginated rankings, so undated listens never shift a position.
+	t1, t2 := db.StatisticsTimeRange(opts.Timeframe)
 	holders := strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")
 	// Row ID zero carries the group count; catalog IDs start at one.
 	const total = " SELECT 0, COUNT(*) FROM Ranked UNION ALL "
