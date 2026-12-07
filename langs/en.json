@@ -409,6 +409,7 @@
   "period.month": "month",
   "period.year": "year",
   "period.all_time": "All",
+  "period.all_time_range": "All Time",
   "card.artists": "Top artists",
   "card.albums": "Top albums",
   "card.tracks": "Top tracks",

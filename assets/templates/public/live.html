@@ -390,6 +390,12 @@
 {{define "partial/listens"}}
   {{if or .Listens (and .Playing (ne .Section "home"))}}
     <table class="listens">
+      {{/* ISSUE-249: the hidden header cells cannot size a fixed table, so the columns do. */}}
+      <colgroup>
+        <col class="listen-col-cover">
+        <col>
+        <col class="listen-col-time">
+      </colgroup>
       {{/* Visually hidden column headers keep the compact table a real data table. */}}
       <thead>
         <tr>

@@ -935,6 +935,9 @@ h2.section-title {
 }
 /* Compact history keeps the title and artist together; actions remain a native disclosure. */
 .listens { table-layout:fixed; }
+/* ISSUE-249: the cover column is as wide as the 32px image; the title takes what is left. */
+.listens col.listen-col-cover { width:32px; }
+.listens col.listen-col-time { width:6.5rem; }
 .listens td:first-child { width:40px; }
 /* Clamp very long names visually; the full title stays available on the link. */
 .listen-title { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; font-weight:600; overflow-wrap:anywhere; }

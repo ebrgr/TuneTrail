@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- In the recent plays table, the cover now takes only its own width, leaving the rest of the row to the track title (ISSUE-249).
+- In Brazilian Portuguese, history and rankings now show the selected period in Portuguese instead of "All Time" and English month names (ISSUE-249).
+
 ## [0.0.155] - 2026-12-07
 
 - The image page used without JavaScript now lays out the artwork upload in the same single column as the dialog, with a Cancel button that returns to the item and no drag hint, which cannot work there (ISSUE-152).

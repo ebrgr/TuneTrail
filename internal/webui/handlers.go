@@ -261,7 +261,7 @@ func (h *Pages) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		q.Set("period", period)
 		p.Periods = append(p.Periods, PeriodLink{Key: period, Label: translated(p.Locale, "period."+period, period), URL: queryURL(path, q)})
 	}
-	p.DateRange = webquery.RangeLabel(p.Options.Timeframe)
+	p.DateRange = localizedRangeLabel(p.Locale, p.Options.Timeframe)
 	first, firstErr := h.store.GetFirstListenUnix(ctx)
 	if firstErr != nil && !errors.Is(firstErr, db.ErrNotFound) {
 		log.Printf("HTML first activity failed: %v", firstErr)
@@ -458,6 +458,29 @@ func localizedRelativeTime(locale *i18n.View, now, t time.Time) string {
 		return locale.Quantity("quantity.ago_hours", int64(d/time.Hour))
 	}
 	return locale.Quantity("quantity.ago_minutes", int64(d/time.Minute))
+}
+
+// localizedRangeLabel translates the interval shown on HTML pages (ISSUE-249).
+// webquery.RangeLabel stays English because the JSON API returns it as range.label.
+func localizedRangeLabel(locale *i18n.View, tf db.Timeframe) string {
+	label := webquery.RangeLabel(tf)
+	if locale == nil || locale.Tag != "pt-BR" {
+		return label
+	}
+	from, to := db.TimeframeToTimeRange(tf)
+	if from.IsZero() {
+		return translated(locale, "period.all_time_range", label)
+	}
+	loc := tf.Timezone
+	if loc == nil {
+		loc = time.UTC
+	}
+	// Numeric dates avoid Go's English month abbreviations.
+	format := func(t time.Time) string {
+		t = t.In(loc)
+		return locale.Date(t) + t.Format(" 15:04")
+	}
+	return format(from) + " – " + format(to)
 }
 
 // safeNext accepts only known legacy read destinations.
