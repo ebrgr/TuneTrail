@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.0.148] - 2026-12-07
+
 - Artist, album and track rankings, and the Home track list, show whether each item moved up, moved down, kept its position or is new compared with the previous period. While a calendar year, month or week is still running, its ranking range now ends at the current moment instead of the end of the period (ISSUE-093).
 
 ## [0.0.147] - 2026-12-07
