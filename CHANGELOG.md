@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.0.152] - 2026-12-07
+
+- No user-visible changes (ISSUE-149).
+
 ## [0.0.151] - 2026-12-07
 
 - The Brazilian Portuguese interface now uses "reprodução" / "reproduções" for listening records instead of mixing in "escuta" / "escutas", and says "Ouvindo desde" for the listening-since caption (ISSUE-151).
