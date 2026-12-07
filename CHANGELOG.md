@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.0.143] - 2026-12-06
+
 - Versions now use SemVer 0.0.N while continuing the existing release sequence; 0.142 continues as 0.0.143 (ISSUE-279).
 
 - Deployment now requires TUNETRAIL_* variables only; rename the seven keys in an existing deploy/.env once, preserving their values (see DEPLOYMENT.md); direct application configuration keeps legacy aliases with warnings until 2.0 (ISSUE-279).
