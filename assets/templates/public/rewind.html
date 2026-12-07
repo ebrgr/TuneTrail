@@ -1,10 +1,10 @@
 {{define "partial/rewind-choice"}}
   {{if .Current}}
-    <span class="card rewind-choice" aria-current="date">{{.Label}}</span>
+    <span class="card rewind-choice" aria-current="date">{{.Label}}{{if .InProgress}} ({{tr "ui.in_progress" "So far"}}){{end}}</span>
   {{else if .Disabled}}
-    <span class="rewind-choice" aria-disabled="true">{{.Label}}</span>
+    <span class="rewind-choice" aria-disabled="true">{{.Label}}{{if .InProgress}} ({{tr "ui.in_progress" "So far"}}){{end}}</span>
   {{else}}
-    <a class="rewind-choice" href="{{.URL}}">{{.Label}}</a>
+    <a class="rewind-choice" href="{{.URL}}">{{.Label}}{{if .InProgress}} ({{tr "ui.in_progress" "So far"}}){{end}}</a>
   {{end}}
 {{end}}
 

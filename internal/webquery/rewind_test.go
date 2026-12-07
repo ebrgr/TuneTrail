@@ -63,3 +63,33 @@ func TestRewindForcedTimezoneOverridesQueryAndCookie(t *testing.T) {
 		t.Fatalf("forced timezone: %+v %v", s, err)
 	}
 }
+
+// TestRewindDecemberDefault preserves the last completed period when December opens annual choices.
+func TestRewindDecemberDefault(t *testing.T) {
+	for _, tc := range []struct {
+		at, zone    string
+		year, month int
+	}{
+		{"2026-11-30T23:00:00Z", "UTC", 2026, 10},
+		{"2026-12-01T00:00:00Z", "UTC", 2026, 11},
+		{"2026-12-31T23:59:59Z", "UTC", 2026, 11},
+		{"2027-01-01T00:00:00Z", "UTC", 2026, 0},
+		{"2026-11-30T23:00:00Z", "Asia/Tokyo", 2026, 11},
+		{"2026-12-01T00:00:00Z", "America/Sao_Paulo", 2026, 10},
+	} {
+		t.Run(tc.at+tc.zone, func(t *testing.T) {
+			now, err := time.Parse(time.RFC3339, tc.at)
+			if err != nil {
+				t.Fatal(err)
+			}
+			s, err := Rewind(httptest.NewRequest("GET", "/?tz="+tc.zone, nil), now)
+			if err != nil || s.Year != tc.year || s.Month != tc.month || s.InProgress {
+				t.Fatalf("default: %+v %v", s, err)
+			}
+			s, err = Rewind(httptest.NewRequest("GET", "/?tz="+tc.zone+"&year=2026", nil), now)
+			if err != nil || s.Month != 0 || s.InProgress != (s.Timeframe.Timezone != nil && now.In(s.Timeframe.Timezone).Year() == 2026) {
+				t.Fatalf("annual: %+v %v", s, err)
+			}
+		})
+	}
+}

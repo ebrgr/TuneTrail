@@ -3,8 +3,8 @@ package webui
 import "github.com/ebrgr/TuneTrail/internal/summary"
 
 type RewindChoice struct {
-	Label, URL        string
-	Current, Disabled bool
+	Label, URL                    string
+	Current, Disabled, InProgress bool
 }
 type RewindItem struct {
 	Item

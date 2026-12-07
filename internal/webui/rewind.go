@@ -96,7 +96,7 @@ func capitalizeFirst(text string) string {
 	return string(r)
 }
 
-// Each destination is fully represented in a link, so all controls work without JS.
+// Each destination is fully represented in a link; December also offers the partial current year.
 func buildRewindChoices(p *RewindPage, base url.Values, path string, now time.Time, first *time.Time) {
 	startYear := now.Year() - 10
 	if first != nil {
@@ -127,6 +127,10 @@ func buildRewindChoices(p *RewindPage, base url.Values, path string, now time.Ti
 		}
 		return firstMonth, lastMonth
 	}
+	lastAnnualYear := now.Year() - 1
+	if now.Month() == time.December {
+		lastAnnualYear = now.Year()
+	}
 	p.Monthly = RewindChoice{Label: "Monthly", Current: p.Month > 0, Disabled: true}
 	p.Yearly = RewindChoice{Label: "Yearly", Current: p.Month == 0, Disabled: true}
 	for year := now.Year(); year >= startYear; year-- {
@@ -138,12 +142,12 @@ func buildRewindChoices(p *RewindPage, base url.Values, path string, now time.Ti
 			}
 			p.Monthly.URL, p.Monthly.Disabled = periodURL(year, m), false
 		}
-		if p.Yearly.Disabled && year < now.Year() {
+		if p.Yearly.Disabled && year <= lastAnnualYear {
 			p.Yearly.URL, p.Yearly.Disabled = periodURL(year, 0), false
 		}
 		if p.Month == 0 {
-			if year < now.Year() {
-				p.Years = append(p.Years, RewindChoice{Label: strconv.Itoa(year), URL: periodURL(year, 0), Current: p.Year == year})
+			if year <= lastAnnualYear {
+				p.Years = append(p.Years, RewindChoice{Label: strconv.Itoa(year), URL: periodURL(year, 0), Current: p.Year == year, InProgress: year == now.Year()})
 			}
 		} else if minMonth <= maxMonth {
 			m := maxMonth
@@ -162,23 +166,23 @@ func buildRewindChoices(p *RewindPage, base url.Values, path string, now time.Ti
 			}
 			p.Monthly.URL, p.Monthly.Disabled = periodURL(p.Year, m), false
 		}
-		if p.Year < now.Year() {
+		if p.Year <= lastAnnualYear {
 			p.Yearly.URL, p.Yearly.Disabled = periodURL(p.Year, 0), false
 		}
 	}
-	// Adjacent year links retain the selected month and presentation settings.
-	if p.Month > 0 {
-		for i, year := range p.Years {
-			if year.Current {
-				if i+1 < len(p.Years) {
-					p.PreviousYear = p.Years[i+1]
-				}
-				if i > 0 {
-					p.NextYear = p.Years[i-1]
-				}
-				break
+	// Adjacent year links use the same available years and preserve presentation settings.
+	for i, year := range p.Years {
+		if year.Current {
+			if i+1 < len(p.Years) {
+				p.PreviousYear = p.Years[i+1]
 			}
+			if i > 0 {
+				p.NextYear = p.Years[i-1]
+			}
+			break
 		}
+	}
+	if p.Month > 0 {
 		minMonth, maxMonth := validMonths(p.Year)
 		for month := 1; month <= 12; month++ {
 			enabled := p.Year >= startYear && p.Year <= now.Year() && month >= minMonth && month <= maxMonth

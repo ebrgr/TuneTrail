@@ -205,6 +205,15 @@ INSERT INTO descriptive_metadata(profile_id,artist_id,source_id,kind,value,obser
 	// Export localized rewind states for fictional screenshot coverage.
 	save("public/rewind-pt-BR", "/alpha/rewind?year=2024&month=5&tz=UTC", localized, languageCookie)
 	save("public/rewind-year-pt-BR", "/alpha/rewind?year=2024&tz=UTC", localized, languageCookie)
+	// Pin December separately so the partial annual choice is covered without moving other fixtures.
+	december, err := NewHandler(referenceStore{s}, Options{Languages: catalog, Now: func() time.Time {
+		return time.Date(2024, 12, 1, 0, 0, 0, 0, time.UTC)
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	save("public/rewind-december", "/alpha/rewind?year=2024&tz=UTC", december, nil)
+	save("public/rewind-december-pt-BR", "/alpha/rewind?year=2024&tz=UTC", december, languageCookie)
 	// Exercise compact rankings with durations and the empty-period presentation.
 	save("public/rewind-time", "/alpha/rewind?year=2024&month=5&tz=UTC&show_time=1", live, nil)
 	save("public/rewind-time-pt-BR", "/alpha/rewind?year=2024&month=5&tz=UTC&show_time=1", localized, languageCookie)

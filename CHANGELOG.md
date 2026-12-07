@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Annual Rewind includes the current year from December 1 in your timezone, marked as in progress (ISSUE-284).
+
 ## [0.0.144] - 2026-12-06
 
 - Home and Rewind reuse historical statistics and avoid repeated history scans for faster loading (ISSUE-177).

@@ -188,3 +188,80 @@ func TestRewindAdjacentYears(t *testing.T) {
 		t.Fatalf("invalid year boundary: %+v", p)
 	}
 }
+
+// TestRewindDecemberAvailability checks civil dates, annual navigation and new histories.
+func TestRewindDecemberAvailability(t *testing.T) {
+	for _, tc := range []struct {
+		at, zone string
+		latest   int
+		partial  bool
+	}{
+		{"2026-11-30T23:00:00Z", "UTC", 2025, false},
+		{"2026-12-01T00:00:00Z", "UTC", 2026, true},
+		{"2026-12-31T23:59:59Z", "UTC", 2026, true},
+		{"2027-01-01T00:00:00Z", "UTC", 2026, false},
+		{"2026-11-30T23:00:00Z", "Asia/Tokyo", 2026, true},
+		{"2026-12-01T00:00:00Z", "America/Sao_Paulo", 2025, false},
+	} {
+		t.Run(tc.at+tc.zone, func(t *testing.T) {
+			at, err := time.Parse(time.RFC3339, tc.at)
+			if err != nil {
+				t.Fatal(err)
+			}
+			loc, err := time.LoadLocation(tc.zone)
+			if err != nil {
+				t.Fatal(err)
+			}
+			now := at.In(loc)
+			first := time.Date(2025, 4, 1, 0, 0, 0, 0, loc)
+			base := url.Values{"tz": {tc.zone}, "show_time": {"1"}}
+			p := &RewindPage{Year: tc.latest}
+			buildRewindChoices(p, base, "/alpha/rewind", now, &first)
+			if len(p.Years) == 0 || p.Years[0].Label != fmt.Sprint(tc.latest) || !p.Years[0].Current || p.Years[0].InProgress != tc.partial || p.Yearly.Disabled || p.NextYear.URL != "" {
+				t.Fatalf("annual choices: %+v", p)
+			}
+			if tc.latest == 2026 {
+				if p.PreviousYear.URL == "" {
+					t.Fatal("missing previous year")
+				}
+				older := &RewindPage{Year: 2025}
+				buildRewindChoices(older, base, "/alpha/rewind", now, &first)
+				u, err := url.Parse(older.NextYear.URL)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if u.Query().Get("year") != "2026" || u.Query().Has("month") || u.Query().Get("tz") != tc.zone || u.Query().Get("show_time") != "1" {
+					t.Fatalf("next annual year: %s", u)
+				}
+			}
+			// A profile first active this year gains its first annual option in December.
+			first = time.Date(now.Year(), 1, 1, 0, 0, 0, 0, loc)
+			fresh := &RewindPage{Year: now.Year(), Month: 10}
+			buildRewindChoices(fresh, base, "/alpha/rewind", now, &first)
+			if fresh.Yearly.Disabled == tc.partial {
+				t.Fatalf("new history yearly mode: %+v", fresh.Yearly)
+			}
+		})
+	}
+}
+
+// TestRewindDecemberHTML reuses the partial-period notice on both the choice and heading.
+func TestRewindDecemberHTML(t *testing.T) {
+	h, err := NewHandler(pageStore(t), Options{Now: func() time.Time { return time.Date(2026, 11, 30, 23, 0, 0, 0, time.UTC) }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := pageRequest(h, "/alpha/rewind?year=2026&tz=Asia/Tokyo")
+	if w.Code != 200 {
+		t.Fatalf("status %d", w.Code)
+	}
+	for _, want := range []string{`aria-current="date">2026 (So far)</span>`, `<p>So far</p>`} {
+		if !strings.Contains(w.Body.String(), want) {
+			t.Fatalf("missing %s", want)
+		}
+	}
+	w = pageRequest(h, "/alpha/rewind?year=2025&tz=Asia/Tokyo")
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `2026 (So far)</a>`) {
+		t.Fatal("partial year link missing")
+	}
+}

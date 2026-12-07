@@ -435,6 +435,16 @@
     "Status": 200
   },
   {
+    "Name": "public/rewind-december",
+    "Route": "/alpha/rewind?year=2024\u0026tz=UTC",
+    "Status": 200
+  },
+  {
+    "Name": "public/rewind-december-pt-BR",
+    "Route": "/alpha/rewind?year=2024\u0026tz=UTC",
+    "Status": 200
+  },
+  {
     "Name": "public/rewind-empty",
     "Route": "/empty/rewind?year=2024\u0026month=5\u0026tz=UTC",
     "Status": 200
