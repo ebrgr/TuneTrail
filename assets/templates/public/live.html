@@ -534,7 +534,7 @@
 
 {{define "partial/rank-comparison"}}
   <p class="date-range rank-comparison">
-    {{tr "ranking.compared_with" "Compared with"}} {{date .From}} {{.From.Format "15:04"}} – {{date .To}} {{.To.Format "15:04"}}
+    {{tr "ranking.compared_with" "Compared with"}} {{.From.Format .Layout}} – {{.To.Format .Layout}}
     {{- if .ToDate}} · {{tr "ranking.same_stage" "same stage as now"}}{{end}}
   </p>
 {{- end}}

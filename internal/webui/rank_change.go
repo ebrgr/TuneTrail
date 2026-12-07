@@ -20,6 +20,8 @@ type RankChange struct {
 type RankComparison struct {
 	From, To time.Time
 	ToDate   bool
+	// Layout matches the English range header; pt-BR keeps its numeric date.
+	Layout string
 }
 
 type rankPositionStore interface {
@@ -51,7 +53,11 @@ func (h *Pages) compareRanking(ctx context.Context, kind string, o db.GetItemsOp
 		before, played := previous.Ranks[items[i].ID]
 		items[i].Change = rankChange(locale, items[i].Rank, before, played)
 	}
-	return &RankComparison{From: cmp.Previous.From, To: cmp.Previous.To, ToDate: cmp.ToDate}
+	layout := "02 Jan 2006 15:04"
+	if locale != nil && locale.Tag == "pt-BR" {
+		layout = "02/01/2006 15:04"
+	}
+	return &RankComparison{From: cmp.Previous.From, To: cmp.Previous.To, ToDate: cmp.ToDate, Layout: layout}
 }
 
 // rankChange words the difference between two shared ranks; lower is better.
