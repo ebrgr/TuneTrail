@@ -639,13 +639,13 @@ func (s *Sqlite) SetPrimaryTrackArtist(ctx context.Context, id, artistID int32, 
 }
 
 func (s *Sqlite) CountArtists(ctx context.Context, timeframe db.Timeframe) (int64, error) {
-	// Existence probes avoid joining every event just to count distinct credited artists.
+	// Reduce the selected events to occurrences before counting distinct credited artists.
 	t1, t2 := db.TimeframeToTimeRange(timeframe)
 	var count int64
 	err := s.queryRowContext(ctx, `
 		SELECT COUNT(DISTINCT at2.artist_id)
 		FROM `+occurrenceArtistRelations+` at2
-        WHERE EXISTS (SELECT 1 FROM listens l WHERE l.track_id=at2.track_id AND l.listened_at BETWEEN ? AND ?)`,
+        JOIN (SELECT DISTINCT track_id FROM listens WHERE listened_at BETWEEN ? AND ?) heard ON heard.track_id=at2.track_id`,
 		t1.Unix(), t2.Unix()).Scan(&count)
 	return count, err
 }

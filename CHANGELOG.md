@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Home and Rewind reuse historical statistics and avoid repeated history scans for faster loading (ISSUE-177).
+
 ## [0.0.143] - 2026-12-06
 
 - Versions now use SemVer 0.0.N while continuing the existing release sequence; 0.142 continues as 0.0.143 (ISSUE-279).

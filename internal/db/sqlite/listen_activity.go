@@ -265,6 +265,11 @@ func (s *Sqlite) GetLongestListenStreak(ctx context.Context, opts db.ListenActiv
 	if now.IsZero() {
 		now = time.Now()
 	}
+	// Unfiltered historical streaks share the same profile/day cache as the Home panel.
+	if opts.Timeframe == nil && opts.ArtistID == 0 && opts.AlbumID == 0 && opts.TrackID == 0 {
+		stats, err := s.ReadHistoricalStats(ctx, opts.Timezone, now)
+		return stats.LongestStreak, err
+	}
 	return s.getLongestListenStreakAt(ctx, opts, now)
 }
 

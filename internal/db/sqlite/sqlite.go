@@ -19,6 +19,9 @@ const defaultItemsPerPage = 20
 
 type Sqlite struct {
 	db                   *sql.DB
+	statsObserver        *sql.DB
+	statsConnection      *sql.Conn
+	statsCache           historicalStatsCache
 	occurrenceProofCache occurrenceReleaseCache
 	relayJitter          func(int64) int64
 	ingestClock          func() time.Time
@@ -76,7 +79,7 @@ func newDatabase(allowCreate bool) (*Sqlite, error) {
 		return nil, fmt.Errorf("sqlite.New: ping: %w", err)
 	}
 
-	return &Sqlite{db: db, absenceKinds: defaultAbsenceKinds}, nil
+	return newStatsStore(db, dsn)
 }
 
 // NewInMemory opens an isolated in-memory SQLite database with the current schema, copied from a
@@ -85,7 +88,8 @@ func newDatabase(allowCreate bool) (*Sqlite, error) {
 func NewInMemory() (*Sqlite, error) {
 	memoryMu.Lock()
 	defer memoryMu.Unlock()
-	sqldb, err := openMemory(memoryDSN())
+	dsn := memoryDSN()
+	sqldb, err := openMemory(dsn)
 	if err != nil {
 		return nil, fmt.Errorf("sqlite.NewInMemory: %w", err)
 	}
@@ -94,7 +98,7 @@ func NewInMemory() (*Sqlite, error) {
 		return nil, fmt.Errorf("sqlite.NewInMemory: %w", err)
 	}
 
-	return &Sqlite{db: sqldb, absenceKinds: defaultAbsenceKinds}, nil
+	return newStatsStore(sqldb, dsn)
 }
 
 // Not part of the DB interface this package implements. Only used for testing.
@@ -125,6 +129,12 @@ func (s *Sqlite) Ping(ctx context.Context) error {
 }
 
 func (s *Sqlite) Close(_ context.Context) {
+	// Release the dedicated change observer before closing its owning pool.
+	// Shutdown is best-effort because this store interface cannot return close errors.
+	if s.statsConnection != nil {
+		s.statsConnection.Close()
+		s.statsObserver.Close()
+	}
 	s.db.Close()
 }
 

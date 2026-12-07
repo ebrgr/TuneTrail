@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/ebrgr/TuneTrail/internal/db"
+	"github.com/ebrgr/TuneTrail/internal/listening"
 	"github.com/ebrgr/TuneTrail/internal/models"
 )
 
@@ -40,6 +41,7 @@ func GenerateSummary(ctx context.Context, store summaryStore, userId int32, time
 		return nil, fmt.Errorf("profile required")
 	}
 	ctx = db.WithProfile(ctx, userId)
+	allTime := timeframe.AllTime()
 	// One captured clock resolves the bounds, the day count and the in-progress cap.
 	timeframe, daycount, err := resolveInterval(ctx, store, timeframe, now)
 	if err != nil {
@@ -105,48 +107,63 @@ func GenerateSummary(ctx context.Context, store summaryStore, userId int32, time
 		summary.TopTracks[i].Item.ListenCount = listens
 	}
 
-	tmp, err := store.CountTimeListened(ctx, timeframe)
-	if err != nil {
-		return nil, fmt.Errorf("GenerateSummary: %w", err)
+	// The all-time Rewind shares the Home panel, including its invalidation rules.
+	if allTime {
+		stats, err := listening.ReadStatsAt(ctx, store, db.Timeframe{Period: db.PeriodAllTime, Timezone: timeframe.Timezone}, now)
+		if err != nil {
+			return nil, fmt.Errorf("GenerateSummary: %w", err)
+		}
+		summary.MinutesListened = int(stats.MinutesListened)
+		summary.AvgMinutesPerDay = int(stats.MinutesListened / daycount)
+		summary.Plays = int(stats.ListenCount)
+		summary.AvgPlaysPerDay = stats.AvgDailyPlays
+		summary.UniqueTracks, summary.NewTracks = int(stats.TrackCount), int(stats.TrackCount)
+		summary.UniqueAlbums, summary.NewAlbums = int(stats.AlbumCount), int(stats.AlbumCount)
+		summary.UniqueArtists, summary.NewArtists = int(stats.ArtistCount), int(stats.ArtistCount)
+	} else {
+		tmp, err := store.CountTimeListened(ctx, timeframe)
+		if err != nil {
+			return nil, fmt.Errorf("GenerateSummary: %w", err)
+		}
+		summary.MinutesListened = int(tmp) / 60
+		summary.AvgMinutesPerDay = int(int64(summary.MinutesListened) / daycount)
+		tmp, err = store.CountListens(ctx, timeframe)
+		if err != nil {
+			return nil, fmt.Errorf("GenerateSummary: %w", err)
+		}
+		summary.Plays = int(tmp)
+		summary.AvgPlaysPerDay = float32(summary.Plays) / float32(daycount)
+		tmp, err = store.CountTracks(ctx, timeframe)
+		if err != nil {
+			return nil, fmt.Errorf("GenerateSummary: %w", err)
+		}
+		summary.UniqueTracks = int(tmp)
+		tmp, err = store.CountAlbums(ctx, timeframe)
+		if err != nil {
+			return nil, fmt.Errorf("GenerateSummary: %w", err)
+		}
+		summary.UniqueAlbums = int(tmp)
+		tmp, err = store.CountArtists(ctx, timeframe)
+		if err != nil {
+			return nil, fmt.Errorf("GenerateSummary: %w", err)
+		}
+		summary.UniqueArtists = int(tmp)
+		tmp, err = store.CountNewTracks(ctx, timeframe)
+		if err != nil {
+			return nil, fmt.Errorf("GenerateSummary: %w", err)
+		}
+		summary.NewTracks = int(tmp)
+		tmp, err = store.CountNewAlbums(ctx, timeframe)
+		if err != nil {
+			return nil, fmt.Errorf("GenerateSummary: %w", err)
+		}
+		summary.NewAlbums = int(tmp)
+		tmp, err = store.CountNewArtists(ctx, timeframe)
+		if err != nil {
+			return nil, fmt.Errorf("GenerateSummary: %w", err)
+		}
+		summary.NewArtists = int(tmp)
 	}
-	summary.MinutesListened = int(tmp) / 60
-	summary.AvgMinutesPerDay = int(int64(summary.MinutesListened) / daycount)
-	tmp, err = store.CountListens(ctx, timeframe)
-	if err != nil {
-		return nil, fmt.Errorf("GenerateSummary: %w", err)
-	}
-	summary.Plays = int(tmp)
-	summary.AvgPlaysPerDay = float32(summary.Plays) / float32(daycount)
-	tmp, err = store.CountTracks(ctx, timeframe)
-	if err != nil {
-		return nil, fmt.Errorf("GenerateSummary: %w", err)
-	}
-	summary.UniqueTracks = int(tmp)
-	tmp, err = store.CountAlbums(ctx, timeframe)
-	if err != nil {
-		return nil, fmt.Errorf("GenerateSummary: %w", err)
-	}
-	summary.UniqueAlbums = int(tmp)
-	tmp, err = store.CountArtists(ctx, timeframe)
-	if err != nil {
-		return nil, fmt.Errorf("GenerateSummary: %w", err)
-	}
-	summary.UniqueArtists = int(tmp)
-	tmp, err = store.CountNewTracks(ctx, timeframe)
-	if err != nil {
-		return nil, fmt.Errorf("GenerateSummary: %w", err)
-	}
-	summary.NewTracks = int(tmp)
-	tmp, err = store.CountNewAlbums(ctx, timeframe)
-	if err != nil {
-		return nil, fmt.Errorf("GenerateSummary: %w", err)
-	}
-	summary.NewAlbums = int(tmp)
-	tmp, err = store.CountNewArtists(ctx, timeframe)
-	if err != nil {
-		return nil, fmt.Errorf("GenerateSummary: %w", err)
-	}
-	summary.NewArtists = int(tmp)
 
 	return summary, nil
 }

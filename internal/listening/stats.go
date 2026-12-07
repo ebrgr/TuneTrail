@@ -45,6 +45,29 @@ func ReadStats(ctx context.Context, s StatsStore, tf db.Timeframe) (Stats, error
 // (ISSUE-176); days_active is scoped to the recorte, while longest_streak keeps
 // the historical universe documented before the issue.
 func ReadStatsAt(ctx context.Context, s StatsStore, tf db.Timeframe, now time.Time) (Stats, error) {
+	// Stores may share the immutable historical panel across HTTP and HTML readers.
+	if tf.AllTime() && !tf.Resolved && tf.To.IsZero() && tf.ToUnix == 0 {
+		if cached, ok := s.(interface {
+			ReadHistoricalStats(context.Context, *time.Location, time.Time) (db.HistoricalStats, error)
+		}); ok {
+			facts, err := cached.ReadHistoricalStats(ctx, tf.Timezone, now)
+			if err != nil {
+				return Stats{}, err
+			}
+			_, days, err := db.ResolveDayCount(tf, now, facts.FirstUnix, facts.HasFirst)
+			if err != nil {
+				return Stats{}, err
+			}
+			return withRatios(Stats{ListenCount: facts.ListenCount, TrackCount: facts.TrackCount,
+				AlbumCount: facts.AlbumCount, ArtistCount: facts.ArtistCount, MinutesListened: facts.SecondsListened / 60,
+				DaysActive: facts.DaysActive, LongestStreak: facts.LongestStreak}, days), nil
+		}
+	}
+	return ReadStatsUncachedAt(ctx, s, tf, now)
+}
+
+// ReadStatsUncachedAt bypasses the composed historical panel cache.
+func ReadStatsUncachedAt(ctx context.Context, s StatsStore, tf db.Timeframe, now time.Time) (Stats, error) {
 	var v Stats
 	var first int64
 	hasFirst := false
@@ -67,12 +90,25 @@ func ReadStatsAt(ctx context.Context, s StatsStore, tf db.Timeframe, now time.Ti
 		dst *int64
 		get func(context.Context, db.Timeframe) (int64, error)
 	}{{&v.ListenCount, s.CountListens}, {&v.TrackCount, s.CountTracks}, {&v.AlbumCount, s.CountAlbums}, {&v.ArtistCount, s.CountArtists}}
-	for _, c := range counts {
-		n, err := c.get(ctx, resolved)
+	combined, ok := s.(interface {
+		CountStatistics(context.Context, db.Timeframe) ([4]int64, error)
+	})
+	if tf.AllTime() && ok {
+		numbers, err := combined.CountStatistics(ctx, resolved)
 		if err != nil {
 			return v, fmt.Errorf("statistics: %w", err)
 		}
-		*c.dst = n
+		for i, c := range counts {
+			*c.dst = numbers[i]
+		}
+	} else {
+		for _, c := range counts {
+			n, err := c.get(ctx, resolved)
+			if err != nil {
+				return v, fmt.Errorf("statistics: %w", err)
+			}
+			*c.dst = n
+		}
 	}
 	seconds, err := s.CountTimeListened(ctx, resolved)
 	if err != nil {
@@ -83,12 +119,17 @@ func ReadStatsAt(ctx context.Context, s StatsStore, tf db.Timeframe, now time.Ti
 	if err != nil {
 		return v, err
 	}
-	v.LongestStreak, err = s.GetLongestListenStreak(ctx, db.ListenActivityOpts{Timezone: tf.Timezone})
+	v.LongestStreak, err = s.GetLongestListenStreak(ctx, db.ListenActivityOpts{Timezone: tf.Timezone, Now: now})
 	if err != nil {
 		return v, err
 	}
+	return withRatios(v, days), nil
+}
+
+// withRatios derives presentation values from the selected facts and civil-day denominator.
+func withRatios(v Stats, days int64) Stats {
 	v.AvgDailyPlays = Ratio(v.ListenCount, days)
 	v.TracksPerArtist = Ratio(v.TrackCount, v.ArtistCount)
 	v.AlbumsPerArtist = Ratio(v.AlbumCount, v.ArtistCount)
-	return v, nil
+	return v
 }
