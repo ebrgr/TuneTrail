@@ -9,7 +9,8 @@ import (
 )
 
 func (s *Sqlite) CountListens(ctx context.Context, timeframe db.Timeframe) (int64, error) {
-	t1, t2 := db.TimeframeToTimeRange(timeframe)
+	// Calendar aggregates exclude undated events; all-time totals retain them.
+	t1, t2 := db.StatisticsTimeRange(timeframe)
 	var count int64
 	err := s.queryRowContext(ctx,
 		`SELECT COUNT(*) FROM listens WHERE listened_at BETWEEN ? AND ?`,
@@ -19,7 +20,8 @@ func (s *Sqlite) CountListens(ctx context.Context, timeframe db.Timeframe) (int6
 
 func (s *Sqlite) CountListensToItem(ctx context.Context, opts db.TimeListenedOpts) (int64, error) {
 	// Linked occurrence credits contribute once alongside legacy track relations.
-	t1, t2 := db.TimeframeToTimeRange(opts.Timeframe)
+	// Calendar aggregates exclude undated events; all-time totals retain them.
+	t1, t2 := db.StatisticsTimeRange(opts.Timeframe)
 	var count int64
 	var err error
 	switch {
@@ -49,21 +51,36 @@ func (s *Sqlite) CountListensToItem(ctx context.Context, opts db.TimeListenedOpt
 	return count, nil
 }
 
+// CountTimeListened preserves total listening time, including undated events in all-time reads.
 func (s *Sqlite) CountTimeListened(ctx context.Context, timeframe db.Timeframe) (int64, error) {
-	t1, t2 := db.TimeframeToTimeRange(timeframe)
-	// Include measured time from standalone occurrences.
+	// Period reads retain the original single aggregate; the historical panel requests dated time separately.
+	t1, t2 := db.StatisticsTimeRange(timeframe)
 	var seconds int64
 	err := s.queryRowContext(ctx, `
-		SELECT COALESCE(SUM(COALESCE(l.duration_played, t.duration)), 0)
+        SELECT COALESCE(SUM(COALESCE(l.duration_played, t.duration)), 0)
+        FROM listens l LEFT JOIN tracks t ON l.track_id = t.id
+        WHERE l.listened_at BETWEEN ? AND ?`, t1.Unix(), t2.Unix()).Scan(&seconds)
+	return seconds, err
+}
+
+// CountTimeStatistics computes dated time in the existing duration scan for daily averages.
+func (s *Sqlite) CountTimeStatistics(ctx context.Context, timeframe db.Timeframe) ([2]int64, error) {
+	// Calendar aggregates exclude undated events; all-time totals retain them.
+	t1, t2 := db.StatisticsTimeRange(timeframe)
+	var seconds [2]int64
+	err := s.queryRowContext(ctx, `
+		SELECT COALESCE(SUM(COALESCE(l.duration_played, t.duration)), 0),
+			COALESCE(SUM(CASE WHEN l.listened_at >= ? THEN COALESCE(l.duration_played, t.duration) ELSE 0 END), 0)
 		FROM listens l LEFT JOIN tracks t ON l.track_id = t.id
 		WHERE l.listened_at BETWEEN ? AND ?`,
-		t1.Unix(), t2.Unix()).Scan(&seconds)
+		db.DatedListenStart, t1.Unix(), t2.Unix()).Scan(&seconds[0], &seconds[1])
 	return seconds, err
 }
 
 func (s *Sqlite) CountTimeListenedToItem(ctx context.Context, opts db.TimeListenedOpts) (int64, error) {
 	// Linked occurrence credits contribute once alongside legacy track relations.
-	t1, t2 := db.TimeframeToTimeRange(opts.Timeframe)
+	// Calendar aggregates exclude undated events; all-time totals retain them.
+	t1, t2 := db.StatisticsTimeRange(opts.Timeframe)
 	// Keep catalog fallback and playback measurements within the same period.
 	var seconds int64
 	var err error

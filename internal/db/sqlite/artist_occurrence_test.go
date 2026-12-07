@@ -17,7 +17,7 @@ func artistOccurrenceFixture(t *testing.T) *Sqlite {
 	execSQL(t, s, `DELETE FROM listens;
  INSERT INTO occurrences(id,recording_id,presented_title) SELECT 3,recording_id,'Standalone' FROM occurrences WHERE id=1;
  INSERT INTO occurrence_credits(occurrence_id,position,artist_id,name) VALUES(3,0,1,'One');
- INSERT INTO listens(profile_id,track_id,listened_at,duration_played) VALUES(1,1,100,180),(1,3,200,60),(2,2,100,120);`)
+ INSERT INTO listens(profile_id,track_id,listened_at,duration_played) VALUES(1,1,31536100,180),(1,3,31536200,60),(2,2,31536100,120);`)
 	return s
 }
 
@@ -54,14 +54,14 @@ func TestArtistOccurrenceReads(t *testing.T) {
 	require.NoError(t, err)
 	require.EqualValues(t, 2, artist.ListenCount)
 	require.EqualValues(t, 240, artist.TimeListened)
-	require.EqualValues(t, 100, artist.FirstListen)
+	require.EqualValues(t, db.DatedListenStart+100, artist.FirstListen)
 	require.EqualValues(t, 1, artist.AllTimeRank)
 	_, err = s.GetArtist(other, db.GetArtistOpts{ID: 1})
 	require.ErrorIs(t, err, db.ErrNotFound)
 	count, err := s.CountArtists(ctx, all)
 	require.NoError(t, err)
 	require.EqualValues(t, 1, count)
-	count, err = s.CountNewArtists(ctx, db.Timeframe{FromUnix: 150, ToUnix: 300})
+	count, err = s.CountNewArtists(ctx, db.Timeframe{FromUnix: db.DatedListenStart + 150, ToUnix: db.DatedListenStart + 300})
 	require.NoError(t, err)
 	require.Zero(t, count)
 	count, err = s.CountNewArtists(ctx, all)
@@ -88,7 +88,7 @@ func TestArtistOccurrenceReads(t *testing.T) {
 			total += row.Item.ListenCount
 		}
 		require.Equal(t, profile.count, total)
-		activity, err := s.GetListenActivity(profile.ctx, db.ListenActivityOpts{ArtistID: 1, Year: 1970})
+		activity, err := s.GetListenActivity(profile.ctx, db.ListenActivityOpts{ArtistID: 1, Year: 1971})
 		require.NoError(t, err)
 		total = 0
 		for _, day := range activity {
@@ -113,7 +113,7 @@ func TestArtistOccurrenceReads(t *testing.T) {
 		}
 		require.EqualValues(t, 2, total)
 	}
-	activityOpts := db.ListenActivityOpts{ArtistID: 1, Now: time.Unix(86400, 0), Timezone: time.UTC}
+	activityOpts := db.ListenActivityOpts{ArtistID: 1, Now: time.Unix(db.DatedListenStart+86400, 0), Timezone: time.UTC}
 	streak, err := s.GetListenStreak(ctx, activityOpts)
 	require.NoError(t, err)
 	require.Equal(t, 1, streak)
@@ -147,12 +147,12 @@ func TestArtistOccurrenceReads(t *testing.T) {
 func TestArtistOccurrenceStandaloneOnly(t *testing.T) {
 	s := artistOccurrenceFixture(t)
 	execSQL(t, s, `DELETE FROM listens WHERE track_id=1;
- INSERT INTO listens(profile_id,track_id,listened_at) VALUES(1,2,200);
+ INSERT INTO listens(profile_id,track_id,listened_at) VALUES(1,2,31536200);
  INSERT INTO artists(id) VALUES(3);
  INSERT INTO artist_aliases VALUES(3,'Three','User',1);
  INSERT INTO occurrence_credits(occurrence_id,position,artist_id,name) VALUES(3,1,3,'Three'),(3,2,1,'One');`)
 	ctx := db.WithProfile(t.Context(), 1)
-	period := db.Timeframe{FromUnix: 150, ToUnix: 300}
+	period := db.Timeframe{FromUnix: db.DatedListenStart + 150, ToUnix: db.DatedListenStart + 300}
 	count, err := s.CountArtists(ctx, period)
 	require.NoError(t, err)
 	require.EqualValues(t, 3, count)
@@ -163,7 +163,7 @@ func TestArtistOccurrenceStandaloneOnly(t *testing.T) {
 	require.NoError(t, err)
 	require.EqualValues(t, 1, artist.ListenCount)
 	require.EqualValues(t, 60, artist.TimeListened)
-	require.EqualValues(t, 200, artist.FirstListen)
+	require.EqualValues(t, db.DatedListenStart+200, artist.FirstListen)
 	found, err := s.SearchArtists(ctx, "One")
 	require.NoError(t, err)
 	require.Len(t, found, 1)
@@ -176,7 +176,7 @@ func TestArtistOccurrenceStandaloneOnly(t *testing.T) {
 		require.EqualValues(t, 1, row.Item.ListenCount)
 	}
 	// A second event shares the top rank with a collaboration; the next position is three.
-	execSQL(t, s, `INSERT INTO listens(profile_id,track_id,listened_at) VALUES(1,3,201);`)
+	execSQL(t, s, `INSERT INTO listens(profile_id,track_id,listened_at) VALUES(1,3,31536201);`)
 	ranks, err = s.GetTopArtistsPaginated(ctx, db.GetItemsOpts{Page: 1, Limit: 10, Timeframe: period})
 	require.NoError(t, err)
 	require.Equal(t, []int64{1, 1, 3}, []int64{ranks.Items[0].Rank, ranks.Items[1].Rank, ranks.Items[2].Rank})
@@ -274,8 +274,8 @@ func TestArtistOccurrenceMutations(t *testing.T) {
 func TestArtistOccurrenceStandaloneDays(t *testing.T) {
 	s := artistOccurrenceFixture(t)
 	ctx := db.WithProfile(t.Context(), 1)
-	execSQL(t, s, `UPDATE listens SET listened_at=100000 WHERE track_id=1;`)
-	opts := db.ListenActivityOpts{ArtistID: 1, Now: time.Unix(172800, 0), Timezone: time.UTC}
+	execSQL(t, s, `UPDATE listens SET listened_at=31636000 WHERE track_id=1;`)
+	opts := db.ListenActivityOpts{ArtistID: 1, Now: time.Unix(db.DatedListenStart+172800, 0), Timezone: time.UTC}
 	n, err := s.GetListenStreak(ctx, opts)
 	require.NoError(t, err)
 	require.Equal(t, 2, n)
@@ -284,7 +284,7 @@ func TestArtistOccurrenceStandaloneDays(t *testing.T) {
 	require.Equal(t, 2, n)
 	a, err := s.GetArtist(ctx, db.GetArtistOpts{ID: 1})
 	require.NoError(t, err)
-	require.EqualValues(t, 200, a.FirstListen)
+	require.EqualValues(t, db.DatedListenStart+200, a.FirstListen)
 }
 
 // TestArtistOccurrenceRecordingMerge keeps occurrence credits and artist counts after a recording merge.
@@ -320,10 +320,10 @@ func TestArtistOccurrenceImageScope(t *testing.T) {
 func TestArtistOccurrenceAggregatePeriod(t *testing.T) {
 	s := artistOccurrenceFixture(t)
 	execSQL(t, s, `INSERT INTO occurrence_credits(occurrence_id,position,artist_id,name) VALUES(3,1,2,'Two');
- INSERT INTO listens(profile_id,track_id,listened_at,duration_played) VALUES(1,2,50,120);
- INSERT INTO listens(profile_id,track_id,listened_at,duration_played,origin) VALUES(1,3,200,60,'listenbrainz_api');`)
+ INSERT INTO listens(profile_id,track_id,listened_at,duration_played) VALUES(1,2,31536050,120);
+ INSERT INTO listens(profile_id,track_id,listened_at,duration_played,origin) VALUES(1,3,31536200,60,'listenbrainz_api');`)
 	ctx := db.WithProfile(t.Context(), 1)
-	period := db.Timeframe{FromUnix: 150, ToUnix: 300}
+	period := db.Timeframe{FromUnix: db.DatedListenStart + 150, ToUnix: db.DatedListenStart + 300}
 	count, err := s.CountArtists(ctx, period)
 	require.NoError(t, err)
 	require.EqualValues(t, 2, count)
@@ -347,7 +347,7 @@ func TestArtistOccurrenceAggregatePeriod(t *testing.T) {
 	require.EqualValues(t, 1, count)
 	a, err := s.GetArtist(ctx, db.GetArtistOpts{ID: 2})
 	require.NoError(t, err)
-	require.EqualValues(t, 200, a.FirstListen)
+	require.EqualValues(t, db.DatedListenStart+200, a.FirstListen)
 	require.EqualValues(t, 2, a.ListenCount)
 	require.EqualValues(t, 2, a.AllTimeRank)
 }

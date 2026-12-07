@@ -37,6 +37,12 @@ func TestMetadataChartsDistinctValues(t *testing.T) {
 	require.Len(t, rows, 5)
 	bounded, err := s.MetadataCharts(db.WithProfile(t.Context(), 1), db.Timeframe{FromUnix: 100, ToUnix: 100})
 	require.NoError(t, err)
+	// All-time metadata totals remain above; a period excludes undated events.
+	require.Empty(t, bounded)
+	// Preserve the original within-period coverage assertions on reliably dated events.
+	execSQL(t, s, `UPDATE listens SET listened_at=listened_at+31536000`)
+	bounded, err = s.MetadataCharts(db.WithProfile(t.Context(), 1), db.Timeframe{FromUnix: db.DatedListenStart + 100, ToUnix: db.DatedListenStart + 100})
+	require.NoError(t, err)
 	require.Len(t, bounded, 5)
 	for _, row := range bounded {
 		require.EqualValues(t, 1, row.Count)

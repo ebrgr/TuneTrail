@@ -22,6 +22,21 @@ func healthDeliverySQL() (state, join string) {
 // IngestHealth reads only typed diagnostics for a single, previously authorized profile.
 func (s *Sqlite) IngestHealth(ctx context.Context, profile int32, pages ...int) (db.IngestHealth, error) {
 	var health db.IngestHealth
+	// Reuse the historical panel cache without filling unrelated calendar facts on a cold Health request.
+	zone := time.UTC
+	s.statsCache.mu.Lock()
+	for key, entry := range s.statsCache.entries {
+		if key.profile == profile {
+			zone = entry.zone
+			break
+		}
+	}
+	s.statsCache.mu.Unlock()
+	stats, statsErr := s.readHistoricalFacts(db.WithProfile(ctx, profile), zone, time.Now(), true)
+	if statsErr != nil {
+		return health, statsErr
+	}
+	health.UndatedListenCount = stats.UndatedListenCount
 	// Browse the summary independently of the review queue's page.
 	sourcePage := 1
 	if len(pages) > 1 {

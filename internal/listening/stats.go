@@ -21,6 +21,9 @@ type Stats struct {
 	AvgDailyPlays   float32 `json:"avg_daily_plays"`
 	TracksPerArtist float32 `json:"tracks_per_artist"`
 	AlbumsPerArtist float32 `json:"albums_per_artist"`
+
+	// DatedMinutesListened is used for summary averages without changing the stats JSON contract.
+	DatedMinutesListened int64 `json:"-"`
 }
 type StatsStore interface {
 	db.ListenStore
@@ -41,7 +44,7 @@ func ReadStats(ctx context.Context, s StatsStore, tf db.Timeframe) (Stats, error
 }
 
 // ReadStatsAt reads statistics for one timeframe against a single captured
-// clock. The daily average divides the recorte's listens by its civil days
+// clock. The daily average divides the recorte's reliably dated listens by its civil days
 // (ISSUE-176); days_active is scoped to the recorte, while longest_streak keeps
 // the historical universe documented before the issue.
 func ReadStatsAt(ctx context.Context, s StatsStore, tf db.Timeframe, now time.Time) (Stats, error) {
@@ -58,9 +61,13 @@ func ReadStatsAt(ctx context.Context, s StatsStore, tf db.Timeframe, now time.Ti
 			if err != nil {
 				return Stats{}, err
 			}
-			return withRatios(Stats{ListenCount: facts.ListenCount, TrackCount: facts.TrackCount,
+			v := withRatios(Stats{ListenCount: facts.ListenCount, TrackCount: facts.TrackCount,
 				AlbumCount: facts.AlbumCount, ArtistCount: facts.ArtistCount, MinutesListened: facts.SecondsListened / 60,
-				DaysActive: facts.DaysActive, LongestStreak: facts.LongestStreak}, days), nil
+				DaysActive: facts.DaysActive, LongestStreak: facts.LongestStreak}, days)
+			// Daily averages use only reliably dated plays; totals retain every event.
+			v.AvgDailyPlays = Ratio(facts.ListenCount-facts.UndatedListenCount, days)
+			v.DatedMinutesListened = facts.DatedSecondsListened / 60
+			return v, nil
 		}
 	}
 	return ReadStatsUncachedAt(ctx, s, tf, now)
@@ -91,13 +98,15 @@ func ReadStatsUncachedAt(ctx context.Context, s StatsStore, tf db.Timeframe, now
 		get func(context.Context, db.Timeframe) (int64, error)
 	}{{&v.ListenCount, s.CountListens}, {&v.TrackCount, s.CountTracks}, {&v.AlbumCount, s.CountAlbums}, {&v.ArtistCount, s.CountArtists}}
 	combined, ok := s.(interface {
-		CountStatistics(context.Context, db.Timeframe) ([4]int64, error)
+		CountStatistics(context.Context, db.Timeframe) ([5]int64, error)
 	})
+	var undated int64
 	if tf.AllTime() && ok {
 		numbers, err := combined.CountStatistics(ctx, resolved)
 		if err != nil {
 			return v, fmt.Errorf("statistics: %w", err)
 		}
+		undated = numbers[4]
 		for i, c := range counts {
 			*c.dst = numbers[i]
 		}
@@ -115,6 +124,16 @@ func ReadStatsUncachedAt(ctx context.Context, s StatsStore, tf db.Timeframe, now
 		return v, err
 	}
 	v.MinutesListened = seconds / 60
+	v.DatedMinutesListened = v.MinutesListened
+	if tf.AllTime() {
+		dated := resolved
+		dated.From = db.DatedListenFrom(dated.From)
+		n, err := s.CountTimeListened(ctx, dated)
+		if err != nil {
+			return v, err
+		}
+		v.DatedMinutesListened = n / 60
+	}
 	v.DaysActive, err = s.GetActiveDays(ctx, resolved)
 	if err != nil {
 		return v, err
@@ -123,7 +142,21 @@ func ReadStatsUncachedAt(ctx context.Context, s StatsStore, tf db.Timeframe, now
 	if err != nil {
 		return v, err
 	}
-	return withRatios(v, days), nil
+	v = withRatios(v, days)
+	if tf.AllTime() {
+		// The reference reader can lack the combined aggregation optimization.
+		if !ok {
+			dated := resolved
+			dated.From = db.DatedListenFrom(dated.From)
+			n, err := s.CountListens(ctx, dated)
+			if err != nil {
+				return v, err
+			}
+			undated = v.ListenCount - n
+		}
+		v.AvgDailyPlays = Ratio(v.ListenCount-undated, days)
+	}
+	return v, nil
 }
 
 // withRatios derives presentation values from the selected facts and civil-day denominator.

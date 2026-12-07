@@ -129,7 +129,7 @@ func TestStreakIncludesRepeatedLastHour(t *testing.T) {
 	require.Equal(t, 1, longest)
 }
 
-// TestFractionalOffsetsAndNegativeUnixTimestamps preserves each original second's civil date.
+// TestFractionalOffsetsAndNegativeUnixTimestamps preserves civil dates and excludes negative, undated timestamps.
 func TestFractionalOffsetsAndNegativeUnixTimestamps(t *testing.T) {
 	for _, tc := range []struct {
 		zone        string
@@ -146,6 +146,10 @@ func TestFractionalOffsetsAndNegativeUnixTimestamps(t *testing.T) {
 			}
 			got, err := s.GetListenActivity(db.WithProfile(context.Background(), 1), db.ListenActivityOpts{Year: tc.year, Month: tc.month, Timezone: loc})
 			require.NoError(t, err)
+			if tc.year < 1971 {
+				require.Empty(t, got)
+				return
+			}
 			require.Len(t, got, 2)
 			require.Equal(t, 1, got[0].Start.In(loc).Day())
 			require.Equal(t, 2, got[1].Start.In(loc).Day())

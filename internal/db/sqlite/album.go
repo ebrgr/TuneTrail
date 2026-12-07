@@ -533,7 +533,8 @@ func (s *Sqlite) GetTopAlbumsPaginated(ctx context.Context, opts db.GetItemsOpts
 		opts.Limit = defaultItemsPerPage
 	}
 	offset := (opts.Page - 1) * opts.Limit
-	t1, t2 := db.TimeframeToTimeRange(opts.Timeframe)
+	// Calendar aggregates exclude undated events; all-time totals retain them.
+	t1, t2 := db.StatisticsTimeRange(opts.Timeframe)
 
 	counts, args := albumCountsCTE, []any{t1.Unix(), t2.Unix()}
 	if opts.ArtistID != 0 {
@@ -720,7 +721,8 @@ func mergeAlbumsIn(ctx context.Context, tx *sql.Tx, fromId, toId int32, replaceI
 
 // CountAlbums counts known releases only.
 func (s *Sqlite) CountAlbums(ctx context.Context, timeframe db.Timeframe) (int64, error) {
-	t1, t2 := db.TimeframeToTimeRange(timeframe)
+	// Calendar aggregates exclude undated events; all-time totals retain them.
+	t1, t2 := db.StatisticsTimeRange(timeframe)
 	var count int64
 	err := s.queryRowContext(ctx, `
 		SELECT COUNT(DISTINCT t.release_id)

@@ -505,7 +505,8 @@ func (s *Sqlite) GetTopArtistsPaginated(ctx context.Context, opts db.GetItemsOpt
 		opts.Limit = defaultItemsPerPage
 	}
 	offset := (opts.Page - 1) * opts.Limit
-	t1, t2 := db.TimeframeToTimeRange(opts.Timeframe)
+	// Calendar aggregates exclude undated events; all-time totals retain them.
+	t1, t2 := db.StatisticsTimeRange(opts.Timeframe)
 
 	query := `
 		WITH ` + artistCountsCTE + `,
@@ -644,7 +645,8 @@ func (s *Sqlite) SetPrimaryTrackArtist(ctx context.Context, id, artistID int32, 
 
 func (s *Sqlite) CountArtists(ctx context.Context, timeframe db.Timeframe) (int64, error) {
 	// Reduce the selected events to occurrences before counting distinct credited artists.
-	t1, t2 := db.TimeframeToTimeRange(timeframe)
+	// Calendar aggregates exclude undated events; all-time totals retain them.
+	t1, t2 := db.StatisticsTimeRange(timeframe)
 	var count int64
 	err := s.queryRowContext(ctx, `
 		SELECT COUNT(DISTINCT at2.artist_id)

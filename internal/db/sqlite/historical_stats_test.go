@@ -77,7 +77,8 @@ func TestHistoricalStatsInvalidation(t *testing.T) {
 		assertHistoricalParity(t, s, 1, zone, now)
 	}
 	next := assertHistoricalParity(t, s, 1, time.UTC, now.AddDate(0, 0, 1))
-	require.Less(t, next.AvgDailyPlays, got.AvgDailyPlays)
+	// This fixture is entirely undated; advancing the day keeps its daily average zero.
+	require.Zero(t, next.AvgDailyPlays)
 	assertHistoricalParity(t, s, 2, time.UTC, now)
 	assertHistoricalParity(t, s, 3, time.UTC, now)
 }
@@ -116,6 +117,11 @@ func TestHistoricalStatsConcurrent(t *testing.T) {
 	for range 8 {
 		wg.Go(func() {
 			for range 10 {
+				// Health and the panel can fill partial and complete entries concurrently.
+				if _, err := s.IngestHealth(ctx, 1); err != nil {
+					errors <- err
+					return
+				}
 				if _, err := s.ReadHistoricalStats(ctx, time.UTC, now); err != nil {
 					errors <- err
 					return

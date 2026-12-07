@@ -62,7 +62,9 @@ func TestTrackRankingsByIdentity(t *testing.T) {
 	require.Equal(t, map[int32]int64{}, rank(beta, db.GetItemsOpts{AlbumID: 2}))
 	require.Equal(t, map[int32]int64{1: 1}, rank(alpha, db.GetItemsOpts{ArtistID: 1}))
 
-	period := db.Timeframe{FromUnix: 150, ToUnix: 250}
+	// Move the complete fixture together so novelty and heard-identity assertions retain their meaning.
+	execSQL(t, s, `UPDATE listens SET listened_at=listened_at+31536000`)
+	period := db.Timeframe{FromUnix: db.DatedListenStart + 150, ToUnix: db.DatedListenStart + 250}
 	heardTracks, err := s.CountTracks(alpha, period)
 	require.NoError(t, err)
 	require.EqualValues(t, 3, heardTracks)

@@ -238,9 +238,10 @@ func (s *Sqlite) imageForTrack(ctx context.Context, trackId int32) (*uuid.UUID, 
 	return imageid, nil
 }
 
+// GetFirstListenUnix finds the first reliable calendar date without changing identity novelty.
 func (s *Sqlite) GetFirstListenUnix(ctx context.Context) (int64, error) {
 	row := s.queryRowContext(ctx, `
-		SELECT listened_at FROM listens ORDER BY listened_at ASC LIMIT 1;`)
+		SELECT listened_at FROM listens WHERE listened_at >= ? ORDER BY listened_at ASC LIMIT 1;`, db.DatedListenStart)
 	var unix int64
 	err := row.Scan(&unix)
 	// An empty history is reported with the error of the store contract.

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Listens before January 1, 1971 UTC remain in history and totals but no longer affect calendar statistics; Health shows their count (ISSUE-282).
+
 ## [0.0.149] - 2026-12-07
 
 - The per-profile deletion dialog disables the delete button and says there is nothing to remove when the item has no listens in that profile; a forged submission still deletes nothing on the server (ISSUE-148).

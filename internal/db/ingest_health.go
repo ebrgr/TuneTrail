@@ -26,6 +26,7 @@ type IngestHealthStore interface {
 }
 
 type IngestHealth struct {
+	UndatedListenCount                      int64
 	Sources                                 []IngestSource
 	Decisions                               []IngestDecision
 	Relay                                   []IngestDelivery

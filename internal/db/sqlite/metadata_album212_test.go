@@ -36,8 +36,14 @@ func TestDecadeAlbum212(t *testing.T) {
 	}
 	all := db.Timeframe{Period: db.PeriodAllTime}
 	require.EqualValues(t, 2, winner(all, "1980s"), "another decade or profile must not change the tie")
-	require.EqualValues(t, 1, winner(db.Timeframe{FromUnix: 50, ToUnix: 150}, "1980s"))
-	execSQL(t, s, `INSERT INTO listens(profile_id,track_id,listened_at) VALUES(1,1,110)`)
+	// Calendar charts omit this fixture's undated events.
+	rows, err := s.MetadataCharts(db.WithProfile(t.Context(), 1), db.Timeframe{FromUnix: 50, ToUnix: 150})
+	require.NoError(t, err)
+	require.Empty(t, rows)
+	// The period winner still respects recency on reliably dated history.
+	execSQL(t, s, `UPDATE listens SET listened_at=listened_at+31536000`)
+	require.EqualValues(t, 1, winner(db.Timeframe{FromUnix: db.DatedListenStart + 50, ToUnix: db.DatedListenStart + 150}, "1980s"))
+	execSQL(t, s, `INSERT INTO listens(profile_id,track_id,listened_at) VALUES(1,1,31536110)`)
 	require.EqualValues(t, 1, winner(all, "1980s"), "play count wins over recency")
 	require.EqualValues(t, 1, winner(all, "2020s"))
 }

@@ -15,7 +15,8 @@ func (s *Sqlite) MetadataCharts(ctx context.Context, tf db.Timeframe) ([]db.Meta
 	if db.ProfileID(ctx) <= 0 {
 		return nil, fmt.Errorf("metadata charts: profile required")
 	}
-	from, to := db.TimeframeToTimeRange(tf)
+	// Calendar aggregates exclude undated events; all-time totals retain them.
+	from, to := db.StatisticsTimeRange(tf)
 	rows, err := s.db.QueryContext(ctx, `WITH
  heard AS MATERIALIZED (SELECT track_id,count(*) n FROM listens WHERE profile_id=? AND listened_at BETWEEN ? AND ? GROUP BY track_id),
  candidates AS (

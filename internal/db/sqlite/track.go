@@ -649,7 +649,8 @@ func (s *Sqlite) GetTopTracksPaginated(ctx context.Context, opts db.GetItemsOpts
 		opts.Limit = defaultItemsPerPage
 	}
 	offset := (opts.Page - 1) * opts.Limit
-	t1, t2 := db.TimeframeToTimeRange(opts.Timeframe)
+	// Calendar aggregates exclude undated events; all-time totals retain them.
+	t1, t2 := db.StatisticsTimeRange(opts.Timeframe)
 
 	query, args := topTracksQuery(opts, t1.Unix(), t2.Unix(), offset)
 	rows, err := s.queryContext(ctx, query, args...)
@@ -872,7 +873,8 @@ func (s *Sqlite) UndoTrackMerge(ctx context.Context, from, to int32) error {
 
 // CountTracks counts distinct heard recordings in the selected profile and period.
 func (s *Sqlite) CountTracks(ctx context.Context, timeframe db.Timeframe) (int64, error) {
-	t1, t2 := db.TimeframeToTimeRange(timeframe)
+	// Calendar aggregates exclude undated events; all-time totals retain them.
+	t1, t2 := db.StatisticsTimeRange(timeframe)
 	var count int64
 	err := s.queryRowContext(ctx,
 		`SELECT COUNT(DISTINCT o.recording_id)

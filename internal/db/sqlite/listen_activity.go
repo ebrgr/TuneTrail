@@ -27,6 +27,8 @@ func (s *Sqlite) GetListenActivity(ctx context.Context, opts db.ListenActivityOp
 		t1, t2 = db.TimeframeToTimeRange(*opts.Timeframe)
 	}
 
+	// Exclude unreliable timestamps before grouping local civil days.
+	t1 = db.DatedListenFrom(t1)
 	loc := opts.Timezone
 	if loc == nil {
 		loc = time.UTC
@@ -147,38 +149,38 @@ func (s *Sqlite) getListenStreakAt(ctx context.Context, opts db.ListenActivityOp
 			SELECT l.listened_at AS hour_bucket
 			FROM listens l
 			JOIN `+occurrenceArtistRelations+` at2 ON l.track_id = at2.track_id
-			WHERE l.listened_at < ? AND at2.artist_id = ?
+			WHERE l.listened_at >= ? AND l.listened_at < ? AND at2.artist_id = ?
 			GROUP BY hour_bucket
 			ORDER BY hour_bucket DESC`,
-			endOfToday.Unix(), opts.ArtistID,
+			db.DatedListenStart, endOfToday.Unix(), opts.ArtistID,
 		)
 	case opts.AlbumID > 0:
 		rows, err = s.queryContext(ctx, `
 			SELECT l.listened_at AS hour_bucket
 			FROM listens l
 			JOIN tracks t ON l.track_id = t.id
-			WHERE l.listened_at < ? AND t.release_id = ?
+			WHERE l.listened_at >= ? AND l.listened_at < ? AND t.release_id = ?
 			GROUP BY hour_bucket
 			ORDER BY hour_bucket DESC`,
-			endOfToday.Unix(), opts.AlbumID,
+			db.DatedListenStart, endOfToday.Unix(), opts.AlbumID,
 		)
 	case opts.TrackID > 0:
 		rows, err = s.queryContext(ctx, `
 			SELECT listened_at AS hour_bucket
 			FROM listens
-			WHERE listened_at < ? AND track_id = ?
+			WHERE listened_at >= ? AND listened_at < ? AND track_id = ?
 			GROUP BY hour_bucket
 			ORDER BY hour_bucket DESC`,
-			endOfToday.Unix(), opts.TrackID,
+			db.DatedListenStart, endOfToday.Unix(), opts.TrackID,
 		)
 	default:
 		rows, err = s.queryContext(ctx, `
 			SELECT listened_at AS hour_bucket
 			FROM listens
-			WHERE listened_at < ?
+			WHERE listened_at >= ? AND listened_at < ?
 			GROUP BY hour_bucket
 			ORDER BY hour_bucket DESC`,
-			endOfToday.Unix(),
+			db.DatedListenStart, endOfToday.Unix(),
 		)
 	}
 	if err != nil {
@@ -239,7 +241,7 @@ func (s *Sqlite) GetActiveDays(ctx context.Context, tf db.Timeframe) (int, error
 		tz = time.UTC
 	}
 	from, to := db.TimeframeToTimeRange(tf)
-	rows, err := s.queryContext(ctx, `SELECT DISTINCT listened_at FROM listens WHERE listened_at >= ? AND listened_at <= ?`, from.Unix(), to.Unix())
+	rows, err := s.queryContext(ctx, `SELECT DISTINCT listened_at FROM listens WHERE listened_at >= ? AND listened_at <= ?`, db.DatedListenFrom(from).Unix(), to.Unix())
 	if err != nil {
 		return 0, fmt.Errorf("GetActiveDays: %w", err)
 	}
@@ -294,44 +296,44 @@ func (s *Sqlite) getLongestListenStreakAt(ctx context.Context, opts db.ListenAct
 		from, to := db.TimeframeToTimeRange(*opts.Timeframe)
 		rows, err = s.queryContext(ctx, `SELECT listened_at AS hour_bucket FROM listens
    WHERE listened_at >= ? AND listened_at <= ? GROUP BY hour_bucket ORDER BY hour_bucket DESC`,
-			from.Unix(), to.Unix())
+			db.DatedListenFrom(from).Unix(), to.Unix())
 	case opts.ArtistID > 0:
 		rows, err = s.queryContext(ctx, `
 			SELECT l.listened_at AS hour_bucket
 			FROM listens l
 			JOIN `+occurrenceArtistRelations+` at2 ON l.track_id = at2.track_id
-			WHERE l.listened_at < ? AND at2.artist_id = ?
+			WHERE l.listened_at >= ? AND l.listened_at < ? AND at2.artist_id = ?
 			GROUP BY hour_bucket
 			ORDER BY hour_bucket DESC`,
-			endOfToday.Unix(), opts.ArtistID,
+			db.DatedListenStart, endOfToday.Unix(), opts.ArtistID,
 		)
 	case opts.AlbumID > 0:
 		rows, err = s.queryContext(ctx, `
 			SELECT l.listened_at AS hour_bucket
 			FROM listens l
 			JOIN tracks t ON l.track_id = t.id
-			WHERE l.listened_at < ? AND t.release_id = ?
+			WHERE l.listened_at >= ? AND l.listened_at < ? AND t.release_id = ?
 			GROUP BY hour_bucket
 			ORDER BY hour_bucket DESC`,
-			endOfToday.Unix(), opts.AlbumID,
+			db.DatedListenStart, endOfToday.Unix(), opts.AlbumID,
 		)
 	case opts.TrackID > 0:
 		rows, err = s.queryContext(ctx, `
 			SELECT listened_at AS hour_bucket
 			FROM listens
-			WHERE listened_at < ? AND track_id = ?
+			WHERE listened_at >= ? AND listened_at < ? AND track_id = ?
 			GROUP BY hour_bucket
 			ORDER BY hour_bucket DESC`,
-			endOfToday.Unix(), opts.TrackID,
+			db.DatedListenStart, endOfToday.Unix(), opts.TrackID,
 		)
 	default:
 		rows, err = s.queryContext(ctx, `
 			SELECT listened_at AS hour_bucket
 			FROM listens
-			WHERE listened_at < ?
+			WHERE listened_at >= ? AND listened_at < ?
 			GROUP BY hour_bucket
 			ORDER BY hour_bucket DESC`,
-			endOfToday.Unix(),
+			db.DatedListenStart, endOfToday.Unix(),
 		)
 	}
 	if err != nil {

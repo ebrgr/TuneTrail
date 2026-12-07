@@ -114,7 +114,7 @@ func GenerateSummary(ctx context.Context, store summaryStore, userId int32, time
 			return nil, fmt.Errorf("GenerateSummary: %w", err)
 		}
 		summary.MinutesListened = int(stats.MinutesListened)
-		summary.AvgMinutesPerDay = int(stats.MinutesListened / daycount)
+		summary.AvgMinutesPerDay = int(stats.DatedMinutesListened / daycount)
 		summary.Plays = int(stats.ListenCount)
 		summary.AvgPlaysPerDay = stats.AvgDailyPlays
 		summary.UniqueTracks, summary.NewTracks = int(stats.TrackCount), int(stats.TrackCount)

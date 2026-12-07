@@ -52,7 +52,9 @@ func TestDurationPlayedIngestionAndTotals(t *testing.T) {
 	var track, album, artist int32
 	require.NoError(t, s.db.QueryRow(`SELECT l.track_id,t.release_id,a.artist_id FROM listens l
 		JOIN tracks t ON t.id=l.track_id JOIN artist_tracks a ON a.track_id=t.id WHERE l.listened_at=2000`).Scan(&track, &album, &artist))
-	window := db.Timeframe{From: time.Unix(2000, 0), To: time.Unix(2200, 0)}
+	// Calendar duration assertions use reliable dates while retaining their relative intervals.
+	execSQL(t, s, `UPDATE listens SET listened_at=listened_at+31536000`)
+	window := db.Timeframe{From: time.Unix(db.DatedListenStart+2000, 0), To: time.Unix(db.DatedListenStart+2200, 0)}
 	total, err := s.CountTimeListened(ctx, window)
 	require.NoError(t, err)
 	require.EqualValues(t, 410, total)

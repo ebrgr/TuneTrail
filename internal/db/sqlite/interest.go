@@ -11,10 +11,10 @@ import (
 )
 
 // GetInterest computes N evenly-spaced listen-count buckets spanning the entity's
-// entire listen history. The PG implementation used generate_series + EXTRACT(EPOCH);
+// reliably dated history. The PG implementation used generate_series + EXTRACT(EPOCH);
 // here we fetch all timestamps in Go and do the bucketing in memory.
 func (s *Sqlite) GetInterest(ctx context.Context, opts db.GetInterestOpts) ([]db.InterestBucket, error) {
-	// Linked occurrence credits contribute once alongside legacy track relations.
+	// Exclude undated seconds before choosing the graph span or counting buckets.
 	if err := db.ValidateInterestBuckets(opts.Buckets); err != nil {
 		return nil, err
 	}
@@ -27,25 +27,25 @@ func (s *Sqlite) GetInterest(ctx context.Context, opts db.GetInterestOpts) ([]db
 		query = `
 			SELECT l.listened_at FROM listens l
 			JOIN ` + occurrenceArtistRelations + ` at2 ON at2.track_id = l.track_id
-			WHERE at2.artist_id = ? AND l.listened_at <= ?
+			WHERE at2.artist_id = ? AND l.listened_at >= ? AND l.listened_at <= ?
 			ORDER BY l.listened_at`
 		arg = opts.ArtistID
 	case opts.AlbumID != 0:
 		query = `
 			SELECT l.listened_at FROM listens l
 			JOIN tracks t ON t.id = l.track_id
-			WHERE t.release_id = ? AND l.listened_at <= ?
+			WHERE t.release_id = ? AND l.listened_at >= ? AND l.listened_at <= ?
 			ORDER BY l.listened_at`
 		arg = opts.AlbumID
 	case opts.TrackID != 0:
 		query = `
-			SELECT listened_at FROM listens WHERE track_id = ? AND listened_at <= ? ORDER BY listened_at`
+			SELECT listened_at FROM listens WHERE track_id = ? AND listened_at >= ? AND listened_at <= ? ORDER BY listened_at`
 		arg = opts.TrackID
 	default:
 		return nil, errors.New("GetInterest: artist id, album id, or track id must be provided")
 	}
 
-	rows, err := s.queryContext(ctx, query, arg, now)
+	rows, err := s.queryContext(ctx, query, arg, db.DatedListenStart, now)
 	if err != nil {
 		return nil, fmt.Errorf("GetInterest: query: %w", err)
 	}

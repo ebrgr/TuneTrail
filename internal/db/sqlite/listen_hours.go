@@ -19,7 +19,7 @@ func (s *Sqlite) ListenHours(ctx context.Context, timeframe db.Timeframe) ([24]i
 	if loc == nil {
 		loc = time.UTC
 	}
-	rows, err := s.queryContext(ctx, `SELECT listened_at FROM listens WHERE listened_at BETWEEN ? AND ?`, from.Unix(), to.Unix())
+	rows, err := s.queryContext(ctx, `SELECT listened_at FROM listens WHERE listened_at BETWEEN ? AND ?`, db.DatedListenFrom(from).Unix(), to.Unix())
 	if err != nil {
 		return hours, fmt.Errorf("listen hours: query: %w", err)
 	}

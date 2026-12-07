@@ -42,6 +42,8 @@
   <nav class="admin-sections" aria-label="{{tr "admin.health.discard" "Discard"}}">
     <a href="#health-discard">{{tr "admin.health.discard" "Discard"}}</a>
   </nav>
+  {{/* Undated listens remain in history and totals without requiring user action. */}}
+  <p>{{tr "admin.health.undated" "Listens without a reliable date (before 1971-01-01 UTC)"}}: {{.Health.UndatedListenCount}}</p>
   <div class="ingestion-health-grid">
   <div class="ingestion-health-column">
   <h2>{{icon "Inbox"}} {{tr "admin.health.inbox" "Inbox"}}</h2>

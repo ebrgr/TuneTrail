@@ -12,6 +12,8 @@ import (
 // TestTrackAlbumParticipation tests ranking, identity matching and automatic removal with the additive ingest schema.
 func TestTrackAlbumParticipation(t *testing.T) {
 	s := mergeFixture(t)
+	// Use reliable dates for calendar ranking assertions.
+	execSQL(t, s, `UPDATE listens SET listened_at=listened_at+31536000`)
 	ctx := context.Background()
 	require.NoError(t, s.UpdateTrack(ctx, db.UpdateTrackOpts{ID: 1, AddArtists: []int32{2}}))
 	require.Zero(t, scalar(t, s, `SELECT COUNT(*) FROM artist_releases WHERE artist_id=2 AND release_id=1`))
@@ -22,14 +24,14 @@ func TestTrackAlbumParticipation(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, artists, 2)
 	for _, profile := range []int32{1, 2} {
-		opts := db.GetItemsOpts{ArtistID: 2, Page: 1, Limit: 10, Timeframe: db.Timeframe{From: time.Unix(1, 0), To: time.Unix(200, 0)}}
+		opts := db.GetItemsOpts{ArtistID: 2, Page: 1, Limit: 10, Timeframe: db.Timeframe{From: time.Unix(db.DatedListenStart+1, 0), To: time.Unix(db.DatedListenStart+200, 0)}}
 		page, err := s.GetTopAlbumsPaginated(db.WithProfile(ctx, profile), opts)
 		require.NoError(t, err)
 		require.Len(t, page.Items, 2)
 	}
 	require.NoError(t, s.UpdateTrack(ctx, db.UpdateTrackOpts{ID: 1, RemoveArtists: []int32{2}}))
 	for _, profile := range []int32{1, 2} {
-		page, err := s.GetTopAlbumsPaginated(db.WithProfile(ctx, profile), db.GetItemsOpts{ArtistID: 2, Page: 1, Limit: 10, Timeframe: db.Timeframe{From: time.Unix(1, 0), To: time.Unix(200, 0)}})
+		page, err := s.GetTopAlbumsPaginated(db.WithProfile(ctx, profile), db.GetItemsOpts{ArtistID: 2, Page: 1, Limit: 10, Timeframe: db.Timeframe{From: time.Unix(db.DatedListenStart+1, 0), To: time.Unix(db.DatedListenStart+200, 0)}})
 		require.NoError(t, err)
 		require.Len(t, page.Items, 1)
 		require.EqualValues(t, 2, page.Items[0].Item.ID)
@@ -66,7 +68,7 @@ func TestAlbumCreditsSurviveTrackEdits(t *testing.T) {
 			require.NoError(t, err)
 			require.Len(t, album.Artists, 2)
 			// Independent plus derived origins must count every listen just once.
-			page, err := s.GetTopAlbumsPaginated(db.WithProfile(ctx, 1), db.GetItemsOpts{ArtistID: 2, Page: 1, Limit: 10, Timeframe: db.Timeframe{From: time.Unix(1, 0), To: time.Unix(200, 0)}})
+			page, err := s.GetTopAlbumsPaginated(db.WithProfile(ctx, 1), db.GetItemsOpts{ArtistID: 2, Page: 1, Limit: 10, Timeframe: db.Timeframe{From: time.Unix(db.DatedListenStart+1, 0), To: time.Unix(db.DatedListenStart+200, 0)}})
 			require.NoError(t, err)
 			for _, item := range page.Items {
 				require.EqualValues(t, 1, item.Item.ListenCount)
