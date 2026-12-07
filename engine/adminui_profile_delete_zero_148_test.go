@@ -36,7 +36,7 @@ func TestProfileDeleteZeroCount148(t *testing.T) {
 	ptW := httptest.NewRecorder()
 	a.router.ServeHTTP(ptW, pt)
 	require.Equal(t, 200, ptW.Code)
-	require.Contains(t, ptW.Body.String(), "Não há escutas para remover.")
+	require.Contains(t, ptW.Body.String(), "Não há reproduções para remover.")
 	require.Contains(t, ptW.Body.String(), `<button class="account-action" type="submit" disabled>`)
 	// A forged confirmation of a real zero-count review deletes nothing: the server consumes the
 	// reviewed plan and the one-use ticket and commits a no-op delete (harmless handling).

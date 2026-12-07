@@ -92,7 +92,7 @@
 <span class="nav-label">Mais</span>
         </summary>
         <div class="nav-options">
-          <h2 class="nav-group-title">Escuta</h2>
+          <h2 class="nav-group-title">Reprodução</h2>
           
           <a class="nav-button" href="/" aria-label="Escolher perfil de reprodução"
             >
@@ -774,7 +774,7 @@
         <dl>
           <dt>Recibo</dt><dd><samp>f0000000-0000-4000-8000-000000000181</samp></dd>
           <dt>Origem</dt><dd>listenbrainz</dd>
-            <dt>Horário da escuta recebida</dt>
+            <dt>Horário da reprodução recebida</dt>
             <dd><time datetime="2024-05-01T12:00:00Z">2024-05-01 12:00:00 UTC</time></dd>
           <dt>Precisão do horário</dt><dd><samp>second</samp></dd>
           <dt>Código do motivo</dt><dd><samp>legacy_identity_collision</samp></dd>
@@ -785,9 +785,9 @@
             <input type="hidden" name="receipt" value="f0000000-0000-4000-8000-000000000181">
             <input type="hidden" name="version" value="1">
             <input type="hidden" name="decision" value="same">
-            <label>Escuta existente
+            <label>Reprodução existente
               <select name="candidate" required>
-                <option value="">Escolha uma escuta existente</option>
+                <option value="">Escolha uma reprodução existente</option>
                   <option value="fixture-1">Alpha Track · 2024-05-01 12:00:00 UTC · fixture-1</option>
               </select>
             </label>
@@ -798,7 +798,7 @@
             <input type="hidden" name="receipt" value="f0000000-0000-4000-8000-000000000181">
             <input type="hidden" name="version" value="1">
             <input type="hidden" name="decision" value="different">
-            <button type="submit">Manter como escuta separada</button>
+            <button type="submit">Manter como reprodução separada</button>
           </form>
         <nav class="admin-sections ingestion-discard-link">
           <a href="/admin/health?profile=1&amp;discard_receipt=f0000000-0000-4000-8000-000000000181#health-discard">Descartar</a>
@@ -832,7 +832,7 @@
   </section>
   <section class="card ingestion-diagnostics" aria-labelledby="health-enrichment">
     <h3 id="health-enrichment">Enriquecimento do histórico</h3>
-    <p>O histórico é enriquecido automaticamente, depois das escutas novas. As contagens são de faixas distintas neste perfil. Recarregue para atualizar.</p>
+    <p>O histórico é enriquecido automaticamente, depois das reproduções novas. As contagens são de faixas distintas neste perfil. Recarregue para atualizar.</p>
     
     <dl class="ingestion-enrichment-metrics">
       <dt>Feitas</dt><dd>0 / 7</dd>
@@ -876,13 +876,13 @@
     
   </section>
   <section class="card ingestion-diagnostics" aria-labelledby="health-discard">
-    <h3 id="health-discard">Descartar recibos sem escuta</h3>
+    <h3 id="health-discard">Descartar recibos sem reprodução</h3>
       <details>
         <summary>Descartar todos os recibos elegíveis (5)</summary>
         <form class="ingestion-reprocess" method="post" action="/admin/health/discard?profile=1">
           <input type="hidden" name="csrf_token" value="REFERENCE_TOKEN">
           <input type="hidden" name="digest" value="d62eef79143a468d1204b948a1d9f4db0a742393a1726b69a337037b06840356">
-  <p class="ingestion-discard-warning">O descarte é permanente. Escutas já enviadas ao relay permanecem no destino. Para recibos vinculados a uma escuta, use a exclusão de escutas.</p>
+  <p class="ingestion-discard-warning">O descarte é permanente. Reproduções já enviadas ao relay permanecem no destino. Para recibos vinculados a uma reprodução, use a exclusão de reproduções.</p>
 
           <p class="ingestion-discard-warning">Se a fila mudar, os descartes dos lotes concluídos são mantidos. Recarregue a página para conferir os recibos restantes.</p>
           <label class="ingestion-discard-check">
@@ -903,7 +903,7 @@
           <input type="hidden" name="csrf_token" value="REFERENCE_TOKEN">
           <input type="hidden" name="receipt" value="f0000000-0000-4000-8000-000000000173">
           <input type="hidden" name="digest" value="71341b6a9f5fa6560bee50df0113a4f9701457a6a908742c5acbe2bc827f70cb">
-  <p class="ingestion-discard-warning">O descarte é permanente. Escutas já enviadas ao relay permanecem no destino. Para recibos vinculados a uma escuta, use a exclusão de escutas.</p>
+  <p class="ingestion-discard-warning">O descarte é permanente. Reproduções já enviadas ao relay permanecem no destino. Para recibos vinculados a uma reprodução, use a exclusão de reproduções.</p>
 
   <button type="submit" name="confirm" value="1">Confirmar descarte</button>
 
@@ -920,7 +920,7 @@
           <input type="hidden" name="csrf_token" value="REFERENCE_TOKEN">
           <input type="hidden" name="receipt" value="reference-receipt">
           <input type="hidden" name="digest" value="b13c9a431d5ec9315b6c07134d28eb6b4ee4c0124a23ad43d96332bbfa5d8ef8">
-  <p class="ingestion-discard-warning">O descarte é permanente. Escutas já enviadas ao relay permanecem no destino. Para recibos vinculados a uma escuta, use a exclusão de escutas.</p>
+  <p class="ingestion-discard-warning">O descarte é permanente. Reproduções já enviadas ao relay permanecem no destino. Para recibos vinculados a uma reprodução, use a exclusão de reproduções.</p>
 
   <button type="submit" name="confirm" value="1">Confirmar descarte</button>
 
@@ -937,7 +937,7 @@
           <input type="hidden" name="csrf_token" value="REFERENCE_TOKEN">
           <input type="hidden" name="receipt" value="f0000000-0000-4000-8000-000000000181">
           <input type="hidden" name="digest" value="8e2bc4ef0e5d8dfc111b65882b5b284eb85ba58a8a54444e58ecee0b9113eb8a">
-  <p class="ingestion-discard-warning">O descarte é permanente. Escutas já enviadas ao relay permanecem no destino. Para recibos vinculados a uma escuta, use a exclusão de escutas.</p>
+  <p class="ingestion-discard-warning">O descarte é permanente. Reproduções já enviadas ao relay permanecem no destino. Para recibos vinculados a uma reprodução, use a exclusão de reproduções.</p>
 
   <button type="submit" name="confirm" value="1">Confirmar descarte</button>
 
@@ -954,7 +954,7 @@
           <input type="hidden" name="csrf_token" value="REFERENCE_TOKEN">
           <input type="hidden" name="receipt" value="inbox-missing">
           <input type="hidden" name="digest" value="171e36a4ad081b7083af2a63a75def0686805ecc14ae5e46b3e4c6e2bad45d49">
-  <p class="ingestion-discard-warning">O descarte é permanente. Escutas já enviadas ao relay permanecem no destino. Para recibos vinculados a uma escuta, use a exclusão de escutas.</p>
+  <p class="ingestion-discard-warning">O descarte é permanente. Reproduções já enviadas ao relay permanecem no destino. Para recibos vinculados a uma reprodução, use a exclusão de reproduções.</p>
 
   <button type="submit" name="confirm" value="1">Confirmar descarte</button>
 
@@ -971,7 +971,7 @@
           <input type="hidden" name="csrf_token" value="REFERENCE_TOKEN">
           <input type="hidden" name="receipt" value="inbox-incomplete">
           <input type="hidden" name="digest" value="45203d7d6e0302c44c316cbd93afc1152cc8c04ccf9a3d428ee546e2f2280dcd">
-  <p class="ingestion-discard-warning">O descarte é permanente. Escutas já enviadas ao relay permanecem no destino. Para recibos vinculados a uma escuta, use a exclusão de escutas.</p>
+  <p class="ingestion-discard-warning">O descarte é permanente. Reproduções já enviadas ao relay permanecem no destino. Para recibos vinculados a uma reprodução, use a exclusão de reproduções.</p>
 
   <button type="submit" name="confirm" value="1">Confirmar descarte</button>
 

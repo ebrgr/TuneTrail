@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- The Brazilian Portuguese interface now uses "reprodução" / "reproduções" for listening records instead of mixing in "escuta" / "escutas", and says "Ouvindo desde" for the listening-since caption (ISSUE-151).
+
 ## [0.0.150] - 2026-12-07
 
 - Listens before January 1, 1971 UTC remain in history and totals but no longer affect calendar statistics; Health shows their count when there are any (ISSUE-282).
