@@ -222,6 +222,10 @@
                           <summary>{{tr "admin.settings.values" "Saved, effective and running values"}}</summary>
                           <dl class="server-setting-state">
                             <div>
+                              <dt>{{tr "admin.settings.conf_key" "conf.toml key"}}</dt>
+                              <dd><code>{{.TOMLKey}}</code></dd>
+                            </div>
+                            <div>
                               <dt>{{tr "admin.text.saved" "Saved"}}</dt>
                               <dd>
                                 {{.Saved}}

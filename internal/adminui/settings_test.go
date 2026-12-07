@@ -3,6 +3,7 @@ package adminui
 import (
 	"context"
 	"errors"
+	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	"github.com/ebrgr/TuneTrail/internal/adminweb"
 	"github.com/ebrgr/TuneTrail/internal/cfg"
 	"github.com/ebrgr/TuneTrail/internal/db/sqlite"
+	"github.com/ebrgr/TuneTrail/internal/i18n"
 	"github.com/ebrgr/TuneTrail/internal/models"
 	"github.com/google/uuid"
 )
@@ -102,20 +104,33 @@ func settingsPage(t *testing.T, snap cfg.SettingsSnapshot) string {
 
 // settingsPageTab renders one configuration section.
 func settingsPageTab(t *testing.T, tab string, snap cfg.SettingsSnapshot) string {
+	return settingsPageTabLang(t, tab, snap, nil, "")
+}
+
+// settingsPageTabLang renders one configuration section with an optional language catalog and cookie.
+func settingsPageTabLang(t *testing.T, tab string, snap cfg.SettingsSnapshot, catalog *i18n.Catalog, lang string) string {
 	t.Helper()
 	store, err := sqlite.NewInMemory()
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer store.Close(context.Background())
-	h, err := New(store, Options{Settings: uncertainSettings{state: snap}, DisableRateLimit: true})
+	h, err := New(store, Options{Languages: catalog, Settings: uncertainSettings{state: snap}, DisableRateLimit: true})
 	if err != nil {
 		t.Fatal(err)
 	}
 	identity := admin.Identity{User: &models.User{ID: 1, Username: "admin", Role: models.UserRoleAdmin}, SessionID: uuid.New()}
-	w := httptest.NewRecorder()
-	h.renderSettings(httptest.NewRequest("GET", "/admin/settings/"+tab, nil), w, identity, snap, nil, snap.Revision, "", "", 200, nil)
-	return w.Body.String()
+	recorder := httptest.NewRecorder()
+	var rw http.ResponseWriter = recorder
+	r := httptest.NewRequest("GET", "/admin/settings/"+tab, nil)
+	if catalog != nil {
+		if lang != "" {
+			r.AddCookie(&http.Cookie{Name: "tunetrail_language", Value: lang})
+		}
+		rw = catalog.Wrap(rw, r)
+	}
+	h.renderSettings(r, rw, identity, snap, nil, snap.Revision, "", "", 200, nil)
+	return recorder.Body.String()
 }
 
 // TestSubsonicCredentialsDialog checks that the password field can never be part of a submission.
@@ -242,6 +257,62 @@ func TestSettingsPageMatchesManagedSettings(t *testing.T) {
 	for _, name := range managed {
 		if !onPage[name] {
 			t.Errorf("%s is managed but not on the page", name)
+		}
+	}
+}
+
+// fieldOf returns the markup of one settings field, from its control id to the next field or the card end.
+func fieldOf(t *testing.T, card, name string) string {
+	t.Helper()
+	start := strings.Index(card, `id="setting-`+name+`"`)
+	if start < 0 {
+		t.Fatalf("field %q is missing from the card", name)
+	}
+	end := len(card)
+	if i := strings.Index(card[start+10:], `id="setting-`); i >= 0 && start+10+i < end {
+		end = start + 10 + i
+	}
+	return card[start:end]
+}
+
+// TestSettingsFieldsShowTOMLKey renders every card in both languages and checks that the details
+// of every field show its conf.toml key, next to the saved, effective and running values (ISSUE-200).
+func TestSettingsFieldsShowTOMLKey(t *testing.T) {
+	snap := cfg.SettingsSnapshot{Revision: strings.Repeat("f", 64), Saved: map[string]string{}, Effective: map[string]string{}, Active: map[string]string{}, Origins: map[string]cfg.Origin{}, SavedOrigins: map[string]cfg.Origin{}}
+	catalog, err := i18n.Load("../../langs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, lang := range []struct{ name, label, tag string }{
+		{"en", "conf.toml key", ""},
+		{"pt-BR", "chave no conf.toml", "pt-BR"},
+	} {
+		for _, group := range settingGroups {
+			// ISSUE-270: the rules section has no setting fields.
+			if group.ID == "rules" {
+				continue
+			}
+			body := settingsPageTabLang(t, group.ID, snap, catalog, lang.tag)
+			card := cardOf(t, body, group.ID)
+			for _, spec := range settingsFields {
+				if spec.Group != group.ID {
+					continue
+				}
+				key, ok := cfg.TOMLKey(spec.Name)
+				if !ok {
+					t.Fatalf("%s has no conf.toml key", spec.Name)
+				}
+				field := fieldOf(t, card, spec.Name)
+				if !strings.Contains(field, `class="server-setting-details"`) {
+					t.Errorf("%s (%s): the field details are missing", spec.Name, lang.name)
+				}
+				if !strings.Contains(field, "<code>"+key+"</code>") {
+					t.Errorf("%s (%s): conf.toml key %q is missing from the field details", spec.Name, lang.name, key)
+				}
+				if !strings.Contains(field, lang.label) {
+					t.Errorf("%s (%s): the translated key label %q is missing", spec.Name, lang.name, lang.label)
+				}
+			}
 		}
 	}
 }

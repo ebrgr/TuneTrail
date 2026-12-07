@@ -955,6 +955,7 @@
   "admin.settings.locked": "Locked",
   "admin.settings.restart_tag": "Restart needed",
   "admin.settings.values": "Saved, effective and running values",
+  "admin.settings.conf_key": "conf.toml key",
   "admin.avatar_color.label": "Background color",
   "admin.avatar_color.default": "Theme default",
   "admin.avatar_color.black": "Black",

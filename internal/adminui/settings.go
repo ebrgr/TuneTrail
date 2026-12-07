@@ -29,7 +29,9 @@ type settingOption struct {
 }
 type settingField struct {
 	Name, Label, Description, Kind, Value, Saved, Effective, Active, Source, SavedSource string
-	OverrideVariable                                                                     string
+	// TOMLKey is the conf.toml location of the field, e.g. "logging.level" (ISSUE-200).
+	TOMLKey          string
+	OverrideVariable string
 	// Pending marks a value whose effective setting differs from the running one: it needs a restart.
 	Pending        bool
 	Options        []settingOption
@@ -177,7 +179,9 @@ func (h *Handler) writeSettings(r *http.Request, w http.ResponseWriter, id admin
 		}
 		// Translation keys are prefix-neutral (admin.setting.LOG_LEVEL.label), ISSUE-111.
 		key := "admin.setting." + strings.TrimPrefix(spec.Name, "KOITO_")
-		field := settingField{Name: spec.Name, Label: adminText(v.Locale, key+".label", spec.Label), Description: adminText(v.Locale, key+".description", spec.Description), Kind: spec.Kind, Value: value, Saved: displaySetting(snap.Saved[spec.Name]), Effective: displaySetting(snap.Effective[spec.Name]), Active: displaySetting(snap.Active[spec.Name]), Source: adminText(v.Locale, "admin.text."+originKey(snap.Origins[spec.Name]), originLabel(snap.Origins[spec.Name])), SavedSource: adminText(v.Locale, "admin.text."+originKey(snap.SavedOrigins[spec.Name]), originLabel(snap.SavedOrigins[spec.Name]))}
+		// Every page field is managed, so the conf.toml key always exists (ISSUE-200).
+		tomlKey, _ := cfg.TOMLKey(spec.Name)
+		field := settingField{Name: spec.Name, Label: adminText(v.Locale, key+".label", spec.Label), Description: adminText(v.Locale, key+".description", spec.Description), Kind: spec.Kind, Value: value, Saved: displaySetting(snap.Saved[spec.Name]), Effective: displaySetting(snap.Effective[spec.Name]), Active: displaySetting(snap.Active[spec.Name]), Source: adminText(v.Locale, "admin.text."+originKey(snap.Origins[spec.Name]), originLabel(snap.Origins[spec.Name])), SavedSource: adminText(v.Locale, "admin.text."+originKey(snap.SavedOrigins[spec.Name]), originLabel(snap.SavedOrigins[spec.Name])), TOMLKey: tomlKey}
 		if snap.Saved[spec.Name] == "" {
 			field.Saved = adminText(v.Locale, "admin.text.not_set", "Not set")
 		}

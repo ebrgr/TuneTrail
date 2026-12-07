@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Server configuration fields show their conf.toml key inside the collapsed details of each field, so someone editing the file by hand finds the right key (ISSUE-200).
+
 ## [0.0.146] - 2026-12-07
 
 - Rewind year list: uppercase Years heading aligned with the monthly year, equal-size year boxes, and a partial-clock mark (◔) instead of "So far" for the year in progress (ISSUE-284).
