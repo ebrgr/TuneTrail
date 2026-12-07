@@ -2017,15 +2017,21 @@ html:has(.home .period-selector) { scroll-padding-top: calc(var(--space-2) + 8re
 .rankings h1 { font-size:var(--step-3); }
 .ranking-tabs { margin-bottom:var(--space-5); }
 .ranking-tabs a { flex:1 0 29%; }
+/* ISSUE-249: the period menu takes a full row; interval and filters sit side by side below it. */
 .ranking-controls {
-  display:flex; flex-wrap:wrap; gap:var(--space-3); align-items:start; margin-bottom:var(--space-5);
+  display:flex; flex-wrap:wrap; gap:var(--space-2) var(--space-3); justify-content:center; align-items:center;
+  margin-bottom:var(--space-5); text-align:center;
 }
-.ranking-controls > div { flex:1 1 24rem; min-width:0; }
 .rankings .period-selector { width:100%; }
+.ranking-controls > .date-range { margin:0; }
 .ranking-filters { flex:0 1 auto; min-width:0; max-width:100%; }
 .ranking-filters[open] { flex-basis:100%; }
-.ranking-filters summary { cursor:pointer; min-height:44px; padding:var(--space-3); }
-.ranking-filters .listing-filters { margin:var(--space-3) 0; }
+.ranking-filters summary { cursor:pointer; width:fit-content; margin-inline:auto; min-height:44px; padding:var(--space-3); }
+.ranking-filters .listing-filters { justify-content:center; margin:var(--space-3) 0; text-align:left; }
+/* ISSUE-249: history centers its period menu, interval and filters; the search form is left as is. */
+.listing:not(.rankings) > .period-selector { margin-inline:auto; }
+.listing:not(.rankings) > .date-range { text-align:center; }
+.listing > .listing-filters:not(.search-page-form) { justify-content:center; }
 .ranking-grouping { margin-bottom:var(--space-5); }
 .rankings .pagination a,.rankings .pagination > span {
   display:inline-flex; align-items:center; justify-content:center; min-width:44px; min-height:44px;

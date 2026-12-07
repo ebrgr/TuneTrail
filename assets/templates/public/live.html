@@ -474,7 +474,9 @@
       {{template "partial/filters" .}}
     {{else}}
       <div class="ranking-controls">
-        <div>{{template "partial/periods" .}}<p class="date-range">{{.DateRange}}</p></div>
+        {{/* ISSUE-249: the interval and the filters disclosure share one centered row. */}}
+        {{template "partial/periods" .}}
+        <p class="date-range">{{.DateRange}}</p>
         {{/* Native disclosure remains operable without JavaScript and exposes active filters. */}}
         <details class="ranking-filters"{{if .RankingFiltersOpen}} open{{end}}>
           <summary>{{tr "ranking.filters" "Filters"}}</summary>

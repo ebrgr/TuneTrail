@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - In the recent plays table, the cover now takes only its own width, leaving the rest of the row to the track title (ISSUE-249).
+- History and rankings now center the period menu, the selected interval and the filters; in rankings, Filters sits beside the interval (ISSUE-249).
 - In Brazilian Portuguese, history and rankings now show the selected period in Portuguese instead of "All Time" and English month names (ISSUE-249).
 
 ## [0.0.155] - 2026-12-07
