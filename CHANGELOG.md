@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.0.149] - 2026-12-07
+
 - The per-profile deletion dialog disables the delete button and says there is nothing to remove when the item has no listens in that profile; a forged submission still deletes nothing on the server (ISSUE-148).
 
 ## [0.0.148] - 2026-12-07
