@@ -507,6 +507,26 @@ func (s *Sqlite) AddArtistsToAlbum(ctx context.Context, opts db.AddArtistsToAlbu
 	return tx.Commit()
 }
 
+// The album count CTEs are shared by the paginated ranking and position
+// comparison (ISSUE-093). The second is limited to releases credited to an artist.
+const (
+	albumCountsCTE = `AlbumCounts AS (
+				SELECT t.release_id, COUNT(*) AS listen_count
+				FROM listens l
+				JOIN occurrences t ON l.track_id = t.id
+				WHERE l.listened_at BETWEEN ? AND ? AND t.release_id IS NOT NULL
+				GROUP BY t.release_id
+			)`
+	artistAlbumCountsCTE = `AlbumCounts AS (
+				SELECT t.release_id, COUNT(*) AS listen_count
+				FROM listens l
+				JOIN occurrences t ON l.track_id = t.id
+				JOIN ` + albumArtistRelations + ` ar ON t.release_id = ar.release_id
+				WHERE ar.artist_id = ? AND l.listened_at BETWEEN ? AND ?
+				GROUP BY t.release_id
+			)`
+)
+
 // GetTopAlbumsPaginated ranks releases attached to heard occurrences.
 func (s *Sqlite) GetTopAlbumsPaginated(ctx context.Context, opts db.GetItemsOpts) (*db.PaginatedResponse[db.RankedItem[*models.Album]], error) {
 	if opts.Limit == 0 {
@@ -515,57 +535,26 @@ func (s *Sqlite) GetTopAlbumsPaginated(ctx context.Context, opts db.GetItemsOpts
 	offset := (opts.Page - 1) * opts.Limit
 	t1, t2 := db.TimeframeToTimeRange(opts.Timeframe)
 
-	var rows *sql.Rows
-	var err error
-
+	counts, args := albumCountsCTE, []any{t1.Unix(), t2.Unix()}
 	if opts.ArtistID != 0 {
-		query := `
-			WITH AlbumCounts AS (
-				SELECT t.release_id, COUNT(*) AS listen_count
-				FROM listens l
-				JOIN occurrences t ON l.track_id = t.id
-				JOIN ` + albumArtistRelations + ` ar ON t.release_id = ar.release_id
-				WHERE ar.artist_id = ? AND l.listened_at BETWEEN ? AND ?
-				GROUP BY t.release_id
-			),
-			RankedAlbums AS (
-				SELECT release_id, listen_count,
-					   RANK() OVER (ORDER BY listen_count DESC) AS rank,
-					   COUNT(*) OVER () AS total_count
-				FROM AlbumCounts
-				ORDER BY listen_count DESC, release_id
-				LIMIT ? OFFSET ?
-			)
-			SELECT r.release_id, rwt.title, rwt.musicbrainz_id, rwt.image, rwt.various_artists, r.listen_count, r.rank, r.total_count
-			FROM RankedAlbums r
-			JOIN releases_with_title rwt ON rwt.id = r.release_id
-			ORDER BY r.rank, r.release_id`
-
-		rows, err = s.queryContext(ctx, query, opts.ArtistID, t1.Unix(), t2.Unix(), opts.Limit, offset)
-	} else {
-		query := `
-			WITH AlbumCounts AS (
-				SELECT t.release_id, COUNT(*) AS listen_count
-				FROM listens l
-				JOIN occurrences t ON l.track_id = t.id
-				WHERE l.listened_at BETWEEN ? AND ? AND t.release_id IS NOT NULL
-				GROUP BY t.release_id
-			),
-			RankedAlbums AS (
-				SELECT release_id, listen_count,
-					   RANK() OVER (ORDER BY listen_count DESC) AS rank,
-					   COUNT(*) OVER () AS total_count
-				FROM AlbumCounts
-				ORDER BY listen_count DESC, release_id
-				LIMIT ? OFFSET ?
-			)
-			SELECT r.release_id, rwt.title, rwt.musicbrainz_id, rwt.image, rwt.various_artists, r.listen_count, r.rank, r.total_count
-			FROM RankedAlbums r
-			JOIN releases_with_title rwt ON rwt.id = r.release_id
-			ORDER BY r.rank, r.release_id`
-
-		rows, err = s.queryContext(ctx, query, t1.Unix(), t2.Unix(), opts.Limit, offset)
+		counts, args = artistAlbumCountsCTE, []any{opts.ArtistID, t1.Unix(), t2.Unix()}
 	}
+	query := `
+		WITH ` + counts + `,
+		RankedAlbums AS (
+			SELECT release_id, listen_count,
+				   RANK() OVER (ORDER BY listen_count DESC) AS rank,
+				   COUNT(*) OVER () AS total_count
+			FROM AlbumCounts
+			ORDER BY listen_count DESC, release_id
+			LIMIT ? OFFSET ?
+		)
+		SELECT r.release_id, rwt.title, rwt.musicbrainz_id, rwt.image, rwt.various_artists, r.listen_count, r.rank, r.total_count
+		FROM RankedAlbums r
+		JOIN releases_with_title rwt ON rwt.id = r.release_id
+		ORDER BY r.rank, r.release_id`
+
+	rows, err := s.queryContext(ctx, query, append(args, opts.Limit, offset)...)
 
 	if err != nil {
 		return nil, fmt.Errorf("GetTopAlbumsPaginated: %w", err)

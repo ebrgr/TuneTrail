@@ -487,6 +487,18 @@ func (s *Sqlite) GetArtistsForTrack(ctx context.Context, id int32) ([]*models.Ar
 	return artists, rows.Err()
 }
 
+// artistCountsCTE is shared by the paginated ranking and position comparison
+// (ISSUE-093). It aggregates events before the credit join; deferred catalog
+// joins preserve tied ranks.
+const artistCountsCTE = `OccurrenceCounts AS MATERIALIZED (
+            SELECT track_id,COUNT(*) AS listen_count FROM listens
+            WHERE listened_at BETWEEN ? AND ? GROUP BY track_id
+        ), ArtistCounts AS (
+            SELECT at2.artist_id,SUM(l.listen_count) AS listen_count
+            FROM OccurrenceCounts l JOIN ` + occurrenceArtistRelations + ` at2 ON l.track_id=at2.track_id
+            GROUP BY at2.artist_id
+        )`
+
 func (s *Sqlite) GetTopArtistsPaginated(ctx context.Context, opts db.GetItemsOpts) (*db.PaginatedResponse[db.RankedItem[*models.Artist]], error) {
 	// Linked occurrence credits contribute once alongside legacy track relations.
 	if opts.Limit == 0 {
@@ -495,16 +507,8 @@ func (s *Sqlite) GetTopArtistsPaginated(ctx context.Context, opts db.GetItemsOpt
 	offset := (opts.Page - 1) * opts.Limit
 	t1, t2 := db.TimeframeToTimeRange(opts.Timeframe)
 
-	// Aggregate events before the credit join; deferred catalog joins preserve tied ranks.
 	query := `
-		WITH OccurrenceCounts AS MATERIALIZED (
-            SELECT track_id,COUNT(*) AS listen_count FROM listens
-            WHERE listened_at BETWEEN ? AND ? GROUP BY track_id
-        ), ArtistCounts AS (
-            SELECT at2.artist_id,SUM(l.listen_count) AS listen_count
-            FROM OccurrenceCounts l JOIN ` + occurrenceArtistRelations + ` at2 ON l.track_id=at2.track_id
-            GROUP BY at2.artist_id
-        ),
+		WITH ` + artistCountsCTE + `,
 		RankedArtists AS (
 			SELECT artist_id,
 			       listen_count,

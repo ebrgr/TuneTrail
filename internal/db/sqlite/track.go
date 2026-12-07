@@ -704,8 +704,10 @@ func (s *Sqlite) GetTopTracksPaginated(ctx context.Context, opts db.GetItemsOpts
 	}, nil
 }
 
-// topTracksQuery aggregates eligible events and picks a stable, heard occurrence for each link.
-func topTracksQuery(opts db.GetItemsOpts, from, to int64, offset int) (string, []any) {
+// trackRankingQuery prefixes tail with the grouped events shared by the paginated
+// ranking and position comparison (ISSUE-093), so both intervals count the same
+// way. tail must only read TrackCounts and catalog tables, never listens.
+func trackRankingQuery(opts db.GetItemsOpts, from, to int64, tail string) (string, []any) {
 	// Linked occurrence credits contribute once alongside legacy track relations.
 	group := "o.recording_id"
 	if opts.TrackGrouping == db.TrackByRelease {
@@ -722,15 +724,20 @@ func topTracksQuery(opts db.GetItemsOpts, from, to int64, offset int) (string, [
 		filter = " AND at.artist_id = ?"
 		args = append(args, opts.ArtistID)
 	}
-
 	query := `
-		WITH TrackCounts AS (
-			SELECT MIN(o.id) AS track_id, COUNT(*) AS listen_count
-			FROM listens l
-			JOIN occurrences o ON o.id = l.track_id` + join + `
-			WHERE l.listened_at BETWEEN ? AND ?` + filter + `
-			GROUP BY ` + group + `
-		),
+			WITH TrackCounts AS (
+				SELECT MIN(o.id) AS track_id, o.recording_id, o.release_id, COUNT(*) AS listen_count
+				FROM listens l
+				JOIN occurrences o ON o.id = l.track_id` + join + `
+				WHERE l.listened_at BETWEEN ? AND ?` + filter + `
+				GROUP BY ` + group + `
+			),` + tail
+	return query, args
+}
+
+// topTracksQuery aggregates eligible events and picks a stable, heard occurrence for each link.
+func topTracksQuery(opts db.GetItemsOpts, from, to int64, offset int) (string, []any) {
+	query, args := trackRankingQuery(opts, from, to, `
 		RankedTracks AS (
 			SELECT track_id, listen_count,
 			       RANK() OVER (ORDER BY listen_count DESC) AS rank,
@@ -751,7 +758,7 @@ func topTracksQuery(opts db.GetItemsOpts, from, to int64, offset int) (string, [
 		JOIN occurrences o ON o.id = r.track_id
 		JOIN recordings rec ON rec.id = o.recording_id
 		LEFT JOIN releases rls ON rls.id = o.release_id
-		ORDER BY r.rank, r.track_id`
+		ORDER BY r.rank, r.track_id`)
 	return query, append(args, opts.Limit, offset)
 }
 
