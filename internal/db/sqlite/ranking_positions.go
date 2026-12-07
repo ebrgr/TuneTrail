@@ -43,7 +43,9 @@ func (s *Sqlite) RankPositions(ctx context.Context, kind string, opts db.GetItem
 			match += " AND p.release_id IS cur.release_id"
 		}
 		query, args = trackRankingQuery(opts, t1.Unix(), t2.Unix(),
-			" Ranked AS MATERIALIZED (SELECT recording_id, release_id, RANK() OVER (ORDER BY listen_count DESC) AS rank FROM TrackCounts)"+
+			// The representative occurrence carries the identity of its whole group.
+			" Ranked AS MATERIALIZED (SELECT rep.recording_id, rep.release_id, RANK() OVER (ORDER BY c.listen_count DESC) AS rank"+
+				" FROM TrackCounts c JOIN occurrences rep ON rep.id = c.track_id)"+
 				total+"SELECT cur.id, p.rank FROM occurrences cur JOIN Ranked p ON "+match+" WHERE cur.id IN ("+holders+")")
 	default:
 		return result, fmt.Errorf("RankPositions: unsupported ranking %q", kind)

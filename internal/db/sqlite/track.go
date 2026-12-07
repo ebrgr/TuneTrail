@@ -726,7 +726,7 @@ func trackRankingQuery(opts db.GetItemsOpts, from, to int64, tail string) (strin
 	}
 	query := `
 			WITH TrackCounts AS (
-				SELECT MIN(o.id) AS track_id, o.recording_id, o.release_id, COUNT(*) AS listen_count
+				SELECT MIN(o.id) AS track_id, COUNT(*) AS listen_count
 				FROM listens l
 				JOIN occurrences o ON o.id = l.track_id` + join + `
 				WHERE l.listened_at BETWEEN ? AND ?` + filter + `
