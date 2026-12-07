@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.142] - 2026-12-06
+
 - Site search now lists tracks without an album and matches any part of a track title, prioritizing exact titles, prefixes and partial matches with case-insensitive accented titles and similarity ranking within each group (ISSUE-244).
 
 - Track merge search includes tracks without an album, labeled Unknown release, with reviewed MusicBrainz ID cleanup and undo in either direction (ISSUE-244).
