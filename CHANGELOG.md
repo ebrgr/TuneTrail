@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Deezer album cover searches now require matching album and artist names to avoid covers from another artist with the same album title (ISSUE-281).
+
 ## [0.0.153] - 2026-12-07
 
 - Monthly and yearly Rewind add a Discoveries section with first-listen proportions and the most played discovery of each kind, with its cover, keep categories visible without albums, and exclude undated events consistently (ISSUE-261).

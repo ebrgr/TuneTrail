@@ -26,11 +26,12 @@ type DeezerAlbumResponse struct {
 	Data []DeezerAlbum `json:"data"`
 }
 type DeezerAlbum struct {
-	Title    string `json:"title"`
-	CoverXL  string `json:"cover_xl"`
-	CoverSm  string `json:"cover_small"`
-	CoverMd  string `json:"cover_medium"`
-	CoverBig string `json:"cover_big"`
+	Title    string       `json:"title"`
+	Artist   DeezerArtist `json:"artist"`
+	CoverXL  string       `json:"cover_xl"`
+	CoverSm  string       `json:"cover_small"`
+	CoverMd  string       `json:"cover_medium"`
+	CoverBig string       `json:"cover_big"`
 }
 type DeezerArtistResponse struct {
 	Data []DeezerArtist `json:"data"`
@@ -86,9 +87,10 @@ func (c *DeezerClient) queue(ctx context.Context, req *http.Request) ([]byte, er
 	return result.Body, result.Err
 }
 
+// getEntity uses the client base URL so provider requests can target a local API.
 func (c *DeezerClient) getEntity(ctx context.Context, endpoint string, result any) error {
 	l := logger.FromContext(ctx)
-	url := deezerBaseUrl + endpoint
+	url := c.url + endpoint
 	l.Debug().Msg("Sending request to ImageSrc")
 	req, err := http.NewRequest("GET", url, nil)
 	if err != nil {
@@ -158,39 +160,32 @@ func (c *DeezerClient) GetArtistImages(ctx context.Context, aliases []string) (s
 	return "", errors.New("GetArtistImages: artist image not found")
 }
 
+// GetAlbumImages requires both title and a supplied artist to match, ignoring case only.
 func (c *DeezerClient) GetAlbumImages(ctx context.Context, artists []string, album string) (string, error) {
 	l := logger.FromContext(ctx)
-	resp := new(DeezerAlbumResponse)
-	l.Debug().Msgf("Finding album image for %s from artist(s) %v", album, artists)
-	// try to find artist + album match for all artists
-	for _, alias := range artists {
-		err := c.getEntity(ctx, fmt.Sprintf(albumImageEndpoint, url.QueryEscape(fmt.Sprintf("artist:\"%s\"album:\"%s\"", alias, album))), resp)
-		if err != nil {
+	queries := make([]string, 0, len(artists)+1)
+	for _, artist := range artists {
+		queries = append(queries, artist+" "+album)
+	}
+	queries = append(queries, album)
+
+	// The title-only fallback must obey the same identity check as the combined queries.
+	for _, query := range queries {
+		var resp DeezerAlbumResponse
+		if err := c.getEntity(ctx, fmt.Sprintf(albumImageEndpoint, url.QueryEscape(query)), &resp); err != nil {
 			return "", fmt.Errorf("GetAlbumImages: %w", err)
 		}
-		if len(resp.Data) > 0 {
-			for _, v := range resp.Data {
-				if strings.EqualFold(v.Title, album) {
-					img := v.CoverXL
-					l.Debug().Msgf("Found album images for %s: %v", album, img)
-					return img, nil
+		for _, candidate := range resp.Data {
+			if album == "" || !strings.EqualFold(candidate.Title, album) || candidate.Artist.Name == "" || candidate.CoverXL == "" {
+				continue
+			}
+			for _, artist := range artists {
+				if strings.EqualFold(candidate.Artist.Name, artist) {
+					l.Debug().Msgf("Found album images for %s: %v", album, candidate.CoverXL)
+					return candidate.CoverXL, nil
 				}
 			}
 		}
 	}
-
-	// if none are found, try to find an album just by album title
-	err := c.getEntity(ctx, fmt.Sprintf(albumImageEndpoint, url.QueryEscape(fmt.Sprintf("%s", album))), resp)
-	if err != nil {
-		return "", fmt.Errorf("GetAlbumImages: %w", err)
-	}
-	for _, v := range resp.Data {
-		if strings.EqualFold(v.Title, album) {
-			img := v.CoverXL
-			l.Debug().Msgf("Found album images for %s: %v", album, img)
-			return img, nil
-		}
-	}
-
 	return "", errors.New("GetAlbumImages: album image not found")
 }
