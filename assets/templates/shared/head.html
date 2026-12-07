@@ -12,6 +12,8 @@
       <script defer src="{{asset "theme-picker.js"}}"></script>
       {{- if eq .Kind "admin"}}
       <link rel="stylesheet" href="{{asset "admin.css"}}">
+      {{/* ISSUE-152: task controls shared with the no-JavaScript manage page. */}}
+      <link rel="stylesheet" href="{{asset "media-dialog.css"}}">
       <script defer src="{{asset "admin.js"}}"></script>
       <script defer src="{{asset "enhance.js"}}"></script>
       {{- end}}

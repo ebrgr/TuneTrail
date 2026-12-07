@@ -1,10 +1,10 @@
 /* Media task controls own component styles, isolated by .media-task-dialog.
-   Public media page rules belong to the pages layer and never target these controls. */
+   Public media page rules belong to the pages layer and never target these controls.
+   ISSUE-152: the artwork upload rules are shared with the no-JavaScript manage page. */
 @layer components {
 
 /* Constrain this region without requiring a fixed layout width. */
 .media-task-dialog {
-  --task-border:color-mix(in srgb,var(--color-fg) 60%,var(--color-bg));
   max-width: min(100%,37.5rem); color-scheme:dark;
 }
 
@@ -145,24 +145,6 @@ html[data-theme="pearl"] .media-task-dialog { color-scheme:light; }
 
 /* Apply shared spacing and surface tokens at this size. */
 .media-task-dialog .listen-offset label { margin-top: var(--space-2); color:var(--color-fg); }
-/* Artwork upload (ISSUE-140): one column; file hint hugs its field, URL field matches it, button last. */
-.media-task-dialog .artwork-upload { flex-direction:column; flex-wrap:nowrap; align-items:stretch; gap:0; }
-
-/* Apply shared spacing and surface tokens at this size. */
-.media-task-dialog .artwork-upload label { flex:none; gap: var(--space-2); }
-.media-task-dialog .artwork-upload :is(input[type=file],input[type=url]) { min-height:56px; }
-.media-task-dialog .artwork-upload small { margin:6px 0 0; color:var(--color-fg-secondary); }
-.media-task-dialog .artwork-upload small + label { margin-top:20px; }
-
-/* Apply shared spacing and surface tokens at this size. */
-.media-task-dialog .artwork-upload .artwork-actions { display:flex; flex-wrap:wrap; gap: var(--space-2); margin-top:20px; }
-.media-task-dialog .artwork-upload .artwork-actions :is(button,a) { margin-top:0; }
-
-/* Apply shared spacing and surface tokens at this size. */
-.media-task-dialog .artwork-upload .artwork-actions a {
-  display:inline-flex; align-items:center; min-height:44px; padding:10px 16px;
-  border:1px solid var(--task-border); border-radius:var(--radius-md); color:var(--color-fg); text-decoration:none;
-}
 .media-task-dialog .artwork-preview {
   display:block; width:min(240px,100%); aspect-ratio:1; object-fit:cover; margin-top:20px;
   border:1px solid var(--task-border); border-radius:6px;
@@ -171,6 +153,33 @@ html[data-theme="pearl"] .media-task-dialog { color-scheme:light; }
   .media-task-dialog[data-task="edit"] .manage-section > form { max-width:60%; }
 }
 
+}
+/* The artwork upload (ISSUE-140): one column; file hint hugs its field, URL field matches it,
+   button last. ISSUE-152: the no-JavaScript manage page shares the exact same rules through
+   .admin-main, so the dialog keeps its appearance while the page adopts it without duplication.
+   The pages layer keeps these rules above the administration shell's form defaults. */
+@layer pages {
+.media-task-dialog,
+.admin-main .artwork-upload { --task-border:color-mix(in srgb,var(--color-fg) 60%,var(--color-bg)); }
+.media-task-dialog .artwork-upload,
+.admin-main .artwork-upload { flex-direction:column; flex-wrap:nowrap; align-items:stretch; gap:0; }
+.media-task-dialog .artwork-upload label,
+.admin-main .artwork-upload label { flex:none; gap: var(--space-2); }
+.media-task-dialog .artwork-upload :is(input[type=file],input[type=url]),
+.admin-main .artwork-upload :is(input[type=file],input[type=url]) { min-height:56px; }
+.media-task-dialog .artwork-upload small,
+.admin-main .artwork-upload small { margin:6px 0 0; color:var(--color-fg-secondary); }
+.media-task-dialog .artwork-upload small + label,
+.admin-main .artwork-upload small + label { margin-top:20px; }
+.media-task-dialog .artwork-upload .artwork-actions,
+.admin-main .artwork-upload .artwork-actions { display:flex; flex-wrap:wrap; gap: var(--space-2); margin-top:20px; }
+.media-task-dialog .artwork-upload .artwork-actions :is(button,a),
+.admin-main .artwork-upload .artwork-actions :is(button,a) { margin-top:0; }
+.media-task-dialog .artwork-upload .artwork-actions a,
+.admin-main .artwork-upload .artwork-actions a {
+  display:inline-flex; align-items:center; min-height:44px; padding:10px 16px;
+  border:1px solid var(--task-border); border-radius:var(--radius-md); color:var(--color-fg); text-decoration:none;
+}
 }
 /* The selected listen shares page content and theme tokens with all media tasks. */
 @layer components {

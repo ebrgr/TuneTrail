@@ -74,6 +74,9 @@ type mediaView struct {
 	Section   string
 	Task      string
 	TaskQuery string
+	// Dialog marks task content rendered into the media task dialog, where JavaScript
+	// enables extras such as the artwork drag hint (ISSUE-152).
+	Dialog bool
 }
 
 // actionSection names legacy editor sections; artwork keeps its full-page fallback.
@@ -263,7 +266,7 @@ func (h *Handler) mediaPage(w http.ResponseWriter, r *http.Request, identity adm
 			}
 		}
 	}
-	v := mediaView{Task: task, Profile: profile, Kind: kind, ID: id, CSRF: token, Timezone: effectiveZone.String(), Location: effectiveZone}
+	v := mediaView{Task: task, Profile: profile, Kind: kind, ID: id, CSRF: token, Timezone: effectiveZone.String(), Location: effectiveZone, Dialog: dialogRequested(r)}
 	// Notices are written by listen actions; other fragments must not consume them.
 	if section == "" || section == "listens" || section == "task" {
 		v.Notice = h.takeNotice(identity.SessionID, profile.ID, i18n.ViewOf(w))

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- The image page used without JavaScript now lays out the artwork upload in the same single column as the dialog, with its Cancel link styled like the dialog's and no drag hint, which cannot work there (ISSUE-152).
+
 ## [0.0.154] - 2026-12-07
 
 - Deezer album cover searches now require matching album and artist names to avoid covers from another artist with the same album title (ISSUE-281).
