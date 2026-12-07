@@ -285,7 +285,7 @@ func TestSettingsFieldsShowTOMLKey(t *testing.T) {
 	}
 	for _, lang := range []struct{ name, label, tag string }{
 		{"en", "conf.toml key", ""},
-		{"pt-BR", "chave no conf.toml", "pt-BR"},
+		{"pt-BR", "Chave no conf.toml", "pt-BR"},
 	} {
 		for _, group := range settingGroups {
 			// ISSUE-270: the rules section has no setting fields.
