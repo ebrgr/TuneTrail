@@ -888,12 +888,12 @@ func (s *Sqlite) CountNewTracks(ctx context.Context, timeframe db.Timeframe) (in
 	return count, err
 }
 
-// SearchTracks includes heard standalone occurrences without inventing a release association.
+// SearchTracks includes standalone occurrences and ranks titles before bounding the candidate set.
 func (s *Sqlite) SearchTracks(ctx context.Context, q string) ([]*models.Track, error) {
 	rows, err := s.queryContext(ctx, `
 		SELECT o.id, COALESCE(o.presented_title, (
             SELECT alias FROM track_aliases WHERE track_id=o.legacy_track_id AND is_primary=1 LIMIT 1
-        ), ''), rec.musicbrainz_id, COALESCE(o.release_id,0), r.image
+        ), '') AS title, rec.musicbrainz_id, COALESCE(o.release_id,0), r.image
         FROM occurrences o
         JOIN recordings rec ON rec.id=o.recording_id
         LEFT JOIN releases r ON o.release_id=r.id
@@ -901,21 +901,20 @@ func (s *Sqlite) SearchTracks(ctx context.Context, q string) ([]*models.Track, e
             SELECT 1 FROM track_aliases ta WHERE ta.track_id=o.legacy_track_id AND ta.alias LIKE ?
         ))
         AND (? = 0 OR EXISTS (SELECT 1 FROM listens l WHERE l.track_id=o.id))
-        ORDER BY o.id
+        ORDER BY CASE
+            WHEN title = ? COLLATE NOCASE THEN 0
+            WHEN title LIKE ? THEN 1
+            ELSE 2
+        END, o.id
 		LIMIT 50`,
-		"%"+q+"%", "%"+q+"%", db.ProfileID(ctx),
+		"%"+q+"%", "%"+q+"%", db.ProfileID(ctx), q, q+"%",
 	)
 	if err != nil {
 		return nil, fmt.Errorf("SearchTracks: %w", err)
 	}
 	defer rows.Close()
 
-	type candidate struct {
-		track *models.Track
-		score float64
-	}
-	seen := map[int32]float64{}
-	var candidates []candidate
+	var tracks []*models.Track
 
 	for rows.Next() {
 		var t models.Track
@@ -925,24 +924,25 @@ func (s *Sqlite) SearchTracks(ctx context.Context, q string) ([]*models.Track, e
 		}
 		t.MbzID = parseNullableUUID(mbzID)
 		t.Image = imageurl.List(ctx, parseNullableUUID(image))
-		score := fuzzyScore(q, t.Title)
-		if prev, ok := seen[t.ID]; !ok || score > prev {
-			seen[t.ID] = score
-			candidates = append(candidates, candidate{&t, score})
-		}
+		tracks = append(tracks, &t)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
 
-	var out []*models.Track
-	for _, c := range sliceTopN(candidates, func(c candidate) float64 { return c.score }, 8) {
-		artists, err := s.artistsForTrack(ctx, c.track.ID)
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	// Preserve SQL relevance and ID tie-breaking rather than reordering with fuzzy scores.
+	if len(tracks) > 8 {
+		tracks = tracks[:8]
+	}
+	for _, track := range tracks {
+		artists, err := s.artistsForTrack(ctx, track.ID)
 		if err != nil {
 			return nil, err
 		}
-		c.track.Artists = artists
-		out = append(out, c.track)
+		track.Artists = artists
 	}
-	return out, nil
+	return tracks, nil
 }

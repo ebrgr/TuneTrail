@@ -102,3 +102,28 @@ func TestSharedStandaloneDestination244(t *testing.T) {
 	_, err = s.PreviewCatalogMutation(ctx, db.CatalogPlan{Action: "merge", Kind: "track", From: int32(song), To: album, ClearDestinationMBID: true})
 	require.ErrorIs(t, err, db.ErrInvalidInput, "cleanup cannot clear an album's recording")
 }
+
+// TestTrackSearchRelevance244 keeps late exact and prefix titles ahead of over fifty partial matches.
+func TestTrackSearchRelevance244(t *testing.T) {
+	s := mergeFixture(t)
+	execSQL(t, s, `WITH RECURSIVE ids(n) AS (
+        SELECT 100 UNION ALL SELECT n+1 FROM ids WHERE n<159
+    ) INSERT INTO recordings(id) SELECT n FROM ids;
+    INSERT INTO recordings(id) VALUES(200),(201);
+    INSERT INTO occurrences(id,recording_id,presented_title)
+        SELECT id,id,'The Needle '||id FROM recordings WHERE id BETWEEN 100 AND 159;
+    INSERT INTO occurrences(id,recording_id,presented_title)
+        VALUES(200,200,'nEeDlE'),(201,201,'NEEDLE live');
+    INSERT INTO listens(profile_id,track_id,listened_at)
+        SELECT 1,id,100 FROM occurrences WHERE id>=100`)
+	for _, profile := range []int32{0, 1} {
+		tracks, err := s.SearchTracks(db.WithProfile(t.Context(), profile), "needle")
+		require.NoError(t, err)
+		require.Len(t, tracks, 8)
+		require.EqualValues(t, 200, tracks[0].ID, "case-insensitive exact title survives the SQL limit and ranks first")
+		require.EqualValues(t, 201, tracks[1].ID, "prefix titles precede substring titles")
+		for i, track := range tracks[2:] {
+			require.EqualValues(t, 100+i, track.ID, "equal relevance is ordered by occurrence ID")
+		}
+	}
+}
