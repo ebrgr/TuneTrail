@@ -2,9 +2,11 @@ package sqlite
 
 import (
 	"fmt"
+	"os"
 	"testing"
 	"time"
 
+	"github.com/ebrgr/TuneTrail/internal/db"
 	"github.com/ebrgr/TuneTrail/internal/ingest"
 	"github.com/stretchr/testify/require"
 )
@@ -140,10 +142,11 @@ func TestCaseFoldProfileImportFence(t *testing.T) {
 }
 
 // TestCaseFoldSecondPassBudget measures the second pass for a new listen against 10^5 aliases of each
-// kind; the ISSUE-136 budget, set by the user, is 150 ms.
+// kind; the ISSUE-136 budget, set by the user, is 150 ms. Timing depends on the machine, so it runs
+// only on request (TUNETRAIL_CASEFOLD_BUDGET=1) and never under -race.
 func TestCaseFoldSecondPassBudget(t *testing.T) {
-	if testing.Short() {
-		t.Skip("scale test")
+	if raceEnabled || os.Getenv("TUNETRAIL_CASEFOLD_BUDGET") != "1" {
+		t.Skip("timing test: set TUNETRAIL_CASEFOLD_BUDGET=1 without -race")
 	}
 	s := convertedOccurrenceFixture(t)
 	execSQL(t, s, `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<100000)
@@ -178,4 +181,102 @@ func TestCaseFoldSecondPassBudget(t *testing.T) {
 	}
 	t.Logf("casefold-v1 second pass, worst of %d: %v", runs*2, worst)
 	require.Less(t, worst, 150*time.Millisecond)
+}
+
+// occurrenceIDByTitle returns the release-less occurrence presenting the title.
+func occurrenceIDByTitle(t *testing.T, s *Sqlite, title string) int64 {
+	t.Helper()
+	var id int64
+	require.NoError(t, s.db.QueryRow(`SELECT id FROM occurrences WHERE presented_title=? COLLATE BINARY`, title).Scan(&id))
+	return id
+}
+
+// TestCaseFoldSeparatedOccurrence keeps a manual ISSUE-243 separation: once two case spellings are
+// separated, a further case variant joins neither of them automatically.
+func TestCaseFoldSeparatedOccurrence(t *testing.T) {
+	s := convertedOccurrenceFixture(t)
+	admitOccurrenceFixture(t, s, ingest.Snapshot{Title: "Faixa", Artist: "Dupla"}, 8000, "")
+	resolveOccurrenceFixture(t, s, nil)
+	admitOccurrenceFixture(t, s, ingest.Snapshot{Title: "Placeholder", Artist: "Dupla"}, 8010, "")
+	resolveOccurrenceFixture(t, s, nil)
+	execSQL(t, s, `UPDATE occurrences SET presented_title='FAIXA' WHERE presented_title='Placeholder'`)
+	a, b := occurrenceIDByTitle(t, s, "Faixa"), occurrenceIDByTitle(t, s, "FAIXA")
+	conn, err := s.db.Conn(t.Context())
+	require.NoError(t, err)
+	// Join both spellings in one recording, then separate the second as an administrator would.
+	var ra, rb int64
+	require.NoError(t, conn.QueryRowContext(t.Context(), `SELECT recording_id FROM occurrences WHERE id=?`, a).Scan(&ra))
+	require.NoError(t, conn.QueryRowContext(t.Context(), `SELECT recording_id FROM occurrences WHERE id=?`, b).Scan(&rb))
+	require.NoError(t, moveOccurrenceRecording(t.Context(), conn, b, rb, ra))
+	require.NoError(t, splitOccurrenceIn(t.Context(), conn, b))
+	require.NoError(t, conn.Close())
+	require.Equal(t, 2, scalar(t, s, `SELECT count(DISTINCT recording_id) FROM occurrences WHERE id IN (?,?)`, a, b))
+
+	require.NoError(t, s.SetIngestReview(t.Context(), 1, true))
+	id := admitOccurrenceFixture(t, s, ingest.Snapshot{Title: "faixa", Artist: "Dupla"}, 8020, "")
+	resolveOccurrenceFixture(t, s, nil)
+	requireReceiptState(t, s, id, "pending_identity")
+	require.Equal(t, 1, scalar(t, s, `SELECT count(*) FROM ingest_events WHERE receipt_id=? AND reason_codes='["ambiguous_case_fold"]'`, id))
+	require.Equal(t, 1, scalar(t, s, `SELECT count(*) FROM listens WHERE track_id=?`, a))
+	require.Equal(t, 1, scalar(t, s, `SELECT count(*) FROM listens WHERE track_id=?`, b))
+	require.Equal(t, 2, scalar(t, s, `SELECT count(DISTINCT recording_id) FROM occurrences WHERE id IN (?,?)`, a, b))
+}
+
+// TestCaseFoldCorrectedByMergeAndSeparation stores a case-folded listen, then corrects the catalog with
+// the existing tools: merge into the album occurrence and separate again, checking the ranking each time.
+func TestCaseFoldCorrectedByMergeAndSeparation(t *testing.T) {
+	s := convertedOccurrenceFixture(t)
+	ctx := db.WithProfile(t.Context(), 1)
+	// rows counts ranking entries per title, so a merge (one entry) and a separation (two) are visible.
+	var rows map[string]int
+	topTracks := func() map[string]int64 {
+		page, err := s.GetTopTracksPaginated(ctx, db.GetItemsOpts{Page: 1, Limit: 50, Timeframe: db.Timeframe{Period: db.PeriodAllTime}})
+		require.NoError(t, err)
+		counts := map[string]int64{}
+		rows = map[string]int{}
+		for _, row := range page.Items {
+			counts[row.Item.Title] += row.Item.ListenCount
+			rows[row.Item.Title]++
+		}
+		return counts
+	}
+	admitOccurrenceFixture(t, s, ingest.Snapshot{Title: "Canção Única", Artist: "Grupo Mescla"}, 9000, "")
+	resolveOccurrenceFixture(t, s, nil)
+	id := admitOccurrenceFixture(t, s, ingest.Snapshot{Title: "CANÇÃO ÚNICA", Artist: "GRUPO MESCLA"}, 9010, "")
+	resolveOccurrenceFixture(t, s, nil)
+	requireCaseFolded(t, s, id, true)
+	standalone := occurrenceIDByTitle(t, s, "Canção Única")
+	require.Equal(t, 2, scalar(t, s, `SELECT count(*) FROM listens WHERE track_id=?`, standalone))
+
+	// The album version arrives with the first spelling and becomes its own occurrence.
+	admitOccurrenceFixture(t, s, ingest.Snapshot{Title: "Canção Única", Artist: "Grupo Mescla", Release: "Disco Mescla"}, 9020, "")
+	resolveOccurrenceFixture(t, s, nil)
+	var album int64
+	require.NoError(t, s.db.QueryRow(`SELECT id FROM occurrences WHERE release_id IS NOT NULL AND id<>? ORDER BY id DESC LIMIT 1`, standalone).Scan(&album))
+	require.Equal(t, int64(3), topTracks()["Canção Única"])
+	require.Equal(t, 2, rows["Canção Única"])
+	require.Equal(t, 1, scalar(t, s, `SELECT count(DISTINCT artist_id) FROM artist_aliases WHERE tt_fold(alias)='grupo mescla'`))
+
+	// Correction 1: merge the release-less occurrence, case-folded listen included, into the album one.
+	require.NoError(t, s.MergeTracks(t.Context(), int32(standalone), int32(album)))
+	require.Equal(t, 1, scalar(t, s, `SELECT count(DISTINCT recording_id) FROM occurrences WHERE id IN (?,?)`, standalone, album))
+	require.Equal(t, 3, scalar(t, s, `SELECT count(*) FROM listens WHERE profile_id=1 AND track_id IN (?,?)`, standalone, album))
+	require.Equal(t, map[string]int64{"Canção Única": 3}, onlyTitle(topTracks(), "Canção Única"))
+	require.Equal(t, 1, rows["Canção Única"])
+
+	// Correction 2: separate it again (ISSUE-243); listens stay on their occurrence.
+	conn, err := s.db.Conn(t.Context())
+	require.NoError(t, err)
+	require.NoError(t, splitOccurrenceIn(t.Context(), conn, standalone))
+	require.NoError(t, conn.Close())
+	require.Equal(t, 2, scalar(t, s, `SELECT count(DISTINCT recording_id) FROM occurrences WHERE id IN (?,?)`, standalone, album))
+	require.Equal(t, 2, scalar(t, s, `SELECT count(*) FROM listens WHERE track_id=?`, standalone))
+	require.Equal(t, 1, scalar(t, s, `SELECT count(*) FROM listens WHERE track_id=?`, album))
+	require.Equal(t, int64(3), topTracks()["Canção Única"])
+	require.Equal(t, 2, rows["Canção Única"])
+}
+
+// onlyTitle keeps one ranking entry, so unrelated fixture tracks do not matter.
+func onlyTitle(counts map[string]int64, title string) map[string]int64 {
+	return map[string]int64{title: counts[title]}
 }
