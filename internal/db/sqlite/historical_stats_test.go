@@ -198,22 +198,29 @@ func TestHistoricalStatsFileWrites(t *testing.T) {
 // TestNewIdentitiesPeriodParity compares the new antijoin to first-listen grouping across every boundary and profile.
 func TestNewIdentitiesPeriodParity(t *testing.T) {
 	s, _ := historicalFixture(t)
-	for _, profile := range []int32{0, 1, 2, 3} {
-		ctx := db.WithProfile(context.Background(), profile)
-		for _, bounds := range [][2]int64{{0, 41}, {42, 42}, {43, 86401}, {86401, 86401}, {0, 200000}} {
-			tf := db.Timeframe{From: time.Unix(bounds[0], 0), To: time.Unix(bounds[1], 0)}
-			for _, kind := range []string{"recording_id", "release_id"} {
-				var want int64
-				err := s.queryRowContext(ctx, `SELECT COUNT(*) FROM (SELECT o.`+kind+` FROM listens l JOIN occurrences o ON o.id=l.track_id WHERE o.`+kind+` IS NOT NULL GROUP BY o.`+kind+` HAVING MIN(l.listened_at) BETWEEN ? AND ?)`, bounds[0], bounds[1]).Scan(&want)
-				require.NoError(t, err)
-				var got int64
-				if kind == "recording_id" {
-					got, err = s.CountNewTracks(ctx, tf)
-				} else {
-					got, err = s.CountNewAlbums(ctx, tf)
+	// Check both undated history and the same identities shifted onto the dated boundary.
+	for _, shift := range []int64{0, db.DatedListenStart} {
+		if shift != 0 {
+			execSQL(t, s, `UPDATE listens SET listened_at=listened_at+?`, shift)
+		}
+		for _, profile := range []int32{0, 1, 2, 3} {
+			ctx := db.WithProfile(context.Background(), profile)
+			for _, bounds := range [][2]int64{{0, 41}, {42, 42}, {43, 86401}, {86401, 86401}, {0, 200000}} {
+				tf := db.Timeframe{From: time.Unix(bounds[0]+shift, 0), To: time.Unix(bounds[1]+shift, 0)}
+				from, to := db.StatisticsTimeRange(tf)
+				for _, kind := range []string{"recording_id", "release_id"} {
+					var want int64
+					err := s.queryRowContext(ctx, `SELECT COUNT(*) FROM (SELECT o.`+kind+` FROM listens l JOIN occurrences o ON o.id=l.track_id WHERE o.`+kind+` IS NOT NULL GROUP BY o.`+kind+` HAVING MIN(l.listened_at) BETWEEN ? AND ?)`, from.Unix(), to.Unix()).Scan(&want)
+					require.NoError(t, err)
+					var got int64
+					if kind == "recording_id" {
+						got, err = s.CountNewTracks(ctx, tf)
+					} else {
+						got, err = s.CountNewAlbums(ctx, tf)
+					}
+					require.NoError(t, err)
+					require.Equal(t, want, got, "profile %d %s %v", profile, kind, bounds)
 				}
-				require.NoError(t, err)
-				require.Equal(t, want, got, "profile %d %s %v", profile, kind, bounds)
 			}
 		}
 	}

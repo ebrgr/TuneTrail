@@ -84,6 +84,7 @@
           }}</p>
         {{else}}
           {{range $rewind.Groups}}
+            {{if .Items}}
             {{$group := .}}
             <section class="rewind-group">
               <div class="rewind-group-content">
@@ -112,6 +113,7 @@
                 </div>
               </div>
             </section>
+            {{end}}
           {{end}}
           <section class="rewind-statistics" aria-labelledby="rewind-statistics-title">
             <h2 id="rewind-statistics-title" class="rewind-statistics-title">{{tr "ui.period_statistics" "Period statistics"}}</h2>
@@ -125,20 +127,12 @@
                 {{unit "unit.tracks" $rewind.Stats.UniqueTracks}}
               </div>
               <div>
-                <b>{{number $rewind.Stats.NewTracks}}</b>
-                {{unit "unit.new_tracks" $rewind.Stats.NewTracks}}
-              </div>
-              <div>
                 <b>{{number $rewind.Stats.Plays}}</b>
                 {{unit "unit.plays" $rewind.Stats.Plays}}
               </div>
               <div>
                 <b>{{number $rewind.Stats.UniqueAlbums}}</b>
                 {{unit "unit.albums" $rewind.Stats.UniqueAlbums}}
-              </div>
-              <div>
-                <b>{{number $rewind.Stats.NewAlbums}}</b>
-                {{unit "unit.new_albums" $rewind.Stats.NewAlbums}}
               </div>
               <div>
                 <b>{{decimal $rewind.Stats.AvgPlaysPerDay}}</b>
@@ -148,10 +142,27 @@
                 <b>{{number $rewind.Stats.UniqueArtists}}</b>
                 {{unit "unit.artists" $rewind.Stats.UniqueArtists}}
               </div>
-              <div>
-                <b>{{number $rewind.Stats.NewArtists}}</b>
-                {{unit "unit.new_artists" $rewind.Stats.NewArtists}}
-              </div>
+            </div>
+          </section>
+          <section class="rewind-discoveries" aria-labelledby="rewind-discoveries-title">
+            <h2 id="rewind-discoveries-title">{{tr "rewind.first_listens" "First listens"}}</h2>
+            <p>{{tr
+              "rewind.discovery_explanation"
+              "First listens in this profile’s history. Items with undated listens are excluded from period discoveries."
+            }}</p>
+            <div class="rewind-discovery-grid">
+              {{range $rewind.Discoveries}}
+                <section>
+                  <h3>{{.Title}}</h3>
+                  {{if .Unique}}
+                    <p>{{number .New}} {{tr "rewind.of" "of"}} {{number .Unique}} ({{decimal .Percent}}%)</p>
+                    {{if .Leader}}<p>{{tr "rewind.discovery_leader" "Most played discovery"}}:
+                      <a href="{{.Leader.URL}}">{{.Leader.Title}}</a> · {{quantity "quantity.plays" .Leader.Count}}</p>{{end}}
+                  {{else}}
+                    <p>{{tr "rewind.no_data" "No data"}}</p>
+                  {{end}}
+                </section>
+              {{end}}
             </div>
           </section>
         {{end}}

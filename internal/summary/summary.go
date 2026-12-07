@@ -11,6 +11,10 @@ import (
 )
 
 type Summary struct {
+	// Discoveries are internal HTML data and do not extend the public JSON response.
+	TrackDiscovery   db.Discovery                    `json:"-"`
+	AlbumDiscovery   db.Discovery                    `json:"-"`
+	ArtistDiscovery  db.Discovery                    `json:"-"`
 	Title            string                          `json:"title,omitempty"`
 	IntervalFrom     time.Time                       `json:"-"`
 	IntervalTo       time.Time                       `json:"-"`
@@ -133,36 +137,28 @@ func GenerateSummary(ctx context.Context, store summaryStore, userId int32, time
 		}
 		summary.Plays = int(tmp)
 		summary.AvgPlaysPerDay = float32(summary.Plays) / float32(daycount)
-		tmp, err = store.CountTracks(ctx, timeframe)
+		// Each category derives its denominator, discovery count and leader from one candidate set.
+		discoveryTrack, err := store.NewTrackDiscovery(ctx, timeframe)
 		if err != nil {
 			return nil, fmt.Errorf("GenerateSummary: %w", err)
 		}
-		summary.UniqueTracks = int(tmp)
-		tmp, err = store.CountAlbums(ctx, timeframe)
+		summary.NewTracks = int(discoveryTrack.Count)
+		summary.TrackDiscovery = discoveryTrack
+		summary.UniqueTracks = int(discoveryTrack.Unique)
+		discoveryAlbum, err := store.NewAlbumDiscovery(ctx, timeframe)
 		if err != nil {
 			return nil, fmt.Errorf("GenerateSummary: %w", err)
 		}
-		summary.UniqueAlbums = int(tmp)
-		tmp, err = store.CountArtists(ctx, timeframe)
+		summary.NewAlbums = int(discoveryAlbum.Count)
+		summary.AlbumDiscovery = discoveryAlbum
+		summary.UniqueAlbums = int(discoveryAlbum.Unique)
+		discoveryArtist, err := store.NewArtistDiscovery(ctx, timeframe)
 		if err != nil {
 			return nil, fmt.Errorf("GenerateSummary: %w", err)
 		}
-		summary.UniqueArtists = int(tmp)
-		tmp, err = store.CountNewTracks(ctx, timeframe)
-		if err != nil {
-			return nil, fmt.Errorf("GenerateSummary: %w", err)
-		}
-		summary.NewTracks = int(tmp)
-		tmp, err = store.CountNewAlbums(ctx, timeframe)
-		if err != nil {
-			return nil, fmt.Errorf("GenerateSummary: %w", err)
-		}
-		summary.NewAlbums = int(tmp)
-		tmp, err = store.CountNewArtists(ctx, timeframe)
-		if err != nil {
-			return nil, fmt.Errorf("GenerateSummary: %w", err)
-		}
-		summary.NewArtists = int(tmp)
+		summary.NewArtists = int(discoveryArtist.Count)
+		summary.ArtistDiscovery = discoveryArtist
+		summary.UniqueArtists = int(discoveryArtist.Unique)
 	}
 
 	return summary, nil

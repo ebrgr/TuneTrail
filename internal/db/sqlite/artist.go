@@ -658,19 +658,9 @@ func (s *Sqlite) CountArtists(ctx context.Context, timeframe db.Timeframe) (int6
 
 // CountNewArtists finds the first heard credited occurrence within the profile.
 func (s *Sqlite) CountNewArtists(ctx context.Context, timeframe db.Timeframe) (int64, error) {
-	// Reduce first listens per occurrence before attributing artist discovery dates.
-	t1, t2 := db.TimeframeToTimeRange(timeframe)
-	var count int64
-	err := s.queryRowContext(ctx, `
-		WITH FirstListens AS MATERIALIZED (
-            SELECT track_id,MIN(listened_at) AS first_listen FROM listens GROUP BY track_id
-        ) SELECT COUNT(*) FROM (
-            SELECT at2.artist_id FROM FirstListens l
-            JOIN `+occurrenceArtistRelations+` at2 ON l.track_id=at2.track_id
-            GROUP BY at2.artist_id HAVING MIN(l.first_listen) BETWEEN ? AND ?
-        )`,
-		t1.Unix(), t2.Unix()).Scan(&count)
-	return count, err
+	// Candidate bounds exclude undated events; prior evidence still uses the whole profile history.
+	result, err := s.NewArtistDiscovery(ctx, timeframe)
+	return result.Count, err
 }
 
 // MergeArtists validates catalog identities before changing any relationships.

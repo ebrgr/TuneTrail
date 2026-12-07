@@ -735,18 +735,9 @@ func (s *Sqlite) CountAlbums(ctx context.Context, timeframe db.Timeframe) (int64
 // CountNewAlbums probes earlier occurrences only for known releases heard in the period.
 // The physical inner table is explicitly profile-filtered to avoid materializing the history CTE.
 func (s *Sqlite) CountNewAlbums(ctx context.Context, timeframe db.Timeframe) (int64, error) {
-	t1, t2 := db.TimeframeToTimeRange(timeframe)
-	var count int64
-	err := s.queryRowContext(ctx, `
-		SELECT COUNT(*) FROM (
-            SELECT DISTINCT o.release_id FROM listens l JOIN occurrences o ON o.id=l.track_id
-            WHERE o.release_id IS NOT NULL AND l.listened_at BETWEEN ? AND ?
-        ) candidate WHERE NOT EXISTS (
-            SELECT 1 FROM occurrences prior JOIN main.listens l2 ON l2.track_id=prior.id
-            WHERE prior.release_id=candidate.release_id AND l2.listened_at < ? AND (? <= 0 OR l2.profile_id=?)
-        )`,
-		t1.Unix(), t2.Unix(), t1.Unix(), db.ProfileID(ctx), db.ProfileID(ctx)).Scan(&count)
-	return count, err
+	// Candidate bounds exclude undated events; prior evidence still uses the whole profile history.
+	result, err := s.NewAlbumDiscovery(ctx, timeframe)
+	return result.Count, err
 }
 
 // UpdateTrackAlbumArtwork applies only if the track still belongs to the album reviewed by the caller.

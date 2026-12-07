@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/ebrgr/TuneTrail/internal/i18n"
 	"github.com/ebrgr/TuneTrail/internal/testfixtures"
 	"log"
 	"math"
+	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
@@ -48,6 +50,20 @@ func TestRewindSQLiteAndSummaryAPI(t *testing.T) {
 	req = req.WithContext(db.WithProfile(req.Context(), 1))
 	api := httptest.NewRecorder()
 	handlers.SummaryHandler(s).ServeHTTP(api, req)
+	// ISSUE-261: HTML-only discovery details must never leak into the existing JSON contract.
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(api.Body.Bytes(), &fields); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"top_artists", "top_albums", "top_tracks", "minutes_listened", "avg_minutes_listened_per_day", "plays", "avg_plays_per_day", "unique_tracks", "unique_albums", "unique_artists", "new_tracks", "new_albums", "new_artists"} {
+		if _, ok := fields[key]; !ok {
+			t.Errorf("missing JSON field %s", key)
+		}
+		delete(fields, key)
+	}
+	if len(fields) != 0 {
+		t.Fatalf("summary JSON contract extended: %v", fields)
+	}
 	var data summary.Summary
 	if err := json.Unmarshal(api.Body.Bytes(), &data); err != nil {
 		t.Fatal(err)
@@ -268,3 +284,51 @@ func TestRewindDecemberHTML(t *testing.T) {
 
 // inProgressMark is the partial-clock marker rendered for a year in progress (ISSUE-284).
 const inProgressMark = "<span class=\"rewind-in-progress\" title=\"So far\"\n      aria-label=\"So far\">◔</span>"
+
+// TestRewindMissingAlbum261 keeps valid discoveries visible and localizes period-only counts without JS.
+func TestRewindMissingAlbum261(t *testing.T) {
+	s := pageStore(t)
+	if err := s.Exec(`INSERT INTO recordings(id) VALUES(200);
+ INSERT INTO occurrences(id,recording_id,presented_title) VALUES(200,200,'A very long standalone title <script> & discovery');
+ INSERT INTO occurrence_credits(occurrence_id,position,name,artist_id) VALUES(200,0,'Artist',1);
+ INSERT INTO listens(profile_id,track_id,listened_at,duration_played) VALUES(1,200,1768003200,180);`); err != nil {
+		t.Fatal(err)
+	}
+	catalog, err := i18n.Load("../../langs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, err := NewHandler(s, Options{Languages: catalog, Now: func() time.Time { return time.Date(2026, 11, 5, 0, 0, 0, 0, time.UTC) }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, lang := range []string{"en", "pt-BR"} {
+		req := httptest.NewRequest("GET", "/alpha/rewind?year=2026&month=1&tz=UTC", nil)
+		req.AddCookie(&http.Cookie{Name: "tunetrail_language", Value: lang})
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		body := w.Body.String()
+		for _, want := range []string{`rewind-discoveries-title`, `100`, `href="/alpha/track/200"`, `&lt;script&gt;`, `rewind-statistics-title`} {
+			if !strings.Contains(body, want) {
+				t.Errorf("%s missing %q", lang, want)
+			}
+		}
+		if strings.Contains(body, "Not enough data") || strings.Contains(body, "<script> & discovery") {
+			t.Fatal("missing release hid report or escaped title was lost")
+		}
+		if lang == "pt-BR" && (!strings.Contains(body, "Primeiras reproduções") || !strings.Contains(body, "Sem dados") || !strings.Contains(body, "100,0%")) {
+			t.Fatal("missing Portuguese discoveries")
+		}
+		if lang == "en" && (!strings.Contains(body, "First listens") || !strings.Contains(body, "No data") || !strings.Contains(body, "100.0%")) {
+			t.Fatal("missing English discoveries")
+		}
+	}
+	// A profile with an undated occurrence has heard it, but cannot claim a dated first listen.
+	if err := s.Exec(`INSERT INTO listens(profile_id,track_id,listened_at) VALUES(1,200,0)`); err != nil {
+		t.Fatal(err)
+	}
+	body := pageRequest(h, "/alpha/rewind?year=2026&month=1&tz=UTC").Body.String()
+	if !strings.Contains(body, "0.0%") || strings.Contains(body, `href="/alpha/track/200"`) {
+		t.Fatal("undated evidence did not remove the discovery leader")
+	}
+}

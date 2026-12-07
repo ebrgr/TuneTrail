@@ -887,18 +887,9 @@ func (s *Sqlite) CountTracks(ctx context.Context, timeframe db.Timeframe) (int64
 // CountNewTracks probes earlier occurrences only for recordings heard in the period.
 // The physical inner table is explicitly profile-filtered to avoid materializing the history CTE.
 func (s *Sqlite) CountNewTracks(ctx context.Context, timeframe db.Timeframe) (int64, error) {
-	t1, t2 := db.TimeframeToTimeRange(timeframe)
-	var count int64
-	err := s.queryRowContext(ctx, `
-		SELECT COUNT(*) FROM (
-            SELECT DISTINCT o.recording_id FROM listens l JOIN occurrences o ON o.id=l.track_id
-            WHERE l.listened_at BETWEEN ? AND ?
-        ) candidate WHERE NOT EXISTS (
-            SELECT 1 FROM occurrences prior JOIN main.listens l2 ON l2.track_id=prior.id
-            WHERE prior.recording_id=candidate.recording_id AND l2.listened_at < ? AND (? <= 0 OR l2.profile_id=?)
-        )`,
-		t1.Unix(), t2.Unix(), t1.Unix(), db.ProfileID(ctx), db.ProfileID(ctx)).Scan(&count)
-	return count, err
+	// Candidate bounds exclude undated events; prior evidence still uses the whole profile history.
+	result, err := s.NewTrackDiscovery(ctx, timeframe)
+	return result.Count, err
 }
 
 // SearchTracks bounds candidates by SQL relevance, then ranks each Unicode-aware group by similarity.

@@ -1141,5 +1141,10 @@
   "admin.review.clear_source_mbid": "O ID MusicBrainz da faixa de origem é limpo antes, para que ela entre na gravação dona do ID corrigido.",
   "admin.review.split_remaining": "Perfis com reproduções das faixas que ficam na gravação",
   "admin.message.this_musicbrainz_id_already_belongs_to_another_recording": "Este ID MusicBrainz já pertence a outra gravação. Revise uma mesclagem nela.",
-  "admin.message.this_recording_is_shared_separate_this_track_first": "Esta gravação é compartilhada com outras faixas. Separe esta faixa antes."
+  "admin.message.this_recording_is_shared_separate_this_track_first": "Esta gravação é compartilhada com outras faixas. Separe esta faixa antes.",
+  "rewind.first_listens": "Primeiras reproduções",
+  "rewind.discovery_explanation": "Primeiras reproduções no histórico deste perfil. Itens com reproduções sem data não são considerados descobertas do período.",
+  "rewind.of": "de",
+  "rewind.discovery_leader": "Descoberta mais reproduzida",
+  "rewind.no_data": "Sem dados"
 }

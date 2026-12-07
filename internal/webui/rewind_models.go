@@ -19,8 +19,17 @@ type RewindPage struct {
 	Year, Month                 int
 	ShowTime, InProgress, Empty bool
 	Stats                       *summary.Summary
+	Discoveries                 []RewindDiscovery
 	Groups                      []RewindGroup
 	Monthly, Yearly             RewindChoice
 	PreviousYear, NextYear      RewindChoice
 	Years, Months               []RewindChoice
+}
+
+// RewindDiscovery presents a category independently, including missing albums and zero novelty.
+type RewindDiscovery struct {
+	Title       string
+	New, Unique int
+	Percent     float32
+	Leader      *Item
 }

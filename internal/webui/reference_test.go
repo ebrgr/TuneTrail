@@ -395,6 +395,24 @@ INSERT INTO descriptive_metadata(profile_id,artist_id,source_id,kind,value,obser
 	}
 
 	save("admin/listen", "/alpha/manage/track/1/listen?listen_at=1714564800&tz=UTC", admin, session)
+	// ISSUE-261: export category independence, conservative undated evidence and a UTC cutoff window.
+	if err := s.Exec(`DELETE FROM listens;
+ INSERT INTO recordings(id) VALUES(900);
+ INSERT INTO occurrences(id,recording_id,presented_title) VALUES(900,900,'A fictional standalone discovery with a deliberately long title');
+ INSERT INTO occurrence_credits(occurrence_id,position,name,artist_id) VALUES(900,0,'Fictional Artist',1);
+ INSERT INTO listens(profile_id,track_id,listened_at,duration_played) VALUES(1,900,1714564800,180);`); err != nil {
+		t.Fatal(err)
+	}
+	save("public/rewind-no-album", "/alpha/rewind?year=2024&month=5&tz=UTC", live, nil)
+	save("public/rewind-no-album-pt-BR", "/alpha/rewind?year=2024&month=5&tz=UTC", localized, languageCookie)
+	if err := s.Exec(`INSERT INTO listens(profile_id,track_id,listened_at) VALUES(1,900,0)`); err != nil {
+		t.Fatal(err)
+	}
+	save("public/rewind-zero-new", "/alpha/rewind?year=2024&month=5&tz=UTC", live, nil)
+	if err := s.Exec(`DELETE FROM listens; INSERT INTO listens(profile_id,track_id,listened_at) VALUES(1,1,31535999),(1,900,31536000)`); err != nil {
+		t.Fatal(err)
+	}
+	save("public/rewind-cutoff", "/alpha/rewind?year=1971&month=1&tz=Etc%2FGMT-14", live, nil)
 	flagDigests := map[string]string{}
 	if err := fs.WalkDir(files, "static", func(p string, d fs.DirEntry, e error) error {
 		if e != nil {

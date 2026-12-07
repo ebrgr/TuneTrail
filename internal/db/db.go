@@ -28,6 +28,7 @@ type ArtistStore interface {
 	SearchArtists(ctx context.Context, q string) ([]*models.Artist, error)
 	CountArtists(ctx context.Context, timeframe Timeframe) (int64, error)
 	CountNewArtists(ctx context.Context, timeframe Timeframe) (int64, error)
+	NewArtistDiscovery(ctx context.Context, timeframe Timeframe) (Discovery, error)
 	ArtistsWithoutImages(ctx context.Context, from int32) ([]*models.Artist, error)
 }
 
@@ -47,6 +48,7 @@ type AlbumStore interface {
 	SearchAlbums(ctx context.Context, q string) ([]*models.Album, error)
 	CountAlbums(ctx context.Context, timeframe Timeframe) (int64, error)
 	CountNewAlbums(ctx context.Context, timeframe Timeframe) (int64, error)
+	NewAlbumDiscovery(ctx context.Context, timeframe Timeframe) (Discovery, error)
 	AlbumsWithoutImages(ctx context.Context, from int32) ([]*models.Album, error)
 }
 
@@ -66,6 +68,7 @@ type TrackStore interface {
 	SearchTracks(ctx context.Context, q string) ([]*models.Track, error)
 	CountTracks(ctx context.Context, timeframe Timeframe) (int64, error)
 	CountNewTracks(ctx context.Context, timeframe Timeframe) (int64, error)
+	NewTrackDiscovery(ctx context.Context, timeframe Timeframe) (Discovery, error)
 	AddArtistsToAlbum(ctx context.Context, opts AddArtistsToAlbumOpts) error
 }
 
@@ -154,4 +157,13 @@ type ProfileStore interface {
 type ListeningImageStore interface {
 	ListeningImageExists(ctx context.Context, image uuid.UUID, profileID, playingTrackID int32) (bool, error)
 	DirectoryAvatarExists(ctx context.Context, image uuid.UUID) (bool, error)
+}
+
+// Discovery carries period-only novelty statistics; ID is a representative occurrence for tracks.
+// It is internal presentation data, never part of the summary JSON contract.
+type Discovery struct {
+	Unique int64
+	Count  int64
+	ID     int32
+	Plays  int64
 }

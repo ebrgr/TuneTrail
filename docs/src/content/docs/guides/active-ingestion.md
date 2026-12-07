@@ -405,3 +405,23 @@ receipts use the original v1, v2, or v3 projection, so adding these declarations
 does not turn an identical retry into a conflicting submission. The legacy
 `client` field, generated health grouping, daily counts, and database schema
 remain unchanged.
+
+## First listens in Rewind
+
+Monthly and yearly Rewind show the number and percentage of artists, known
+releases and recordings first heard in that profile’s history. Each category
+also links to its most played discovery, even when it falls outside the overall
+top five. Equal play counts are resolved by identity ID for a stable result.
+
+These percentages use distinct items heard during the selected period, rather
+than the number of plays. Unknown releases do not count as albums; artists and
+recordings remain visible when album metadata is absent. A category with no
+items shows “No data”; a category with no discoveries shows 0% without a leader.
+
+A listen before January 1, 1971 UTC has no reliable date. Any such listen of an
+item anywhere in this profile’s history prevents assigning its discovery to a
+month or year. Dated plays still count in that period. The profile’s selected
+timezone defines its calendar boundaries; the UTC cutoff also applies, and an
+ongoing period ends at the captured current time. Another profile’s history has
+no effect. Retroactive imports, deletions and identity merges may change these
+results. This differs from “New” in rankings, which compares the previous period.

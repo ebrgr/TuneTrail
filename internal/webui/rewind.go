@@ -63,7 +63,7 @@ func (h *Pages) serveRewind(w http.ResponseWriter, r *http.Request, p LivePage) 
 		PeriodLabel: periodLabel,
 		Title:       title, Year: selection.Year, Month: selection.Month, ShowTime: selection.ShowTime,
 		InProgress: selection.InProgress, Stats: stats,
-		Empty: len(stats.TopArtists) == 0 || len(stats.TopAlbums) == 0 || len(stats.TopTracks) == 0,
+		Empty: stats.Plays == 0,
 	}
 	artistGroup, albumGroup, trackGroup := RewindGroup{Title: translated(p.Locale, "rewind.top_artist", "Top Artist")}, RewindGroup{Title: translated(p.Locale, "rewind.top_album", "Top Album")}, RewindGroup{Title: translated(p.Locale, "rewind.top_track", "Top Track")}
 	for _, entry := range stats.TopArtists {
@@ -76,6 +76,53 @@ func (h *Pages) serveRewind(w http.ResponseWriter, r *http.Request, p LivePage) 
 		trackGroup.Items = append(trackGroup.Items, RewindItem{trackItem(p.Profile.Slug, entry.Item, entry.Rank), entry.Item.TimeListened / 60})
 	}
 	page.Groups = []RewindGroup{artistGroup, albumGroup, trackGroup}
+	// Resolve only the three selected leaders; counts and period plays share the discovery query.
+	for _, category := range []struct {
+		key    string
+		unique int
+		result db.Discovery
+	}{
+		{"unit.artists", stats.UniqueArtists, stats.ArtistDiscovery},
+		{"unit.albums", stats.UniqueAlbums, stats.AlbumDiscovery},
+		{"unit.tracks", stats.UniqueTracks, stats.TrackDiscovery},
+	} {
+		d := RewindDiscovery{Title: p.Locale.Quantity(category.key, int64(category.unique)), New: int(category.result.Count), Unique: category.unique}
+		if d.Unique > 0 {
+			d.Percent = float32(100 * float64(d.New) / float64(d.Unique))
+		}
+		if category.result.ID > 0 {
+			var item Item
+			switch category.key {
+			case "unit.artists":
+				a, loadErr := h.store.GetArtist(r.Context(), db.GetArtistOpts{ID: category.result.ID})
+				err = loadErr
+				if err == nil {
+					item = artistItem(p.Profile.Slug, a, 0)
+				}
+			case "unit.albums":
+				a, loadErr := h.store.GetAlbum(r.Context(), db.GetAlbumOpts{ID: category.result.ID})
+				err = loadErr
+				if err == nil {
+					item = albumItem(p.Profile.Slug, a, 0)
+				}
+			case "unit.tracks":
+				a, loadErr := h.store.GetTrack(r.Context(), db.GetTrackOpts{ID: category.result.ID})
+				err = loadErr
+				if err == nil {
+					item = trackItem(p.Profile.Slug, a, 0)
+				}
+			}
+			if err != nil {
+				log.Printf("HTML rewind discovery failed: %v", err)
+				h.fail(w, p, http.StatusInternalServerError)
+				return
+			}
+			item.Count = category.result.Plays
+			d.Leader = &item
+		}
+		page.Discoveries = append(page.Discoveries, d)
+	}
+
 	buildRewindChoices(page, selection.Query, "/"+p.Profile.Slug+"/rewind", now, first)
 	for i := range page.Months {
 		page.Months[i].Label = capitalizeFirst(p.Locale.Month(time.Month(i+1), true))
