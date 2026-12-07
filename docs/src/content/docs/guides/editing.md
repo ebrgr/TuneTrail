@@ -1,16 +1,16 @@
 ---
 title: Editing Data
-description: How to edit artist, album, and track information in your Koito instance.
+description: How to edit artist, album, and track information in your TuneTrail instance.
 ---
 
 Catalog metadata, images and merges are shared across profiles. Editing them requires an administrator session; a player API key cannot authorize edits. Profile history operations belong to the selected profile in Administration.
 
-In order to start editing information on your Koito instance, you need to be logged in. See the [Setting up the Scrobber](/guides/scrobbler) guide if you need to log in for the first time.
+In order to start editing information on your TuneTrail instance, you need to be logged in. See the [Setting up the Scrobber](/guides/scrobbler) guide if you need to log in for the first time.
 
 Once logged in, navigate to the page of the item you want to edit. For this example, we will use the fantastic Korean dream pop group OurR's track [Bloom](https://www.youtube.com/watch?v=USHrBJRmF-o).
 When you are logged in and on an artist, album, or track page, you will see the editing options on the top right.
 
-![A Koito page for the track Bloom by OurR, showing the editing options](../../../assets/ourr_bloom.png)
+![A TuneTrail page for the track Bloom by OurR, showing the editing options](../../../assets/ourr_bloom.png)
 
 #### Editing
 
@@ -18,7 +18,7 @@ The first option from the left is the edit menu. The edit menu lets you edit thi
 
 ![a menu showing editing options](../../../assets/edit_menu.png)
 
-In the alias manager section, we can add and remove aliases, as well as set an alias as "primary" to use it as the display name of the item. Koito uses aliases for not only the UI, but also for matching artists, albums, and tracks submitted to the scrobbler, and for searching. So if you are like me and listen to a lot of music from countries with non-latin script, adding aliases makes it easy to search for those items.
+In the alias manager section, we can add and remove aliases, as well as set an alias as "primary" to use it as the display name of the item. TuneTrail uses aliases for not only the UI, but also for matching artists, albums, and tracks submitted to the scrobbler, and for searching. So if you are like me and listen to a lot of music from countries with non-latin script, adding aliases makes it easy to search for those items.
 
 We can also add and remove artist associations, as well as update the MusicBrainz ID of the item. Note that MusicBrainz IDs for items must be unique among other items of the same type (artists, albums, and tracks).
 

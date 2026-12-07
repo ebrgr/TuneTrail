@@ -78,8 +78,8 @@ destination.
    and SQLite working files.
 2. Rehearse the upgrade with a second copy in its own data directory. Use
    the release you intend to deploy. For a standalone binary, point `TUNETRAIL_CONFIG_DIR` at the copy. For Compose,
-   point `KOITO_DATA_DIR` in your deployment environment at the copy and select
-   the image tag with `KOITO_IMAGE_TAG`. Use a separate port and isolate the
+   point `TUNETRAIL_DATA_DIR` in your deployment environment at the copy and select
+   the image tag with `TUNETRAIL_IMAGE_TAG`. Use a separate port and isolate the
    rehearsal from external relay destinations.
 3. On first startup TuneTrail makes a consistent
    `koito.db.pre-tunetrail-*.bak` snapshot, including committed WAL data, and

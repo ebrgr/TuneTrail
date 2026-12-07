@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check or increment the TuneTrail 0.x version before committing."""
+"""Check or increment the TuneTrail 0.0.N version before committing."""
 import argparse
 from pathlib import Path
 import re
@@ -11,8 +11,8 @@ SOURCE = ROOT / "internal/version/VERSION"
 # such as "since 0.10", is history and is never rewritten (ISSUE-250). Each place sits on a single line.
 PLACES = {
     "Dockerfile": ["ARG TUNETRAIL_VERSION=@\n"],
-    "deploy/compose.yaml": ["${KOITO_IMAGE_TAG:-@}"],
-    "deploy/.env.example": ["KOITO_IMAGE_TAG=@\n"],
+    "deploy/compose.yaml": ["${TUNETRAIL_IMAGE_TAG:-@}"],
+    "deploy/.env.example": ["TUNETRAIL_IMAGE_TAG=@\n"],
     "README.md": [
         "The target image is `ghcr.io/ebrgr/tunetrail:@`",
         "current source version is **TuneTrail @**",
@@ -23,14 +23,16 @@ PLACES = {
         "Current source: **TuneTrail @**",
     ],
 }
-PATTERN = r"0\.(0|[1-9]\d*)"
+PATTERN = r"0\.0\.(0|[1-9]\d*)"
+# Historical 0.N releases share the same sequence number as the new patch field.
+PREVIOUS_PATTERN = r"0\.(?:0\.)?(0|[1-9]\d*)"
 LEGACY_PATTERN = r"\d+\.\d+\.\d+-SUM-RC[1-9]\d*"
 
 
 def place_pattern(place):
     # Match a declared place holding any well-formed version, with the text around it kept in two groups.
     before, after = place.split("@")
-    return re.compile("(" + re.escape(before) + r")0\.(?:0|[1-9]\d*)(" + re.escape(after) + ")")
+    return re.compile("(" + re.escape(before) + r")0\.0\.(?:0|[1-9]\d*)(" + re.escape(after) + ")")
 
 
 def synchronized(contents, current, replacement):
@@ -50,8 +52,9 @@ def synchronized(contents, current, replacement):
 
 
 def main():
+    # Compare release sequence numbers across the historical 0.N to 0.0.N transition.
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--bump", action="store_true", help="Increment the 0.x version and synchronize current files")
+    parser.add_argument("--bump", action="store_true", help="Increment the 0.0.N patch version and synchronize current files")
     parser.add_argument("--check-parent", action="store_true", help="Require a higher version than the parent commit (publish commits)")
     # CI checks ordinary commits: since ISSUE-060 the version rises once per published task, not per commit.
     parser.add_argument("--check-not-lower", action="store_true", help="Allow the parent's version but reject a lower one (CI)")
@@ -59,15 +62,15 @@ def main():
     current = SOURCE.read_text().strip()
     match = re.fullmatch(PATTERN, current)
     if not match:
-        raise SystemExit("Invalid TuneTrail 0.x version: " + current)
-    next_version = f"0.{int(match[1]) + 1}"
+        raise SystemExit("Invalid TuneTrail 0.0.N version: " + current)
+    next_version = f"0.0.{int(match[1]) + 1}"
     contents = {name: (ROOT / name).read_text() for name in PLACES}
     bumped = synchronized(contents, current, next_version)
     if args.check_parent or args.check_not_lower:
         parent = subprocess.run(["git", "show", "HEAD^:internal/version/VERSION"], cwd=ROOT, capture_output=True, text=True)
         if parent.returncode == 0:
             parent_version = parent.stdout.strip()
-            previous = re.fullmatch(PATTERN, parent_version)
+            previous = re.fullmatch(PREVIOUS_PATTERN, parent_version)
             if previous and args.check_parent and int(match[1]) <= int(previous[1]):
                 raise SystemExit("Increment the version before committing: make version.bump")
             if previous and int(match[1]) < int(previous[1]):

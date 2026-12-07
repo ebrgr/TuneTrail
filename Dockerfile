@@ -27,14 +27,13 @@ COPY --from=backend /tunetrail ./tunetrail
 COPY --from=backend --chown=0:0 /distribution-assets/ ./assets/
 COPY langs/ ./langs/
 # Image label only; kept in sync with VERSION by scripts/version.py.
-ARG TUNETRAIL_VERSION=0.142
+ARG TUNETRAIL_VERSION=0.0.142
 LABEL org.opencontainers.image.title="TuneTrail" \
       org.opencontainers.image.description="ListenBrainz-compatible scrobbling with simple public listening profiles" \
       org.opencontainers.image.source="https://github.com/ebrgr/TuneTrail" \
       org.opencontainers.image.version=$TUNETRAIL_VERSION
-# No configuration variables are fixed in the image (ISSUE-111): the defaults are
-# /etc/tunetrail (or a legacy /etc/koito mount), all interfaces and port 4110, and a fixed value would conflict
-# with a user's own KOITO_* or TUNETRAIL_* setting.
+# Keep data directory, bind address and port configurable at runtime.
+# Defaults are /etc/tunetrail, all interfaces and port 4110.
 ENV TUNETRAIL_LANGS_DIR=/app/langs TUNETRAIL_WEB_DIR=/app/assets
 EXPOSE 4110
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \

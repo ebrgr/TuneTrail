@@ -32,13 +32,15 @@ spec.loader.exec_module(version)
 
 class ChangelogTests(unittest.TestCase):
     def test_rolls_unreleased_into_version(self):
+        # Roll a new SemVer section while preserving the historical two-field section.
         text = "# Changelog\n\n## [Unreleased]\n\n### Added\n\n- New thing.\n\n## [0.7] - 2026-01-01\n\n- Old.\n"
-        out = issue.roll_changelog(text, "0.8", "2026-11-13", "ISSUE-060")
-        self.assertEqual(out, "# Changelog\n\n## [Unreleased]\n\n## [0.8] - 2026-11-13\n\n### Added\n\n- New thing.\n\n## [0.7] - 2026-01-01\n\n- Old.\n")
+        out = issue.roll_changelog(text, "0.0.8", "2026-11-13", "ISSUE-060")
+        self.assertEqual(out, "# Changelog\n\n## [Unreleased]\n\n## [0.0.8] - 2026-11-13\n\n### Added\n\n- New thing.\n\n## [0.7] - 2026-01-01\n\n- Old.\n")
 
     def test_empty_unreleased_records_internal_release(self):
-        out = issue.roll_changelog("# Changelog\n\n## [Unreleased]\n", "0.8", "2026-11-13", "ISSUE-060")
-        self.assertIn("## [0.8] - 2026-11-13\n\n- No user-visible changes (ISSUE-060).", out)
+        # Empty releases use the same SemVer section format.
+        out = issue.roll_changelog("# Changelog\n\n## [Unreleased]\n", "0.0.8", "2026-11-13", "ISSUE-060")
+        self.assertIn("## [0.0.8] - 2026-11-13\n\n- No user-visible changes (ISSUE-060).", out)
 
     def test_branch_names(self):
         self.assertEqual(issue.task_number("ISSUE-060"), "060")
@@ -79,12 +81,12 @@ class PublishTests(unittest.TestCase):
         self.git("config", "user.name", "Issue Test")
         self.git("config", "user.email", "issue-test@example.invalid")
         (self.root / "internal/version").mkdir(parents=True)
-        (self.root / "internal/version/VERSION").write_text("0.7\n")
+        (self.root / "internal/version/VERSION").write_text("0.0.7\n")
         # Each synchronized file holds the places that scripts/version.py declares (ISSUE-250).
         for name, places in version.PLACES.items():
             p = self.root / name
             p.parent.mkdir(parents=True, exist_ok=True)
-            p.write_text("".join(place.replace("@", "0.7").rstrip("\n") + "\n" for place in places))
+            p.write_text("".join(place.replace("@", "0.0.7").rstrip("\n") + "\n" for place in places))
         (self.root / "CHANGELOG.md").write_text("# Changelog\n\n## [Unreleased]\n\n- Visible fix (ISSUE-001).\n")
         # backlog/ is untracked (ISSUE-276); the ignore rule mirrors the project's.
         (self.root / ".gitignore").write_text("/backlog/\n")
@@ -117,22 +119,24 @@ class PublishTests(unittest.TestCase):
                               cwd=self.root, env=self.env, capture_output=True, text=True)
 
     def test_publish_bumps_tags_and_fast_forwards(self):
+        # A disposable publication uses the patch version in tags, comments and changelog.
         result = self.publish()
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
         self.assertEqual(self.git("rev-parse", "--abbrev-ref", "HEAD"), "main")
-        self.assertEqual(self.git("log", "-1", "--format=%s"), f"{self.ref}: Publish version 0.8")
-        self.assertEqual(self.git("describe", "--tags"), "v0.8")
-        self.assertEqual((self.root / "internal/version/VERSION").read_text(), "0.8\n")
-        self.assertIn("## [0.8] - ", (self.root / "CHANGELOG.md").read_text())
-        self.assertIn("Publicação: versão 0.8", next((self.root / "backlog/tasks").iterdir()).read_text())
+        self.assertEqual(self.git("log", "-1", "--format=%s"), f"{self.ref}: Publish version 0.0.8")
+        self.assertEqual(self.git("describe", "--tags"), "v0.0.8")
+        self.assertEqual((self.root / "internal/version/VERSION").read_text(), "0.0.8\n")
+        self.assertIn("## [0.0.8] - ", (self.root / "CHANGELOG.md").read_text())
+        self.assertIn("Publicação: versão 0.0.8", next((self.root / "backlog/tasks").iterdir()).read_text())
         self.assertEqual(self.git("branch", "--list", f"fix/{self.prefix}-001-teste"), "")
         self.assertEqual(self.git("status", "--porcelain"), "")
 
     def test_dry_run_changes_nothing(self):
+        # The dry run announces a SemVer patch increment without mutation.
         head = self.git("rev-parse", "HEAD")
         result = self.publish("--dry-run")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("0.7 → 0.8", result.stdout)
+        self.assertIn("0.0.7 → 0.0.8", result.stdout)
         self.assertEqual(self.git("rev-parse", "HEAD"), head)
         self.assertEqual(self.git("tag"), "")
 
@@ -174,7 +178,7 @@ print("{}")
         result = self.publish()
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
         self.assertFalse(Path(wt).exists())
-        self.assertEqual(self.git("describe", "--tags"), "v0.8")
+        self.assertEqual(self.git("describe", "--tags"), "v0.0.8")
 
     def test_publish_refuses_dirty_worktree(self):
         self.fake_orca()
@@ -230,8 +234,9 @@ print("{}")
         self.assertRejected("README.md")
 
     def test_rejects_existing_tag(self):
-        self.git("tag", "v0.8", "main")
-        self.assertRejected("a tag v0.8 já existe")
+        # Protect an existing SemVer tag from replacement.
+        self.git("tag", "v0.0.8", "main")
+        self.assertRejected("a tag v0.0.8 já existe")
 
 
 class OtherPrefixPublishTests(PublishTests):

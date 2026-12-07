@@ -2,7 +2,7 @@
 """Drive the Backlog.md issue cycle: create, start, send for review and publish.
 
 Publishing an accepted task (status Done with an "Aceite" comment) rebases its
-branch onto main, runs the checks, bumps the 0.x version, rolls the CHANGELOG,
+branch onto main, runs the checks, bumps the 0.0.N patch version, rolls the CHANGELOG,
 fast-forwards main and tags the release. Nothing is pushed without --push.
 """
 import argparse
@@ -302,11 +302,12 @@ def roll_changelog(text, version, today, ref):
 
 
 def next_version():
+    # Keep publish tags and changelog sections on the same SemVer patch sequence.
     current = VERSION_FILE.read_text().strip()
-    match = re.fullmatch(r"0\.(\d+)", current)
+    match = re.fullmatch(r"0\.0\.(0|[1-9]\d*)", current)
     if not match:
         raise Fail(f"versão inválida: {current}")
-    return current, f"0.{int(match[1]) + 1}"
+    return current, f"0.0.{int(match[1]) + 1}"
 
 
 def cmd_publish(args):

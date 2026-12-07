@@ -1,23 +1,18 @@
-# Project and service renamed from koito-sum/koito (ISSUE-111): stop the old
-# project first, see DEPLOYMENT.md. A second server on the same data directory
-# refuses to start.
 name: tunetrail
 
 services:
   tunetrail:
-    image: ghcr.io/ebrgr/tunetrail:${KOITO_IMAGE_TAG:-0.142}
+    image: ghcr.io/ebrgr/tunetrail:${TUNETRAIL_IMAGE_TAG:-0.0.142}
     restart: unless-stopped
     ports:
-      - "${KOITO_HOST_BIND:-127.0.0.1}:${KOITO_HOST_PORT:-4110}:4110"
-    # Application variables use the TUNETRAIL_ prefix (ISSUE-111). The ${KOITO_*}
-    # names below are read from deploy/.env and stay as they are until 2.0, so an
-    # existing deploy/.env keeps pointing at the same data directory.
+      - "${TUNETRAIL_HOST_BIND:-127.0.0.1}:${TUNETRAIL_HOST_PORT:-4110}:4110"
+    # Deploy interpolation accepts only TUNETRAIL_* names (ISSUE-279).
     environment:
-      TUNETRAIL_DEFAULT_USERNAME: ${KOITO_ADMIN_USERNAME:-admin}
-      TUNETRAIL_DEFAULT_PASSWORD: ${KOITO_ADMIN_PASSWORD:?Set KOITO_ADMIN_PASSWORD in deploy/.env before starting}
+      TUNETRAIL_DEFAULT_USERNAME: ${TUNETRAIL_ADMIN_USERNAME:-admin}
+      TUNETRAIL_DEFAULT_PASSWORD: ${TUNETRAIL_ADMIN_PASSWORD:?Set TUNETRAIL_ADMIN_PASSWORD in deploy/.env before starting}
       TUNETRAIL_SKIP_IMPORT: "true"
-      TZ: ${KOITO_TIMEZONE:-Etc/UTC}
+      TZ: ${TUNETRAIL_TIMEZONE:-Etc/UTC}
     volumes:
       # /etc/tunetrail is the default configuration and data directory inside the image.
-      - ${KOITO_DATA_DIR:-./data}:/etc/tunetrail
+      - ${TUNETRAIL_DATA_DIR:-./data}:/etc/tunetrail
     stop_grace_period: 30s

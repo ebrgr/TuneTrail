@@ -66,7 +66,9 @@ export default defineConfig({
     }),
   ],
 
-  site: "https://koito.io",
+  // Match the repository hosting used by the documentation workflow.
+  site: "https://ebrgr.github.io",
+  base: "/TuneTrail",
 
   vite: {
     plugins: [tailwindcss()],

@@ -18,11 +18,13 @@ The earlier `KOITO_` names keep working until version 2.0, to ease upgrades:
 - Both names set to different values: TuneTrail refuses to start and names
   the two variables, without showing their values. Remove the old one.
 
-`KOITO_WEB_UI`, `KOITO_DATABASE_URL` and `KOITO_SQLITE_ENABLED` only reject
-settings from older versions and keep their names. The variables read by the
-supplied `deploy/compose.yaml` from `deploy/.env` (`KOITO_DATA_DIR`,
-`KOITO_ADMIN_PASSWORD`, `KOITO_IMAGE_TAG` and similar) belong to Docker
-Compose, not to TuneTrail, and also keep their names until 2.0.
+The supplied `deploy/compose.yaml` accepts only `TUNETRAIL_*` deployment
+variables, including `TUNETRAIL_DATA_DIR`, `TUNETRAIL_ADMIN_PASSWORD` and
+`TUNETRAIL_IMAGE_TAG`. This is separate from application compatibility above.
+Before upgrading, rename the seven deployment keys once in `deploy/.env`,
+keeping their values. See the complete old-to-new name table and commands in
+[DEPLOYMENT.md](https://github.com/ebrgr/TuneTrail/blob/main/DEPLOYMENT.md#update-an-existing-deployment-environment).
+An absent or empty `TUNETRAIL_ADMIN_PASSWORD` fails Compose validation.
 
 ## Metadata enrichment sources
 
@@ -140,10 +142,10 @@ not recognize the declaration fields cannot restore those IDs from the archive.
 
 ### Deployment, upgrades and offline recovery
 
-With the supplied Docker Compose file, `KOITO_DATA_DIR` is mounted at
+With the supplied Docker Compose file, `TUNETRAIL_DATA_DIR` is mounted at
 `/etc/tunetrail`. Place `conf.toml` inside that host directory; it persists across
 container replacement along with `tunetrail.db`. Compose supplies `TZ` through
-`KOITO_TIMEZONE`; it does not set `TUNETRAIL_FORCE_TZ`. The application setting
+`TUNETRAIL_TIMEZONE`; it does not set `TUNETRAIL_FORCE_TZ`. The application setting
 `time.force_tz` overrides the browser preference where a forced timezone is used.
 An empty setting keeps the browser/request preference and falls back to process `TZ`.
 
@@ -203,7 +205,7 @@ browser cookie. Without JavaScript, open the **Settings** disclosure on the page
   supported and must be removed from existing configurations. SQLite schema v3
   and its existing data remain unchanged.
 
-The suffix `_FILE` is also supported for every environment variable. For example, `TUNETRAIL_SUBSONIC_PARAMS_FILE=/etc/koito/subsonic-params` loads the value of `TUNETRAIL_SUBSONIC_PARAMS` from that file.
+The suffix `_FILE` is also supported for every environment variable. For example, `TUNETRAIL_SUBSONIC_PARAMS_FILE=/etc/tunetrail/subsonic-params` loads the value of `TUNETRAIL_SUBSONIC_PARAMS` from that file.
 
 :::caution
 If the environment variable is defined without **and** with the suffix at the same time, the content of the environment variable without the `_FILE` suffix will have the higher priority.
@@ -239,7 +241,7 @@ at startup and changes nothing. Remove the variable and use the profile’s
 ##### TUNETRAIL_LISTEN_PORT
 
 - Default: `4110`
-- Description: The port Koito will listen on.
+- Description: The port TuneTrail will listen on.
 
 ##### TUNETRAIL_ENABLE_STRUCTURED_LOGGING
 
@@ -254,12 +256,12 @@ at startup and changes nothing. Remove the variable and use the profile’s
 ##### TUNETRAIL_ARTIST_SEPARATORS_REGEX
 
 - Default: `\s+·\s+`
-- Description: The list of regex patterns Koito will use to separate artist strings, separated by two semicolons (`;;`).
+- Description: The list of regex patterns TuneTrail will use to separate artist strings, separated by two semicolons (`;;`).
 
 ##### TUNETRAIL_MUSICBRAINZ_URL
 
 - Default: `https://musicbrainz.org`
-- Description: The URL Koito will use to contact MusicBrainz. Replace this value if you have your own MusicBrainz mirror.
+- Description: The URL TuneTrail will use to contact MusicBrainz. Replace this value if you have your own MusicBrainz mirror.
 
 ##### TUNETRAIL_MUSICBRAINZ_RATE_LIMIT
 
@@ -285,10 +287,10 @@ PNG or static WebP; animated images and other formats are not supported.
 
 ##### TUNETRAIL_FORCE_TZ
 
-- Description: A canonical IANA database time zone name (https://en.wikipedia.org/wiki/List_of_tz_database_time_zones) that Koito will use to serve all clients. Overrides any timezones requested via a `tz` cookie or `tz` query parameter. Koito will fail to start if this value is invalid.
+- Description: A canonical IANA database time zone name (https://en.wikipedia.org/wiki/List_of_tz_database_time_zones) that TuneTrail will use to serve all clients. Overrides any timezones requested via a `tz` cookie or `tz` query parameter. TuneTrail will fail to start if this value is invalid.
 
 When this option is unset, a valid `tz` query parameter takes precedence over
-a valid `tz` cookie; otherwise Koito uses the process timezone. Activity and
+a valid `tz` cookie; otherwise TuneTrail uses the process timezone. Activity and
 streaks use local calendar days. Weekly activity begins on Monday.
 
 ##### TUNETRAIL_DISABLE_DEEZER
@@ -316,7 +318,7 @@ streaks use local calendar days. Weekly activity begins on Monday.
 - Required: `true` if TUNETRAIL_SUBSONIC_URL is set
 - Description: The `u`, `t`, and `s` authentication parameters to use for authenticated requests to your subsonic server, in the format `u=XXX&t=XXX&s=XXX`. An easy way to find them is to open the network tab in the developer tools of your browser of choice and copy them from a request.
   :::caution
-  If Koito is unable to validate your Subsonic configuration, it will fail to start. If you notice your container isn't running after
+  If TuneTrail is unable to validate your Subsonic configuration, it will fail to start. If you notice your container isn't running after
   changing these parameters, check the logs!
   :::
 
@@ -333,12 +335,12 @@ streaks use local calendar days. Weekly activity begins on Monday.
 ##### TUNETRAIL_DISABLE_RATE_LIMIT
 
 - Default: `false`
-- Description: When enabled, disables the rate limiter that Koito has on the `/apis/web/v1/login` endpoint.
+- Description: When enabled, disables the rate limiter that TuneTrail has on the `/apis/web/v1/login` endpoint.
 
 ##### TUNETRAIL_THROTTLE_IMPORTS_MS
 
 - Default: `0`
-- Description: The amount of time to wait, in milliseconds, between listen imports. Can help when running Koito on low-powered machines.
+- Description: The amount of time to wait, in milliseconds, between listen imports. Can help when running TuneTrail on low-powered machines.
 
 ##### TUNETRAIL_IMPORT_BEFORE_UNIX
 

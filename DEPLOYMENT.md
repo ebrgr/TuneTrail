@@ -1,10 +1,9 @@
 # Deploying TuneTrail
 
-TuneTrail adds public listening profiles and administrator-only management to
-Koito. The current source version is
-**TuneTrail 0.142**, a prerelease intended for testing with a backup of your data.
+TuneTrail provides public listening profiles and administrator-only management. The current source version is
+**TuneTrail 0.0.142**, a prerelease intended for testing with a backup of your data.
 
-The target image is `ghcr.io/ebrgr/tunetrail:0.142`, built for Linux amd64
+The target image is `ghcr.io/ebrgr/tunetrail:0.0.142`, built for Linux amd64
 and arm64. Publish the matching image before pulling this tag, or build it locally. The image serves both the API and compiled interface on port 4110;
 Node.js, Go, and Vite are not required on the deployment host.
 
@@ -17,10 +16,9 @@ repository or extract the release's deployment bundle. From its root:
 cp deploy/.env.example deploy/.env
 ```
 
-Edit `deploy/.env`. Its `KOITO_*` names are read by Docker Compose and stay as
-they are until 2.0; inside the container TuneTrail uses `TUNETRAIL_*` variables
-(see the configuration reference). Set `KOITO_ADMIN_PASSWORD` to a unique password of at least
-eight characters. `KOITO_ADMIN_USERNAME` defaults to `admin`. These settings
+Edit `deploy/.env`. Docker Compose reads its `TUNETRAIL_*` names. Set
+`TUNETRAIL_ADMIN_PASSWORD` to a unique password of at least eight characters.
+`TUNETRAIL_ADMIN_USERNAME` defaults to `admin`. These settings
 create the administrator only when the database has no users.
 
 ```sh
@@ -35,23 +33,45 @@ The initial data directory is `deploy/data` and is mounted at `/etc/tunetrail`.
 Keep `deploy/.env` and the data directory outside version control.
 
 The published host port binds to `127.0.0.1` by default. For remote access, use
-your reverse proxy with HTTPS or explicitly set `KOITO_HOST_BIND` to the host
+your reverse proxy with HTTPS or explicitly set `TUNETRAIL_HOST_BIND` to the host
 address you intend to expose. The container's internal API binds to all container
 interfaces, independently of this host setting.
 
-## Upgrade from the `koito-sum` compose project
+## Update an existing deployment environment
 
-Since 0.10 the compose project and service are named `tunetrail`, the data is
-mounted at `/etc/tunetrail` and variables use the `TUNETRAIL_` prefix. Keep your
-`deploy/.env`: its `KOITO_*` names are unchanged, so it still points at the same
-host data directory.
+Before using the new Compose file, stop the existing project with its old file:
+`docker compose --env-file deploy/.env -f deploy/compose.yaml down`.
+Do not use `-v`. Back up `deploy/.env` and the complete data directory.
+Rename these keys in `deploy/.env` once, keeping **every value unchanged**:
 
-1. With the **old** `deploy/compose.yaml` still in place, stop the old project:
-   `docker compose --env-file deploy/.env -f deploy/compose.yaml down` (or, if the
-   file was already replaced, `docker compose -p koito-sum down`). Do not use `-v`.
-2. Replace `deploy/compose.yaml` with the new one.
-3. Start: `docker compose --env-file deploy/.env -f deploy/compose.yaml up -d --remove-orphans`.
-4. Check that only the `tunetrail` container runs: `docker ps`.
+| Old name | Required new name |
+| --- | --- |
+| `KOITO_IMAGE_TAG` | `TUNETRAIL_IMAGE_TAG` |
+| `KOITO_HOST_BIND` | `TUNETRAIL_HOST_BIND` |
+| `KOITO_HOST_PORT` | `TUNETRAIL_HOST_PORT` |
+| `KOITO_DATA_DIR` | `TUNETRAIL_DATA_DIR` |
+| `KOITO_ADMIN_USERNAME` | `TUNETRAIL_ADMIN_USERNAME` |
+| `KOITO_ADMIN_PASSWORD` | `TUNETRAIL_ADMIN_PASSWORD` |
+| `KOITO_TIMEZONE` | `TUNETRAIL_TIMEZONE` |
+
+Compose accepts only the new names, with no transition period. Preserve the
+existing data directory, port and credentials; replacing the file with the
+example would lose those choices. Set `TUNETRAIL_ADMIN_PASSWORD` even for an
+existing database: Compose rejects an absent or empty value before starting,
+although the application keeps existing account passwords.
+
+Replace the Compose file, then validate and start:
+
+```sh
+docker compose --env-file deploy/.env -f deploy/compose.yaml config --quiet
+docker compose --env-file deploy/.env -f deploy/compose.yaml pull
+docker compose --env-file deploy/.env -f deploy/compose.yaml up -d --remove-orphans
+docker ps
+```
+
+Check that only the intended TuneTrail container is running. Direct application
+configuration retains its deprecated prefix with a warning until 2.0; that
+compatibility does not apply to Compose interpolation.
 
 If the old container is still running on the same data directory, the new one
 refuses to start ("another TuneTrail server is already using this data
@@ -65,11 +85,11 @@ because the session cookie was renamed.
 
 ## Upgrade an existing SQLite v2 installation
 
-**Stop the old Koito process/container and back up its complete data directory
+**Stop the old process/container and back up its complete data directory
 before testing this release.** Do not run two versions against the same database.
 Preserve the image cache and all files alongside the legacy `koito.db`, including any WAL files. Stop every old instance before migration; a backup snapshot cannot prevent subsequent writes to the old database.
 
-Set `KOITO_DATA_DIR` in `deploy/.env` to the absolute path of that existing data
+Set `TUNETRAIL_DATA_DIR` in `deploy/.env` to the absolute path of that existing data
 directory, rather than a new empty directory. Set the intended host port, and run
 the `pull` and `up -d` commands above. Keep the existing administrator's login:
 changing bootstrap environment variables does not reset an existing password.
@@ -96,10 +116,10 @@ backup or the upgrade fails, startup fails and the next start repeats it; review
 logs before retrying. Plan free disk space of about six times the size of
 `koito.db`. Do not relabel entries in `goose_db_version`.
 
-Relay variables from Koito are no longer read. Save the relay address and token on
+Legacy relay variables are no longer read. Save the relay address and token on
 the profile in the administration before reconnecting players.
 
-Only a Koito database at schema 2 can be upgraded. A database written by an
+Only a legacy database at schema 2 can be upgraded. A database written by an
 earlier TuneTrail version (schema 3 to 33) is refused with `unsupported schema
 version` and left unchanged. Export every profile as JSON with the version that
 last opened it, move `tunetrail.db`, `koito.db` and their sidecar
@@ -119,7 +139,7 @@ The migration publishes `tunetrail.db` in a single atomic step, after the
 backup, the copy, the schema upgrade and the checks have finished. An
 interrupted start (crash, `kill -9`, power loss or a full disk) therefore
 leaves either no `tunetrail.db` or a complete one; `koito.db` is never
-modified. Always stop every TuneTrail and Koito container before acting.
+modified. Always stop every current and legacy container before acting.
 
 1. **No `tunetrail.db` in the data directory.** The migration did not finish.
    Free disk space if the log reports it, then start the container again; it
@@ -145,7 +165,7 @@ modified. Always stop every TuneTrail and Koito container before acting.
 
 To restore from the backup, stop the container, create a new data directory,
 copy the backup in use into it as `koito.db` (permissions `0600`), copy the
-image cache, point `KOITO_DATA_DIR` at the new directory and start. The
+image cache, point `TUNETRAIL_DATA_DIR` at the new directory and start. The
 migration runs again from that copy.
 
 ## Logs, health, and shutdown
@@ -206,7 +226,7 @@ owner makes it public. See [GitHub's Container registry documentation](https://d
 
 Version tags identify releases; `sha-...` tags identify their source commit.
 Each image publication also updates `ghcr.io/ebrgr/tunetrail:latest`, including
-prerelease versions and manual workflow runs. Set `KOITO_IMAGE_TAG=latest` in
+prerelease versions and manual workflow runs. Set `TUNETRAIL_IMAGE_TAG=latest` in
 `deploy/.env` to follow it, or choose a version tag for a fixed release. Pulling
 the image and recreating the container are still necessary to apply updates.
 
@@ -223,7 +243,7 @@ timezone data and curl for the healthcheck.
 
 For local development and validation, see [DEVELOPMENT.md](DEVELOPMENT.md).
 
-Current source: **TuneTrail 0.142**. A matching image must be published before pulling this tag. For an unpublished version, use the local build instructions above. Version numbers advance once per accepted task published with `make issue.publish` (0.9 becomes 0.10); pushing its `v0.x` tag builds and publishes the matching image; 1.0 is reserved for a later decision. Historical SUM tags remain unchanged.
+Current source: **TuneTrail 0.0.142**. A matching image must be published before pulling this tag. For an unpublished version, use the local build instructions above. Version numbers advance once per accepted task published with `make issue.publish` (0.0.142 becomes 0.0.143); pushing its `v0.0.N` tag builds and publishes the matching image; 1.0 is reserved for a later decision. Historical SUM tags remain unchanged.
 
 ## External web assets (ISSUE-066)
 

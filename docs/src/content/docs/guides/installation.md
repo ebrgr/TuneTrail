@@ -1,27 +1,23 @@
 ---
 title: Installation
-description: Guide on how to install Koito to start tracking your listening history.
+description: Guide on how to install TuneTrail to start tracking your listening history.
 ---
 
 ## Docker
 
-By far the easiest way to get up and running with Koito is using docker. Here is an example Docker Compose file to get you up and running in minutes:
+Use the repository's `deploy/compose.yaml` and `deploy/.env.example`:
 
-```yaml title="compose.yaml"
-services:
-  koito:
-    image: ghcr.io/ebrgr/tunetrail:latest
-    container_name: koito
-    ports:
-      - "4110:4110"
-    volumes:
-      - ./tunetrail:/etc/tunetrail
-    restart: unless-stopped
+```sh
+cp deploy/.env.example deploy/.env
+# Set TUNETRAIL_ADMIN_PASSWORD and TUNETRAIL_DATA_DIR in deploy/.env.
+docker compose --env-file deploy/.env -f deploy/compose.yaml config --quiet
+docker compose --env-file deploy/.env -f deploy/compose.yaml up -d
 ```
 
-:::note
-Koito uses SQLite for all new installations as of `v0.2.1`. If you are running a version older than that, you will need to set `KOITO_SQLITE_ENABLED=true`.
-:::
+The supplied file binds to localhost and requires `TUNETRAIL_ADMIN_PASSWORD`.
+For existing deployments, rename the environment keys once before upgrading;
+keep the data directory and all other values. Follow the
+[deployment upgrade table](https://github.com/ebrgr/TuneTrail/blob/main/DEPLOYMENT.md#update-an-existing-deployment-environment).
 
 You can find a full list of configuration options in the [configuration reference](/reference/configuration).
 
@@ -29,7 +25,7 @@ You can find a full list of configuration options in the [configuration referenc
 
 If you don't want to use docker, you can also build the application from source.
 
-**Note that no support is provided when running Koito built from source.**
+**Note that no support is provided when running TuneTrail built from source.**
 
 Install Go at the version declared in `go.mod` and `make`. The Go application
 builds with `CGO_ENABLED=0` and does not require libvips or a C compiler. Node.js
@@ -49,11 +45,14 @@ When the build is finished, you can run the executable at the root of the direct
 ./tunetrail
 ```
 
-Then, navigate your browser to `localhost:4110` to enter your Koito instance.
+Then, navigate your browser to `localhost:4110` to enter your TuneTrail instance.
 
 ## First sign-in
 
-On a new database, the first startup creates the administrator `default` with the
+With the supplied Compose file, use the username and password from
+`TUNETRAIL_ADMIN_USERNAME` (default `admin`) and `TUNETRAIL_ADMIN_PASSWORD`.
+
+For a source build on a new database, the first startup creates the administrator `default` with the
 password `changeme`, and its profile at `/default`. Sign in at `/login` with these
 values. To use other values, set `TUNETRAIL_DEFAULT_USERNAME` and
 `TUNETRAIL_DEFAULT_PASSWORD` before the first startup (see

@@ -15,8 +15,8 @@ The **API keys** section lets the administrator copy, label, create and revoke
 keys for that profile. A phone and music server can use different keys belonging
 to the same person. Revoking a key preserves existing history.
 
-Configure the player with the base URL `{your_koito_address}/apis/listenbrainz/1`
-and that person's Koito API key as its ListenBrainz token. The submission endpoint
+Configure the player with the base URL `{your_tunetrail_address}/apis/listenbrainz/1`
+and that person's TuneTrail API key as its ListenBrainz token. The submission endpoint
 is `/apis/listenbrainz/1/submit-listens`; requests use
 `Authorization: Token YOUR_KEY`. The key determines the destination profile.
 Each request is limited to 1,000 listens and a 16 MiB HTTP body. Split larger
@@ -41,7 +41,7 @@ Open **My account → Relay** (an administrator opens the profile in the adminis
 The tab shows whether the relay is on, off or not configured. Each profile forwards only
 its own incoming player submissions. Different people can use the same server
 with different external tokens; reusing one external token sends their listens
-to the same external account. Do not configure a loop between Koito instances.
+to the same external account. Do not configure a loop between TuneTrail instances.
 
 To stop forwarding, choose **Turn off**, which keeps the configuration, or
 **Delete**, which removes the saved URL and token. Both preserve local history and
