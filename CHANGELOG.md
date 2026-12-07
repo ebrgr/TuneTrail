@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.0.145] - 2026-12-06
+
 - Annual Rewind includes the current year from December 1 in your timezone, marked as in progress (ISSUE-284).
 
 ## [0.0.144] - 2026-12-06
