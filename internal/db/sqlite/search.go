@@ -5,12 +5,42 @@ import (
 	"database/sql"
 	"fmt"
 	"sort"
+	"strings"
+	"unicode"
 
 	"github.com/ebrgr/TuneTrail/internal/db"
 	"github.com/ebrgr/TuneTrail/internal/imageurl"
 	"github.com/ebrgr/TuneTrail/internal/models"
 	"github.com/lithammer/fuzzysearch/fuzzy"
 )
+
+// caseInsensitiveGlob admits Unicode case variants that SQLite LIKE cannot match.
+// Each query rune stays literal; user-provided glob syntax cannot broaden this additional match.
+func caseInsensitiveGlob(query string) string {
+	var pattern strings.Builder
+	pattern.WriteByte('*')
+	for _, r := range query {
+		if next := unicode.SimpleFold(r); next != r {
+			pattern.WriteByte('[')
+			pattern.WriteRune(r)
+			for folded := next; folded != r; folded = unicode.SimpleFold(folded) {
+				pattern.WriteRune(folded)
+			}
+			pattern.WriteByte(']')
+			continue
+		}
+		switch r {
+		case '[', ']', '*', '?':
+			pattern.WriteByte('[')
+			pattern.WriteRune(r)
+			pattern.WriteByte(']')
+		default:
+			pattern.WriteRune(r)
+		}
+	}
+	pattern.WriteByte('*')
+	return pattern.String()
+}
 
 // fuzzyScore returns a similarity score [0, 1] between query and target using
 // trigram-based matching. Scores below ~0.2 indicate poor matches.

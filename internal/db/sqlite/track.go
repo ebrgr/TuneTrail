@@ -1,6 +1,7 @@
 package sqlite
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -888,8 +889,10 @@ func (s *Sqlite) CountNewTracks(ctx context.Context, timeframe db.Timeframe) (in
 	return count, err
 }
 
-// SearchTracks includes standalone occurrences and ranks titles before bounding the candidate set.
+// SearchTracks bounds candidates by SQL relevance, then ranks each Unicode-aware group by similarity.
 func (s *Sqlite) SearchTracks(ctx context.Context, q string) ([]*models.Track, error) {
+	foldedQuery := strings.ToLower(q)
+	pattern := caseInsensitiveGlob(q)
 	rows, err := s.queryContext(ctx, `
 		SELECT o.id, COALESCE(o.presented_title, (
             SELECT alias FROM track_aliases WHERE track_id=o.legacy_track_id AND is_primary=1 LIMIT 1
@@ -897,8 +900,8 @@ func (s *Sqlite) SearchTracks(ctx context.Context, q string) ([]*models.Track, e
         FROM occurrences o
         JOIN recordings rec ON rec.id=o.recording_id
         LEFT JOIN releases r ON o.release_id=r.id
-        WHERE (o.presented_title LIKE ? OR EXISTS (
-            SELECT 1 FROM track_aliases ta WHERE ta.track_id=o.legacy_track_id AND ta.alias LIKE ?
+        WHERE (o.presented_title LIKE ? OR o.presented_title GLOB ? OR EXISTS (
+            SELECT 1 FROM track_aliases ta WHERE ta.track_id=o.legacy_track_id AND (ta.alias LIKE ? OR ta.alias GLOB ?)
         ))
         AND (? = 0 OR EXISTS (SELECT 1 FROM listens l WHERE l.track_id=o.id))
         ORDER BY CASE
@@ -907,14 +910,20 @@ func (s *Sqlite) SearchTracks(ctx context.Context, q string) ([]*models.Track, e
             ELSE 2
         END, o.id
 		LIMIT 50`,
-		"%"+q+"%", "%"+q+"%", db.ProfileID(ctx), q, q+"%",
+		"%"+q+"%", pattern, "%"+q+"%", pattern, db.ProfileID(ctx), q, q+"%",
 	)
 	if err != nil {
 		return nil, fmt.Errorf("SearchTracks: %w", err)
 	}
 	defer rows.Close()
 
-	var tracks []*models.Track
+	type candidate struct {
+		track *models.Track
+		group int
+		score float64
+	}
+	var candidates []candidate
+	seen := make(map[int32]bool)
 
 	for rows.Next() {
 		var t models.Track
@@ -924,7 +933,19 @@ func (s *Sqlite) SearchTracks(ctx context.Context, q string) ([]*models.Track, e
 		}
 		t.MbzID = parseNullableUUID(mbzID)
 		t.Image = imageurl.List(ctx, parseNullableUUID(image))
-		tracks = append(tracks, &t)
+		if seen[t.ID] {
+			continue
+		}
+		seen[t.ID] = true
+		title := strings.ToLower(t.Title)
+		group := 2
+		switch {
+		case title == foldedQuery:
+			group = 0
+		case strings.HasPrefix(title, foldedQuery):
+			group = 1
+		}
+		candidates = append(candidates, candidate{track: &t, group: group, score: fuzzyScore(q, t.Title)})
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -933,16 +954,28 @@ func (s *Sqlite) SearchTracks(ctx context.Context, q string) ([]*models.Track, e
 	if err := rows.Close(); err != nil {
 		return nil, err
 	}
-	// Preserve SQL relevance and ID tie-breaking rather than reordering with fuzzy scores.
-	if len(tracks) > 8 {
-		tracks = tracks[:8]
+	// Reclassify the bounded set with Unicode casing; similarity never crosses group boundaries.
+	slices.SortFunc(candidates, func(a, b candidate) int {
+		if order := cmp.Compare(a.group, b.group); order != 0 {
+			return order
+		}
+		if order := cmp.Compare(b.score, a.score); order != 0 {
+			return order
+		}
+		return cmp.Compare(a.track.ID, b.track.ID)
+	})
+	if len(candidates) > 8 {
+		candidates = candidates[:8]
 	}
-	for _, track := range tracks {
+	var tracks []*models.Track
+	for _, c := range candidates {
+		track := c.track
 		artists, err := s.artistsForTrack(ctx, track.ID)
 		if err != nil {
 			return nil, err
 		}
 		track.Artists = artists
+		tracks = append(tracks, track)
 	}
 	return tracks, nil
 }

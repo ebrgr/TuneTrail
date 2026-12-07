@@ -127,3 +127,49 @@ func TestTrackSearchRelevance244(t *testing.T) {
 		}
 	}
 }
+
+// TestTrackSearchSimilarity244 keeps exact and prefix groups ahead of fuzzy-ranked substring matches.
+func TestTrackSearchSimilarity244(t *testing.T) {
+	s := mergeFixture(t)
+	execSQL(t, s, `INSERT INTO recordings(id) VALUES(100),(101),(102),(103),(104);
+        INSERT INTO occurrences(id,recording_id,presented_title) VALUES
+        (100,100,'A Needle'),(101,101,'Another Needle'),(102,102,'Needle'),(103,103,'Needle live'),(104,104,'Another Needle');
+        INSERT INTO listens(profile_id,track_id,listened_at) SELECT 1,id,100 FROM occurrences WHERE id>=100`)
+	require.Greater(t, fuzzyScore("Needle", "Another Needle"), fuzzyScore("Needle", "A Needle"))
+	tracks, err := s.SearchTracks(db.WithProfile(t.Context(), 1), "Needle")
+	require.NoError(t, err)
+	require.Len(t, tracks, 5)
+	for i, id := range []int32{102, 103, 101, 104, 100} {
+		require.Equal(t, id, tracks[i].ID, "group, descending fuzzy score, then ID")
+	}
+}
+
+// TestTrackSearchAccentedCase244 promotes accented exact and prefix titles among the bounded candidates.
+func TestTrackSearchAccentedCase244(t *testing.T) {
+	s := mergeFixture(t)
+	execSQL(t, s, `INSERT INTO recordings(id) VALUES(100),(101),(102);
+        INSERT INTO occurrences(id,recording_id,presented_title) VALUES
+        (100,100,'Ouça Até o Fim'),(101,101,'Até o Fim (ao vivo)'),(102,102,'Até o Fim');
+        INSERT INTO listens(profile_id,track_id,listened_at) SELECT 1,id,100 FROM occurrences WHERE id>=100`)
+	for _, query := range []string{"ATÉ O FIM", "até o fim", "Até o Fim"} {
+		tracks, err := s.SearchTracks(db.WithProfile(t.Context(), 1), query)
+		require.NoError(t, err)
+		require.Len(t, tracks, 3, query)
+		for i, id := range []int32{102, 101, 100} {
+			require.Equal(t, id, tracks[i].ID, query)
+		}
+	}
+}
+
+// TestTrackSearchGlobLiterals244 keeps glob punctuation literal when admitting accented case variants.
+func TestTrackSearchGlobLiterals244(t *testing.T) {
+	s := mergeFixture(t)
+	execSQL(t, s, `INSERT INTO recordings(id) VALUES(100),(101);
+        INSERT INTO occurrences(id,recording_id,presented_title) VALUES
+        (100,100,'Até [o]? * Fim'),(101,101,'Até outro Fim');
+        INSERT INTO listens(profile_id,track_id,listened_at) SELECT 1,id,100 FROM occurrences WHERE id>=100`)
+	tracks, err := s.SearchTracks(db.WithProfile(t.Context(), 1), "ATÉ [O]? * FIM")
+	require.NoError(t, err)
+	require.Len(t, tracks, 1)
+	require.EqualValues(t, 100, tracks[0].ID)
+}
