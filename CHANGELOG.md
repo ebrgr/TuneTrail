@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.0.154] - 2026-12-07
+
 - Deezer album cover searches now require matching album and artist names to avoid covers from another artist with the same album title (ISSUE-281).
 
 ## [0.0.153] - 2026-12-07
