@@ -30,6 +30,8 @@ type claimedReceipt struct {
 	snapshot                          ingest.Snapshot
 	// received is set when a recorded normalization makes snapshot differ from what arrived (ISSUE-193).
 	received *ingest.Snapshot
+	// caseFolded marks a receipt joined to existing spellings by the casefold-v1 rule (ISSUE-136).
+	caseFolded bool
 }
 
 // ResolveNextIngest claims one open receipt independently of the admission flags.

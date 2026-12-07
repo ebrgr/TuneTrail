@@ -188,11 +188,24 @@ type occurrenceIdentity struct {
 	// reason leaves the receipt pending identification, with the competing entries.
 	reason    string
 	conflicts []string
+	// folded is the snapshot rewritten to the catalog's existing spellings by the casefold-v1
+	// second pass; nil when the exact pass decided (ISSUE-136).
+	folded *ingest.Snapshot
 }
 
 // identifyOccurrence decides which catalog entry a snapshot belongs to, without writing. The resolver
-// and the rule preview share it (ISSUE-193).
+// and the rule preview share it (ISSUE-193). When the exact pass would create a new occurrence, the
+// case-insensitive second pass may join existing entities instead (ISSUE-136).
 func identifyOccurrence(ctx context.Context, tx *sql.Conn, snapshot ingest.Snapshot, proof occurrenceProof) (occurrenceIdentity, error) {
+	exact, err := identifyExactOccurrence(ctx, tx, snapshot, proof)
+	if err != nil || exact.reason != "" || exact.match.id != 0 {
+		return exact, err
+	}
+	return foldOccurrence(ctx, tx, snapshot, proof, exact)
+}
+
+// identifyExactOccurrence matches spellings exactly.
+func identifyExactOccurrence(ctx context.Context, tx *sql.Conn, snapshot ingest.Snapshot, proof occurrenceProof) (occurrenceIdentity, error) {
 	result := occurrenceIdentity{proof: proof}
 	artists, artistConflicts, err := identifyOccurrenceArtists(ctx, tx, proof.profile, snapshot, proof.fileDeclared)
 	if err != nil {
@@ -314,6 +327,10 @@ func (s *Sqlite) finishOccurrence(ctx context.Context, r claimedReceipt, proof o
 		}
 		if identity.reason != "" {
 			return writeOccurrenceDecision(ctx, tx, r, occurrenceMatch{}, "pending_identity", identity.reason, precision, identity.conflicts, "", proof.evidence)
+		}
+		if identity.folded != nil {
+			// ISSUE-136: the catalog writes use the existing spellings; original_snapshot keeps the received one.
+			r.snapshot, r.caseFolded = *identity.folded, true
 		}
 		proof, match := identity.proof, identity.match
 		if proof.fileDeclared && match.id != 0 {
@@ -464,9 +481,15 @@ func writeOccurrenceDecision(ctx context.Context, tx *sql.Conn, r claimedReceipt
 		return err
 	}
 	reasons := `["` + reason + `"]`
+	rule := occurrenceRuleVersion
+	if r.caseFolded {
+		// ISSUE-136: a case-folded association is always stored, with its own rule version; the
+		// received spelling stays in original_snapshot.
+		reasons, rule = `["`+reason+`","`+caseFoldReason+`"]`, caseFoldRuleVersion
+	}
 	// An accepted receipt stores only what departs from the derived result.
-	storedReasons, storedEvidence, storedRule := any(reasons), any(string(evidence)), any(occurrenceRuleVersion)
-	if state == "accepted" {
+	storedReasons, storedEvidence, storedRule := any(reasons), any(string(evidence)), any(rule)
+	if state == "accepted" && !r.caseFolded {
 		if reason == derivedAcceptedReason {
 			storedReasons = nil
 			if occurrenceRuleVersion == derivedAcceptedRule {

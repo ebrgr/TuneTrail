@@ -75,6 +75,25 @@ recording. Tracks from history without receipts, such as listens brought over
 from a Koito v2 database, and tracks joined by a merge stay and are confirmed
 together with it. Use **Review separating this track** for those if needed.
 
+#### Spellings that differ only by letter case
+
+A new listen whose artist, album or track title differs from an existing entry
+only by letter case (for example `FAIXA` and `Faixa`, or `ATÉ` and `Até`) joins
+that entry automatically. Accents, punctuation and spaces still count, so `Ate`
+and `Até` stay apart. This happens only when exactly one existing entry matches
+and no MusicBrainz ID contradicts it; with several matching entries the listen
+goes to identity review when review is on, and otherwise creates a new entry as
+before. The catalog keeps the spelling it saw first; the spelling that arrived
+stays in the receipt, where the health inbox shows the reason
+`case_fold_match` and the rule `casefold-v1`. Listens recorded before this rule
+are not joined.
+
+There is no undo for one listen. Correct a wrong association with the existing
+tools: artists and albums can only be corrected by merging, because they have
+no manual separation; for a track without an album, use the recording ID tools
+above (**Review separating this track**), which change the track's recording but
+do not move individual listens.
+
 #### Deleting Items
 
 Use **Delete** and review the affected items and listens before confirming. Deleting a track occurrence removes its listens and keeps the other occurrences of the same recording. For a single listen, open the history in the relevant profile and select the event you want to remove.
