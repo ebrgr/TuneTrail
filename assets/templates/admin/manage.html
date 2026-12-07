@@ -480,7 +480,11 @@
             <label>{{tr "admin.text.or_image_url" "Or image URL"}} <input name="image_url" value="{{.Values.Get "image_url"}}" type="url"></label>
             <div class="artwork-actions">
               <button>{{tr "admin.text.replace_artwork" "Replace artwork"}}</button>
-              <a href="{{.ReturnTo}}" data-task-cancel>{{tr "admin.text.cancel" "Cancel"}}</a>
+              {{/* Without the dialog script, Cancel leaves the form for the item page, like the Back link. */}}
+              <a
+                href="{{if .Dialog}}{{.ReturnTo}}{{else}}/{{.Profile.Slug}}/{{.Kind}}/{{.ID}}{{end}}"
+                data-task-cancel
+              >{{tr "admin.text.cancel" "Cancel"}}</a>
             </div>
           </form>
 {{end}}

@@ -27,9 +27,8 @@ func TestNoJavascriptImagePage152(t *testing.T) {
 	require.Contains(t, body, `class="artwork-actions"`)
 	require.Contains(t, body, `enctype="multipart/form-data"`)
 	require.Contains(t, body, `name="image"`)
-	// Cancel is a plain link back to the page's own address, never an unchecked URL.
-	require.Contains(t, body, `data-task-cancel`)
-	require.Contains(t, body, `href="/second/manage/album/11/image"`)
+	// Cancel is a plain link that leaves the form for the item page, never an unchecked URL.
+	require.Regexp(t, `href="/second/album/11"\s+data-task-cancel`, body)
 	// The page has no dialog wrapper and no hint promising a drag that needs JavaScript.
 	require.NotContains(t, body, "media-task-dialog")
 	require.NotContains(t, body, "drag and drop")
