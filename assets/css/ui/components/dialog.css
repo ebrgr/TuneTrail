@@ -104,14 +104,19 @@ dialog h2 {
   .news-dialog { padding:0; }
   .news-dialog[open] { display:flex; flex-direction:column; }
   .news-header, .news-footer { display:flex; align-items:center; gap:var(--space-3); padding:var(--space-4); flex-shrink:0; }
-  .news-header h2 { margin:0; flex:1; font-size:18px; }
+  .news-header { position:relative; padding-right:52px; }
+  .news-header h2 { margin:0; flex:1; min-width:0; font-size:18px; }
+  .news-header button {
+    position:absolute; right:0; top:0; width:44px; height:44px; display:grid; place-items:center; padding:0;
+  }
   .news-header button, .news-footer button { min-width:44px; min-height:44px; }
   .news-content { padding:0 var(--space-4); overflow:auto; overflow-wrap:anywhere; }
-  .news-content section { margin-bottom:var(--space-5); }
-  .news-content h3 { margin-bottom:var(--space-2); }
-  .news-content h4 { margin:var(--space-3) 0 var(--space-2); }
-  .news-content ul { padding-left:var(--space-4); list-style:disc; line-height:1.6; }
-  .news-content li + li { margin-top:var(--space-2); }
+  /* The original Markdown keeps a fixed, high-contrast reading surface in every theme. */
+  .news-changelog {
+    margin:0; padding:var(--space-4); background:#000; color:#f5f5f5;
+    white-space:pre-wrap; overflow-wrap:anywhere; font-size:14px; line-height:1.6;
+    font-family:ui-monospace,SFMono-Regular,Consolas,monospace;
+  }
   .news-dialog .news-footer {
     margin:0; text-align:left; font-size:14px; justify-content:space-between;
     flex-wrap:wrap; border-top:1px solid var(--color-bg-tertiary);

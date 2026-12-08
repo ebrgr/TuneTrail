@@ -1,9 +1,14 @@
 package webassets
 
-import "strings"
+import (
+	"regexp"
+	"strings"
+)
 
 const newsVersionLimit = 10
 const newsCharacterLimit = 20000
+
+var newsHeading = regexp.MustCompile(`(?m)^## \[([^\]\r\n]+)\]`)
 
 type NewsVersion struct {
 	Version string
@@ -12,7 +17,7 @@ type NewsVersion struct {
 
 type NewsEntry struct {
 	Version   string
-	Blocks    []NewsBlock
+	Text      string
 	Truncated bool
 }
 
@@ -22,16 +27,16 @@ type News struct {
 	Entries  []NewsEntry
 }
 
-// releaseNews follows changelog order across numbering schemes and excludes unpublished notes.
-// Release prose remains plain data, rendered by the browser only through textContent.
+// releaseNews selects exact source slices in changelog order, across both numbering schemes.
+// Only the final character limit can cut a section; Markdown and references remain untouched.
 func releaseNews(source, current string) News {
 	news := News{Current: current}
-	var versions []NewsVersion
+	headings := newsHeading.FindAllStringSubmatchIndex(source, -1)
 	started := false
 	remaining := newsCharacterLimit
-	for _, section := range strings.Split(source, "\n## [")[1:] {
-		name, body, ok := strings.Cut(section, "]")
-		if !ok || name == "Unreleased" {
+	for i, heading := range headings {
+		name := source[heading[2]:heading[3]]
+		if name == "Unreleased" {
 			continue
 		}
 		if name == current {
@@ -40,60 +45,30 @@ func releaseNews(source, current string) News {
 		if !started {
 			continue
 		}
-		_, body, _ = strings.Cut(body, "\n")
-		var lines []string
-		visible := false
-		for _, line := range strings.Split(strings.TrimSpace(body), "\n") {
-			if strings.Contains(line, "No user-visible changes") {
-				continue
-			}
-			if strings.HasPrefix(line, "- ") {
-				visible = true
-			}
-			lines = append(lines, line)
+		end := len(source)
+		if i+1 < len(headings) {
+			end = headings[i+1][0]
 		}
-		versions = append(versions, NewsVersion{Version: name, Visible: visible})
+		text := source[heading[0]:end]
+		visible := false
+		for _, line := range strings.Split(text, "\n") {
+			if strings.HasPrefix(line, "- ") && !strings.Contains(line, "No user-visible changes") {
+				visible = true
+				break
+			}
+		}
+		news.Versions = append(news.Versions, NewsVersion{Version: name, Visible: visible})
 		if !visible || len(news.Entries) == newsVersionLimit || remaining == 0 {
 			continue
 		}
-		text := []rune(strings.TrimSpace(strings.Join(lines, "\n")))
-		truncated := len(text) > remaining
+		characters := []rune(text)
+		truncated := len(characters) > remaining
 		if truncated {
-			text = text[:remaining]
+			characters = characters[:remaining]
+			text = string(characters)
 		}
-		remaining -= len(text)
-		news.Entries = append(news.Entries, NewsEntry{Version: name, Blocks: newsBlocks(string(text)), Truncated: truncated})
+		remaining -= len(characters)
+		news.Entries = append(news.Entries, NewsEntry{Version: name, Text: text, Truncated: truncated})
 	}
-	news.Versions = versions
 	return news
-}
-
-// NewsBlock supports only changelog headings and list items, all rendered as escaped text.
-type NewsBlock struct {
-	Heading string
-	Items   []string
-}
-
-// newsBlocks supports headings and lists as text and removes Markdown code delimiters.
-func newsBlocks(text string) []NewsBlock {
-	var blocks []NewsBlock
-	for _, line := range strings.Split(strings.ReplaceAll(text, "`", ""), "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" {
-			continue
-		}
-		if strings.HasPrefix(line, "### ") {
-			blocks = append(blocks, NewsBlock{Heading: strings.TrimPrefix(line, "### ")})
-		} else if strings.HasPrefix(line, "- ") {
-			if len(blocks) == 0 || blocks[len(blocks)-1].Heading != "" {
-				blocks = append(blocks, NewsBlock{})
-			}
-			last := &blocks[len(blocks)-1]
-			last.Items = append(last.Items, strings.TrimPrefix(line, "- "))
-		} else if len(blocks) > 0 && len(blocks[len(blocks)-1].Items) > 0 {
-			last := &blocks[len(blocks)-1]
-			last.Items[len(last.Items)-1] += " " + line
-		}
-	}
-	return blocks
 }

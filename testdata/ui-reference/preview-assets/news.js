@@ -14,19 +14,14 @@
   function remember() {
     try { localStorage.setItem(key, current); } catch { /* Storage can be disabled. */ }
   }
-  // All release prose becomes textContent, including Markdown that looks like HTML.
-  function textElement(tag, text) {
-    const element = document.createElement(tag);
-    element.textContent = text;
-    return element;
-  }
   async function load() {
     if (!request) {
       request = (async () => {
         const response = await fetch(endpoint, { signal: AbortSignal.timeout(10000), credentials: 'omit' });
         if (!response.ok) throw new Error('Release notes unavailable');
         const data = await response.json();
-        if (data.Current !== current || !Array.isArray(data.Versions) || !Array.isArray(data.Entries)) {
+        if (data.Current !== current || !Array.isArray(data.Versions) || !Array.isArray(data.Entries) ||
+            data.Entries.some(entry => typeof entry.Text !== 'string')) {
           throw new Error('Unexpected release notes');
         }
         return data;
@@ -39,21 +34,9 @@
     const wanted = data.Versions.slice(0, since).filter(item => item.Visible);
     const selected = new Set(wanted.map(item => item.Version));
     const shown = data.Entries.filter(entry => selected.has(entry.Version));
-    entries.replaceChildren();
-    shown.forEach(entry => {
-      const section = document.createElement('section');
-      section.lang = 'en';
-      section.append(textElement('h3', entry.Version));
-      entry.Blocks.forEach(block => {
-        if (block.Heading) section.append(textElement('h4', block.Heading));
-        else {
-          const list = document.createElement('ul');
-          block.Items.forEach(item => list.append(textElement('li', item)));
-          section.append(list);
-        }
-      });
-      entries.append(section);
-    });
+    // Keep original Markdown as plain text; no HTML parsing or secondary formatting source.
+    entries.textContent = shown.map(entry => entry.Text).join('');
+    entries.hidden = shown.length === 0;
     dialog.querySelector('[data-news-empty]').hidden = wanted.length > 0;
     dialog.querySelector('[data-news-limit]').hidden = !shown.some(entry => entry.Truncated) && shown.length === wanted.length;
     return wanted.length;
@@ -83,7 +66,8 @@
   }
   document.querySelectorAll('[data-news-open]').forEach(trigger => {
     trigger.addEventListener('click', event => {
-      if (busy || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      // Consume repeated ordinary clicks even while open() is waiting for the first fetch.
       event.preventDefault();
       void open(trigger);
     });

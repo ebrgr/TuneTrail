@@ -36,6 +36,14 @@ func TestNewsHTTP(t *testing.T) {
 	if en.Code != 200 || !strings.Contains(en.Header().Get("Cache-Control"), "immutable") || en.Header().Get("Content-Language") != "en" || en.Header().Get("Set-Cookie") != "" || strings.Contains(en.Body.String(), "<script>") {
 		t.Fatalf("GET: %d %s %s", en.Code, en.Header(), en.Body.String())
 	}
+	// JSON preserves the original section and never exposes the retired block representation.
+	var decoded News
+	if err := json.Unmarshal(en.Body.Bytes(), &decoded); err != nil {
+		t.Fatal(err)
+	}
+	if decoded.Entries[0].Text != "## [0.0.144]\n\n- <script>alert(1)</script>\n" || strings.Contains(en.Body.String(), `"Blocks"`) {
+		t.Fatal("original source text was rewritten")
+	}
 	pt := get("GET", "/release-notes.json?v=0.0.144&lang=pt-BR", "")
 	if pt.Header().Get("ETag") == en.Header().Get("ETag") || pt.Header().Get("Content-Language") != "pt-BR" || pt.Body.String() != en.Body.String() {
 		t.Fatal("language URL mixed cache variants")

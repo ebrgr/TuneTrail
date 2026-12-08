@@ -11,15 +11,13 @@ const payload = {
     { Version: '0.0.144', Visible: true }, { Version: '0.0.143', Visible: false },
     { Version: '0.142', Visible: true }, { Version: '0.111', Visible: true },
   ],
-  Entries: ['0.0.144', '0.142', '0.111'].map(Version => ({ Version, Blocks: [{ Heading: '', Items: ['Use ?version=2 <img src=x onerror=alert(1)>'] }], Truncated: false })),
+  Entries: ['0.0.144', '0.142', '0.111'].map(Version => ({ Version, Text: '## [' + Version + ']\n\n### Added\n\n- Use `?version=2` <img src=x onerror=alert(1)> (ISSUE-289)\n\n', Truncated: false })),
 };
 
 // Minimal DOM boundary: release content can be appended only as text, never HTML.
 function element(tagName) {
   return {
-    tagName, children: [], hidden: false,
-    append(child) { this.children.push(child); },
-    replaceChildren() { this.children = []; },
+    tagName, hidden: false,
     set innerHTML(_) { throw Error('Raw HTML forbidden'); },
   };
 }
@@ -45,7 +43,7 @@ function visit(seen, { blocked = false, otherModal = false, respond, data = payl
   const document = {
     body: {}, activeElement: null, documentElement: { lang: 'pt-BR' },
     currentScript: { src: 'https://tunetrail.test/web-assets/news.js?v=hash' },
-    createElement: element, getElementById: () => dialog,
+    getElementById: () => dialog,
     querySelector: () => otherModal || dialog.open,
     querySelectorAll: selector => selector === '[data-news-open]' ? [trigger] : [dialog, other],
   };
@@ -89,12 +87,12 @@ test('upgrade fetches on demand across numbering schemes; close and reload do no
   assert.match(page.calls[0].url, /release-notes.json\?v=0.0.144&lang=pt-BR$/);
   assert.equal(page.calls[0].options.credentials, 'omit');
   assert.equal(page.dialog.open, true);
-  assert.equal(page.entries.children.length, 1);
-  assert.equal(page.entries.children[0].children[1].children[0].textContent, 'Use ?version=2 <img src=x onerror=alert(1)>');
+  assert.equal(page.entries.textContent, payload.Entries[0].Text);
+  assert.equal(page.entries.hidden, false);
   page.dialog.close();
   assert.equal(visit(page.marker()).calls.length, 0);
   await page.reopen();
-  assert.equal(page.entries.children.length, 3);
+  assert.equal(page.entries.textContent, payload.Entries.map(entry => entry.Text).join(''));
   assert.equal(page.calls.length, 1);
   page.more.open = false;
   page.dialog.close();
@@ -125,6 +123,7 @@ test('failure leaves no empty modal or acknowledgement and manual navigation sta
     async () => { throw Error('timeout'); },
     async () => ({ ok: true, json: async () => { throw Error('invalid JSON'); } }),
     async () => ({ ok: true, json: async () => ({ ...payload, Current: 'wrong' }) }),
+    async () => ({ ok: true, json: async () => ({ ...payload, Entries: [{ Version: '0.0.144', Blocks: [] }] }) }),
   ]) {
     const page = visit('0.142', { respond });
     await settle();
@@ -165,5 +164,20 @@ test('omitted releases or truncated text keep the full-history notice visible', 
   const page = visit(null, { data: { ...payload, Entries: [{ ...payload.Entries[0], Truncated: true }] } });
   await page.reopen();
   assert.equal(page.limit.hidden, false);
-  assert.equal(page.entries.children.length, 1);
+  assert.equal(page.entries.textContent, payload.Entries[0].Text);
+});
+
+// A delayed request reproduces the coordinator's double-click navigation regression.
+test('second About click while fetching is consumed without navigation or another request', async () => {
+  let finish;
+  const page = visit(null, { respond: () => new Promise(resolve => { finish = resolve; }) });
+  assert.equal(await page.reopen(), true);
+  assert.equal(page.dialog.open, false);
+  assert.equal(await page.reopen(), true);
+  assert.equal(page.calls.length, 1);
+  assert.deepEqual(page.navigation, []);
+  finish({ ok: true, json: async () => payload });
+  await settle();
+  assert.equal(page.dialog.open, true);
+  assert.equal(page.entries.textContent, payload.Entries.map(entry => entry.Text).join(''));
 });
