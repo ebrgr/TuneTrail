@@ -112,48 +112,35 @@ func (c *DeezerClient) getEntity(ctx context.Context, endpoint string, result an
 	return nil
 }
 
-// Deezer behavior is that it serves a default image when it can't find one for an artist, so
-// this function will just download the default image thinking that it is an actual artist image.
-// I don't know how to fix this yet.
+// isDeezerArtistPlaceholder reports whether the URL is Deezer's generic silhouette, served for
+// artists without a photo: the image hash is empty, or is the MD5 of an empty string, which is
+// where the empty form redirects (ISSUE-292).
+func isDeezerArtistPlaceholder(img string) bool {
+	return strings.Contains(img, "/images/artist//") ||
+		strings.Contains(img, "/images/artist/d41d8cd98f00b204e9800998ecf8427e/")
+}
+
+// GetArtistImages returns the photo of a result named exactly like one of the aliases, ignoring
+// case only. An alias without such a result, or with only the placeholder, moves on to the next
+// one (ISSUE-292). Request failures still stop the search.
 func (c *DeezerClient) GetArtistImages(ctx context.Context, aliases []string) (string, error) {
 	l := logger.FromContext(ctx)
-	resp := new(DeezerArtistResponse)
 
 	aliasesUniq := utils.UniqueIgnoringCase(aliases)
 	aliasesAscii := utils.RemoveNonAscii(aliasesUniq)
 
-	// Deezer very often uses romanized names for foreign artists, so check those first
-	for _, a := range aliasesAscii {
-		err := c.getEntity(ctx, fmt.Sprintf(artistImageEndpoint, url.QueryEscape(fmt.Sprintf("%s", a))), resp)
-		if err != nil {
+	// Deezer very often uses romanized names for foreign artists, so check those first,
+	// then the rest
+	for _, a := range append(aliasesAscii, utils.RemoveInBoth(aliasesUniq, aliasesAscii)...) {
+		// A fresh response per query keeps results from leaking between aliases.
+		var resp DeezerArtistResponse
+		if err := c.getEntity(ctx, fmt.Sprintf(artistImageEndpoint, url.QueryEscape(a)), &resp); err != nil {
 			return "", fmt.Errorf("GetArtistImages: %w", err)
 		}
-		if len(resp.Data) < 1 {
-			return "", errors.New("GetArtistImages: artist image not found")
-		}
 		for _, v := range resp.Data {
-			if strings.EqualFold(v.Name, a) {
-				img := v.PictureXL
-				l.Debug().Msgf("Found artist images for %s: %v", a, img)
-				return img, nil
-			}
-		}
-	}
-
-	// if no romanized name exists or couldn't be found, check the rest
-	for _, a := range utils.RemoveInBoth(aliasesUniq, aliasesAscii) {
-		err := c.getEntity(ctx, fmt.Sprintf(artistImageEndpoint, url.QueryEscape(fmt.Sprintf("%s", a))), resp)
-		if err != nil {
-			return "", fmt.Errorf("GetArtistImages: %w", err)
-		}
-		if len(resp.Data) < 1 {
-			return "", errors.New("GetArtistImages: artist image not found")
-		}
-		for _, v := range resp.Data {
-			if strings.EqualFold(v.Name, a) {
-				img := v.PictureXL
-				l.Debug().Msgf("Found artist images for %s: %v", a, img)
-				return img, nil
+			if strings.EqualFold(v.Name, a) && v.PictureXL != "" && !isDeezerArtistPlaceholder(v.PictureXL) {
+				l.Debug().Msgf("Found artist images for %s: %v", a, v.PictureXL)
+				return v.PictureXL, nil
 			}
 		}
 	}

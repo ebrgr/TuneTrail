@@ -65,21 +65,26 @@ type SubsonicArtistResponse struct {
 	SubsonicResponse struct {
 		Status        string `json:"status"`
 		SearchResult3 struct {
-			Artist []struct {
-				ArtistImageUrl string `json:"artistImageUrl"`
-			} `json:"artist"`
+			Artist []subsonicImageArtist `json:"artist"`
 		} `json:"searchResult3"`
 	} `json:"subsonic-response"`
+}
+
+// subsonicImageArtist holds the identity fields of a search3 artist (ISSUE-292).
+type subsonicImageArtist struct {
+	Name           string `json:"name"`
+	ArtistImageUrl string `json:"artistImageUrl"`
+	MBID           string `json:"musicBrainzId"`
 }
 
 // subsonicClient is the client name the Subsonic server records for these requests (ISSUE-111).
 const subsonicClient = "tunetrail"
 
-// The album page is wide because common titles ("Ao Vivo") push the right homonym past
-// the first ten results (ISSUE-288).
+// The pages are wide because common titles ("Ao Vivo") and short artist names push the
+// right result past the first ones (ISSUE-288, ISSUE-292).
 const (
 	subsonicAlbumSearchFmtStr  = "/rest/search3?%s&f=json&query=%s&v=1.13.0&c=" + subsonicClient + "&artistCount=0&songCount=0&albumCount=100"
-	subsonicArtistSearchFmtStr = "/rest/search3?%s&f=json&query=%s&v=1.13.0&c=" + subsonicClient + "&artistCount=1&songCount=0&albumCount=0"
+	subsonicArtistSearchFmtStr = "/rest/search3?%s&f=json&query=%s&v=1.13.0&c=" + subsonicClient + "&artistCount=100&songCount=0&albumCount=0"
 	subsonicCoverArtFmtStr     = "/rest/getCoverArt?%s&id=%s&v=1.13.0&c=" + subsonicClient
 )
 
@@ -195,38 +200,61 @@ func (c *SubsonicClient) findAlbumCover(ctx context.Context, query string, match
 	return "", nil
 }
 
+// GetArtistImage returns the photo of the artist that is proven to be the requested one (ISSUE-292):
+// either the same MusicBrainz artist ID, or the same name ignoring case only. The server's search is
+// partial, so its first result may be somebody else. Without a match it returns an error so other
+// sources are tried.
 func (c *SubsonicClient) GetArtistImage(ctx context.Context, mbid *uuid.UUID, artist string) (string, error) {
 	l := logger.FromContext(ctx)
-	resp := new(SubsonicArtistResponse)
 	l.Debug().Msgf("Finding artist image for %s", artist)
-	// first try mbid search
-	if mbid != nil {
+	// first try mbid search; the nil UUID means the artist has no ID
+	if mbid != nil && *mbid != uuid.Nil {
 		l.Debug().Str("mbid", mbid.String()).Msg("Searching artist image by MBID")
-		err := c.getEntity(ctx, fmt.Sprintf(subsonicArtistSearchFmtStr, c.authParams, url.QueryEscape(mbid.String())), resp)
+		img, err := c.findArtistImage(ctx, mbid.String(), func(a subsonicImageArtist) bool {
+			return strings.EqualFold(a.MBID, mbid.String())
+		})
 		if err != nil {
-			return "", fmt.Errorf("GetArtistImage: %v", err)
+			return "", fmt.Errorf("GetArtistImage: %w", err)
 		}
-		l.Debug().Any("subsonic_response", resp).Msg("")
-		if len(resp.SubsonicResponse.SearchResult3.Artist) < 1 || resp.SubsonicResponse.SearchResult3.Artist[0].ArtistImageUrl == "" {
-			return "", fmt.Errorf("GetArtistImage: failed to get artist art")
-		}
-		// Subsonic seems to have a tendency to return an artist image even though the url is a 404
-		if err = ValidateImageURLContext(ctx, resp.SubsonicResponse.SearchResult3.Artist[0].ArtistImageUrl); err != nil {
-			return "", fmt.Errorf("GetArtistImage: failed to get validate image url")
+		if img != "" {
+			return img, nil
 		}
 	}
-	l.Debug().Str("artist", artist).Msg("Searching artist image by name")
-	err := c.getEntity(ctx, fmt.Sprintf(subsonicArtistSearchFmtStr, c.authParams, url.QueryEscape(artist)), resp)
-	if err != nil {
-		return "", fmt.Errorf("GetArtistImage: %v", err)
+	if artist != "" {
+		l.Debug().Str("artist", artist).Msg("Searching artist image by name")
+		img, err := c.findArtistImage(ctx, artist, func(a subsonicImageArtist) bool {
+			return strings.EqualFold(a.Name, artist)
+		})
+		if err != nil {
+			return "", fmt.Errorf("GetArtistImage: %w", err)
+		}
+		if img != "" {
+			return img, nil
+		}
+	}
+	return "", fmt.Errorf("GetArtistImage: failed to get artist art")
+}
+
+// findArtistImage returns the image URL of the first search result accepted by match whose URL
+// serves an image, or "". Navidrome omits the URL, or answers 404, for artists without a photo
+// (ISSUE-292). Each search decodes into a fresh response so results never leak between requests.
+func (c *SubsonicClient) findArtistImage(ctx context.Context, query string, match func(subsonicImageArtist) bool) (string, error) {
+	l := logger.FromContext(ctx)
+	resp := new(SubsonicArtistResponse)
+	if err := c.getEntity(ctx, fmt.Sprintf(subsonicArtistSearchFmtStr, c.authParams, url.QueryEscape(query)), resp); err != nil {
+		return "", err
 	}
 	l.Debug().Any("subsonic_response", resp).Msg("")
-	if len(resp.SubsonicResponse.SearchResult3.Artist) < 1 || resp.SubsonicResponse.SearchResult3.Artist[0].ArtistImageUrl == "" {
-		return "", fmt.Errorf("GetArtistImage: failed to get artist art")
+	for _, a := range resp.SubsonicResponse.SearchResult3.Artist {
+		if a.ArtistImageUrl == "" || !match(a) {
+			continue
+		}
+		// Subsonic seems to have a tendency to return an artist image even though the url is a 404
+		if err := ValidateImageURLContext(ctx, a.ArtistImageUrl); err != nil {
+			l.Debug().Msg("Skipping artist image URL that does not serve an image")
+			continue
+		}
+		return a.ArtistImageUrl, nil
 	}
-	// Subsonic seems to have a tendency to return an artist image even though the url is a 404
-	if err = ValidateImageURLContext(ctx, resp.SubsonicResponse.SearchResult3.Artist[0].ArtistImageUrl); err != nil {
-		return "", fmt.Errorf("GetArtistImage: failed to get validate image url")
-	}
-	return resp.SubsonicResponse.SearchResult3.Artist[0].ArtistImageUrl, nil
+	return "", nil
 }

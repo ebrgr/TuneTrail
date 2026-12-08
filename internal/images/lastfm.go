@@ -237,6 +237,9 @@ func (c *LastFMClient) GetAlbumImage(ctx context.Context, mbid *uuid.UUID, artis
 	return best, nil
 }
 
+// GetArtistImage looks the artist up by MusicBrainz ID, then by name. A name lookup is accepted
+// only when Last.fm answers with that same name, ignoring case: autocorrect may redirect to
+// another artist (ISSUE-292). The generic star placeholder is dropped by selectBestImage.
 func (c *LastFMClient) GetArtistImage(ctx context.Context, mbid *uuid.UUID, artist string) (string, error) {
 	l := logger.FromContext(ctx)
 	resp := new(lastFMArtistResponse)
@@ -282,6 +285,10 @@ func (c *LastFMClient) GetArtistImage(ctx context.Context, mbid *uuid.UUID, arti
 
 	if resp.Error != 0 {
 		return "", fmt.Errorf("GetArtistImage: LastFM API error %d: %s", resp.Error, resp.Message)
+	}
+
+	if !strings.EqualFold(resp.Artist.Name, artist) {
+		return "", fmt.Errorf("GetArtistImage: LastFM answered with another artist")
 	}
 
 	best := c.selectBestImage(ctx, resp.Artist.Image)

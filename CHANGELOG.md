@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Artist photos from Navidrome/Subsonic and Last.fm are used only when the artist name matches (ignoring case), Deezer's blank silhouette is no longer saved as a photo, and Deezer now tries an artist's other names; images already saved are not changed (ISSUE-292).
+
 ## [0.0.160] - 2026-12-08
 
 ### Added
