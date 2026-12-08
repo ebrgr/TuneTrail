@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strings"
 
 	"github.com/ebrgr/TuneTrail/internal/cfg"
 	"github.com/ebrgr/TuneTrail/internal/logger"
@@ -25,13 +26,39 @@ type SubsonicAlbumResponse struct {
 	SubsonicResponse struct {
 		Status        string `json:"status"`
 		SearchResult3 struct {
-			Album []struct {
-				CoverArt string `json:"coverArt"`
-				Artist   string `json:"artist"`
-				MBID     string `json:"musicBrainzId"`
-			} `json:"album"`
+			Album []subsonicImageAlbum `json:"album"`
 		} `json:"searchResult3"`
 	} `json:"subsonic-response"`
+}
+
+// subsonicImageAlbum holds the identity fields of a search3 album (ISSUE-288).
+// Artists is the OpenSubsonic per-artist list; plain Subsonic servers omit it.
+type subsonicImageAlbum struct {
+	Name     string `json:"name"`
+	CoverArt string `json:"coverArt"`
+	Artist   string `json:"artist"`
+	Artists  []struct {
+		Name string `json:"name"`
+	} `json:"artists"`
+	MBID string `json:"musicBrainzId"`
+}
+
+// creditedTo reports whether the album credit, or one of its listed artists, equals a supplied name.
+func (a subsonicImageAlbum) creditedTo(names []string) bool {
+	for _, name := range names {
+		if name == "" {
+			continue
+		}
+		if strings.EqualFold(a.Artist, name) {
+			return true
+		}
+		for _, artist := range a.Artists {
+			if strings.EqualFold(artist.Name, name) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 type SubsonicArtistResponse struct {
@@ -48,8 +75,10 @@ type SubsonicArtistResponse struct {
 // subsonicClient is the client name the Subsonic server records for these requests (ISSUE-111).
 const subsonicClient = "tunetrail"
 
+// The album page is wide because common titles ("Ao Vivo") push the right homonym past
+// the first ten results (ISSUE-288).
 const (
-	subsonicAlbumSearchFmtStr  = "/rest/search3?%s&f=json&query=%s&v=1.13.0&c=" + subsonicClient + "&artistCount=0&songCount=0&albumCount=10"
+	subsonicAlbumSearchFmtStr  = "/rest/search3?%s&f=json&query=%s&v=1.13.0&c=" + subsonicClient + "&artistCount=0&songCount=0&albumCount=100"
 	subsonicArtistSearchFmtStr = "/rest/search3?%s&f=json&query=%s&v=1.13.0&c=" + subsonicClient + "&artistCount=1&songCount=0&albumCount=0"
 	subsonicCoverArtFmtStr     = "/rest/getCoverArt?%s&id=%s&v=1.13.0&c=" + subsonicClient
 )
@@ -115,38 +144,55 @@ func (c *SubsonicClient) getEntity(ctx context.Context, endpoint string, result 
 	return nil
 }
 
-func (c *SubsonicClient) GetAlbumImage(ctx context.Context, mbid *uuid.UUID, artist, album string) (string, error) {
+// GetAlbumImage returns the cover of the album that is proven to be the requested one (ISSUE-288):
+// either the same MusicBrainz release ID, or the same title credited to one of the supplied
+// artists, ignoring case only. Without such a match it returns an error so other sources are tried.
+func (c *SubsonicClient) GetAlbumImage(ctx context.Context, mbid *uuid.UUID, artists []string, album string) (string, error) {
 	l := logger.FromContext(ctx)
-	resp := new(SubsonicAlbumResponse)
-	l.Debug().Msgf("Finding album image for %s from artist %s", album, artist)
-	// first try mbid search
-	if mbid != nil {
+	l.Debug().Msgf("Finding album image for %s from artists %v", album, artists)
+	// first try mbid search; callers may pass the nil UUID when the release has no ID
+	if mbid != nil && *mbid != uuid.Nil {
 		l.Debug().Str("mbid", mbid.String()).Msg("Searching album image by MBID")
-		err := c.getEntity(ctx, fmt.Sprintf(subsonicAlbumSearchFmtStr, c.authParams, url.QueryEscape(mbid.String())), resp)
+		img, err := c.findAlbumCover(ctx, mbid.String(), func(a subsonicImageAlbum) bool {
+			return strings.EqualFold(a.MBID, mbid.String())
+		})
 		if err != nil {
-			return "", fmt.Errorf("GetAlbumImage: %v", err)
+			return "", fmt.Errorf("GetAlbumImage: %w", err)
 		}
-		l.Debug().Any("subsonic_response", resp).Msg("")
-		if len(resp.SubsonicResponse.SearchResult3.Album) >= 1 {
-			return cfg.SubsonicUrl() + fmt.Sprintf(subsonicCoverArtFmtStr, c.authParams, url.QueryEscape(resp.SubsonicResponse.SearchResult3.Album[0].CoverArt)), nil
+		if img != "" {
+			return img, nil
 		}
 	}
-	// else do artist match
-	l.Debug().Str("title", album).Str("artist", artist).Msg("Searching album image by title and artist")
-	err := c.getEntity(ctx, fmt.Sprintf(subsonicAlbumSearchFmtStr, c.authParams, url.QueryEscape(album)), resp)
-	if err != nil {
-		return "", fmt.Errorf("GetAlbumImage: %v", err)
-	}
-	l.Debug().Any("subsonic_response", resp).Msg("")
-	if len(resp.SubsonicResponse.SearchResult3.Album) < 1 {
-		return "", fmt.Errorf("GetAlbumImage: failed to get album art from subsonic")
-	}
-	for _, album := range resp.SubsonicResponse.SearchResult3.Album {
-		if album.Artist == artist {
-			return cfg.SubsonicUrl() + fmt.Sprintf(subsonicCoverArtFmtStr, c.authParams, url.QueryEscape(resp.SubsonicResponse.SearchResult3.Album[0].CoverArt)), nil
+	// else do title and artist match
+	if album != "" {
+		l.Debug().Str("title", album).Strs("artists", artists).Msg("Searching album image by title and artist")
+		img, err := c.findAlbumCover(ctx, album, func(a subsonicImageAlbum) bool {
+			return strings.EqualFold(a.Name, album) && a.creditedTo(artists)
+		})
+		if err != nil {
+			return "", fmt.Errorf("GetAlbumImage: %w", err)
+		}
+		if img != "" {
+			return img, nil
 		}
 	}
 	return "", fmt.Errorf("GetAlbumImage: failed to get album art from subsonic")
+}
+
+// findAlbumCover returns the cover URL of the first search result accepted by match, or "".
+// Each search decodes into a fresh response so results never leak between requests.
+func (c *SubsonicClient) findAlbumCover(ctx context.Context, query string, match func(subsonicImageAlbum) bool) (string, error) {
+	resp := new(SubsonicAlbumResponse)
+	if err := c.getEntity(ctx, fmt.Sprintf(subsonicAlbumSearchFmtStr, c.authParams, url.QueryEscape(query)), resp); err != nil {
+		return "", err
+	}
+	logger.FromContext(ctx).Debug().Any("subsonic_response", resp).Msg("")
+	for _, a := range resp.SubsonicResponse.SearchResult3.Album {
+		if a.CoverArt != "" && match(a) {
+			return c.url + fmt.Sprintf(subsonicCoverArtFmtStr, c.authParams, url.QueryEscape(a.CoverArt)), nil
+		}
+	}
+	return "", nil
 }
 
 func (c *SubsonicClient) GetArtistImage(ctx context.Context, mbid *uuid.UUID, artist string) (string, error) {

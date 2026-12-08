@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Album covers from Navidrome (Subsonic) are now used only when the album matches by MusicBrainz release ID or by title and artist, so a same-titled album no longer lends its cover; otherwise the other cover sources are tried. Covers already saved are not changed (ISSUE-288).
+
 ## [0.0.156] - 2026-12-07
 
 - In the recent plays table, the cover now takes only its own width, leaving the rest of the row to the track title (ISSUE-249).
