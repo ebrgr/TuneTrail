@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.0.163] - 2026-12-08
+
 ### Changed
 
 - Every log line now carries the minimum structured fields (`type`, `component`, and `profile`/`request_id` when applicable), including lines written through the standard library log (migrations, server errors); song, album and artist titles are logged only at debug level, and `reset-password` prints the new password to the command output instead of the log (ISSUE-112).
