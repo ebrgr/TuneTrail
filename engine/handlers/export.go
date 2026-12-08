@@ -31,12 +31,7 @@ func ExportHandler(store interface {
 	return func(w http.ResponseWriter, r *http.Request) {
 		// images=1 asks for the package with covers; the default stays the JSON history (ISSUE-103).
 		images := r.URL.Query().Get("images") == "1"
-		contentType, name := "application/json", "tunetrail_export.json"
-		if images {
-			contentType, name = "application/zip", "tunetrail_export.zip"
-		}
-		w.Header().Set("Content-Type", contentType)
-		w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
+		w.Header().Set("Content-Type", "application/json")
 		ctx := r.Context()
 		l := logger.FromContext(ctx)
 		l.Debug().Msg("ExportHandler: Received request for export file")
@@ -60,6 +55,12 @@ func ExportHandler(store interface {
 			utils.WriteError(w, "unsupported export version", http.StatusBadRequest)
 			return
 		}
+		name := "tunetrail_export.json"
+		if images {
+			name = "tunetrail_export.zip"
+			w.Header().Set("Content-Type", "application/zip")
+		}
+		w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
 		stream := &exportResponse{ResponseWriter: w}
 		var err error
 		if images {
@@ -71,6 +72,7 @@ func ExportHandler(store interface {
 			l.Err(err).Msg("ExportHandler: Failed to create export file")
 			if !stream.started {
 				w.Header().Del("Content-Disposition")
+				w.Header().Set("Content-Type", "application/json")
 				utils.WriteError(w, "failed to create export file", http.StatusInternalServerError)
 			}
 			return

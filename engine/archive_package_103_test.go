@@ -11,10 +11,12 @@ import (
 	"image/png"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/ebrgr/TuneTrail/imagecache"
+	"github.com/ebrgr/TuneTrail/internal/cfg"
 	"github.com/ebrgr/TuneTrail/internal/export"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
@@ -269,4 +271,26 @@ func TestPackageImageLimit103(t *testing.T) {
 	_, manifest := members103(t, data)
 	require.Len(t, manifest.Images, 1)
 	import103(t, newProfileTestApp(t), data, 204)
+}
+
+// TestPackageFolderImport103 loads a package placed in the import folder, where the store is not
+// wrapped by the upload counter and the file name selects the format.
+func TestPackageFolderImport103(t *testing.T) {
+	data, covers := package103(t)
+	for _, id := range covers {
+		require.NoError(t, imagecache.DeleteImage(id))
+	}
+	target := newProfileTestApp(t)
+	folder := filepath.Join(cfg.ConfigDir(), "import", "1")
+	require.NoError(t, os.MkdirAll(folder, 0700))
+	require.NoError(t, os.WriteFile(filepath.Join(folder, "tunetrail_export.zip"), data, 0600))
+	w := target.request("POST", archivePath103+"import", `{"filename":"tunetrail_export.zip"}`, "", true)
+	require.Equal(t, 204, w.Code, w.Body.String())
+	for _, id := range imageIDs103(t, target) {
+		require.True(t, exists103(id), "cover missing")
+		t.Cleanup(func() { _ = imagecache.DeleteImage(uuid.MustParse(id)) })
+	}
+
+	refused := target.request("GET", archivePath103+"export?images=1&version=2", "", "", true)
+	require.Empty(t, refused.Header().Get("Content-Disposition"))
 }
