@@ -163,7 +163,7 @@ func createOrUpdateAlbumWithMbzReleaseID(ctx context.Context, d db.AlbumStore, o
 			}
 		}
 
-		l.Info().Msgf("Created album '%s' with MusicBrainz Release ID", album.Title)
+		l.Debug().Msgf("Created album '%s' with MusicBrainz Release ID", album.Title)
 	}
 
 	return &models.Album{
@@ -228,7 +228,7 @@ func matchAlbumByTitle(ctx context.Context, d db.AlbumStore, opts AssociateAlbum
 		if err != nil {
 			return nil, fmt.Errorf("matchAlbumByTitle: %w", err)
 		}
-		l.Info().Msgf("Created album '%s' with artist and title", a.Title)
+		l.Debug().Msgf("Created album '%s' with artist and title", a.Title)
 	}
 
 	return &models.Album{

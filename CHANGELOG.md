@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Every log line now carries the minimum structured fields (`type`, `component`, and `profile`/`request_id` when applicable), song, album and artist titles are logged only at debug level, and `reset-password` prints the new password to the command output instead of the log (ISSUE-112).
+
 ## [0.0.162] - 2026-12-08
 
 - Visitors can read the original release notes after an update or from About, with server-configurable automatic opening and reading colors suited to their theme (ISSUE-289).

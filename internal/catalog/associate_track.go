@@ -119,9 +119,9 @@ func matchTrackByTrackInfo(ctx context.Context, d db.TrackStore, opts AssociateT
 			return nil, fmt.Errorf("matchTrackByTrackInfo: %w", err)
 		}
 		if opts.TrackMbzID == uuid.Nil {
-			l.Info().Msgf("Created track '%s' with title and artist", opts.TrackName)
+			l.Debug().Msgf("Created track '%s' with title and artist", opts.TrackName)
 		} else {
-			l.Info().Msgf("Created track '%s' with MusicBrainz Recording ID", opts.TrackName)
+			l.Debug().Msgf("Created track '%s' with MusicBrainz Recording ID", opts.TrackName)
 		}
 		return t, nil
 	}

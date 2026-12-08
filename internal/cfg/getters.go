@@ -69,12 +69,19 @@ func MusicBrainzRateLimit() int {
 func LogLevel() int {
 	lock.RLock()
 	defer lock.RUnlock()
+	if globalConfig == nil {
+		// Before Load, the global logger falls back to the documented default.
+		return 1 // info
+	}
 	return globalConfig.logLevel
 }
 
 func StructuredLogging() bool {
 	lock.RLock()
 	defer lock.RUnlock()
+	if globalConfig == nil {
+		return false
+	}
 	return globalConfig.structuredLogging
 }
 

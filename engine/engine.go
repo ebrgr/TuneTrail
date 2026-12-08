@@ -56,7 +56,7 @@ func initLogger(getenv func(string) string, version string, w io.Writer) (*zerol
 	l.Info().Msgf("TuneTrail %s", version)
 	// Reported here, once per start, because cfg.Load runs before the logger is configured.
 	for _, notice := range cfg.DeprecationNotices() {
-		l.Warn().Str("type", "config").Msg(notice)
+		l.Warn().Msg(notice)
 	} // product name in the startup log (ISSUE-111)
 	return l, ctx, nil
 }
@@ -358,7 +358,7 @@ func RunImporter(l *zerolog.Logger, store db.DB, mbzc mbz.MusicBrainzCaller) (pa
 			l.Error().Err(err).Msg("Importer: cannot read profile import directory")
 			continue
 		}
-		ctx := importer.WithFolderImport(db.WithProfile(logger.NewContext(l), profile.ID))
+		ctx := importer.WithFolderImport(logger.WithProfile(db.WithProfile(logger.NewContext(l), profile.ID), profile.Slug))
 		for _, file := range files {
 			if file.IsDir() {
 				continue

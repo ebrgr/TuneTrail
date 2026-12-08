@@ -196,9 +196,9 @@ func resolveListenAssociation(ctx context.Context, store listenCatalogStore, opt
 				Duration: opts.Duration,
 			})
 			if err != nil {
-				l.Err(err).Msgf("Failed to update duration for track %s", track.Title)
+				l.Err(err).Msgf("Failed to update duration for track %d", track.ID)
 			} else {
-				l.Info().Msgf("Duration updated to %d for track '%s'", opts.Duration, track.Title)
+				l.Debug().Msgf("Duration updated to %d for track '%s'", opts.Duration, track.Title)
 			}
 		} else if track.MbzID != nil && *track.MbzID != uuid.Nil {
 			l.Debug().Msg("Attempting to update duration using MusicBrainz ID")
@@ -211,9 +211,9 @@ func resolveListenAssociation(ctx context.Context, store listenCatalogStore, opt
 					Duration: int32(mbztrack.LengthMs / 1000),
 				})
 				if err != nil {
-					l.Err(err).Msgf("Failed to update duration for track %s", track.Title)
+					l.Err(err).Msgf("Failed to update duration for track %d", track.ID)
 				} else {
-					l.Info().Msgf("Duration updated to %d for track '%s'", mbztrack.LengthMs/1000, track.Title)
+					l.Debug().Msgf("Duration updated to %d for track '%s'", mbztrack.LengthMs/1000, track.Title)
 				}
 			}
 		}

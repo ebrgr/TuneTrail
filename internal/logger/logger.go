@@ -2,8 +2,12 @@ package logger
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
 	"sync"
 
 	"github.com/ebrgr/TuneTrail/internal/cfg"
@@ -18,18 +22,132 @@ type contextKey string
 
 const loggerKey contextKey = "logger"
 
+// logTypeKey marks an event context whose log type overrides the level-derived
+// default (app, or error for error levels). It is read by commonFieldsHook.
+type logTypeKey struct{}
+
+// modulePrefix is the import path of this module; it delimits package paths
+// when deriving the component of a log line from the call stack.
+const modulePrefix = "github.com/ebrgr/TuneTrail/"
+
+// moduleRoot is the module directory on disk, derived from this file
+// (<root>/internal/logger/logger.go), so components survive inlining and any
+// checkout directory name.
+var moduleRoot = func() string {
+	_, file, _, ok := runtime.Caller(0)
+	if !ok {
+		return ""
+	}
+	// This file is <root>/internal/logger/logger.go: three levels below the root.
+	return filepath.Dir(filepath.Dir(filepath.Dir(file)))
+}()
+
+// New builds a logger writing to w with the given minimum level and the
+// common-fields hook, so every line carries type and component. The global
+// logger is created with it and children inherit both the fields and the hook.
+func New(w io.Writer, level zerolog.Level) *zerolog.Logger {
+	l := zerolog.New(w).
+		Level(level).
+		With().
+		Timestamp().
+		Logger().
+		Hook(commonFieldsHook)
+	return &l
+}
+
+// commonFieldsHook guarantees the minimum structured fields on every line:
+// type (access, app, error, audit) and component (the emitting package).
+// Call sites need not set them; access and audit lines opt in through TypeCtx.
+var commonFieldsHook = zerolog.HookFunc(func(e *zerolog.Event, level zerolog.Level, msg string) {
+	e.Str("type", typeFor(e, level))
+	e.Str("component", componentFor())
+})
+
+// typeFor resolves the log type: an explicit override carried in the event
+// context (access, audit), otherwise error for error levels and app otherwise.
+func typeFor(e *zerolog.Event, level zerolog.Level) string {
+	if ctx := e.GetCtx(); ctx != nil {
+		if typ, ok := ctx.Value(logTypeKey{}).(string); ok && typ != "" {
+			return typ
+		}
+	}
+	if level >= zerolog.ErrorLevel {
+		return "error"
+	}
+	return "app"
+}
+
+// TypeCtx returns a context that marks events logged with it as the given log
+// type, overriding the level-derived default. Use it for access and audit lines.
+func TypeCtx(logType string) context.Context {
+	return context.WithValue(context.Background(), logTypeKey{}, logType)
+}
+
+// componentFor derives the emitting package from the call stack: it skips the
+// hook frame itself and the zerolog machinery, and takes the next frame, which
+// is the code that sent the line.
+func componentFor() string {
+	pcs := make([]uintptr, 24)
+	n := runtime.Callers(2, pcs)
+	frames := runtime.CallersFrames(pcs[:n])
+	first := true
+	for {
+		frame, more := frames.Next()
+		fn := frame.Function
+		if first && (strings.HasPrefix(fn, modulePrefix+"internal/logger.") ||
+			strings.HasPrefix(frame.File, filepath.Join(moduleRoot, "internal", "logger"))) {
+			// The hook itself (a closure in this package); skip it only.
+			first = false
+			continue
+		}
+		first = false
+		if fn == "" || strings.HasPrefix(fn, "github.com/rs/zerolog.") {
+			if !more {
+				break
+			}
+			continue
+		}
+		return componentFromFile(frame.File, fn)
+	}
+	return "unknown"
+}
+
+// componentFromFile keeps the directory of the frame's file relative to the
+// module root (e.g. engine/handlers, internal/catalog), falling back to
+// parsing the function name when the file lies outside the module.
+func componentFromFile(file, fn string) string {
+	if moduleRoot != "" && strings.HasPrefix(file, moduleRoot+string(filepath.Separator)) {
+		rel := filepath.Dir(strings.TrimPrefix(file, moduleRoot+string(filepath.Separator)))
+		if rel != "." && rel != "" {
+			return filepath.ToSlash(rel)
+		}
+	}
+	return componentFrom(fn)
+}
+
+// componentFrom trims the module prefix and the function part, keeping only
+// the package path (e.g. engine/handlers, internal/catalog).
+func componentFrom(fn string) string {
+	if !strings.HasPrefix(fn, modulePrefix) {
+		return "unknown"
+	}
+	rest := strings.TrimPrefix(fn, modulePrefix)
+	if i := strings.Index(rest, "."); i >= 0 {
+		rest = rest[:i]
+	}
+	if rest == "" {
+		return "unknown"
+	}
+	return rest
+}
+
 func Get() *zerolog.Logger {
 	once.Do(func() {
 		zerolog.TimeFieldFormat = zerolog.TimeFormatUnixMs
 
 		logLevel := cfg.LogLevel()
 
-		logger = zerolog.New(os.Stdout).
-			Level(zerolog.Level(logLevel)).
-			With().
-			Timestamp().
-			// Caller().
-			Logger()
+		logger = *New(os.Stdout, zerolog.Level(logLevel))
 	})
 	return &logger
 }
@@ -46,12 +164,22 @@ func NewContext(l *zerolog.Logger) context.Context {
 	return ctx
 }
 
-// retrieves the logger from context
-func FromContext(ctx context.Context) *zerolog.Logger {
-	logger, ok := ctx.Value(loggerKey).(*zerolog.Logger)
-	if !ok || logger == nil {
-		defaultLogger := zerolog.New(os.Stdout)
-		return &defaultLogger
+// WithProfile returns a copy of ctx whose logger also records the profile slug
+// on every line. It preserves a request-scoped logger when one is present, so
+// background work started from the request keeps request_id and profile.
+func WithProfile(ctx context.Context, slug string) context.Context {
+	if slug == "" {
+		return ctx
 	}
-	return logger
+	child := FromContext(ctx).With().Str("profile", slug).Logger()
+	return context.WithValue(ctx, loggerKey, &child)
+}
+
+// FromContext returns the logger stored in ctx, falling back to the configured
+// global logger so level and format are never bypassed.
+func FromContext(ctx context.Context) *zerolog.Logger {
+	if l, ok := ctx.Value(loggerKey).(*zerolog.Logger); ok && l != nil {
+		return l
+	}
+	return Get()
 }

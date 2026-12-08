@@ -39,6 +39,8 @@ JOURNEYS = [
      "deprecated KOITO_* variable names still start the server, with a warning (ISSUE-111)"),
     ("shutdown", "validate_shutdown.py", True, [],
      "graceful shutdown with a stalled relay receiver"),
+    ("log-redaction", "validate_log_redaction.py", True, [],
+     "log hygiene: minimum structured fields, no secrets in any line, titles at debug, request_id propagation and reset-password via command output"),
     ("vscode", "test_vscode_launch.py", False, [],
      "VS Code launch configuration starts the Go server"),
     ("tools", None, False, [],

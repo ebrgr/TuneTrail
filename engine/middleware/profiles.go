@@ -21,7 +21,10 @@ func ProfileFromContext(ctx context.Context) *models.ListeningProfile {
 	return p
 }
 func withProfile(ctx context.Context, p *models.ListeningProfile) context.Context {
-	return db.WithProfile(context.WithValue(ctx, profileKey{}, p), p.ID)
+	scoped := db.WithProfile(context.WithValue(ctx, profileKey{}, p), p.ID)
+	// Re-inject the request logger with the profile slug so every downstream
+	// line, including background work started by the request, carries it.
+	return logger.WithProfile(scoped, p.Slug)
 }
 
 // ProfileScope resolves an explicit profile without masking store failures as absence.

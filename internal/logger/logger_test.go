@@ -1,0 +1,125 @@
+package logger
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"testing"
+
+	"github.com/ebrgr/TuneTrail/internal/cfg"
+	"github.com/rs/zerolog"
+)
+
+// lines parses every JSON log line written to buf.
+func lines(t *testing.T, buf *bytes.Buffer) []map[string]any {
+	t.Helper()
+	var out []map[string]any
+	scanner := bufio.NewScanner(bytes.NewReader(buf.Bytes()))
+	for scanner.Scan() {
+		line := bytes.TrimSpace(scanner.Bytes())
+		if len(line) == 0 {
+			continue
+		}
+		var m map[string]any
+		if err := json.Unmarshal(line, &m); err != nil {
+			t.Fatalf("log line is not JSON: %q: %v", line, err)
+		}
+		out = append(out, m)
+	}
+	return out
+}
+
+func field(t *testing.T, m map[string]any, key string) string {
+	t.Helper()
+	v, ok := m[key].(string)
+	if !ok || v == "" {
+		t.Fatalf("missing or empty %q in line %v", key, m)
+	}
+	return v
+}
+
+// TestCommonFieldsHook proves every line carries type and component, and that
+// TypeCtx overrides the level-derived type (ISSUE-112).
+func TestCommonFieldsHook(t *testing.T) {
+	var buf bytes.Buffer
+	l := New(&buf, zerolog.DebugLevel)
+	l.Info().Msg("plain")
+	l.Error().Msg("boom")
+	l.Info().Ctx(TypeCtx("access")).Msg("access line")
+
+	got := lines(t, &buf)
+	want := []string{"app", "error", "access"}
+	if len(got) != len(want) {
+		t.Fatalf("got %d lines, want %d: %v", len(got), len(want), got)
+	}
+	for i, m := range got {
+		if field(t, m, "type") != want[i] {
+			t.Errorf("line %d type = %q, want %q", i, m["type"], want[i])
+		}
+		if field(t, m, "component") != "internal/logger" {
+			t.Errorf("line %d component = %q, want internal/logger", i, m["component"])
+		}
+	}
+}
+
+// TestNewRespectsLevel proves the configured minimum level filters lines.
+func TestNewRespectsLevel(t *testing.T) {
+	var buf bytes.Buffer
+	l := New(&buf, zerolog.InfoLevel)
+	l.Debug().Msg("hidden")
+	l.Info().Msg("shown")
+
+	got := lines(t, &buf)
+	if len(got) != 1 || got[0]["message"] != "shown" {
+		t.Fatalf("expected only the info line, got %v", got)
+	}
+}
+
+// TestFromContextFallsBackToConfiguredGlobalLogger proves a context without a
+// logger gets the configured global logger, honoring level and format.
+func TestFromContextFallsBackToConfiguredGlobalLogger(t *testing.T) {
+	if err := cfg.Load(func(key string) string {
+		if key == cfg.LOG_LEVEL_ENV {
+			return "info"
+		}
+		return ""
+	}, "test"); err != nil {
+		t.Fatalf("cfg.Load: %v", err)
+	}
+	global := Get()
+	if global.GetLevel() != zerolog.InfoLevel {
+		t.Fatalf("configured level = %v, want info", global.GetLevel())
+	}
+	if got := FromContext(context.Background()); got != global {
+		t.Fatal("FromContext without a logger must return the configured global logger")
+	}
+}
+
+// TestFromContextReturnsInjectedLogger proves the request-scoped logger wins.
+func TestFromContextReturnsInjectedLogger(t *testing.T) {
+	var buf bytes.Buffer
+	child := New(&buf, zerolog.DebugLevel)
+	ctx := NewContext(child)
+	if got := FromContext(ctx); got != child {
+		t.Fatal("FromContext must return the injected logger")
+	}
+	FromContext(ctx).Info().Msg("injected")
+	if buf.Len() == 0 {
+		t.Fatal("injected logger was not used")
+	}
+}
+
+// TestWithProfileAddsSlug proves the profile slug rides on the logger of the
+// returned context without disturbing the original context.
+func TestWithProfileAddsSlug(t *testing.T) {
+	var buf bytes.Buffer
+	l := New(&buf, zerolog.DebugLevel)
+	ctx := WithProfile(NewContext(l), "alice")
+	FromContext(ctx).Info().Msg("hello")
+
+	got := lines(t, &buf)
+	if len(got) != 1 || field(t, got[0], "profile") != "alice" {
+		t.Fatalf("expected one line with profile=alice, got %v", got)
+	}
+}

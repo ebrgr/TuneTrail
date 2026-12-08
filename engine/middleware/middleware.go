@@ -17,16 +17,6 @@ import (
 	"github.com/ebrgr/TuneTrail/internal/utils"
 )
 
-type RequestIDHook struct{}
-
-func (h RequestIDHook) Run(e *zerolog.Event, level zerolog.Level, msg string) {
-	if ctx := e.GetCtx(); ctx != nil {
-		if reqID, ok := ctx.Value("requestID").(string); ok {
-			e.Str("request_id", reqID)
-		}
-	}
-}
-
 const requestIDKey MiddlwareContextKey = "requestID"
 
 const base62Chars = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
@@ -79,8 +69,8 @@ func Logger(baseLogger *zerolog.Logger) func(next http.Handler) http.Handler {
 			defer func() {
 				t2 := time.Now()
 				if rec := recover(); rec != nil {
+					// The common-fields hook derives type=error from the level.
 					l.Error().
-						Str("type", "error").
 						Timestamp().
 						Interface("recover_info", rec).
 						Bytes("debug_stack", debug.Stack()).
@@ -93,10 +83,11 @@ func Logger(baseLogger *zerolog.Logger) func(next http.Handler) http.Handler {
 				msg := fmt.Sprintf("Received %s %s - Responded with %d in %.2fms",
 					r.Method, r.URL.Path, ww.Status(), float64(t2.Sub(t1).Nanoseconds())/1_000_000.0)
 
+				// TypeCtx marks these events as access lines for the common-fields hook.
 				if len(pathS) > 1 && pathS[1] == "apis" {
-					l.Info().Str("type", "access").Timestamp().Msg(msg)
+					l.Info().Ctx(logger.TypeCtx("access")).Timestamp().Msg(msg)
 				} else {
-					l.Debug().Str("type", "access").Timestamp().Msg(msg)
+					l.Debug().Ctx(logger.TypeCtx("access")).Timestamp().Msg(msg)
 				}
 			}()
 

@@ -106,11 +106,11 @@ func matchArtistsByMBIDMappings(ctx context.Context, d db.ArtistStore, opts Asso
 				}
 				l.Debug().Msgf("Updated artist '%s' with MusicBrainz ID", artist.Name)
 			} else {
-				l.Warn().Msgf("Attempted to update artist %s with MusicBrainz ID, but an existing ID was already found", artist.Name)
+				l.Debug().Msgf("Attempted to update artist %s with MusicBrainz ID, but an existing ID was already found", artist.Name)
 			}
 			err = d.UpdateArtist(ctx, db.UpdateArtistOpts{ID: artist.ID, MusicBrainzID: a.Mbid})
 			if err != nil {
-				l.Err(err).Msgf("matchArtistsByMBIDMappings: Failed to associate artist '%s' with MusicBrainz ID", artist.Name)
+				l.Err(err).Msgf("matchArtistsByMBIDMappings: Failed to associate artist %d with MusicBrainz ID", artist.ID)
 			} else {
 				artist.MbzID = &a.Mbid
 			}
@@ -132,7 +132,7 @@ func matchArtistsByMBIDMappings(ctx context.Context, d db.ArtistStore, opts Asso
 			if imgErr == nil && imgUrl != "" {
 				imgid = uuid.New()
 			} else {
-				l.Err(imgErr).Msgf("matchArtistsByMBIDMappings: Failed to get artist image for artist '%s'", a.Artist)
+				l.Err(imgErr).Msgf("matchArtistsByMBIDMappings: Failed to get artist image for artist MBID %s", a.Mbid)
 			}
 
 			artist, err = saveWithAutomaticImage(ctx, imgid, imgUrl, opts.SkipCacheImage, func() (*models.Artist, error) {
@@ -144,7 +144,7 @@ func matchArtistsByMBIDMappings(ctx context.Context, d db.ArtistStore, opts Asso
 				})
 			})
 			if err != nil {
-				l.Err(err).Msgf("matchArtistsByMBIDMappings: Failed to create artist '%s' in database", a.Artist)
+				l.Err(err).Msgf("matchArtistsByMBIDMappings: Failed to create artist with MBID %s in database", a.Mbid)
 				return nil, fmt.Errorf("matchArtistsByMBIDMappings: %w", err)
 			}
 		}
@@ -255,7 +255,7 @@ func resolveAliasOrCreateArtist(ctx context.Context, mbzID uuid.UUID, names []st
 	if err != nil {
 		return nil, fmt.Errorf("resolveAliasOrCreateArtist: %w", err)
 	}
-	l.Info().Msgf("Created artist '%s' with MusicBrainz Artist ID", canonical)
+	l.Debug().Msgf("Created artist '%s' with MusicBrainz Artist ID", canonical)
 	return u, nil
 }
 
@@ -292,7 +292,7 @@ func matchArtistsByNames(ctx context.Context, names []string, existing []*models
 			if err != nil {
 				return nil, fmt.Errorf("matchArtistsByNames: %w", err)
 			}
-			l.Info().Msgf("Created artist '%s' with artist name", name)
+			l.Debug().Msgf("Created artist '%s' with artist name", name)
 			result = append(result, a)
 		} else {
 			return nil, fmt.Errorf("matchArtistsByNames: %w", err)

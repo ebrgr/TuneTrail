@@ -11,7 +11,8 @@ import (
 )
 
 func ResetPassword(getenv func(string) string, w io.Writer, version string) error {
-	l, ctx, err := initLogger(getenv, version, w)
+	// initLogger still validates the configuration; the command output goes to w.
+	_, ctx, err := initLogger(getenv, version, w)
 	if err != nil {
 		return fmt.Errorf("ResetPassword: %w", err)
 	}
@@ -43,6 +44,8 @@ func ResetPassword(getenv func(string) string, w io.Writer, version string) erro
 		return fmt.Errorf("ResetPassword: failed to update password: %w", err)
 	}
 
-	l.Info().Msgf("Password for '%s' has been reset. New password: %s", user.Username, newPassword)
+	// The new password goes to the command output, never through the logger,
+	// so it is shown regardless of the configured log level and never lands in logs.
+	fmt.Fprintf(w, "Password for '%s' has been reset. New password: %s\n", user.Username, newPassword)
 	return nil
 }

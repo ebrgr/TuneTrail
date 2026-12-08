@@ -50,7 +50,7 @@ An administrator can issue a token for another administrator. If the instance
 has a single administrator and that person loses access, stop the service and run `tunetrail reset-password`
 locally using the existing data directory and configuration. The command
 generates a password, revokes that account's sessions and prints the password
-to the local process log. Protect that output, then restart the service and
+directly to the command output, never to the log. Protect that output, then restart the service and
 sign in.
 
 ## Protect listening history
