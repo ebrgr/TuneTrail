@@ -79,7 +79,7 @@
       </div>
     {{end}}
   </nav>
-  {{template "partial/news" .News}}
+  {{template "partial/news" .}}
 {{end}}
 
 {{/* Profile header shared by public pages and administration (ISSUE-109, ISSUE-123).
@@ -217,25 +217,17 @@
   </form>
 {{end}}
 
-{{/* ISSUE-289: server-escaped release text, shared with every visitor and administration. */}}
+{{/* ISSUE-289: the shared shell contains no release text; news.js fetches it only when opening. */}}
 {{define "partial/news"}}
   <dialog id="news-dialog" class="news-dialog" aria-labelledby="news-title"
-    data-news-current="{{.Current}}" data-news-versions="{{.Versions}}">
+    data-news-current="{{.Version}}">
     <form method="dialog" class="news-header">
-      <h2 id="news-title" tabindex="-1" autofocus>{{tr "ui.whats_new" "What's new"}} · TuneTrail {{.Current}}</h2>
+      <h2 id="news-title" tabindex="-1" autofocus>{{tr "ui.whats_new" "What's new"}} · TuneTrail {{.Version}}</h2>
       <button type="submit" aria-label="{{tr "ui.close_dialog" "Close dialog"}}">×</button>
     </form>
     <div class="news-content" tabindex="0" role="region" aria-labelledby="news-title">
       <p data-news-empty hidden>{{tr "ui.news_empty" "No new user-visible changes."}}</p>
-      {{range .Entries}}
-        <section data-news-version="{{.Version}}" data-news-truncated="{{.Truncated}}" lang="en">
-          <h3>{{.Version}}</h3>
-          {{range .Blocks}}
-            {{if .Heading}}<h4>{{.Heading}}</h4>
-            {{else}}<ul>{{range .Items}}<li>{{.}}</li>{{end}}</ul>{{end}}
-          {{end}}
-        </section>
-      {{end}}
+      <div data-news-entries></div>
       <p data-news-limit hidden>{{tr "ui.news_limit" "Showing up to 10 releases and 20,000 characters. See the full history for more."}}</p>
     </div>
     <footer class="news-footer">

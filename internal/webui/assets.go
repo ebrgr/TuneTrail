@@ -7,7 +7,17 @@ import (
 )
 
 // Assets serves versioned representations of the immutable generation.
-func Assets() http.Handler { return webassets.Handler("", true) }
+func Assets() http.Handler {
+	static, news := webassets.Handler("", true), webassets.NewsHandler()
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Release notes share the public mount but are loaded only on demand, without profile access.
+		if r.URL.Path == "/release-notes.json" {
+			news.ServeHTTP(w, r)
+			return
+		}
+		static.ServeHTTP(w, r)
+	})
+}
 
 // PublicAssets preserves fixed legacy URLs without assigning them an immutable lifetime.
 func PublicAssets() http.Handler { return webassets.Handler("public/", false) }

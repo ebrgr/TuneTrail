@@ -1,12 +1,6 @@
 package webassets
 
-import (
-	"encoding/json"
-	"strings"
-
-	"github.com/ebrgr/TuneTrail"
-	"github.com/ebrgr/TuneTrail/internal/version"
-)
+import "strings"
 
 const newsVersionLimit = 10
 const newsCharacterLimit = 20000
@@ -17,21 +11,19 @@ type NewsVersion struct {
 }
 
 type NewsEntry struct {
-	Version, Text string
-	Truncated     bool
+	Version   string
+	Blocks    []NewsBlock
+	Truncated bool
 }
 
 type News struct {
 	Current  string
-	Versions string
+	Versions []NewsVersion
 	Entries  []NewsEntry
 }
 
-// News uses changelog order across both historical numbering schemes, never semver order.
-func (n Nav) News() News { return releaseNews(tunetrail.Changelog, version.Current) }
-
-// releaseNews includes only published releases at or before the running version.
-// Plain strings are escaped by html/template; Markdown is deliberately not rendered as HTML.
+// releaseNews follows changelog order across numbering schemes and excludes unpublished notes.
+// Release prose remains plain data, rendered by the browser only through textContent.
 func releaseNews(source, current string) News {
 	news := News{Current: current}
 	var versions []NewsVersion
@@ -70,11 +62,9 @@ func releaseNews(source, current string) News {
 			text = text[:remaining]
 		}
 		remaining -= len(text)
-		news.Entries = append(news.Entries, NewsEntry{Version: name, Text: string(text), Truncated: truncated})
+		news.Entries = append(news.Entries, NewsEntry{Version: name, Blocks: newsBlocks(string(text)), Truncated: truncated})
 	}
-	// JSON encoding this fixed string/bool structure cannot fail.
-	data, _ := json.Marshal(versions)
-	news.Versions = string(data)
+	news.Versions = versions
 	return news
 }
 
@@ -84,10 +74,10 @@ type NewsBlock struct {
 	Items   []string
 }
 
-// Blocks turns the small changelog convention into semantic headings and lists, without raw HTML.
-func (e NewsEntry) Blocks() []NewsBlock {
+// newsBlocks supports headings and lists as text and removes Markdown code delimiters.
+func newsBlocks(text string) []NewsBlock {
 	var blocks []NewsBlock
-	for _, line := range strings.Split(e.Text, "\n") {
+	for _, line := range strings.Split(strings.ReplaceAll(text, "`", ""), "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" {
 			continue

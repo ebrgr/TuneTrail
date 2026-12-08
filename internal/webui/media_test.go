@@ -234,8 +234,7 @@ func TestMediaEssentialAndOptionalFailures(t *testing.T) {
 			t.Fatal("missing surviving block/error: " + want)
 		}
 	}
-	// Release notes can mention private profiles; preserve the page error-leak check.
-	if w.Code != 200 || strings.Contains(withoutNews(w.Body.String()), "private ") {
+	if w.Code != 200 || strings.Contains(w.Body.String(), "private ") {
 		t.Fatal("optional failure corrupted public response")
 	}
 	h, err = NewHandler(missingTrackAlbum{s}, Options{})

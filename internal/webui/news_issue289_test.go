@@ -1,18 +1,14 @@
 package webui
 
 import (
-	"github.com/ebrgr/TuneTrail/internal/webassets"
-	"regexp"
+	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/ebrgr/TuneTrail/internal/version"
 )
 
-var newsDialogPattern = regexp.MustCompile(`(?s)<dialog id="news-dialog".*?</dialog>`)
-
-// withoutNews excludes release prose from broad error-leak assertions on page data.
-func withoutNews(body string) string { return newsDialogPattern.ReplaceAllString(body, "") }
-
-// TestNewsAvailableToVisitors verifies native markup and the no-script history destination.
+// TestNewsAvailableToVisitors verifies the shell carries no history or version catalog.
 func TestNewsAvailableToVisitors(t *testing.T) {
 	h, err := NewHandler(pageStore(t), Options{})
 	if err != nil {
@@ -21,27 +17,24 @@ func TestNewsAvailableToVisitors(t *testing.T) {
 	for _, path := range []string{"/", "/alpha"} {
 		w := pageRequest(h, path)
 		body := w.Body.String()
-		for _, want := range []string{`id="news-dialog"`, `aria-labelledby="news-title"`, `method="dialog"`, `data-news-open`, `https://github.com/ebrgr/TuneTrail/blob/main/CHANGELOG.md`, `/web-assets/news.js?v=`} {
+		for _, want := range []string{`id="news-dialog"`, `aria-labelledby="news-title"`, `method="dialog"`, `data-news-open`, `data-news-current="` + version.Current + `"`, `/web-assets/news.js?v=`} {
 			if w.Code != 200 || !strings.Contains(body, want) {
 				t.Fatalf("%s missing %s (status %d)", path, want, w.Code)
+			}
+		}
+		for _, unwanted := range []string{`data-news-versions=`, `data-news-version=`, `Player API keys can now read`, `No user-visible changes (ISSUE-`} {
+			if strings.Contains(body, unwanted) {
+				t.Fatalf("%s embeds history: %s", path, unwanted)
 			}
 		}
 	}
 }
 
-// TestNewsEscapesChangelog exercises the actual shared template with hostile Markdown text.
-func TestNewsEscapesChangelog(t *testing.T) {
-	tmpl, err := loadTemplates("/web-assets")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var output strings.Builder
-	news := webassets.News{Current: "0.0.1", Versions: `[{"Version":"0.0.1","Visible":true}]`, Entries: []webassets.NewsEntry{{Version: "0.0.1", Text: "### <script>alert(1)</script>\n\n- <img src=x onerror=alert(2)>\n  continued & safe"}}}
-	if err := tmpl.ExecuteTemplate(&output, "partial/news", news); err != nil {
-		t.Fatal(err)
-	}
-	body := output.String()
-	if strings.Contains(body, "<script>") || strings.Contains(body, "<img src=x") || !strings.Contains(body, "&lt;img") || !strings.Contains(body, "continued &amp; safe") {
-		t.Fatal("release text was not preserved as escaped text")
+// TestNewsPublicAssetRoute exercises the same mount used by anonymous and administrative pages.
+func TestNewsPublicAssetRoute(t *testing.T) {
+	w := httptest.NewRecorder()
+	Assets().ServeHTTP(w, httptest.NewRequest("GET", "/release-notes.json?v="+version.Current+"&lang=en", nil))
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"Entries":`) || !strings.Contains(w.Header().Get("Cache-Control"), "public") {
+		t.Fatalf("public notes: %d %s", w.Code, w.Body.String())
 	}
 }
