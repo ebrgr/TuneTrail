@@ -168,6 +168,9 @@ func (s *Sqlite) GetExportPage(ctx context.Context, opts db.GetExportPageOpts) (
 			credits.Close()
 		}
 	}
+	if err := applyExportMetadata(ctx, tx, opts.ProfileID, items); err != nil {
+		return nil, err
+	}
 	if err := applyExportDeclarations(ctx, tx, opts.ProfileID, items); err != nil {
 		return nil, err
 	}

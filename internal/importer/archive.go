@@ -5,6 +5,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
 
 	"github.com/ebrgr/TuneTrail/internal/db"
 	"github.com/ebrgr/TuneTrail/internal/export"
@@ -53,11 +57,59 @@ func validateArchiveListen(l *export.KoitoListen) error {
 			return invalidFile(fmt.Errorf("invalid recording MBID declaration"))
 		}
 	}
+	if err := validateArchiveMetadata(l); err != nil {
+		return err
+	}
 	if _, err := archiveCredits(l.Artists, releaseID > 0); err != nil {
 		return err
 	}
 	_, err := archiveCredits(l.Album.Artists, true)
 	return err
+}
+
+// Descriptive kinds each archive entity may carry, matching the database constraints (ISSUE-103).
+var (
+	trackMetadataKinds   = []string{"genre", "tag", "recording_year", "isrc", "bpm", "first_recording_date"}
+	releaseMetadataKinds = []string{"genre", "tag", "release_date", "first_release_date"}
+	artistMetadataKinds  = []string{"genre", "tag", "artist_origin_country"}
+	metadataSourceName   = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
+)
+
+// Bounds for one entity of an uploaded archive.
+const (
+	maxArchiveMetadata      = 512
+	maxArchiveMetadataValue = 1024
+)
+
+// validateArchiveMetadata rejects values the destination could not store, before anything is written.
+func validateArchiveMetadata(l *export.KoitoListen) error {
+	check := func(values []models.DescriptiveObservation, kinds []string) error {
+		if len(values) > maxArchiveMetadata {
+			return invalidFile(fmt.Errorf("too much archive metadata"))
+		}
+		for _, v := range values {
+			if !slices.Contains(kinds, v.Kind) || strings.TrimSpace(v.Value) == "" || len(v.Value) > maxArchiveMetadataValue ||
+				!metadataSourceName.MatchString(v.Source) {
+				return invalidFile(fmt.Errorf("invalid archive metadata"))
+			}
+			if _, err := time.Parse(time.RFC3339Nano, v.ObservedAt); err != nil {
+				return invalidFile(fmt.Errorf("invalid archive metadata time"))
+			}
+		}
+		return nil
+	}
+	if err := check(l.Track.Metadata, trackMetadataKinds); err != nil {
+		return err
+	}
+	if err := check(l.Album.Metadata, releaseMetadataKinds); err != nil {
+		return err
+	}
+	for _, artist := range l.Artists {
+		if err := check(artist.Metadata, artistMetadataKinds); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // archiveExportItem validates one streamed archive listen and converts it to
@@ -82,6 +134,7 @@ func archiveExportItem(l *export.KoitoListen) (*db.ExportItem, error) {
 		DurationPlayed:        l.DurationPlayed, TrackDuration: int32(l.Track.Duration), TrackAliases: l.Track.Aliases,
 		ReleaseMbid: l.Album.MBID, VariousArtists: l.Album.VariousArtists, ReleaseAliases: l.Album.Aliases,
 		ReleaseImageSource: imagefetch.PublicSource(l.Album.ImageUrl),
+		TrackMetadata:      l.Track.Metadata, ReleaseMetadata: l.Album.Metadata,
 	}
 	// The validation pass above already accepted these credits.
 	item.Artists, _ = archiveCredits(l.Artists, releaseID > 0)
@@ -126,6 +179,7 @@ func archiveCredits(artists []export.KoitoArtist, identified bool) ([]models.Art
 			MBIDSource: source, MBIDDeclaredAt: at,
 			MBIDDeclarations: a.MBIDDeclarations,
 			ImageSource:      imagefetch.PublicSource(a.ImageUrl),
+			Metadata:         a.Metadata,
 		})
 	}
 	return credits, nil

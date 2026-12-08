@@ -49,7 +49,7 @@ func ExportHandler(store interface {
 		if version == "" {
 			version = export.ArchiveVersion
 		}
-		if version != "1" && version != export.ArchiveVersion {
+		if !export.IsSupported(version) {
 			utils.WriteError(w, "unsupported export version", http.StatusBadRequest)
 			return
 		}

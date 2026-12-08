@@ -50,8 +50,11 @@ archived; failed HTTP uploads do not enter the startup import queue.
 ## TuneTrail archives
 
 Export the selected profile and import the file using the TuneTrail format.
-Version 2 preserves accepted event identities, occurrences, recording groups,
-release credits and listen provenance, including listens with no release.
+Version 3, the current format, preserves accepted event identities, occurrences,
+recording groups, release credits and listen provenance, including listens with
+no release. It also carries the profile's descriptive metadata (genres, tags,
+years and dates, artist country, ISRC and BPM) with the name of each value's
+source, never the address or instance of a service.
 An archive with hundreds of thousands of listens imports in one pass without
 holding the whole file in memory. Reimporting the same event into the same
 profile skips it even after renaming or
@@ -59,9 +62,19 @@ splitting the file. Existing catalog entries can be reused and are not overwritt
 Profile owners' uploads preserve presentation under the existing catalog policy.
 Assigning canonical MusicBrainz IDs requires an administrator.
 
-Use `?version=1` on the HTTP export endpoint for a Koito-compatible download.
-TuneTrail continues to import v1. The v1 format omits release-less listens
-and lacks stable event identities.
+TuneTrail continues to import versions 1 and 2. Earlier releases cannot read
+version 3: add `?version=2` to the HTTP export endpoint for them. Use
+`?version=1` for a Koito-compatible download; v1 omits release-less listens and
+lacks stable event identities.
+
+An archive holds no accounts, passwords, player keys, relay settings, server
+metadata rules, profile presentation or `conf.toml`. In a new installation,
+create the account, import the file and give the players new keys.
+
+Images are not part of the file. For an item the import creates, a cover with a
+public web address is downloaded from that same address when first shown; if the
+address no longer answers, the default image is shown. Covers you uploaded must
+be uploaded again.
 
 Export reads pages in event ID order and fixes the insertion boundary with
 the first page. Events added later appear in a subsequent export. Deletions
@@ -77,7 +90,7 @@ window for existing track merges. Older binaries require the corresponding backu
 
 ### Restoring over an existing history
 
-Restoring a version 2 archive does not count a listen twice. A listen in the file
+Restoring a version 2 or 3 archive does not count a listen twice. A listen in the file
 is already present, and is not saved again, when the destination profile has:
 
 - the same event, as above; or
@@ -100,7 +113,8 @@ write the counts to the server log (`saved` and `already_present`).
 - Two different events from the same installation are never treated as one, so a
   listen deleted and recorded again there can appear twice after a new restore.
 - A recognized listen keeps its own client, played time and provenance; nothing
-  from the file is merged into it.
+  from the file is merged into it, including descriptive metadata.
+- A manual metadata field already filled in the destination is kept.
 
 A listen renamed on either side, or spelled differently, can therefore still be
 imported next to the existing one.

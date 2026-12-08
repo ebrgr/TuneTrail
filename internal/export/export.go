@@ -21,7 +21,14 @@ type KoitoExport struct {
 	Listens    []KoitoListen `json:"listens"`
 }
 
-const ArchiveVersion = "2"
+// ArchiveVersion adds profile-scoped descriptive metadata to version 2 (ISSUE-103).
+const ArchiveVersion = "3"
+
+// IsArchive reports the versions that carry stable identities and restore through the archive path.
+func IsArchive(version string) bool { return version == "2" || version == ArchiveVersion }
+
+// IsSupported reports the versions that can be exported and imported.
+func IsSupported(version string) bool { return version == "1" || IsArchive(version) }
 
 type ArchiveIdentity struct {
 	EventID          string          `json:"event_id"`
@@ -87,32 +94,35 @@ func (item *KoitoListen) UnmarshalJSON(data []byte) error {
 }
 
 type KoitoTrack struct {
-	TrackMBID        string                   `json:"track_mbid,omitempty"`
-	DiscNumber       int                      `json:"disc_number,omitempty"`
-	TrackNumber      int                      `json:"track_number,omitempty"`
-	MBIDSource       string                   `json:"mbid_source,omitempty"`
-	MBIDDeclaredAt   string                   `json:"mbid_declared_at,omitempty"`
-	MBIDDeclarations []models.MBIDDeclaration `json:"mbid_declarations,omitempty"`
-	MBID             *uuid.UUID               `json:"mbid"`
-	Duration         int                      `json:"duration"`
-	Aliases          []models.Alias           `json:"aliases"`
+	TrackMBID        string                          `json:"track_mbid,omitempty"`
+	DiscNumber       int                             `json:"disc_number,omitempty"`
+	TrackNumber      int                             `json:"track_number,omitempty"`
+	MBIDSource       string                          `json:"mbid_source,omitempty"`
+	MBIDDeclaredAt   string                          `json:"mbid_declared_at,omitempty"`
+	MBIDDeclarations []models.MBIDDeclaration        `json:"mbid_declarations,omitempty"`
+	MBID             *uuid.UUID                      `json:"mbid"`
+	Duration         int                             `json:"duration"`
+	Aliases          []models.Alias                  `json:"aliases"`
+	Metadata         []models.DescriptiveObservation `json:"metadata,omitempty"`
 }
 type KoitoAlbum struct {
-	Artists        []KoitoArtist  `json:"artists,omitempty"`
-	ImageUrl       string         `json:"image_url"`
-	MBID           *uuid.UUID     `json:"mbid"`
-	Aliases        []models.Alias `json:"aliases"`
-	VariousArtists bool           `json:"various_artists"`
+	Artists        []KoitoArtist                   `json:"artists,omitempty"`
+	ImageUrl       string                          `json:"image_url"`
+	MBID           *uuid.UUID                      `json:"mbid"`
+	Aliases        []models.Alias                  `json:"aliases"`
+	VariousArtists bool                            `json:"various_artists"`
+	Metadata       []models.DescriptiveObservation `json:"metadata,omitempty"`
 }
 type KoitoArtist struct {
-	ID               int32                    `json:"id,omitempty"`
-	ImageUrl         string                   `json:"image_url"`
-	MBID             *uuid.UUID               `json:"mbid"`
-	MBIDSource       string                   `json:"mbid_source,omitempty"`
-	MBIDDeclaredAt   string                   `json:"mbid_declared_at,omitempty"`
-	MBIDDeclarations []models.MBIDDeclaration `json:"mbid_declarations,omitempty"`
-	IsPrimary        bool                     `json:"is_primary"`
-	Aliases          []models.Alias           `json:"aliases"`
+	ID               int32                           `json:"id,omitempty"`
+	ImageUrl         string                          `json:"image_url"`
+	MBID             *uuid.UUID                      `json:"mbid"`
+	MBIDSource       string                          `json:"mbid_source,omitempty"`
+	MBIDDeclaredAt   string                          `json:"mbid_declared_at,omitempty"`
+	MBIDDeclarations []models.MBIDDeclaration        `json:"mbid_declarations,omitempty"`
+	IsPrimary        bool                            `json:"is_primary"`
+	Aliases          []models.Alias                  `json:"aliases"`
+	Metadata         []models.DescriptiveObservation `json:"metadata,omitempty"`
 }
 
 // checkedWriter converts malformed short writes into an observable stream error.
@@ -133,7 +143,7 @@ func ExportData(ctx context.Context, profile *models.ListeningProfile, store db.
 
 // ExportVersion writes the selected wire format using the same event cursor.
 func ExportVersion(ctx context.Context, profile *models.ListeningProfile, store db.ExportStore, out io.Writer, version string) error {
-	if version != "1" && version != ArchiveVersion {
+	if !IsSupported(version) {
 		return db.ErrInvalidInput
 	}
 	out = checkedWriter{out}
@@ -194,6 +204,13 @@ func ExportVersion(ctx context.Context, profile *models.ListeningProfile, store 
 			first = false
 
 			exported := convertToExportFormat(r)
+			// Older versions keep their published shape, without descriptive metadata.
+			if version != ArchiveVersion {
+				exported.Track.Metadata, exported.Album.Metadata = nil, nil
+				for i := range exported.Artists {
+					exported.Artists[i].Metadata = nil
+				}
+			}
 			if version == "1" {
 				exported.Identity = nil
 				exported.Album.Artists = nil
@@ -262,6 +279,7 @@ func convertToExportFormat(item *db.ExportItem) *KoitoListen {
 			TrackMBID: item.TrackReference, DiscNumber: item.DiscNumber, TrackNumber: item.TrackNumber, MBIDSource: item.MBIDSource, MBIDDeclaredAt: item.MBIDDeclaredAt, MBIDDeclarations: item.RecordingDeclarations,
 			Duration: int(item.TrackDuration),
 			Aliases:  item.TrackAliases,
+			Metadata: item.TrackMetadata,
 		},
 		Client: client,
 		Album: KoitoAlbum{
@@ -269,6 +287,7 @@ func convertToExportFormat(item *db.ExportItem) *KoitoListen {
 			ImageUrl:       item.ReleaseImageSource,
 			VariousArtists: item.VariousArtists,
 			Aliases:        item.ReleaseAliases,
+			Metadata:       item.ReleaseMetadata,
 		},
 	}
 	// Scoped recording IDs remain declarations for archive readers that ignore new fields.
@@ -303,7 +322,7 @@ func exportCredits(artists []models.ArtistWithFullAliases) []KoitoArtist {
 	for _, artist := range artists {
 		credit := KoitoArtist{
 			ID: artist.ID, IsPrimary: artist.IsPrimary, MBID: artist.MbzID, MBIDSource: artist.MBIDSource, MBIDDeclaredAt: artist.MBIDDeclaredAt, MBIDDeclarations: artist.MBIDDeclarations,
-			Aliases: artist.Aliases, ImageUrl: artist.ImageSource,
+			Aliases: artist.Aliases, ImageUrl: artist.ImageSource, Metadata: artist.Metadata,
 		}
 		// Older archive readers do not understand artist provenance; keep scoped IDs out of their global field.
 		if artist.MBIDSource != "" {

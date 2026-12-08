@@ -44,10 +44,10 @@ func ImportKoitoFile(ctx context.Context, store importStore, filename string) er
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		switch version {
-		case export.ArchiveVersion:
+		switch {
+		case export.IsArchive(version):
 			return validateArchiveListen(listen)
-		case "1":
+		case version == "1":
 			return validateLegacyListen(listen)
 		default:
 			return invalidFile(fmt.Errorf("unsupported TuneTrail/Koito export version"))
@@ -81,8 +81,8 @@ func ImportKoitoFile(ctx context.Context, store importStore, filename string) er
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		switch version {
-		case export.ArchiveVersion:
+		switch {
+		case export.IsArchive(version):
 			item, err := archiveExportItem(listen)
 			if err != nil {
 				return err
@@ -99,7 +99,7 @@ func ImportKoitoFile(ctx context.Context, store importStore, filename string) er
 				return restorePage()
 			}
 			return nil
-		case "1":
+		case version == "1":
 			if ingestCtx == nil {
 				ingestCtx, err = withFileIngest(ctx, store, profileID, "koito", f)
 				if err != nil {
@@ -115,8 +115,8 @@ func ImportKoitoFile(ctx context.Context, store importStore, filename string) er
 	if err != nil {
 		return fmt.Errorf("ImportKoitoFile: Decode: %w", err)
 	}
-	switch version {
-	case export.ArchiveVersion:
+	switch {
+	case export.IsArchive(version):
 		if len(page) != 0 {
 			if err := restorePage(); err != nil {
 				return err
@@ -125,7 +125,7 @@ func ImportKoitoFile(ctx context.Context, store importStore, filename string) er
 		// Folder and API imports have no result screen: the log reports what was recognized (ISSUE-252).
 		l.Info().Int("saved", saved).Int("already_present", present).Msg("TuneTrail archive restored")
 		return finishImport(ctx, filename, saved)
-	case "1":
+	case version == "1":
 		if ingestCtx != nil {
 			if err := flushFileIngest(ingestCtx); err != nil {
 				return err

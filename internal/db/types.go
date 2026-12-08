@@ -66,6 +66,9 @@ type ExportItem struct {
 	Artists            []models.ArtistWithFullAliases
 
 	RecordingDeclarations []models.MBIDDeclaration
+	// Descriptive values of the occurrence and its release; artist values stay on Artists (ISSUE-103).
+	TrackMetadata   []models.DescriptiveObservation
+	ReleaseMetadata []models.DescriptiveObservation
 }
 
 type InterestBucket struct {

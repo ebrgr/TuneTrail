@@ -32,6 +32,7 @@ func (s *Sqlite) RestoreArchive(ctx context.Context, profile int32, items []*db.
 		if err != nil {
 			return err
 		}
+		written := map[metadataTarget]bool{}
 		for i, item := range items {
 			if known[i] {
 				continue
@@ -57,6 +58,10 @@ func (s *Sqlite) RestoreArchive(ctx context.Context, profile int32, items []*db.
 				return err
 			}
 			if err := c.restoreDeclarations(ctx, occurrence, eventID, item); err != nil {
+				return err
+			}
+			// The schema accepts a value only once a listen of this profile supports its entity.
+			if err := c.restoreMetadata(ctx, occurrence, item, written); err != nil {
 				return err
 			}
 			count++
@@ -302,11 +307,7 @@ func (c archiveCatalog) restoreDeclarations(ctx context.Context, occurrence int6
 		if len(declarations) == 0 {
 			continue
 		}
-		var local int64
-		err := c.tx.QueryRowContext(ctx, `SELECT local_id FROM archive_catalog WHERE profile_id=? AND namespace=? AND kind='artists' AND source_id=?`, c.profile, c.namespace, artist.ID).Scan(&local)
-		if errors.Is(err, sql.ErrNoRows) && c.namespace == c.localNamespace {
-			err = c.tx.QueryRowContext(ctx, `SELECT id FROM artists WHERE id=?`, artist.ID).Scan(&local)
-		}
+		local, err := c.localArtist(ctx, artist.ID)
 		if errors.Is(err, sql.ErrNoRows) {
 			continue
 		}
@@ -332,18 +333,34 @@ func (c archiveCatalog) restoreDeclarations(ctx context.Context, occurrence int6
 	return nil
 }
 
-// createMedia only claims canonical MBIDs for trusted imports.
+// localArtist resolves an archive artist to the destination artist this restore mapped it to.
+func (c archiveCatalog) localArtist(ctx context.Context, source int32) (int64, error) {
+	var local int64
+	err := c.tx.QueryRowContext(ctx, `SELECT local_id FROM archive_catalog WHERE profile_id=? AND namespace=? AND kind='artists' AND source_id=?`, c.profile, c.namespace, source).Scan(&local)
+	if errors.Is(err, sql.ErrNoRows) && c.namespace == c.localNamespace {
+		err = c.tx.QueryRowContext(ctx, `SELECT id FROM artists WHERE id=?`, source).Scan(&local)
+	}
+	return local, err
+}
+
+// createMedia only claims canonical MBIDs for trusted imports. A new item whose archive names a public
+// cover address gets an image identifier, so the image route downloads that same cover on first view
+// instead of the startup backfill searching for another one (ISSUE-103). Existing items keep theirs.
 func (c archiveCatalog) createMedia(ctx context.Context, kind string, mbid sql.NullString, image string, various bool, aliases []models.Alias) (int64, bool, error) {
 	if db.ImportedCatalogProfile(ctx) > 0 {
 		mbid = sql.NullString{}
 	}
 	var id int64
+	var imageID any
+	if image != "" {
+		imageID = uuid.NewString()
+	}
 	table := "artists"
-	query := `INSERT INTO artists(musicbrainz_id,image_source) VALUES(?,nullif(?,''))`
-	args := []any{mbid, image}
+	query := `INSERT INTO artists(musicbrainz_id,image,image_source) VALUES(?,?,nullif(?,''))`
+	args := []any{mbid, imageID, image}
 	if kind == "release" {
 		table = "releases"
-		query = `INSERT INTO releases(musicbrainz_id,image_source,various_artists) VALUES(?,nullif(?,''),?)`
+		query = `INSERT INTO releases(musicbrainz_id,image,image_source,various_artists) VALUES(?,?,nullif(?,''),?)`
 		args = append(args, various)
 	}
 	err := c.tx.QueryRowContext(ctx, query+` ON CONFLICT(musicbrainz_id) DO NOTHING RETURNING id`, args...).Scan(&id)

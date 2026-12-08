@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- History exports now use format version 3, which also carries genres, tags, dates, artist country, ISRC and BPM; versions 1 and 2 still import, and `?version=2` serves earlier releases (ISSUE-103).
+- Importing an archive now downloads each new item's cover from the address recorded in the file instead of searching for another one (ISSUE-103).
+
 ## [0.0.159] - 2026-12-08
 
 - Home and Rewind show a server-rendered listening fingerprint with accessible values and elapsed-day consistency; Home cards align side by side, and one-day periods hide the fingerprint (ISSUE-262).

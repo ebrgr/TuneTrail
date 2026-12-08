@@ -227,7 +227,7 @@ def validate_journey(server):
     assert all(k["key"] not in metadata for k in keys + [second_key])
     exported = server.request("GET", alpha + "/export", admin=True)
     assert len(exported["listens"]) == 2
-    assert exported["version"] == "2"
+    assert exported["version"] == "3"
     for _ in range(2):
         server.upload(beta + "/import", "tunetrail", json.dumps(exported).encode())
         assert server.request("GET", beta + "/stats")["listen_count"] == 3

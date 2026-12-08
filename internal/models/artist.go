@@ -43,6 +43,8 @@ type ArtistWithFullAliases struct {
 	MBIDSource       string            `json:"mbid_source,omitempty"`
 	MBIDDeclaredAt   string            `json:"mbid_declared_at,omitempty"`
 	MBIDDeclarations []MBIDDeclaration `json:"mbid_declarations,omitempty"`
+	// Metadata is filled only for archive export and restore (ISSUE-103).
+	Metadata []DescriptiveObservation `json:"-"`
 }
 
 // MBIDDeclaration carries a scoped claim without promoting it to catalog identity.
@@ -51,4 +53,13 @@ type MBIDDeclaration struct {
 	Source     string    `json:"source"`
 	DeclaredAt string    `json:"declared_at"`
 	Instance   string    `json:"instance,omitempty"`
+}
+
+// DescriptiveObservation is one profile-scoped descriptive value as an archive carries it. It names
+// the source but never the source instance, which can be derived from a private endpoint (ISSUE-103).
+type DescriptiveObservation struct {
+	Kind       string `json:"kind"`
+	Value      string `json:"value"`
+	Source     string `json:"source"`
+	ObservedAt string `json:"observed_at"`
 }
