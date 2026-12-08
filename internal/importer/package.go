@@ -224,6 +224,25 @@ func (c packageCitations) add(item *db.ExportItem) {
 	}
 }
 
+// ErrPackageIncomplete marks a package that failed for a reason other than its content, so loading it
+// again can finish it. The startup cover search waits while one is pending (ISSUE-103).
+var ErrPackageIncomplete = errors.New("package restore is incomplete")
+
+func incomplete(err error) error {
+	if errors.Is(err, ErrInvalidFile) {
+		return err
+	}
+	return fmt.Errorf("%w: %w", ErrPackageIncomplete, err)
+}
+
+// unusableImage reports a member the image pipeline refuses for what it is. Any other failure, such as
+// a database or disk error, is not the picture's fault.
+func unusableImage(err error) bool {
+	return slices.ContainsFunc([]error{imagepipeline.ErrInvalidImage, imagepipeline.ErrFormat,
+		imagepipeline.ErrDimensions, imagepipeline.ErrTooLarge, imagepipeline.ErrAnimation},
+		func(target error) bool { return errors.Is(err, target) })
+}
+
 // importPackage restores the history first, then the covers of the items it cites.
 func importPackage(ctx context.Context, store importStore, profileID int32, file *os.File) (int, int, error) {
 	content, err := openPackage(file)
@@ -232,7 +251,7 @@ func importPackage(ctx context.Context, store importStore, profileID int32, file
 	}
 	history, err := content.verify(ctx)
 	if err != nil {
-		return 0, 0, err
+		return 0, 0, incomplete(err)
 	}
 	defer os.Remove(history.Name())
 	defer history.Close()
@@ -250,7 +269,7 @@ func importPackage(ctx context.Context, store importStore, profileID int32, file
 	ctx = db.WithCreatedMedia(ctx, created)
 	_, saved, present, err := restoreKoitoHistory(ctx, store, profileID, history, cited.add)
 	if err != nil {
-		return 0, 0, err
+		return 0, 0, incomplete(err)
 	}
 	// Items sharing one cover are handled together, so the member is read once.
 	entries := slices.Clone(content.manifest.Images)
@@ -265,7 +284,8 @@ func importPackage(ctx context.Context, store importStore, profileID int32, file
 		}
 		if image.File != loaded {
 			if data, err = readMember(content.members[image.File], imagepipeline.MaxBytes); err != nil {
-				return saved, present, err
+				// The member passed verification, so reading it again failed for another reason.
+				return saved, present, fmt.Errorf("%w: %w", ErrPackageIncomplete, err)
 			}
 			loaded = image.File
 		}
@@ -278,19 +298,19 @@ func importPackage(ctx context.Context, store importStore, profileID int32, file
 				done, err = restoreImage(ctx, images, profileID, namespace, image, data, created)
 			}
 		}
-		var pathError *fs.PathError
 		switch {
 		case ctx.Err() != nil:
-			return saved, present, ctx.Err()
+			return saved, present, incomplete(ctx.Err())
 		case err == nil && done:
 			restored++
 		case err == nil:
 			kept++
-		case errors.As(err, &pathError):
-			return saved, present, fmt.Errorf("restore package image: %w", err)
-		default:
+		case unusableImage(err):
 			// A member that is not a usable image does not undo the others.
 			rejected++
+		default:
+			// Stop here: what is already saved is kept and loading the package again fills the rest.
+			return saved, present, incomplete(fmt.Errorf("restore package image: %w", err))
 		}
 	}
 	logger.FromContext(ctx).Info().Int("restored", restored).Int("kept_local", kept).Int("rejected", rejected).Msg("Package covers restored")

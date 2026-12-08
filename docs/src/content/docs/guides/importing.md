@@ -103,8 +103,10 @@ nor the HTTP upload accepts it.
 
 The restore runs in the background while the server is already answering, and its
 result appears only in the server log. The package alone restores listens and
-covers; loading it after the JSON file adds the covers without duplicating
-listens.
+covers, so in a new installation copy the ZIP directly instead of loading the JSON
+file first. A package loaded after the JSON file does not duplicate listens, but if
+the server restarts in between, the automatic cover search can fill covers first,
+and those are kept.
 
 - A cover that already exists in the destination is never replaced. Restoring from
   the folder also fills items that have no cover.
@@ -124,9 +126,24 @@ listens.
   delete it when you no longer need it.
 - To estimate, allow up to about 0.5 MiB and 0.1 second of restore per cover on a
   desktop computer; most pictures are smaller, and slower hardware takes longer.
-- The restore is finished when the log reports the restored covers. If the server
-  stops before that, start it again: the file is still in the import folder, the
-  listens already saved are not duplicated and the missing covers are filled.
+- The restore is finished when the log reports the restored covers.
+
+If the restore does not finish, listens and covers already saved stay, and loading
+the same package again from the import folder adds only what is missing:
+
+- **Server stopped during the restore:** the file is still in the import folder.
+  Start the server again.
+- **Restore failed at startup** (for example a full disk or a busy database): the
+  file stays in the import folder and the log shows the error. Fix the cause and
+  restart. Until the package finishes or you remove it, startup does not run the
+  automatic cover search. A package refused for its content does not hold the
+  search; replace the file.
+- **Restore requested through the HTTP API by file name:** after a failure the file
+  is moved to `import_failed/<profile-id>/`, with a prefix added to its name. If
+  the server stops during the request, it is left in `import_staging` under a name
+  ending in `-manual`. In both cases stop TuneTrail, move the file back to the
+  import folder with `tunetrail` in its name, and start it again. Do this before
+  any other restart, which would run the cover search first.
 
 Export reads pages in event ID order and fixes the insertion boundary with
 the first page. Events added later appear in a subsequent export. Deletions

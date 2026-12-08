@@ -3,10 +3,12 @@ package engine
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"image"
 	"image/color"
@@ -20,6 +22,7 @@ import (
 	"github.com/ebrgr/TuneTrail/imagecache"
 	"github.com/ebrgr/TuneTrail/internal/cfg"
 	"github.com/ebrgr/TuneTrail/internal/db"
+	"github.com/ebrgr/TuneTrail/internal/db/sqlite"
 	"github.com/ebrgr/TuneTrail/internal/export"
 	"github.com/ebrgr/TuneTrail/internal/importer"
 	"github.com/google/uuid"
@@ -211,6 +214,47 @@ func TestPackageOwnerImport103(t *testing.T) {
 	require.NoError(t, shared.store.Exec(`UPDATE artists SET image=NULL,image_source=NULL`))
 	folderFor103(t, actor, owner.ID, url, data, 204)
 	require.Equal(t, []string{"", ""}, imageIDs103(t, shared), "owner restore changed existing items")
+}
+
+// failingCovers103 fails the database write of a restored cover, as a busy database would.
+type failingCovers103 struct{ *sqlite.Sqlite }
+
+func (failingCovers103) FillArchiveImage(context.Context, string, int32, uuid.UUID, string) (bool, error) {
+	return false, errors.New("database is locked")
+}
+
+// TestPackageResume103 keeps a package that failed for a reason other than its pictures, reports it so
+// the cover search waits, and finishes it on the next start.
+func TestPackageResume103(t *testing.T) {
+	data, covers := package103(t)
+	for _, id := range covers {
+		require.NoError(t, imagecache.DeleteImage(id))
+	}
+	target := newProfileTestApp(t)
+	folder := filepath.Join(cfg.ConfigDir(), "import", "1")
+	require.NoError(t, os.MkdirAll(folder, 0700))
+	name := "tunetrail_" + uuid.NewString() + ".zip"
+	queued, done := filepath.Join(folder, name), filepath.Join(cfg.ConfigDir(), "import_complete", "1", name)
+	require.NoError(t, os.WriteFile(queued, data, 0600))
+	nop := zerolog.Nop()
+
+	require.True(t, RunImporter(&nop, failingCovers103{target.store}, nil))
+	require.FileExists(t, queued)
+	require.NoFileExists(t, done)
+	require.Positive(t, count103(t, target, `SELECT count(*) FROM listens`))
+
+	require.False(t, RunImporter(&nop, target.store, nil))
+	require.NoFileExists(t, queued)
+	require.FileExists(t, done)
+	for _, id := range imageIDs103(t, target) {
+		require.True(t, exists103(id), "cover missing after resuming")
+		t.Cleanup(func() { _ = imagecache.DeleteImage(uuid.MustParse(id)) })
+	}
+
+	// A package refused for its content stays too, but must not hold the cover search forever.
+	require.NoError(t, os.WriteFile(queued, []byte("PK\x03\x04 truncated"), 0600))
+	require.False(t, RunImporter(&nop, target.store, nil))
+	require.NoError(t, os.Remove(queued))
 }
 
 // TestPackageRejected103 refuses altered packages before saving anything.

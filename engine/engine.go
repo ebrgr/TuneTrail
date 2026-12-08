@@ -270,8 +270,10 @@ func Run(
 	// The cover search starts after the folder import, so it cannot give a restored item a guessed
 	// cover before the package puts back the original one (ISSUE-103).
 	go func() {
-		if !cfg.SkipImport() {
-			RunImporter(l, store, mbzC)
+		// An unfinished package would find guessed covers in place on the next start and keep them.
+		if !cfg.SkipImport() && RunImporter(l, store, mbzC) {
+			l.Warn().Msg("Engine: Missing image search skipped until the image package finishes loading or is removed")
+			return
 		}
 		l.Info().Msg("Engine: Attempting to fetch missing artist images")
 		go catalog.FetchMissingArtistImages(ctx, store)
@@ -332,11 +334,11 @@ func Run(
 	return runErr
 }
 
-func RunImporter(l *zerolog.Logger, store db.DB, mbzc mbz.MusicBrainzCaller) {
+func RunImporter(l *zerolog.Logger, store db.DB, mbzc mbz.MusicBrainzCaller) (packagePending bool) {
 	profiles, err := store.ListListeningProfiles(logger.NewContext(l))
 	if err != nil {
 		l.Error().Err(err).Msg("Importer: cannot list profiles")
-		return
+		return false
 	}
 	for _, profile := range profiles {
 		folder := path.Join(cfg.ConfigDir(), "import", fmt.Sprint(profile.ID))
@@ -364,7 +366,9 @@ func RunImporter(l *zerolog.Logger, store db.DB, mbzc mbz.MusicBrainzCaller) {
 			filename := path.Join(fmt.Sprint(profile.ID), file.Name())
 			if err := importProfileFile(ctx, store, mbzc, filename); err != nil {
 				l.Error().Err(err).Msg("Importer: profile import failed")
+				packagePending = packagePending || errors.Is(err, importer.ErrPackageIncomplete)
 			}
 		}
 	}
+	return packagePending
 }
