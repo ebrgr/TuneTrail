@@ -69,6 +69,8 @@ type Options struct {
 	RelayClient            relay.Client
 	MusicBrainz            mbz.MusicBrainzCaller
 	LoginMiddleware        func(http.Handler) http.Handler
+	// Logs is the buffer behind /admin/logs; empty selects the process buffer (ISSUE-294).
+	Logs *logger.Ring
 }
 type pendingCatalogPlan struct {
 	Session     uuid.UUID
@@ -107,6 +109,7 @@ type Handler struct {
 	login             http.Handler
 	settingsApplyMu   sync.Mutex
 	mu                sync.Mutex
+	logRing           *logger.Ring
 	notices           map[uuid.UUID]notice
 	catalogPlans      map[uuid.UUID]pendingCatalogPlan
 }
@@ -147,7 +150,10 @@ type view struct {
 	IssuedToken                         string
 	AccountPage                         *accountState
 	// Rules is the metadata rules tab of the own profile (ISSUE-193).
-	Rules                       *rulesPage
+	Rules *rulesPage
+	// ISSUE-294: Logs is the server log document; ServerLogs feeds the health summary of administrators.
+	Logs                        *logsPage
+	ServerLogs                  *logCounts
 	RedeemUsername, RedeemField string
 	RedeemSession               string
 	// DefaultPassword shows a non-blocking warning while the own account keeps the default password (ISSUE-275).
@@ -202,7 +208,10 @@ func New(store Store, opts Options) (*Handler, error) {
 	if opts.Now == nil {
 		opts.Now = time.Now
 	}
-	h := &Handler{now: opts.Now, languages: opts.Languages, settings: opts.Settings, subsonicTest: opts.SubsonicTest, enrichmentTest: opts.EnrichmentTest, requireSubmission: opts.RequireSubmissionToken, submissions: map[uuid.UUID]submissionTicket{}, store: store, csrf: csrf, tempDir: opts.TempDir, relayClient: opts.RelayClient, musicBrainz: opts.MusicBrainz, tmpl: tmpl, notices: map[uuid.UUID]notice{}, catalogPlans: map[uuid.UUID]pendingCatalogPlan{}}
+	if opts.Logs == nil {
+		opts.Logs = logger.Recent()
+	}
+	h := &Handler{logRing: opts.Logs, now: opts.Now, languages: opts.Languages, settings: opts.Settings, subsonicTest: opts.SubsonicTest, enrichmentTest: opts.EnrichmentTest, requireSubmission: opts.RequireSubmissionToken, submissions: map[uuid.UUID]submissionTicket{}, store: store, csrf: csrf, tempDir: opts.TempDir, relayClient: opts.RelayClient, musicBrainz: opts.MusicBrainz, tmpl: tmpl, notices: map[uuid.UUID]notice{}, catalogPlans: map[uuid.UUID]pendingCatalogPlan{}}
 	h.login = http.HandlerFunc(h.postLogin)
 	if opts.LoginMiddleware != nil {
 		h.login = opts.LoginMiddleware(h.login)
@@ -302,6 +311,11 @@ func (h *Handler) dispatch(w http.ResponseWriter, r *http.Request) {
 	// Health has its own session and profile authorization before diagnostics.
 	if r.URL.Path == "/admin/health" || isHealthAction(r.URL.Path) {
 		h.healthPage(w, r)
+		return
+	}
+	// ISSUE-294: the logs document and its level action are server administration only.
+	if r.URL.Path == logsPath || r.URL.Path == logsLevelPath {
+		h.logs(w, r)
 		return
 	}
 	if adminweb.SettingsTab(r.URL.Path) != "" && r.Method == "GET" {

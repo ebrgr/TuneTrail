@@ -38,19 +38,24 @@ func initLogger(getenv func(string) string, version string, w io.Writer) (*zerol
 
 	l := logger.Get()
 
+	output := w
 	if cfg.StructuredLogging() {
 		l.Debug().Msg("Engine: Enabling structured logging")
-		*l = l.Output(w)
 	} else {
 		l.Debug().Msg("Engine: Enabling console logging")
-		*l = l.Output(zerolog.ConsoleWriter{
+		output = zerolog.ConsoleWriter{
 			Out:        w,
 			TimeFormat: time.RFC3339,
 			FormatMessage: func(i any) string {
 				return fmt.Sprintf("\u001b[30;1m>\u001b[0m %s |", i)
 			},
-		})
+		}
 	}
+	// ISSUE-294: the logger accepts every level and the zerolog global level filters,
+	// so the administration can change it at runtime without reassigning the logger.
+	// Capture also keeps each line as JSON in memory for /admin/logs.
+	logger.SetBaseLevel(zerolog.Level(cfg.LogLevel()))
+	*l = l.Level(zerolog.TraceLevel).Output(logger.Capture(logger.Recent(), output))
 	// Route standard-library log output (goose migrations, net/http server
 	// errors) through the same configured logger (ISSUE-112).
 	logger.RedirectStdLog()

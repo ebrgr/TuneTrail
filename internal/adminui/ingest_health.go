@@ -192,8 +192,15 @@ func (h *Handler) healthPage(w http.ResponseWriter, r *http.Request) {
 	if admin.AuthorizeAction(identity.User, admin.ManageAccounts, nil) != nil {
 		profiles = nil
 	}
+	// ISSUE-294: logs are server-wide, so only administrators see their summary.
+	var serverLogs *logCounts
+	if admin.AuthorizeAction(identity.User, admin.ManageServer, nil) == nil {
+		errorCount, warningCount := h.logRing.CountSince(h.now().Add(-time.Hour))
+		serverLogs = &logCounts{Errors: errorCount, Warnings: warningCount}
+	}
 	h.render(w, http.StatusOK, view{
-		Nav: h.navigation(r, identity, profile, "health"), Health: &health, Absences: &absences, Enrichment: &progress,
+		ServerLogs: serverLogs,
+		Nav:        h.navigation(r, identity, profile, "health"), Health: &health, Absences: &absences, Enrichment: &progress,
 		Profile: profile, Profiles: profiles, User: identity.User, CSRF: token,
 		Discard: discard, DiscardTarget: discardTarget,
 		InboxClients: clients, InboxClient: client, Inbox: inbox, InboxKeys: keys, InboxDays: days, InboxKey: key, InboxMetadataIssues: metadataIssues,

@@ -267,6 +267,14 @@ at startup and changes nothing. Remove the variable and use the profile’s
 - Default: `info`
 - Description: One of `debug | info | warn | error | fatal`
 
+Administrators can read recent log lines at **Administration → Logs** (`/admin/logs`), without access to the host:
+
+- The lines are kept only in memory, as JSON, whatever the console format: at most 5,000 lines and 8 MB, with each line limited to 64 KB (longer lines are shortened and marked `truncated`). Nothing is written to disk and a restart empties the list. These limits are not configurable.
+- Filter by minimum level, type, profile, text and request ID, select a request ID to see the whole request, and download the filtered lines as JSON Lines.
+- **Log debug details for 30 minutes** changes the level of the running server without a restart; the configured level returns on its own. Debug output is verbose and can push recent errors and warnings out of the list.
+- The ingestion health page shows administrators the errors and warnings of the last hour that are still in memory.
+- Logs may contain sensitive information, such as titles at debug level or values in a crash report. Review them before sharing.
+
 ##### TUNETRAIL_ARTIST_SEPARATORS_REGEX
 
 - Default: `\s+·\s+`

@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- Administrators can read, filter and download recent server logs at **Administration → Logs**, turn on debug details for 30 minutes without restarting, and see recent errors and warnings on the health page; logs stay in memory only and are lost on restart (ISSUE-294).
+
 ## [0.0.164] - 2026-12-08
 
 ### Changed

@@ -1,0 +1,104 @@
+{{/* ISSUE-294: server logs. Every value comes from the log buffer and is untrusted: keep auto-escaping. */}}
+{{define "admin/logs"}}
+  {{$page := .Logs}}
+  <div class="server-logs">
+    <p>
+      {{- tr "admin.logs.intro" "Recent lines kept in memory since the server started. Older lines are dropped as new ones arrive." -}}
+    </p>
+    <p>{{tr "admin.logs.sensitive" "Logs may contain sensitive information. Review them before sharing."}}</p>
+
+    <section aria-labelledby="logs-level">
+      <h2 id="logs-level">{{tr "admin.logs.level_title" "Log level"}}</h2>
+      <p>
+        {{- if $page.TemporaryMode -}}
+          {{trn "admin.logs.level_temporary" "Temporary level {{.Level}} until {{.Until}}."
+            "Level" $page.CurrentLevel "Until" $page.TemporaryUntil}}
+        {{- else -}}
+          {{trn "admin.logs.level_current" "Configured level: {{.Level}}." "Level" $page.BaseLevel}}
+        {{- end -}}
+      </p>
+      <form method="post" action="/admin/logs/level">
+        <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+        {{if $page.TemporaryMode}}
+          <button name="action" value="restore">{{tr "admin.logs.restore" "Restore the configured level"}}</button>
+        {{else if $page.CanStartDebug}}
+          <button name="action" value="debug">{{tr "admin.logs.debug" "Log debug details for 30 minutes"}}</button>
+        {{end}}
+      </form>
+    </section>
+
+    <form class="server-logs-filter" method="get" action="/admin/logs">
+      <label>{{tr "admin.logs.min_level" "Minimum level"}}
+        <select name="level">
+          <option value="">{{tr "admin.logs.all" "All"}}</option>
+          {{range $page.Levels}}<option value="{{.}}" {{if eq . $page.Filter.Level}}selected{{end}}>{{.}}</option>{{end}}
+        </select>
+      </label>
+      <label>{{tr "admin.logs.type" "Type"}}
+        <select name="type">
+          <option value="">{{tr "admin.logs.all" "All"}}</option>
+          {{range $page.Types}}<option value="{{.}}" {{if eq . $page.Filter.Type}}selected{{end}}>{{.}}</option>{{end}}
+        </select>
+      </label>
+      <label>{{tr "admin.text.profile" "Profile"}}
+        <select name="profile">
+          <option value="">{{tr "admin.logs.all" "All"}}</option>
+          {{range $page.Profiles}}<option value="{{.}}" {{if eq . $page.Filter.Profile}}selected{{end}}>{{.}}</option>{{end}}
+        </select>
+      </label>
+      <label>{{tr "admin.logs.text" "Text"}}
+        <input type="search" name="q" value="{{$page.Filter.Query}}" maxlength="200">
+      </label>
+      <label>{{tr "admin.logs.request_id" "Request ID"}}
+        <input name="request_id" value="{{$page.Filter.RequestID}}" maxlength="64" pattern="[0-9A-Za-z]*">
+      </label>
+      <button>{{tr "admin.text.apply" "Apply"}}</button>
+      <a href="/admin/logs">{{tr "admin.logs.clear" "Clear filters"}}</a>
+    </form>
+
+    <p>
+      {{trn "admin.logs.count" "Showing {{.Shown}} of {{.Matched}} matching lines, newest first."
+        "Shown" $page.Shown "Matched" $page.Matched}}
+      <a href="{{$page.DownloadURL}}" download>{{tr "admin.logs.download" "Download as JSON Lines"}}</a>
+    </p>
+
+    {{if $page.Rows}}
+      <div class="server-logs-table" tabindex="0" role="region" aria-labelledby="page-title">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">{{tr "admin.logs.time" "Time"}}</th>
+              <th scope="col">{{tr "admin.logs.level" "Level"}}</th>
+              <th scope="col">{{tr "admin.logs.type" "Type"}}</th>
+              <th scope="col">{{tr "admin.logs.component" "Component"}}</th>
+              <th scope="col">{{tr "admin.text.profile" "Profile"}}</th>
+              <th scope="col">{{tr "admin.logs.request_id" "Request ID"}}</th>
+              <th scope="col">{{tr "admin.logs.message" "Message"}}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {{range $page.Rows}}
+              <tr data-level="{{.Level}}">
+                <td class="server-logs-time">{{.Time}}</td>
+                <td>{{.Level}}</td>
+                <td>{{.Type}}</td>
+                <td>{{.Component}}</td>
+                <td>{{.Profile}}</td>
+                <td>{{if .RequestURL}}<a href="{{.RequestURL}}">{{.RequestID}}</a>{{end}}</td>
+                <td class="server-logs-message">
+                  <span>{{.Message}}</span>
+                  <details>
+                    <summary>{{tr "admin.logs.details" "Details"}}</summary>
+                    <code>{{.Raw}}</code>
+                  </details>
+                </td>
+              </tr>
+            {{end}}
+          </tbody>
+        </table>
+      </div>
+    {{else}}
+      <p>{{tr "admin.logs.empty" "No lines match these filters."}}</p>
+    {{end}}
+  </div>
+{{end}}

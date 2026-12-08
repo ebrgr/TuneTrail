@@ -16,7 +16,7 @@ func IsPage(path string) bool {
 		return false
 	}
 	// The ingestion health document shares the protected administration dispatcher.
-	if adminweb.SettingsTab(path) != "" || path == "/admin/health" || path == "/admin" || webassets.IsAccountPath(path) || path == "/admin/settings" || path == "/admin/redeem" || path == "/admin/sign-out" || path == webassets.LoginDestination {
+	if adminweb.SettingsTab(path) != "" || path == "/admin/health" || path == logsPath || path == "/admin" || webassets.IsAccountPath(path) || path == "/admin/settings" || path == "/admin/redeem" || path == "/admin/sign-out" || path == webassets.LoginDestination {
 		return true
 	}
 	p := strings.Split(strings.Trim(path, "/"), "/")
@@ -41,6 +41,10 @@ func IsAction(path string) bool {
 	p := strings.Split(strings.Trim(path, "/"), "/")
 	// Health mutations share the profile-authorized POST dispatcher.
 	if isHealthAction(path) {
+		return true
+	}
+	// ISSUE-294: the temporary log level is the only logs mutation.
+	if path == logsLevelPath {
 		return true
 	}
 	if path == "/admin/settings/enrichment/test/navidrome" || path == "/admin/settings/enrichment/test/musicbrainz" || path == "/admin/settings/enrichment/test/listenbrainz" {

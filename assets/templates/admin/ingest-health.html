@@ -38,6 +38,15 @@
     <a href="#health-relay"{{if .Health.Open}} data-tone="warning"{{end}}>
       {{icon "RefreshCw"}} <span>{{tr "admin.health.relay_pending" "Pending Outbox deliveries"}}: {{.Health.Open}}</span>
     </a>
+    {{- with .ServerLogs}}
+    <a href="/admin/logs?level=warn"{{if .Errors}} data-tone="error"{{else if .Warnings}} data-tone="warning"{{end}}
+      title="{{tr "admin.health.logs_note" "Counts only the lines still kept in memory."}}">
+      {{icon "ListChecks"}} <span>
+        {{- trn "admin.health.logs" "Server logs, last hour: {{.Errors}} errors, {{.Warnings}} warnings"
+          "Errors" .Errors "Warnings" .Warnings -}}
+      </span>
+    </a>
+    {{- end}}
   </nav>
   <nav class="admin-sections" aria-label="{{tr "admin.health.discard" "Discard"}}">
     <a href="#health-discard">{{tr "admin.health.discard" "Discard"}}</a>

@@ -4,6 +4,7 @@
     <head>
       {{$title := tr "ui.account" "Account"}}
       {{- if .Health}}{{$title = tr "admin.health.title" "Ingestion health"}}{{end}}
+      {{- if .Logs}}{{$title = tr "admin.logs.title" "Server logs"}}{{end}}
       {{if .SignOut}}{{$title = tr "admin.sign_out.title" "End this session in this browser"}}{{end}}
       {{if .Login}}{{$title = tr "ui.sign_in" "Sign in"}}{{end}}
       {{if .Problem}}{{$title = statusTitle .Status}}{{end}}
@@ -24,6 +25,7 @@
         <main id="admin-main" class="admin-main{{if or .Login .Redeem .SignOut .Problem}} admin-main-auth{{end}}">
           <h1 id="page-title">{{- if .SignOut}}{{tr "admin.sign_out.title" "End this session in this browser"}}
             {{- else if .Health}}{{tr "admin.health.title" "Ingestion health"}}
+            {{- else if .Logs}}{{tr "admin.logs.title" "Server logs"}}
             {{- else if .Login}}{{tr "ui.sign_in" "Sign in"}}
             {{- else if .Problem}}{{statusTitle .Status}}
             {{- else if and .Tab .Context}}{{.Profile.DisplayName}}
@@ -37,6 +39,8 @@
           {{if not .AccountPage}}{{template "admin/message" (msg "success" "form-notice" .Notice)}}{{end}}
           {{if .Health}}
             {{template "admin/ingest-health" .}}
+          {{else if .Logs}}
+            {{template "admin/logs" .}}
           {{else if .IssuedToken}}
             <p>{{tr "admin.account.copy_token" "Copy this token now. Give it and the username to the account owner."}}</p>
             <p><code>{{.IssuedToken}}</code></p>

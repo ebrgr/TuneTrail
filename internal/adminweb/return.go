@@ -72,6 +72,18 @@ func SafeReturn(raw string) string {
 		}
 		return ""
 	}
+	// ISSUE-294: keep the log filters across sign-in and language changes; the page validates the values.
+	if u.Path == "/admin/logs" {
+		for k, values := range q {
+			switch {
+			case len(values) != 1 || len(values[0]) > 800:
+				return ""
+			case k != "level" && k != "type" && k != "profile" && k != "q" && k != "request_id":
+				return ""
+			}
+		}
+		return u.String()
+	}
 	adminPage := u.Path == "/admin"
 	if !adminPage && u.Path != "/" {
 		p := strings.Split(strings.TrimPrefix(u.Path, "/"), "/")

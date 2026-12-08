@@ -56,7 +56,7 @@ func (h *Handler) canReturnToRead(r *http.Request, actor *models.User, u *url.UR
 		}
 		_, err = h.healthProfile(read, actor, profiles)
 		return err == nil
-	case "/admin/settings":
+	case "/admin/settings", logsPath:
 		return admin.AuthorizeAction(actor, admin.ManageServer, nil) == nil
 	}
 	if len(parts) > 1 && parts[1] == "manage" {

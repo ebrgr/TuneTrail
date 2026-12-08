@@ -7,6 +7,7 @@
   "admin/templates/head.html": "templates/shared/head.html",
   "admin/templates/ingest-health.html": "templates/admin/ingest-health.html",
   "admin/templates/media-metadata.html": "templates/admin/media-metadata.html",
+  "admin/templates/logs.html": "templates/admin/logs.html",
   "admin/templates/manage.html": "templates/admin/manage.html",
   "admin/templates/messages.html": "templates/admin/messages.html",
   "admin/templates/nav.html": "templates/shared/nav.html",
@@ -21,6 +22,7 @@
     "css/admin/account.css",
     "css/admin/cards.css",
     "css/admin/health.css",
+    "css/admin/logs.css",
     "css/admin/rules.css",
     "css/admin/settings.css",
     "css/admin/subsonic.css"

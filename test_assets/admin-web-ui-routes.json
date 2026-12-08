@@ -693,5 +693,35 @@
     "POST",
     "/second/manage/track/12/listens",
     false
+  ],
+  [
+    "GET",
+    "/admin/logs",
+    true
+  ],
+  [
+    "HEAD",
+    "/admin/logs",
+    true
+  ],
+  [
+    "POST",
+    "/admin/logs",
+    false
+  ],
+  [
+    "POST",
+    "/admin/logs/level",
+    true
+  ],
+  [
+    "GET",
+    "/admin/logs/level",
+    false
+  ],
+  [
+    "DELETE",
+    "/admin/logs",
+    false
   ]
 ]

@@ -71,6 +71,8 @@ func AccessNavigation(actor *models.User, own, visited *models.ListeningProfile,
 		nav.AccountLinks = append(nav.AccountLinks, *health)
 	}
 	if admin.AuthorizeAction(actor, admin.ManageServer, nil) == nil {
+		// ISSUE-294: server logs belong to the administration group.
+		nav.RootLinks = append(nav.RootLinks, NavLink{"/admin/logs", "nav.logs", "Logs", "ListChecks", section == "logs"})
 		settings := "/admin/settings"
 		if visited != nil {
 			settings += fmt.Sprintf("?profile=%d", visited.ID)
