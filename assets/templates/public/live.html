@@ -250,7 +250,7 @@
             {{end}}
           {{end}}
         </section>
-        <div class="home-listening-pattern">
+        <div class="home-listening-pattern{{if .Fingerprint}} has-fingerprint{{end}}">
         <section class="listening-hours">
           <h2 class="section-title">{{tr "ui.listening_hours" "Listening hours"}}</h2>
           {{if index .Errors "hours"}}
@@ -259,7 +259,7 @@
             {{template "partial/listening-hours" .Hours}}
           {{end}}
         </section>
-        {{template "partial/fingerprint" .Fingerprint}}
+        {{template "partial/home-fingerprint" .Fingerprint}}
         </div>
         {{if .MetadataDisabled}}
           {{template "partial/metadata-disabled" .}}

@@ -74,7 +74,7 @@ func (h *Pages) serveRewind(w http.ResponseWriter, r *http.Request, p LivePage) 
 			return
 		}
 		aggregates.NewArtists = stats.NewArtists
-		page.Fingerprint = buildListeningFingerprint(aggregates, tf)
+		page.Fingerprint = buildListeningFingerprint(aggregates, tf, now)
 	}
 	artistGroup, albumGroup, trackGroup := RewindGroup{Title: translated(p.Locale, "rewind.top_artist", "Top Artist")}, RewindGroup{Title: translated(p.Locale, "rewind.top_album", "Top Album")}, RewindGroup{Title: translated(p.Locale, "rewind.top_track", "Top Track")}
 	for _, entry := range stats.TopArtists {

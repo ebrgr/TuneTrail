@@ -1160,7 +1160,7 @@
   "fingerprint.repetition": "Repetition",
   "fingerprint.variation": "Variation",
   "fingerprint.concentration": "Concentration",
-  "fingerprint.consistency_help": "Days with plays ÷ calendar days in the interval. All time starts at the first dated play.",
+  "fingerprint.consistency_help": "Days with plays ÷ elapsed civil dates. Rolling periods exclude the initial partial date; calendar ranges stop today. All time starts at the first dated play. Hidden for one-day periods.",
   "fingerprint.discovery_help": "New linked artists ÷ distinct linked artists. First play in this profile’s entire history; undated earlier plays prevent discovery.",
   "fingerprint.repetition_help": "Plays beyond the first of each recording ÷ plays in this period.",
   "fingerprint.variation_help": "Chance that two independent choices from this period are different recordings: 1 − sum of squared recording shares.",

@@ -8,8 +8,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestListenHoursProfileAndDST checks repeated civil hours and the shared fingerprint clock.
-func TestListenHoursProfileAndDST(t *testing.T) {
+// TestFingerprintHoursProfileAndDST262 checks repeated civil hours and the shared fingerprint clock.
+func TestFingerprintHoursProfileAndDST262(t *testing.T) {
 	s := mergeFixture(t)
 	execSQL(t, s, `DELETE FROM listens`)
 	first := time.Date(2024, 11, 3, 5, 30, 0, 0, time.UTC).Unix()
@@ -18,26 +18,23 @@ func TestListenHoursProfileAndDST(t *testing.T) {
 	loc, err := time.LoadLocation("America/New_York")
 	require.NoError(t, err)
 	tf := db.Timeframe{From: time.Unix(first, 0), To: time.Unix(second, 0), Timezone: loc, Resolved: true}
-	hours, err := s.ListenHours(db.WithProfile(t.Context(), 1), tf)
-	require.NoError(t, err)
-	require.EqualValues(t, 2, hours[1])
 	fingerprint, err := s.GetListeningFingerprint(db.WithProfile(t.Context(), 1), tf, false)
 	require.NoError(t, err)
-	require.Equal(t, hours, fingerprint.Hours)
-	require.Equal(t, 1, fingerprint.ActiveDays)
-	hours, err = s.ListenHours(db.WithProfile(t.Context(), 2), tf)
+	require.EqualValues(t, 2, fingerprint.Hours[1])
+	require.Len(t, fingerprint.ActiveDates, 1)
+	beta, err := s.GetListeningFingerprint(db.WithProfile(t.Context(), 2), tf, false)
 	require.NoError(t, err)
-	require.EqualValues(t, 1, hours[1])
+	require.EqualValues(t, 1, beta.Hours[1])
 	tf.Timezone = time.UTC
-	hours, err = s.ListenHours(db.WithProfile(t.Context(), 1), tf)
+	fingerprint, err = s.GetListeningFingerprint(db.WithProfile(t.Context(), 1), tf, false)
 	require.NoError(t, err)
-	require.EqualValues(t, 1, hours[5])
-	require.EqualValues(t, 1, hours[6])
+	require.EqualValues(t, 1, fingerprint.Hours[5])
+	require.EqualValues(t, 1, fingerprint.Hours[6])
 	tf.To = time.Unix(first, 0)
-	hours, err = s.ListenHours(db.WithProfile(t.Context(), 1), tf)
+	fingerprint, err = s.GetListeningFingerprint(db.WithProfile(t.Context(), 1), tf, false)
 	require.NoError(t, err)
-	require.EqualValues(t, 1, hours[5])
-	require.Zero(t, hours[6])
-	_, err = s.ListenHours(t.Context(), tf)
+	require.EqualValues(t, 1, fingerprint.Hours[5])
+	require.Zero(t, fingerprint.Hours[6])
+	_, err = s.GetListeningFingerprint(t.Context(), tf, false)
 	require.Error(t, err)
 }

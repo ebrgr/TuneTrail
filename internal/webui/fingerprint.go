@@ -23,8 +23,8 @@ type ListeningFingerprint struct {
 	Plays    int64
 }
 
-// buildListeningFingerprint uses civil dates and unnormalized recording diversity, including tiny histories.
-func buildListeningFingerprint(a db.ListeningFingerprint, tf db.Timeframe) *ListeningFingerprint {
+// buildListeningFingerprint counts elapsed civil dates and only their activity, preserving the other period measures.
+func buildListeningFingerprint(a db.ListeningFingerprint, tf db.Timeframe, now time.Time) *ListeningFingerprint {
 	if a.Plays == 0 {
 		return nil
 	}
@@ -32,16 +32,31 @@ func buildListeningFingerprint(a db.ListeningFingerprint, tf db.Timeframe) *List
 	if loc == nil {
 		loc = time.UTC
 	}
-	from, to := db.StatisticsTimeRange(tf)
-	// All-time starts at the first dated event; calendar and rolling ranges keep their full denominator.
-	if tf.AllTime() && a.FirstDated > 0 {
-		from = time.Unix(a.FirstDated, 0)
+	from, to := db.TimeframeToTimeRangeAt(tf, now)
+	if to.After(now) {
+		to = now
 	}
-	start, end := db.CivilDayKey(from.In(loc)), db.CivilDayKey(to.In(loc))
+	start := db.CivilDayKey(db.DatedListenFrom(from).In(loc))
+	if tf.AllTime() && a.FirstDated > 0 {
+		start = db.CivilDayKey(time.Unix(a.FirstDated, 0).In(loc))
+	} else if tf.Period != db.PeriodAllTime && tf.Period != "" && tf.Year == 0 && tf.Month == 0 && tf.Week == 0 && tf.FromUnix == 0 {
+		// Rolling windows exclude the initial partial civil date; calendar and explicit ranges include their start.
+		start = maxCivilDate(start, db.CivilDayKey(from.In(loc)).AddDate(0, 0, 1))
+	}
+	end := db.CivilDayKey(to.In(loc))
 	days := (end.Unix()-start.Unix())/86400 + 1
+	if days <= 1 {
+		return nil
+	}
+	active := 0
+	for _, day := range a.ActiveDates {
+		if !day.Before(start) && !day.After(end) {
+			active++
+		}
+	}
 	percent := func(n, d float64) float32 { return float32(math.Max(0, math.Min(100, 100*n/d))) }
 	f := &ListeningFingerprint{Complete: true, Plays: a.Plays, Measures: []FingerprintMeasure{
-		{Key: "consistency", Value: percent(float64(a.ActiveDays), float64(days)), Available: true},
+		{Key: "consistency", Value: percent(float64(active), float64(days)), Available: true},
 		{Key: "discovery", Available: a.Artists > 0},
 		{Key: "repetition", Value: percent(float64(a.Plays-a.Recordings), float64(a.Plays)), Available: true},
 		{Key: "variation", Value: percent(1-a.RecordingSquares/float64(a.Plays)/float64(a.Plays), 1), Available: true},
@@ -64,4 +79,12 @@ func buildListeningFingerprint(a db.ListeningFingerprint, tf db.Timeframe) *List
 	}
 	f.Points = strings.Join(points, " ")
 	return f
+}
+
+// maxCivilDate preserves the dated-listen cutoff when a rolling start predates reliable history.
+func maxCivilDate(a, b time.Time) time.Time {
+	if a.After(b) {
+		return a
+	}
+	return b
 }

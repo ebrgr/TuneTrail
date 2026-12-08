@@ -191,6 +191,13 @@
   {{with .}}
     <section class="rewind-fingerprint" aria-labelledby="fingerprint-title">
       <h2 id="fingerprint-title">{{tr "fingerprint.title" "Listening fingerprint"}}</h2>
+      {{template "partial/fingerprint-chart" .}}
+      {{template "partial/fingerprint-values" .}}
+    </section>
+  {{end}}
+{{end}}
+
+{{define "partial/fingerprint-chart"}}
       <p>{{quantity "quantity.plays" .Plays}} · {{tr "fingerprint.note"
         "A snapshot of this period. Small samples can change substantially; higher is not better."}}</p>
       {{if .Complete}}
@@ -214,6 +221,9 @@
       {{else}}
         <p>{{tr "fingerprint.incomplete" "The radar needs linked artist credits. Available measures are shown below."}}</p>
       {{end}}
+{{end}}
+
+{{define "partial/fingerprint-values"}}
       <details class="graph-values fingerprint-details">
         <summary>{{tr "fingerprint.details" "Values and definitions"}}</summary>
         <table class="fingerprint-values">
@@ -231,7 +241,15 @@
             {{end}}
           </tbody>
         </table>
-      </details>
+      </details>{{end}}
+
+{{/* Home keeps the heading and disclosure outside the card, matching the listening clock. */}}
+{{define "partial/home-fingerprint"}}
+  {{with .}}
+    <section class="home-fingerprint" aria-labelledby="fingerprint-title">
+      <h2 id="fingerprint-title" class="section-title">{{tr "fingerprint.title" "Listening fingerprint"}}</h2>
+      <div class="card fingerprint-card">{{template "partial/fingerprint-chart" .}}</div>
+      {{template "partial/fingerprint-values" .}}
     </section>
   {{end}}
 {{end}}

@@ -69,10 +69,10 @@ func TestUndatedListens282(t *testing.T) {
 				total += day.Listens
 			}
 			require.EqualValues(t, 3, total)
-			hours, err := s.ListenHours(ctx, tf)
+			fingerprint, err := s.GetListeningFingerprint(ctx, tf, false)
 			require.NoError(t, err)
 			total = 0
-			for _, n := range hours {
+			for _, n := range fingerprint.Hours {
 				total += n
 			}
 			require.EqualValues(t, 3, total)

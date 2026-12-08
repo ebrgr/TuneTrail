@@ -56,7 +56,7 @@ func TestFingerprintUnknownCredits262(t *testing.T) {
 	require.NoError(t, err)
 	require.EqualValues(t, 2, a.Plays)
 	require.EqualValues(t, 1, a.Recordings)
-	require.Equal(t, 1, a.ActiveDays)
+	require.Len(t, a.ActiveDates, 1)
 	require.Zero(t, a.Artists)
 	require.Zero(t, a.ArtistCredits)
 	require.EqualValues(t, 2, a.Hours[0])

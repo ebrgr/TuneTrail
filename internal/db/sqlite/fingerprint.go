@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"fmt"
+	"sort"
 	"time"
 
 	"github.com/ebrgr/TuneTrail/internal/db"
@@ -79,6 +80,9 @@ func (s *Sqlite) GetListeningFingerprint(ctx context.Context, tf db.Timeframe, i
 	if err := rows.Err(); err != nil {
 		return result, fmt.Errorf("read listening fingerprint rows: %w", err)
 	}
-	result.ActiveDays = len(days)
+	for day := range days {
+		result.ActiveDates = append(result.ActiveDates, day)
+	}
+	sort.Slice(result.ActiveDates, func(i, j int) bool { return result.ActiveDates[i].Before(result.ActiveDates[j]) })
 	return result, nil
 }

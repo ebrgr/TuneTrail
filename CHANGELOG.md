@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- Home and Rewind show a listening fingerprint with five explained measures, a server-rendered radar and an accessible values table (ISSUE-262).
+- Home and Rewind show a server-rendered listening fingerprint with accessible values and elapsed-day consistency; Home cards align side by side, and one-day periods hide the fingerprint (ISSUE-262).
 
 ## [0.0.158] - 2026-12-08
 
