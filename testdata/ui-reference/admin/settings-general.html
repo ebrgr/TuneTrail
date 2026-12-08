@@ -9,17 +9,17 @@
       <link rel="icon" type="image/png" href="/web-assets/public/favicon-96x96.png?v=335a635bf556278f18614175f0090e71487e5ff3ef26be1d68c57e0e30449285">
       
       <link rel="stylesheet" href="/web-assets/themes.css?v=689a9f914ac843c4aff5f0a9bf28006b4329db7f66e964f13464957b648412c1">
-      <script src="/web-assets/theme.js?v=9fcaf5d915fffad2684e8dcb0e22b624450069d4bad100fb61724692ba5c5d1d"></script>
-      <link rel="stylesheet" href="/web-assets/ui.css?v=85f373e1c77939694c40f8f07cac049f49079a99bb4f381c2420aba3ecb21082">
+      <script src="/web-assets/theme.js?v=58d34e2247aece08da40d77f58c0568f9a67448e9e3feda25686db8af4a4052c"></script>
+      <link rel="stylesheet" href="/web-assets/ui.css?v=705449023a708ce5ce0e55a044a3ab71768c77cb0e0e01f677bbba4b41be19b3">
       <script defer src="/web-assets/theme-picker.js?v=367a52f916f122851f2fae80ff56f2c4144edd69eb62d8277e72ce7cf1d0e4c2"></script>
-      <link rel="stylesheet" href="/web-assets/admin.css?v=1c6db3b06eaf5be1bdc690f24995cb418cc4b9528081124e82195cc77a1e2c37">
+      <link rel="stylesheet" href="/web-assets/admin.css?v=b9ad7defa82416bac5e8f8547261799ff579908f8e5257e424fb0b4941ce645b">
       
       <link rel="stylesheet" href="/web-assets/media-dialog.css?v=65116a51f296648b7fa36e28b68972ddc72ffa82d643ebfe680a804e2caca669">
       <script defer src="/web-assets/admin.js?v=6e661b5ae7cad5e4ab5b0d67082849438a43c53d06acf1e19fa8263be609c4d6"></script>
       <script defer src="/web-assets/enhance.js?v=f1fa6eab3a7b1c753aae17941eb317575d91d92cf80f91b2fdc98010847728c6"></script>
       
       <script defer src="/web-assets/ui.js?v=ea8325bf79b4abd89126396760b6fa381531ad2c1a4d7e8284514ebdaa5b65a1"></script>
-      <script defer src="/web-assets/news.js?v=69c973a56714e5fc66b30ba2ce5893562cef0e2c6b7c1874aac794c42a6353ed"></script>
+      <script defer src="/web-assets/news.js?v=7e72842fec9daffa40c22b937da12be20ac1b22f3ec5efb53a233552b4d74d52"></script>
 
     </head>
     <body
@@ -138,7 +138,7 @@
   </nav>
   
   <dialog id="news-dialog" class="news-dialog" aria-labelledby="news-title"
-    data-news-current="0.10">
+    data-news-current="0.10" data-news-automatic="true">
     <form method="dialog" class="news-header">
       <h2 id="news-title" tabindex="-1" autofocus>What&#39;s new · TuneTrail 0.10</h2>
       <button type="submit" aria-label="Close dialog">×</button>
@@ -589,6 +589,7 @@
                   
                   
                     <section class="server-setting">
+                      
                       <label for="setting-KOITO_LOG_LEVEL">Log level</label>
                       
                         <select
@@ -610,6 +611,7 @@
                             <option value="fatal">fatal</option>
                           
                         </select>
+                      
                       
                       <p id="hint-KOITO_LOG_LEVEL">Controls the detail written to the application log.</p>
                       
@@ -650,6 +652,60 @@
                             <div>
                               <dt>Running</dt>
                               <dd>Not set</dd>
+                            </div>
+                          </dl>
+                        </details>
+                      
+                    </section>
+
+                    <section class="server-setting">
+                      
+                        <label class="server-setting-checkbox" for="setting-TUNETRAIL_SHOW_NEWS">
+                          <input type="checkbox" id="setting-TUNETRAIL_SHOW_NEWS" name="TUNETRAIL_SHOW_NEWS" value="true"
+                            checked 
+                            aria-describedby="hint-TUNETRAIL_SHOW_NEWS">
+                          Open release notes automatically
+                        </label>
+                      
+                      <p id="hint-TUNETRAIL_SHOW_NEWS">Show new release notes after an update. About TuneTrail remains available when disabled. Restart to apply.</p>
+                      
+                      
+                      
+                        
+                        <p class="server-setting-origin">
+                          
+                            <span class="origin-label">Origin</span>
+                            <span class="origin-tag">Default</span>
+                          
+                          
+                          
+                        </p>
+                      
+                      
+                        <details class="server-setting-details">
+                          <summary>Saved, effective and running values</summary>
+                          <dl class="server-setting-state">
+                            <div>
+                              <dt>conf.toml key</dt>
+                              <dd><code>interface.show_news</code></dd>
+                            </div>
+                            <div>
+                              <dt>Saved</dt>
+                              <dd>
+                                true
+                                <small>(Default)</small>
+                              </dd>
+                            </div>
+                            <div>
+                              <dt>Effective after restart</dt>
+                              <dd>
+                                true
+                                <small>(Default)</small>
+                              </dd>
+                            </div>
+                            <div>
+                              <dt>Running</dt>
+                              <dd>true</dd>
                             </div>
                           </dl>
                         </details>

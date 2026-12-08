@@ -83,6 +83,9 @@ The supported schema is version 1. The repository also provides a fictional `dep
 ```toml
 schema_version = 1
 
+[interface]
+show_news = true
+
 [logging]
 level = "info"
 
@@ -225,6 +228,13 @@ If the environment variable is defined without **and** with the suffix at the sa
 
 - Default: `yuu`
 - Description: The lowercase name of the default theme to be used by the client. Overridden if a user picks a theme in the theme switcher.
+
+##### TUNETRAIL_SHOW_NEWS
+
+- Default: `true`
+- TOML: `[interface] show_news = true`
+- Description: Automatically opens new release notes after an update for every visitor. Change this in **Server configuration → General**, beside the log level. Restart the server to apply a change; saving does not change the running process. An environment override locks the checkbox and shows its origin. The TOML key is written only when changed in the panel.
+- When disabled, no automatic request or popup occurs. Each visiting browser records the current version, so enabling the option again does not replay old updates. **About TuneTrail** always opens the release notes manually. The first visit remains silent, and the browser remembers viewed versions locally.
 
 ##### TUNETRAIL_LOGIN_GATE (removed)
 

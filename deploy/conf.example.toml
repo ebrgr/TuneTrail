@@ -2,6 +2,10 @@
 # All values here are fictional examples. Environment variables take precedence.
 schema_version = 1
 
+# Restart after changing automatic release-note opening.
+[interface]
+show_news = true
+
 [logging]
 level = "info"
 

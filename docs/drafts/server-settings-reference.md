@@ -273,8 +273,7 @@ The MusicBrainz provider uses the connection configured in the MusicBrainz card
 
 ## General and log (card: general)
 
-One-line explanation: basic server behavior; today the card holds only the log
-verbosity level (`internal/adminui/settings.go:95`).
+One-line explanation: basic server behavior: log verbosity and automatic release-note opening.
 
 ### `logging.level` — Log level
 
@@ -286,6 +285,16 @@ verbosity level (`internal/adminui/settings.go:95`).
 - **Precedence:** environment > `_FILE` > TOML > default (`internal/cfg/env_alias.go:8-15`).
 - **Secret:** no.
 - **Description:** controls the detail written to the application log (`internal/adminui/settings.go:95`).
+
+### `interface.show_news` — Open release notes automatically
+
+- **Environment variable:** `TUNETRAIL_SHOW_NEWS` (also `_FILE`).
+- **Type:** boolean, shown as a checkbox beside the log level.
+- **Default:** `true`.
+- **Restart needed:** yes; saving does not change the running process.
+- **Precedence:** environment > `_FILE` > TOML > default. Overrides lock the checkbox.
+- **Persistence:** written to `conf.toml` only when the value changes.
+- **Effect:** disabled servers skip automatic requests and popups and advance each visiting browser's seen-version marker. About TuneTrail still opens the notes manually.
 
 ## Time (card: time)
 

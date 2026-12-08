@@ -86,6 +86,8 @@
     const box = dialog.getBoundingClientRect();
     if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) dialog.close();
   });
+  // Disabled servers advance the browser baseline without a fetch; About remains manual above.
+  if (dialog.dataset.newsAutomatic === 'false') { remember(); return; }
   let seen;
   try { seen = localStorage.getItem(key); } catch { return; }
   if (!seen) { remember(); return; }

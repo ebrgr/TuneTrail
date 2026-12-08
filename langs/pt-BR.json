@@ -1,4 +1,6 @@
 {
+  "admin.setting.TUNETRAIL_SHOW_NEWS.label": "Abrir novidades automaticamente",
+  "admin.setting.TUNETRAIL_SHOW_NEWS.description": "Mostra as novidades após uma atualização. Sobre o TuneTrail continua disponível quando desativado. É necessário reiniciar o servidor para aplicar.",
   "ui.news_project": "Projeto no GitHub",
   "ui.news_close": "Fechar",
   "ui.whats_new": "Novidades",

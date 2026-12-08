@@ -1,4 +1,6 @@
 {
+  "admin.setting.TUNETRAIL_SHOW_NEWS.label": "Open release notes automatically",
+  "admin.setting.TUNETRAIL_SHOW_NEWS.description": "Show new release notes after an update. About TuneTrail remains available when disabled. Restart to apply.",
   "ui.news_project": "Project on GitHub",
   "ui.news_close": "Close",
   "ui.whats_new": "What's new",

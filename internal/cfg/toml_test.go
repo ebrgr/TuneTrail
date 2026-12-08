@@ -283,9 +283,11 @@ func TestRelayTOMLSettings(t *testing.T) {
 }
 
 // TestEveryManagedSettingHasATOMLKey keeps the page, the TOML reader and the editor in agreement:
-// each managed setting has exactly one conf.toml key, and each key is read back as that setting (ISSUE-127).
+// Each managed setting, including interface.show_news, must round-trip through its TOML key.
 func TestEveryManagedSettingHasATOMLKey(t *testing.T) {
 	doc, err := decodeTOML([]byte(`schema_version = 1
+[interface]
+show_news = true
 [logging]
 level = "debug"
 [musicbrainz]

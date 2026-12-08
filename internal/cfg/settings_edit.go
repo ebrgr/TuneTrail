@@ -36,6 +36,7 @@ func ManagedSettingNames() []string {
 }
 
 var settingFields = map[string]settingField{
+	SHOW_NEWS_ENV: {"interface", "show_news", "bool"},
 	"TUNETRAIL_ENRICHMENT_LISTENBRAINZ_PER_MINUTE": {"enrichment", "listenbrainz_per_minute", "int"},
 	"TUNETRAIL_ENRICHMENT_MUSICBRAINZ_PER_MINUTE":  {"enrichment", "musicbrainz_per_minute", "int"},
 	"TUNETRAIL_ENRICHMENT_NAVIDROME_PER_MINUTE":    {"enrichment", "navidrome_per_minute", "int"},
@@ -67,7 +68,7 @@ var settingFields = map[string]settingField{
 	RelayAllowPrivateKey:          {"relay", "allow_private_network", "bool"},
 	FORCE_TZ:                      {"time", "force_tz", "string"},
 }
-var settingSections = []string{"logging", "musicbrainz", "images", "subsonic", "time", "relay", "enrichment"}
+var settingSections = []string{"logging", "interface", "musicbrainz", "images", "subsonic", "time", "relay", "enrichment"}
 
 type byteEdit struct {
 	start, end int

@@ -160,6 +160,14 @@
 
 {{define "admin/settings-field"}}
                     <section class="server-setting">
+                      {{if eq .Kind "checkbox"}}
+                        <label class="server-setting-checkbox" for="setting-{{.Name}}">
+                          <input type="checkbox" id="setting-{{.Name}}" name="{{.Name}}" value="true"
+                            {{if eq .Value "true"}}checked{{end}} {{if .Overridden}}disabled{{end}}
+                            aria-describedby="hint-{{.Name}}{{if .Overridden}} override-{{.Name}}{{end}}">
+                          {{.Label}}
+                        </label>
+                      {{else}}
                       <label for="setting-{{.Name}}">{{.Label}}</label>
                       {{if .Options}}
                         <select
@@ -182,6 +190,7 @@
                           maxlength="4096"
                           aria-describedby="hint-{{.Name}}{{if .Overridden}} override-{{.Name}}{{end}}"
                         >
+                      {{end}}
                       {{end}}
                       <p id="hint-{{.Name}}">{{.Description}}</p>
                       {{if and (eq .Name "KOITO_SUBSONIC_PARAMS") (not .Overridden)}}

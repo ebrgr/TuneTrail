@@ -66,3 +66,20 @@ test('legacy nav-layout is inert without deleting browser storage', () => {
  assert.equal(current.root.dataset.navLayout,undefined);
  assert.equal(current.values.get('nav-layout'),'overlay');
 });
+
+// All bundled palettes derive their tone from bg; names are never classified by a maintained list.
+test('palette luminance drives tone on startup, live theme changes and custom colors', () => {
+  const current = startup();
+  for (const [name, colors] of Object.entries(palettes)) {
+    current.api.apply(name);
+    const rgb = colors.bg.slice(1).match(/../g).slice(0, 3).map(hex => parseInt(hex, 16) / 255);
+    const linear = rgb.map(value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
+    const luminance = 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
+    assert.equal(current.root.dataset.themeTone, luminance > 0.179 ? 'light' : 'dark', name);
+  }
+  assert.equal(startup({theme:'pearl'}).root.dataset.themeTone,'light');
+  current.api.apply('custom', {...palettes.yuu, bg:'#fff'});
+  assert.equal(current.root.dataset.themeTone, 'light');
+  current.api.apply('custom', {...palettes.yuu, bg:'#000000ff'});
+  assert.equal(current.root.dataset.themeTone, 'dark');
+});

@@ -30,6 +30,9 @@ type Document struct {
 }
 
 type tomlDocument struct {
+	Interface struct {
+		ShowNews *bool `toml:"show_news"`
+	} `toml:"interface"`
 	Version *int `toml:"schema_version"`
 	Logging struct {
 		Level *string `toml:"level"`
@@ -77,6 +80,7 @@ type tomlDocument struct {
 }
 
 var managedDefaults = map[string]string{
+	SHOW_NEWS_ENV: "true",
 	"TUNETRAIL_ENRICHMENT_LISTENBRAINZ_PER_MINUTE": "60",
 	"TUNETRAIL_ENRICHMENT_MUSICBRAINZ_PER_MINUTE":  "60",
 	"TUNETRAIL_ENRICHMENT_NAVIDROME_PER_MINUTE":    "60",
@@ -232,6 +236,8 @@ func documentValues(d *tomlDocument) map[string]string {
 	if d.Enrichment.ListenbrainzTimeout != nil {
 		out["TUNETRAIL_ENRICHMENT_LISTENBRAINZ_TIMEOUT"] = strconv.Itoa(*d.Enrichment.ListenbrainzTimeout)
 	}
+	// The optional pointer distinguishes an absent key from an explicit false.
+	putBool(SHOW_NEWS_ENV, d.Interface.ShowNews)
 	putString(LOG_LEVEL_ENV, d.Logging.Level)
 	putString(MUSICBRAINZ_URL_ENV, d.MusicBrainz.URL)
 	if d.MusicBrainz.RateLimit != nil {
@@ -337,7 +343,7 @@ func validateManaged(v map[string]string) error {
 	if strings.EqualFold(u.Hostname(), "musicbrainz.org") && (port == "" || (u.Scheme == "https" && port == "443") || (u.Scheme == "http" && port == "80")) && rate != 1 {
 		return fmt.Errorf("official MusicBrainz requires rate_limit 1")
 	}
-	for _, key := range []string{DISABLE_MUSICBRAINZ_ENV, DISABLE_DEEZER_ENV, DISABLE_COVER_ART_ARCHIVE_ENV, RelayAllowHTTPKey, RelayAllowPrivateKey} {
+	for _, key := range []string{SHOW_NEWS_ENV, DISABLE_MUSICBRAINZ_ENV, DISABLE_DEEZER_ENV, DISABLE_COVER_ART_ARCHIVE_ENV, RelayAllowHTTPKey, RelayAllowPrivateKey} {
 		if v[key] != "true" && v[key] != "false" {
 			return fmt.Errorf("%s must be true or false", key)
 		}

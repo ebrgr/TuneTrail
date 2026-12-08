@@ -21,13 +21,13 @@ function element(tagName) {
     set innerHTML(_) { throw Error('Raw HTML forbidden'); },
   };
 }
-function visit(seen, { blocked = false, otherModal = false, respond, data = payload } = {}) {
+function visit(seen, { blocked = false, otherModal = false, automatic = true, respond, data = payload } = {}) {
   const listeners = {};
   const entries = element('div'), empty = element('p'), limit = element('p');
   let marker = seen;
   const calls = [], navigation = [];
   const dialog = {
-    dataset: { newsCurrent: '0.0.144' }, open: false,
+    dataset: { newsCurrent: '0.0.144', newsAutomatic: String(automatic) }, open: false,
     querySelector: selector => ({ '[data-news-entries]': entries, '[data-news-empty]': empty, '[data-news-limit]': limit })[selector],
     addEventListener: (type, fn) => { listeners[type] = fn; },
     showModal() { this.open = true; },
@@ -180,4 +180,17 @@ test('second About click while fetching is consumed without navigation or anothe
   await settle();
   assert.equal(page.dialog.open, true);
   assert.equal(page.entries.textContent, payload.Entries.map(entry => entry.Text).join(''));
+});
+
+// Disabled servers must advance the baseline without fetching, but keep About usable.
+test('server switch disables automatic work and prevents replay after re-enabling', async () => {
+  const disabled = visit('0.142', { automatic: false });
+  await settle();
+  assert.equal(disabled.calls.length, 0);
+  assert.equal(disabled.dialog.open, false);
+  assert.equal(disabled.marker(), '0.0.144');
+  assert.equal(visit(disabled.marker()).calls.length, 0);
+  await disabled.reopen();
+  assert.equal(disabled.dialog.open, true);
+  assert.equal(disabled.calls.length, 1);
 });

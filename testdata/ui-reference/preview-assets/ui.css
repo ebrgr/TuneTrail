@@ -1300,12 +1300,13 @@ dialog h2 {
   }
   .news-header button, .news-footer button { min-width:44px; min-height:44px; }
   .news-content { padding:0 var(--space-4); overflow:auto; overflow-wrap:anywhere; }
-  /* The original Markdown keeps a fixed, high-contrast reading surface in every theme. */
+  /* The central theme controller derives light/dark from the palette background. */
   .news-changelog {
-    margin:0; padding:var(--space-4); background:#000; color:#f5f5f5;
+    margin:0; padding:var(--space-4); background:#000; color:#f5f5f5; border:1px solid #333;
     white-space:pre-wrap; overflow-wrap:anywhere; font-size:14px; line-height:1.6;
     font-family:ui-monospace,SFMono-Regular,Consolas,monospace;
   }
+  [data-theme-tone="light"] .news-changelog { background:#fff; color:#161616; border-color:#d1d5db; }
   .news-dialog .news-footer {
     margin:0; text-align:left; font-size:14px; justify-content:space-between;
     flex-wrap:wrap; border-top:1px solid var(--color-bg-tertiary);

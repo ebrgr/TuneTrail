@@ -93,6 +93,8 @@ var settingsFields = []settingSpec{
 	{cfg.RelayAllowHTTPKey, "Allow relay over HTTP", "Lets every profile send its relay over unencrypted HTTP. Restart to apply.", "bool", "network"},
 	{cfg.RelayAllowPrivateKey, "Allow relay on private networks", "Lets every profile owner use a relay on this server or the local network, through GET /validate-token and POST /submit-listens. Cloud metadata addresses stay blocked. Restart to apply.", "bool", "network"},
 	{cfg.LOG_LEVEL_ENV, "Log level", "Controls the detail written to the application log.", "level", "general"},
+	// This ordinary managed boolean deliberately requires a restart.
+	{cfg.SHOW_NEWS_ENV, "Open release notes automatically", "Show new release notes after an update. About TuneTrail remains available when disabled. Restart to apply.", "checkbox", "general"},
 	{cfg.MUSICBRAINZ_URL_ENV, "MusicBrainz URL", "Base URL of the MusicBrainz server.", "text", "musicbrainz"},
 	{cfg.MUSICBRAINZ_RATE_LIMIT_ENV, "MusicBrainz rate limit", "Requests per second; the official server requires 1.", "number", "musicbrainz"},
 	{cfg.DISABLE_MUSICBRAINZ_ENV, "Disable MusicBrainz", "Disables all uses of MusicBrainz.", "bool", "musicbrainz"},
@@ -390,6 +392,9 @@ func (h *Handler) settingsAction(w http.ResponseWriter, r *http.Request, id admi
 				return
 			}
 			draft[spec.Name] = current.Effective[spec.Name]
+		} else if spec.Kind == "checkbox" && !present {
+			// Native unchecked checkboxes omit their value; preserve no-script form submission.
+			draft[spec.Name] = "false"
 		} else if !present || len(values) != 1 {
 			h.fail(w, db.ErrInvalidInput)
 			return

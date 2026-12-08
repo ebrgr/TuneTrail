@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/ebrgr/TuneTrail/internal/cfg"
 	"github.com/ebrgr/TuneTrail/internal/models"
 )
 
@@ -106,3 +107,6 @@ func (n Nav) DefaultPeriods() []NavPeriod {
 	}
 	return links
 }
+
+// AutomaticNews shares the server startup switch with every visitor, including administration.
+func (n Nav) AutomaticNews() bool { return cfg.ShowNews() }

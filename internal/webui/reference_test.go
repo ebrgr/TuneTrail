@@ -49,7 +49,8 @@ func (s referenceStore) GetInterest(ctx context.Context, o db.GetInterestOpts) (
 type referenceSettings struct{}
 
 func (referenceSettings) Read(context.Context) (cfg.SettingsSnapshot, error) {
-	values := map[string]string{"TUNETRAIL_ENRICHMENT_ENABLED": "true", "TUNETRAIL_ENRICHMENT_HISTORY_ENABLED": "true"}
+	// The presentation fixture includes the enabled default without reading operational settings.
+	values := map[string]string{cfg.SHOW_NEWS_ENV: "true", "TUNETRAIL_ENRICHMENT_ENABLED": "true", "TUNETRAIL_ENRICHMENT_HISTORY_ENABLED": "true"}
 	for _, source := range []string{"NAVIDROME", "MUSICBRAINZ", "LISTENBRAINZ"} {
 		prefix := "TUNETRAIL_ENRICHMENT_" + source
 		values[prefix+"_ENABLED"] = "true"

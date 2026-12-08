@@ -198,3 +198,10 @@ func RelayNetworkPolicy() (allowHTTP, allowPrivate bool) {
 	}
 	return globalConfig.relayHTTP, globalConfig.relayPrivate
 }
+
+// ShowNews returns the startup-only switch; isolated previews keep the enabled default.
+func ShowNews() bool {
+	lock.RLock()
+	defer lock.RUnlock()
+	return globalConfig == nil || globalConfig.showNews
+}

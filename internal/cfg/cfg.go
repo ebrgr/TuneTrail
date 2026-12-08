@@ -24,6 +24,7 @@ const (
 	LISTEN_PORT_ENV                = "KOITO_LISTEN_PORT"
 	ENABLE_STRUCTURED_LOGGING_ENV  = "KOITO_ENABLE_STRUCTURED_LOGGING"
 	LOG_LEVEL_ENV                  = "KOITO_LOG_LEVEL"
+	SHOW_NEWS_ENV                  = "TUNETRAIL_SHOW_NEWS"
 	MUSICBRAINZ_URL_ENV            = "KOITO_MUSICBRAINZ_URL"
 	MUSICBRAINZ_RATE_LIMIT_ENV     = "KOITO_MUSICBRAINZ_RATE_LIMIT"
 	CONFIG_DIR_ENV                 = "KOITO_CONFIG_DIR"
@@ -64,6 +65,7 @@ type config struct {
 	defaultPw              string
 	defaultUsername        string
 	defaultTheme           string
+	showNews               bool
 	disableDeezer          bool
 	disableCAA             bool
 	disableMusicBrainz     bool
@@ -274,6 +276,15 @@ func loadConfig(getenv func(string) string, version string) (*config, error) {
 	}
 
 	cfg.defaultTheme = getenv(DEFAULT_THEME_ENV)
+	// Automatic release notes are a startup setting; saving TOML does not hot-reload it.
+	showNews := getenv(SHOW_NEWS_ENV)
+	if showNews == "" {
+		showNews = managedDefaults[SHOW_NEWS_ENV]
+	}
+	if showNews != "true" && showNews != "false" {
+		return nil, fmt.Errorf("%s must be true or false", SHOW_NEWS_ENV)
+	}
+	cfg.showNews = showNews == "true"
 
 	cfg.configDir = getenv(CONFIG_DIR_ENV)
 	if cfg.configDir == "" {

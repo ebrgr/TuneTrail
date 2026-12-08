@@ -220,7 +220,7 @@
 {{/* ISSUE-289: the shared shell contains no release text; news.js fetches it only when opening. */}}
 {{define "partial/news"}}
   <dialog id="news-dialog" class="news-dialog" aria-labelledby="news-title"
-    data-news-current="{{.Version}}">
+    data-news-current="{{.Version}}" data-news-automatic="{{.AutomaticNews}}">
     <form method="dialog" class="news-header">
       <h2 id="news-title" tabindex="-1" autofocus>{{tr "ui.whats_new" "What's new"}} · TuneTrail {{.Version}}</h2>
       <button type="submit" aria-label="{{tr "ui.close_dialog" "Close dialog"}}">×</button>

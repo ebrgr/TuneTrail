@@ -695,6 +695,11 @@ html[data-theme="pearl"] .metadata-review-dialog { color-scheme:light; }
 .admin-main .settings-card .message + .server-setting { border-top:0; padding-top:0; }
 .admin-main .settings-card .server-setting input,
 .admin-main .settings-card .server-setting select { width:100%; max-width:none; min-height:44px; }
+/* Native boolean controls keep their label as a full-height touch target. */
+.admin-main .server-setting-checkbox { display:flex; align-items:center; gap:var(--space-3); min-height:44px; }
+.admin-main .settings-card .server-setting input[type="checkbox"] {
+  width:20px; height:20px; min-height:20px; flex-shrink:0; accent-color:var(--color-primary);
+}
 /* A field set by the environment cannot be edited: dashed edge, dimmed control, and the Locked tag. */
 .admin-main .server-setting:has(> .server-setting-override) { border-left:3px dashed var(--color-bg-tertiary); padding-left:var(--space-3); }
 .admin-main .server-setting:has(> .server-setting-override) :is(input,select) { opacity:.6; cursor:not-allowed; }

@@ -10,6 +10,17 @@
   const write = (key, value) => { try { value === null ? localStorage.removeItem(key) : localStorage.setItem(key, value); return true; } catch { return false; } };
   const cssName = key => '--color-' + key.replace(/[A-Z]/g, c => '-' + c.toLowerCase());
   const valid = palette => palette && typeof palette === 'object' && !Array.isArray(palette) && Object.keys(palette).length === keys.length && keys.every(key => typeof palette[key] === 'string' && /^(#[0-9a-f]{3}|#[0-9a-f]{6}|#[0-9a-f]{8})$/i.test(palette[key]));
+  // Classify the actual palette background centrally, including custom palettes and new themes.
+  function themeTone(background) {
+    let hex = background.replace('#', '');
+    if (hex.length === 3) hex = [...hex].map(c => c + c).join('');
+    const linear = offset => {
+      const value = parseInt(hex.slice(offset, offset + 2), 16) / 255;
+      return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+    };
+    const luminance = 0.2126 * linear(0) + 0.7152 * linear(2) + 0.0722 * linear(4);
+    return luminance > 0.179 ? 'light' : 'dark';
+  }
   let custom = null;
   function apply(name, palette, persist = true) {
     if (name === 'custom' && !valid(palette)) return false;
@@ -18,10 +29,12 @@
     root.style.removeProperty('background-color');
     root.dataset.theme = name;
     if (name === 'custom') { keys.forEach(key => root.style.setProperty(cssName(key), palette[key])); custom = palette; }
+    const background = getComputedStyle(root).getPropertyValue('--color-bg').trim();
+    root.dataset.themeTone = themeTone(background);
     if (persist) {
       write('theme', name);
       if (name === 'custom') write('custom-theme', JSON.stringify(palette));
-      write('bgcolor', getComputedStyle(root).getPropertyValue('--color-bg').trim());
+      write('bgcolor', background);
     }
     document.dispatchEvent(new CustomEvent('tunetrail-theme-change')); // ISSUE-111
     return true;
