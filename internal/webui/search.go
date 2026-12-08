@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"html/template"
-	"log"
 	"net/http"
 	"net/url"
 	"strings"
@@ -12,6 +11,7 @@ import (
 
 	"github.com/ebrgr/TuneTrail/internal/adminweb"
 	"github.com/ebrgr/TuneTrail/internal/listening"
+	"github.com/ebrgr/TuneTrail/internal/logger"
 )
 
 func (h *Pages) search(ctx context.Context, slug, q string) ([]Item, error) {
@@ -115,7 +115,7 @@ func (h *Pages) serveSearchFragment(w http.ResponseWriter, r *http.Request, p Li
 		}
 	}
 	if err != nil {
-		log.Printf("HTML search fragment failed: %v", err)
+		logger.FromContext(r.Context()).Err(err).Msg("HTML search fragment failed")
 		http.Error(w, "Unable to search", http.StatusInternalServerError)
 		return
 	}

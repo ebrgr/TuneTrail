@@ -85,9 +85,12 @@ def run(binary, root, mode, legacy_env=False):
                 assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
                 assert conn.execute("SELECT max(version_id) FROM goose_db_version WHERE is_applied=1").fetchone() == (LATEST_SCHEMA_VERSION,)
             log.flush()
-            warned = "is deprecated; rename it to TUNETRAIL_CONFIG_DIR" in (directory / "server.log").read_text(errors="ignore")
+            log_text = (directory / "server.log").read_text(errors="ignore")
+            warned = "is deprecated; rename it to TUNETRAIL_CONFIG_DIR" in log_text
             # Deprecated names must warn; current names must not.
             assert warned == legacy_env, f"deprecation warning present={warned}, legacy_env={legacy_env}"
+            # This journey drives the binary directly, so it scans its own log (ISSUE-112).
+            assert "validation-password" not in log_text, "default password leaked into the server log"
             print(f"PASS {mode}: {expected} mode, routing and SQLite v5, {prefix}* names", flush=True)
         finally:
             if process.poll() is None:

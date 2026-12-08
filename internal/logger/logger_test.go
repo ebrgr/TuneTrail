@@ -5,6 +5,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"log"
+	"os"
 	"testing"
 
 	"github.com/ebrgr/TuneTrail/internal/cfg"
@@ -121,5 +123,56 @@ func TestWithProfileAddsSlug(t *testing.T) {
 	got := lines(t, &buf)
 	if len(got) != 1 || field(t, got[0], "profile") != "alice" {
 		t.Fatalf("expected one line with profile=alice, got %v", got)
+	}
+}
+
+// TestRedirectStdLogRoutesThroughLogger proves lines written through the
+// standard library log (goose migrations, net/http errors) come out of the
+// configured logger with the common fields and the origin component: ordinary
+// lines at info, net/http server messages at warn, panics at error.
+func TestRedirectStdLogRoutesThroughLogger(t *testing.T) {
+	var buf bytes.Buffer
+	*Get() = Get().Output(&buf)
+	RedirectStdLog()
+	defer func() {
+		log.SetFlags(log.LstdFlags)
+		log.SetOutput(os.Stderr)
+	}()
+
+	log.Printf("goose OK fixture")
+	log.Printf("http: Accept error: accept tcp 127.0.0.1:4110: use of closed network connection")
+	log.Printf("http: panic serving fixture")
+
+	got := lines(t, &buf)
+	if len(got) != 3 {
+		t.Fatalf("expected three lines, got %v", got)
+	}
+	wantLevels := []string{"info", "warn", "error"}
+	wantTypes := []string{"app", "app", "error"}
+	for i, m := range got {
+		if m["level"] != wantLevels[i] {
+			t.Errorf("line %d level = %v, want %s", i, m["level"], wantLevels[i])
+		}
+		if field(t, m, "type") != wantTypes[i] {
+			t.Errorf("line %d type = %v, want %s", i, m["type"], wantTypes[i])
+		}
+		if field(t, m, "component") != "internal/logger" {
+			t.Errorf("line %d component = %v, want internal/logger (the test origin)", i, m["component"])
+		}
+	}
+}
+
+// TestComponentFromExternalFunctions proves third-party function names keep a
+// short import path instead of stopping at the domain's dot.
+func TestComponentFromExternalFunctions(t *testing.T) {
+	for fn, want := range map[string]string{
+		"github.com/pressly/goose/v3.(*Migrator).up":         "goose/v3",
+		"github.com/pressly/goose/v3.X":                      "goose/v3",
+		"net/http.(*Server).logf":                            "net/http",
+		"github.com/ebrgr/TuneTrail/engine/handlers.Handler": "engine/handlers",
+	} {
+		if got := componentFrom(fn); got != want {
+			t.Errorf("componentFrom(%q) = %q, want %q", fn, got, want)
+		}
 	}
 }

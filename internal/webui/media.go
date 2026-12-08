@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -14,6 +13,7 @@ import (
 	"github.com/ebrgr/TuneTrail/imagecache"
 	"github.com/ebrgr/TuneTrail/internal/db"
 	"github.com/ebrgr/TuneTrail/internal/listening"
+	"github.com/ebrgr/TuneTrail/internal/logger"
 	"github.com/ebrgr/TuneTrail/internal/models"
 	"github.com/ebrgr/TuneTrail/internal/webquery"
 	"github.com/google/uuid"
@@ -26,19 +26,19 @@ func isMediaKind(kind string) bool { return kind == "artist" || kind == "album" 
 // serveMedia retains the public route while an authenticated administrator may render its empty state.
 func (h *Pages) serveMedia(w http.ResponseWriter, r *http.Request, p LivePage, parts []string) {
 	if len(parts) != 3 {
-		h.fail(w, p, 404)
+		h.fail(w, r, p, 404)
 		return
 	}
 	id, err := strconv.ParseInt(parts[2], 10, 32)
 	if err != nil || id <= 0 {
-		h.fail(w, p, 400)
+		h.fail(w, r, p, 400)
 		return
 	}
 	// These pages have all-time statistics. Do not imply that query filters
 	// control their header or replace the entity selected by the route.
 	for key, values := range r.URL.Query() {
 		if len(values) != 1 || key != "tz" && !(key == "period" && values[0] == "all_time") {
-			h.fail(w, p, 400)
+			h.fail(w, r, p, 400)
 			return
 		}
 	}
@@ -52,8 +52,8 @@ func (h *Pages) serveMedia(w http.ResponseWriter, r *http.Request, p LivePage, p
 		if errors.Is(err, db.ErrNotFound) {
 			status = 404
 		}
-		log.Printf("HTML media %s/%d failed: %v", parts[1], id, err)
-		h.fail(w, p, status)
+		logger.FromContext(r.Context()).Err(err).Msgf("HTML media %s/%d failed", parts[1], id)
+		h.fail(w, r, p, status)
 		return
 	}
 	// Selected listens return to the media page, preserving its effective display zone.
@@ -63,7 +63,7 @@ func (h *Pages) serveMedia(w http.ResponseWriter, r *http.Request, p LivePage, p
 	returnURL.RawQuery = returnQuery.Encode()
 	p.CurrentURL = returnURL.RequestURI()
 	p.Title = p.Media.Title
-	h.render(w, p)
+	h.render(w, r, p)
 }
 
 // loadMedia reads personal counts; only an empty refresh may fall back to global metadata.
@@ -139,7 +139,7 @@ func (h *Pages) loadMedia(ctx context.Context, p *LivePage, kind string, id int3
 			return false
 		}
 		p.Errors[block] = true
-		log.Printf("HTML media %s/%d %s failed: %v", kind, id, block, err)
+		logger.FromContext(ctx).Err(err).Msgf("HTML media %s/%d %s failed", kind, id, block)
 		return true
 	}
 	// Metadata is always read in the visited profile, even on empty admin pages.

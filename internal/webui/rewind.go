@@ -3,7 +3,6 @@ package webui
 import (
 	"errors"
 	"fmt"
-	"log"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -12,6 +11,7 @@ import (
 	"unicode"
 
 	"github.com/ebrgr/TuneTrail/internal/db"
+	"github.com/ebrgr/TuneTrail/internal/logger"
 	"github.com/ebrgr/TuneTrail/internal/summary"
 	"github.com/ebrgr/TuneTrail/internal/webquery"
 )
@@ -21,7 +21,7 @@ func (h *Pages) serveRewind(w http.ResponseWriter, r *http.Request, p LivePage) 
 	now := h.options.Now()
 	selection, err := webquery.Rewind(r, now)
 	if err != nil {
-		h.fail(w, p, http.StatusBadRequest)
+		h.fail(w, r, p, http.StatusBadRequest)
 		return
 	}
 	loc := selection.Timeframe.Timezone
@@ -42,14 +42,14 @@ func (h *Pages) serveRewind(w http.ResponseWriter, r *http.Request, p LivePage) 
 	}
 	stats, err := summary.GenerateSummary(r.Context(), h.store, int32(p.Profile.ID), selection.Timeframe, title, now)
 	if err != nil {
-		log.Printf("HTML rewind summary failed: %v", err)
-		h.fail(w, p, http.StatusInternalServerError)
+		logger.FromContext(r.Context()).Err(err).Msg("HTML rewind summary failed")
+		h.fail(w, r, p, http.StatusInternalServerError)
 		return
 	}
 	firstUnix, firstErr := h.store.GetFirstListenUnix(r.Context())
 	if firstErr != nil && !errors.Is(firstErr, db.ErrNotFound) {
-		log.Printf("HTML rewind first activity failed: %v", firstErr)
-		h.fail(w, p, http.StatusInternalServerError)
+		logger.FromContext(r.Context()).Err(firstErr).Msg("HTML rewind first activity failed")
+		h.fail(w, r, p, http.StatusInternalServerError)
 		return
 	}
 	var first *time.Time
@@ -69,8 +69,8 @@ func (h *Pages) serveRewind(w http.ResponseWriter, r *http.Request, p LivePage) 
 		tf := db.Timeframe{From: stats.IntervalFrom, To: stats.IntervalTo, Resolved: true, Timezone: loc}
 		aggregates, readErr := h.store.GetListeningFingerprint(r.Context(), tf, false)
 		if readErr != nil {
-			log.Printf("HTML rewind fingerprint failed: %v", readErr)
-			h.fail(w, p, http.StatusInternalServerError)
+			logger.FromContext(r.Context()).Err(readErr).Msg("HTML rewind fingerprint failed")
+			h.fail(w, r, p, http.StatusInternalServerError)
 			return
 		}
 		aggregates.NewArtists = stats.NewArtists
@@ -124,8 +124,8 @@ func (h *Pages) serveRewind(w http.ResponseWriter, r *http.Request, p LivePage) 
 				}
 			}
 			if err != nil {
-				log.Printf("HTML rewind discovery failed: %v", err)
-				h.fail(w, p, http.StatusInternalServerError)
+				logger.FromContext(r.Context()).Err(err).Msg("HTML rewind discovery failed")
+				h.fail(w, r, p, http.StatusInternalServerError)
 				return
 			}
 			item.Count = category.result.Plays
@@ -141,7 +141,7 @@ func (h *Pages) serveRewind(w http.ResponseWriter, r *http.Request, p LivePage) 
 	page.Monthly.Label = translated(p.Locale, "rewind.monthly", page.Monthly.Label)
 	page.Yearly.Label = translated(p.Locale, "rewind.yearly", page.Yearly.Label)
 	p.Rewind, p.Title, p.Timezone, p.Params = page, title, loc.String(), selection.Query
-	h.render(w, p)
+	h.render(w, r, p)
 }
 
 // capitalizeFirst upper-cases the first letter of a localized month name, so pt-BR months read

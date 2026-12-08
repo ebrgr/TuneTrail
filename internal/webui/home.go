@@ -4,7 +4,7 @@ import (
 	"context"
 	"github.com/ebrgr/TuneTrail/internal/db"
 	"github.com/ebrgr/TuneTrail/internal/listening"
-	"log"
+	"github.com/ebrgr/TuneTrail/internal/logger"
 	"time"
 )
 
@@ -15,7 +15,7 @@ func (h *Pages) loadHome(ctx context.Context, p *LivePage) {
 			return false
 		}
 		p.Errors[key] = true
-		log.Printf("HTML home %s failed: %v", key, err)
+		logger.FromContext(ctx).Err(err).Msgf("HTML home %s failed", key)
 		return true
 	}
 	loc := p.Options.Timeframe.Timezone

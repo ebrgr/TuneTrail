@@ -22,6 +22,7 @@ import subprocess
 import tempfile
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 
@@ -60,6 +61,24 @@ class Server:
         self.cookies = http.cookiejar.CookieJar()
         self.admin = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(self.cookies))
         self.public = urllib.request.build_opener()
+        # Every credential this server sees is remembered, so stop() can prove
+        # none of them reached the log (ISSUE-112, central mechanism for the
+        # e2e secret scan).
+        self.log_secrets = {}
+
+    def _add_secret(self, label, value):
+        value = str(value)
+        if len(value) >= 4:
+            self.log_secrets[value] = label
+
+    def _collect_body_secrets(self, body):
+        if not isinstance(body, dict):
+            return
+        for key, value in body.items():
+            if isinstance(value, dict):
+                self._collect_body_secrets(value)
+            elif key in ('token', 'password', 'key', 't', 's', 'p', 'u'):
+                self._add_secret('credential sent as ' + key, value)
 
     def start(self):
         self.directory.mkdir(parents=True, exist_ok=True)
@@ -78,6 +97,16 @@ class Server:
         if self.legacy_env:
             settings = {k.replace("TUNETRAIL_", "KOITO_", 1) if k.startswith("TUNETRAIL_") and k not in ("TUNETRAIL_WEB_DIR", "TUNETRAIL_LANGS_DIR") else k: v for k, v in settings.items()}
         self.env.update(settings)
+        for prefix in ('TUNETRAIL_', 'KOITO_'):
+            password = settings.get(prefix + 'DEFAULT_PASSWORD')
+            if password:
+                self._add_secret('default password', password)
+            params = settings.get(prefix + 'SUBSONIC_PARAMS')
+            if params:
+                self._add_secret('Subsonic parameters', params)
+                for values in urllib.parse.parse_qs(params).values():
+                    for value in values:
+                        self._add_secret('Subsonic parameter value', value)
         self.log = open(self.directory / "server.log", "ab")
         os.chmod(self.directory / "server.log", 0o600)
         self.process = subprocess.Popen([str(self.binary)], cwd=ROOT, env=self.env,
@@ -112,14 +141,31 @@ class Server:
                 self.process.wait()
         if hasattr(self, "log"):
             self.log.close()
+        self.check_log_secrets()
+
+    def check_log_secrets(self):
+        """Fail if any credential this server saw reached its log (ISSUE-112)."""
+        try:
+            text = (self.directory / 'server.log').read_text(errors='replace')
+        except OSError:
+            return
+        for secret, label in self.log_secrets.items():
+            if secret in text:
+                raise AssertionError(f'{label} leaked into the server log (secret length {len(secret)})')
 
     def request(self, method, path, body=None, *, admin=False, token=None, expected=200, headers=None):
         request_headers = {"Origin": self.origin}
+        self._collect_body_secrets(body)
         if body is not None and not isinstance(body, bytes):
             body = json.dumps(body).encode()
             request_headers["Content-Type"] = "application/json"
         if token:
+            self._add_secret('API key', token)
+            self._add_secret('Authorization header', 'Token ' + token)
             request_headers["Authorization"] = "Token " + token
+        for name, value in (headers or {}).items():
+            if name.lower() == 'authorization':
+                self._add_secret('Authorization header', value)
         request_headers.update(headers or {})
         req = urllib.request.Request(self.origin + path, body, request_headers, method=method)
         try:

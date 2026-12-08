@@ -51,6 +51,9 @@ func initLogger(getenv func(string) string, version string, w io.Writer) (*zerol
 			},
 		})
 	}
+	// Route standard-library log output (goose migrations, net/http server
+	// errors) through the same configured logger (ISSUE-112).
+	logger.RedirectStdLog()
 
 	ctx := logger.NewContext(l)
 	l.Info().Msgf("TuneTrail %s", version)

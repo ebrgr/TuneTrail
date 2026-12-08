@@ -91,6 +91,9 @@ def main():
                 except subprocess.TimeoutExpired:
                     process.kill()
                     process.wait()
+        # This journey drives the binary directly, so it scans its own log (ISSUE-112).
+        assert 'fixture-password' not in (root/'server.log').read_text(errors='replace'), \
+            'default password leaked into the server log'
         # A fresh process must reject an old URL instead of serving new bytes as immutable.
         css.write_bytes(original_css+b'\n/* fictional next release */\n')
         with (root/'restart.log').open('w') as log:
@@ -121,6 +124,8 @@ def main():
                 except subprocess.TimeoutExpired:
                     process.kill()
                     process.wait()
+        assert 'fixture-password' not in (root/'restart.log').read_text(errors='replace'), \
+            'default password leaked into the restart log'
         css.write_bytes(original_css)
         # Every following failure runs in a fresh process and cannot reuse a cached snapshot.
         isolated = root/'isolated'

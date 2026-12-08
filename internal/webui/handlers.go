@@ -8,7 +8,6 @@ import (
 	"github.com/ebrgr/TuneTrail/internal/admin"
 	"github.com/ebrgr/TuneTrail/internal/adminweb"
 	"html/template"
-	"log"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -18,6 +17,7 @@ import (
 	"github.com/ebrgr/TuneTrail/internal/db"
 	"github.com/ebrgr/TuneTrail/internal/i18n"
 	"github.com/ebrgr/TuneTrail/internal/listening"
+	"github.com/ebrgr/TuneTrail/internal/logger"
 	"github.com/ebrgr/TuneTrail/internal/models"
 	"github.com/ebrgr/TuneTrail/internal/version"
 	"github.com/ebrgr/TuneTrail/internal/webassets"
@@ -83,12 +83,12 @@ func (h *Pages) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			if errors.Is(err, db.ErrNotFound) {
 				status = 404
 			}
-			h.fail(w, p, status)
+			h.fail(w, r, p, status)
 			return
 		}
 		// Authorize before dispatching any document or fragment read.
 		if admin.AuthorizeAction(p.identity.User, admin.ReadListening, profile) != nil {
-			h.fail(w, p, http.StatusNotFound)
+			h.fail(w, r, p, http.StatusNotFound)
 			return
 		}
 		visited = profile
@@ -113,7 +113,7 @@ func (h *Pages) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	all, err := h.store.ListListeningProfiles(r.Context())
 	if err != nil {
-		h.fail(w, p, 500)
+		h.fail(w, r, p, 500)
 		return
 	}
 	p.access = webassets.AccessNavigation(p.identity.User, webassets.OwnProfile(p.identity.User, all), visited, "")
@@ -131,7 +131,7 @@ func (h *Pages) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if p.Profile == nil {
 		p.Selection = true
 		p.Next = safeNext(r.URL.Query().Get("next"))
-		h.render(w, p)
+		h.render(w, r, p)
 		return
 	}
 	// Renamed from koito-weekstart in ISSUE-111; the browser rewrites it on the next visit.
@@ -153,7 +153,7 @@ func (h *Pages) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	var queryErr error
 	p.Options, p.Params, queryErr = webquery.HTML(r, p.Section == "home")
 	if queryErr != nil {
-		h.fail(w, p, 400)
+		h.fail(w, r, p, 400)
 		return
 	}
 	// History links carry normalized supported filters, including calendar weeks.
@@ -174,7 +174,7 @@ func (h *Pages) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// Only filters supported by this list are accepted. Multiple media filters
 	// retain the store's established precedence, rather than implying intersection.
 	if !webquery.RankingFiltersAllowed(p.Section, p.Options) {
-		h.fail(w, p, 400)
+		h.fail(w, r, p, 400)
 		return
 	}
 	p.Period = string(p.Options.Timeframe.Period)
@@ -208,7 +208,7 @@ func (h *Pages) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		p.Title = "Search"
 		p.Search = strings.TrimSpace(r.URL.Query().Get("q"))
 		if len([]rune(p.Search)) > 200 {
-			h.fail(w, p, 400)
+			h.fail(w, r, p, 400)
 			return
 		}
 		p.Items, err = h.search(ctx, slug, p.Search)
@@ -221,12 +221,12 @@ func (h *Pages) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			p.Pager = pageInfo(result.CurrentPage, result.TotalCount, result.HasNextPage)
 		}
 	default:
-		h.fail(w, p, 404)
+		h.fail(w, r, p, 404)
 		return
 	}
 	if err != nil {
-		log.Printf("HTML %s read failed: %v", p.Section, err)
-		h.fail(w, p, 500)
+		logger.FromContext(r.Context()).Err(err).Msgf("HTML %s read failed", p.Section)
+		h.fail(w, r, p, 500)
 		return
 	}
 	path := r.URL.Path
@@ -264,7 +264,7 @@ func (h *Pages) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	p.DateRange = localizedRangeLabel(p.Locale, p.Options.Timeframe)
 	first, firstErr := h.store.GetFirstListenUnix(ctx)
 	if firstErr != nil && !errors.Is(firstErr, db.ErrNotFound) {
-		log.Printf("HTML first activity failed: %v", firstErr)
+		logger.FromContext(r.Context()).Err(firstErr).Msg("HTML first activity failed")
 	}
 	now := h.options.Now().In(p.Options.Timeframe.Timezone)
 	lower := now.Year()
@@ -274,7 +274,7 @@ func (h *Pages) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	for y := now.Year(); y >= lower && y >= 1; y-- {
 		p.Years = append(p.Years, y)
 	}
-	h.render(w, p)
+	h.render(w, r, p)
 }
 
 // basePage creates a neutral shell whose data never depends on a denied profile.
@@ -285,7 +285,7 @@ func (h *Pages) basePage(w http.ResponseWriter, r *http.Request) LivePage {
 		if err == nil {
 			p.identity = identity
 		} else if !errors.Is(err, admin.ErrUnauthorized) {
-			log.Print("session lookup failed")
+			logger.FromContext(r.Context()).Error().Msg("session lookup failed")
 		}
 	}
 	p.access = webassets.AccessNavigation(p.identity.User, nil, nil, "")
@@ -300,10 +300,10 @@ func (h *Pages) basePage(w http.ResponseWriter, r *http.Request) LivePage {
 // NotFound serves the same neutral document for absent and unavailable HTML routes.
 func (h *Pages) NotFound(w http.ResponseWriter, r *http.Request) {
 	w = h.options.Languages.Wrap(w, r)
-	h.fail(w, h.basePage(w, r), http.StatusNotFound)
+	h.fail(w, r, h.basePage(w, r), http.StatusNotFound)
 }
 
-func (h *Pages) render(w http.ResponseWriter, p LivePage) {
+func (h *Pages) render(w http.ResponseWriter, r *http.Request, p LivePage) {
 	// Buffer localized documents and select cache policy by final status, never for admin forms.
 	w.Header().Set("Cache-Control", "private, no-store")
 	w.Header().Add("Vary", "Cookie")
@@ -326,7 +326,7 @@ func (h *Pages) render(w http.ResponseWriter, p LivePage) {
 		err = tmpl.ExecuteTemplate(&b, "page/live", p)
 	}
 	if err != nil {
-		log.Printf("HTML render failed: %v", err)
+		logger.FromContext(r.Context()).Err(err).Msg("HTML render failed")
 		http.Error(w, "Unable to render page", 500)
 		return
 	}
@@ -353,7 +353,7 @@ func (h *Pages) render(w http.ResponseWriter, p LivePage) {
 	w.WriteHeader(p.Status)
 	_, _ = b.WriteTo(w)
 }
-func (h *Pages) fail(w http.ResponseWriter, p LivePage, status int) {
+func (h *Pages) fail(w http.ResponseWriter, r *http.Request, p LivePage, status int) {
 	// A generic 404 must not reflect profile or route data through the language form.
 	if status == http.StatusNotFound {
 		p.CurrentURL = "/"
@@ -368,7 +368,7 @@ func (h *Pages) fail(w http.ResponseWriter, p LivePage, status int) {
 	p.Status = status
 	p.Error = http.StatusText(status)
 	p.Title = p.Error
-	h.render(w, p)
+	h.render(w, r, p)
 }
 func pageInfo(page int32, count int64, next bool) Pager {
 	p := Pager{Current: int(page), Count: count}

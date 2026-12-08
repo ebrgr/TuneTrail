@@ -3,11 +3,11 @@ package webui
 import (
 	"context"
 	"fmt"
-	"log"
 	"time"
 
 	"github.com/ebrgr/TuneTrail/internal/db"
 	"github.com/ebrgr/TuneTrail/internal/i18n"
+	"github.com/ebrgr/TuneTrail/internal/logger"
 )
 
 // RankChange is one row's movement since the previous period (ISSUE-093). Text is
@@ -43,7 +43,7 @@ func (h *Pages) compareRanking(ctx context.Context, kind string, o db.GetItemsOp
 	o.Timeframe = cmp.Previous
 	previous, err := store.RankPositions(ctx, kind, o, ids)
 	if err != nil {
-		log.Printf("HTML %s comparison failed: %v", kind, err)
+		logger.FromContext(ctx).Err(err).Msgf("HTML %s comparison failed", kind)
 		return nil
 	}
 	if !previous.Listened {

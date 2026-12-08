@@ -36,17 +36,17 @@ def open_log(path):
     return path.read_text(errors='replace') if path.exists() else ''
 
 
-def json_lines(text):
-    """Parse every line that starts with '{' and report the failures per line."""
-    parsed, failures = [], []
+def json_lines(text, failures, label):
+    """Parse every log line; a structured log must contain only JSON lines."""
+    parsed = []
     for number, line in enumerate(text.splitlines(), 1):
-        if not line.lstrip().startswith('{'):
+        if not line.strip():
             continue
         try:
             parsed.append((number, json.loads(line)))
         except ValueError:
-            failures.append(f'line {number} is not valid JSON in a structured log: {line[:120]!r}')
-    return parsed, failures
+            failures.append(f'{label} line {number} is not JSON in a structured log: {line[:120]!r}')
+    return parsed
 
 
 def check_minimum_fields(parsed, failures, label):
@@ -159,11 +159,20 @@ def main():
         finally:
             server.stop()
         text = open_log(log_path)
-        parsed, parse_failures = json_lines(text)
-        failures.extend(parse_failures)
         label = 'request server'
+        parsed = json_lines(text, failures, label)
         check_minimum_fields(parsed, failures, label)
         check_titles_only_at_debug(parsed, failures, label)
+        # Standard-log lines (goose migrations) must name their origin as the component.
+        goose_lines = [line for _, line in parsed
+                       if str(line.get('message', '')).startswith(('OK   00', 'goose: successfully migrated'))]
+        if not goose_lines:
+            failures.append('request server: no goose migration lines found')
+        for line in goose_lines:
+            if line.get('component') != 'goose/v3':
+                failures.append(f'request server: goose line component = {line.get("component")!r}, want goose/v3: {line!r}')
+            if line.get('level') != 'info':
+                failures.append(f'request server: goose line level = {line.get("level")!r}, want info: {line!r}')
         check_secrets(text, {'admin password': PASSWORD, 'API key': key,
                              'relay token': RELAY_TOKEN, 'Authorization header': 'Token ' + key},
                       failures, label)
@@ -206,8 +215,7 @@ def main():
             subsonic.shutdown()
             subsonic.server_close()
         text = open_log(root / 'subsonic' / 'server.log')
-        parsed, parse_failures = json_lines(text)
-        failures.extend(parse_failures)
+        parsed = json_lines(text, failures, 'subsonic server')
         check_minimum_fields(parsed, failures, 'subsonic server')
         check_secrets(text, {'subsonic user': SUBSONIC_USER, 'subsonic token': SUBSONIC_TOKEN,
                              'subsonic salt': SUBSONIC_SALT, 'admin password': PASSWORD},

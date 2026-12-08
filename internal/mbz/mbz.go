@@ -63,7 +63,10 @@ func (c *MusicBrainzClient) getEntity(ctx context.Context, fmtStr string, id uui
 
 	err = json.Unmarshal(body, result)
 	if err != nil {
-		l.Err(err).Str("body", string(body)).Msg("Failed to unmarshal MusicBrainz response body")
+		// The error line keeps the URL and the bounded size only: the response
+		// body may carry song and artist titles, so it is logged at debug level.
+		l.Err(err).Str("url", url).Int("body_bytes", len(body)).Msg("Failed to unmarshal MusicBrainz response body")
+		l.Debug().Str("body", string(body)).Msg("MusicBrainz response body that failed to unmarshal")
 		return fmt.Errorf("getEntity: %w", err)
 	}
 
