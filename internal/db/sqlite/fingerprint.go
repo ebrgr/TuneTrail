@@ -30,13 +30,12 @@ func (s *Sqlite) GetListeningFingerprint(ctx context.Context, tf db.Timeframe, i
 	artistRows := `SELECT 1,id,credits,0 FROM artists`
 	args := []any{profile, from.Unix(), to.Unix()}
 	if includeDiscovery {
-		query += `, first_listens AS MATERIALIZED (
- SELECT track_id,MIN(listened_at) AS first_listen FROM main.listens WHERE profile_id=? GROUP BY track_id
- ), first_artists AS MATERIALIZED (
- SELECT a.artist_id,MIN(l.first_listen) AS first_listen FROM first_listens l JOIN ` + occurrenceArtistRelations + ` a ON a.track_id=l.track_id GROUP BY a.artist_id
- )`
-		artistRows = `SELECT 1,a.id,a.credits,CASE WHEN f.first_listen BETWEEN ? AND ? THEN 1 ELSE 0 END FROM artists a JOIN first_artists f ON f.artist_id=a.id`
-		args = append(args, profile, from.Unix(), to.Unix())
+		// Candidates already have a period play; any earlier profile play disproves discovery, including undated evidence.
+		artistRows = `SELECT 1,a.id,a.credits,CASE WHEN NOT EXISTS (
+ SELECT 1 FROM ` + occurrenceArtistRelations + ` known JOIN main.listens prior ON prior.track_id=known.track_id
+ WHERE known.artist_id=a.id AND prior.profile_id=? AND prior.listened_at<?
+ ) THEN 1 ELSE 0 END FROM artists a`
+		args = append(args, profile, from.Unix())
 	}
 	// Stream original seconds without sorting or materializing the complete period in a temporary table.
 	query += ` SELECT 0,id,plays,0 FROM recordings UNION ALL ` + artistRows + `

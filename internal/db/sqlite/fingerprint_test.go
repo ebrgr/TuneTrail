@@ -12,7 +12,7 @@ func TestListeningFingerprint262(t *testing.T) {
 	ctx := db.WithProfile(t.Context(), 1)
 	cut := db.DatedListenStart
 	execSQL(t, s, `INSERT INTO listens(profile_id,track_id,listened_at) VALUES
- (1,1,?),(1,1,?),(1,2,?),(1,2,?),(1,2,?),(2,3,?),(1,3,?)`, cut, cut+1, cut+2, cut+3, cut+4, cut+2, cut-1)
+ (1,1,?),(1,1,?),(1,2,?),(1,2,?),(1,2,?),(2,3,?),(1,3,?),(1,1,?)`, cut, cut+1, cut+2, cut+3, cut+4, cut+2, cut-1, cut-2)
 	// A second occurrence of recording 1 and repeated credits must not create new identities.
 	execSQL(t, s, `INSERT INTO occurrences(id,recording_id,presented_title) SELECT 500,recording_id,'Other edition' FROM occurrences WHERE id=1;
  INSERT INTO occurrence_credits(occurrence_id,position,name,artist_id) VALUES(500,0,'A',1),(500,1,'A again',1),(500,2,'Collaborator',2);
@@ -39,6 +39,7 @@ func TestListeningFingerprint262(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, int64(1), beta.Plays)
 	require.Equal(t, int64(1), beta.Recordings)
+	require.Equal(t, 1, beta.NewArtists)
 	empty, err := s.GetListeningFingerprint(ctx, db.Timeframe{FromUnix: cut - 10, ToUnix: cut - 1}, true)
 	require.NoError(t, err)
 	require.Equal(t, db.ListeningFingerprint{}, empty)
