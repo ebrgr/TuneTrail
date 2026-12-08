@@ -75,11 +75,9 @@ var (
 	metadataSourceName   = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
 )
 
-// Bounds for one entity of an uploaded archive.
-const (
-	maxArchiveMetadata      = 512
-	maxArchiveMetadataValue = 1024
-)
+// maxArchiveMetadata bounds the values of one entity; the stream reader already bounds each string,
+// and no tighter length applies, so an exported value is always accepted back.
+const maxArchiveMetadata = 512
 
 // validateArchiveMetadata rejects values the destination could not store, before anything is written.
 func validateArchiveMetadata(l *export.KoitoListen) error {
@@ -88,7 +86,7 @@ func validateArchiveMetadata(l *export.KoitoListen) error {
 			return invalidFile(fmt.Errorf("too much archive metadata"))
 		}
 		for _, v := range values {
-			if !slices.Contains(kinds, v.Kind) || strings.TrimSpace(v.Value) == "" || len(v.Value) > maxArchiveMetadataValue ||
+			if !slices.Contains(kinds, v.Kind) || strings.TrimSpace(v.Value) == "" ||
 				!metadataSourceName.MatchString(v.Source) {
 				return invalidFile(fmt.Errorf("invalid archive metadata"))
 			}
