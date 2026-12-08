@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.0.164] - 2026-12-08
+
 ### Changed
 
 - `tunetrail reset-password <username>` now resets only the named account and revokes its sessions; calling it without an argument now fails (ISSUE-293).
