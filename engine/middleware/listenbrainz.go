@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/ebrgr/TuneTrail/internal/admin"
 	"github.com/ebrgr/TuneTrail/internal/db"
 	"github.com/ebrgr/TuneTrail/internal/logger"
 	"github.com/ebrgr/TuneTrail/internal/models"
@@ -65,7 +66,8 @@ func ListenBrainzStats(store db.ProfileStore) func(http.Handler) http.Handler {
 					listeningNotFound(w)
 					return
 				}
-			} else if p.RequireLogin {
+			} else if admin.AuthorizeAction(nil, admin.ReadListening, p) != nil {
+				// Anonymous reads follow the same policy as the web pages, so the two cannot drift apart.
 				listeningNotFound(w)
 				return
 			}
