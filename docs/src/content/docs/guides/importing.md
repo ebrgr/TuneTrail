@@ -122,9 +122,11 @@ listens.
 - Keep free space for more than twice the package size: the file you copy and
   the restored covers. The processed file is then kept in `import_complete`;
   delete it when you no longer need it.
-- As a reference, 5,000 covers made a 2.4 GiB package that took about eight
-  minutes to restore on a desktop computer. Slower hardware takes longer; do not
-  stop the server before the log reports the restored covers.
+- To estimate, allow up to about 0.5 MiB and 0.1 second of restore per cover on a
+  desktop computer; most pictures are smaller, and slower hardware takes longer.
+- The restore is finished when the log reports the restored covers. If the server
+  stops before that, start it again: the file is still in the import folder, the
+  listens already saved are not duplicated and the missing covers are filled.
 
 Export reads pages in event ID order and fixes the insertion boundary with
 the first page. Events added later appear in a subsequent export. Deletions
