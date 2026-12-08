@@ -4,8 +4,10 @@ import (
 	"archive/zip"
 	"bytes"
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"image"
 	"image/color"
 	"image/png"
@@ -17,8 +19,11 @@ import (
 
 	"github.com/ebrgr/TuneTrail/imagecache"
 	"github.com/ebrgr/TuneTrail/internal/cfg"
+	"github.com/ebrgr/TuneTrail/internal/db"
 	"github.com/ebrgr/TuneTrail/internal/export"
+	"github.com/ebrgr/TuneTrail/internal/importer"
 	"github.com/google/uuid"
+	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/require"
 )
 
@@ -72,12 +77,32 @@ func members103(t *testing.T, data []byte) (map[string][]byte, export.PackageMan
 	return members, manifest
 }
 
+// folder103 restores a package the supported way: from the profile's import folder on the server.
+func folder103(t *testing.T, a *profileTestApp, data []byte, status int) {
+	t.Helper()
+	folderFor103(t, a, 1, archivePath103+"import", data, status)
+}
+
+func folderFor103(t *testing.T, a *profileTestApp, profile int32, url string, data []byte, status int) {
+	t.Helper()
+	dir := filepath.Join(cfg.ConfigDir(), "import", fmt.Sprint(profile))
+	require.NoError(t, os.MkdirAll(dir, 0700))
+	name := "tunetrail_" + uuid.NewString() + ".zip"
+	require.NoError(t, os.WriteFile(filepath.Join(dir, name), data, 0600))
+	w := a.request("POST", url, `{"filename":"`+name+`"}`, "", true)
+	require.Equal(t, status, w.Code, w.Body.String())
+}
+
 func zip103(t *testing.T, members map[string][]byte, extra ...string) []byte {
 	t.Helper()
 	var out bytes.Buffer
 	w := zip.NewWriter(&out)
 	add := func(name string, data []byte) {
-		member, err := w.Create(name)
+		method := zip.Deflate
+		if strings.HasPrefix(name, "images/") {
+			method = zip.Store
+		}
+		member, err := w.CreateHeader(&zip.FileHeader{Name: name, Method: method})
 		require.NoError(t, err)
 		_, err = member.Write(data)
 		require.NoError(t, err)
@@ -126,7 +151,7 @@ func TestPackageRoundTrip103(t *testing.T) {
 	}
 
 	target := newProfileTestApp(t)
-	import103(t, target, data, 204)
+	folder103(t, target, data, 204)
 	ids := imageIDs103(t, target)
 	for _, id := range ids {
 		require.True(t, exists103(id), "cover missing")
@@ -136,7 +161,7 @@ func TestPackageRoundTrip103(t *testing.T) {
 	require.Positive(t, listens)
 
 	// Loading again adds nothing, and a missing cover is not invented.
-	import103(t, target, data, 204)
+	folder103(t, target, data, 204)
 	require.Equal(t, ids, imageIDs103(t, target))
 	require.Equal(t, listens, count103(t, target, `SELECT count(*) FROM listens`))
 
@@ -145,7 +170,7 @@ func TestPackageRoundTrip103(t *testing.T) {
 	require.NoError(t, target.store.Exec(`UPDATE artists SET image=?,image_source='User Upload'`, local.String()))
 	before, err := os.ReadFile(imagecache.BuildImagePath(local, imagecache.ImageSizeSource))
 	require.NoError(t, err)
-	import103(t, target, data, 204)
+	folder103(t, target, data, 204)
 	require.Equal(t, local.String(), imageIDs103(t, target)[0])
 	after, err := os.ReadFile(imagecache.BuildImagePath(local, imagecache.ImageSizeSource))
 	require.NoError(t, err)
@@ -153,7 +178,7 @@ func TestPackageRoundTrip103(t *testing.T) {
 
 	// An administrator also fills an existing item that has no cover.
 	require.NoError(t, target.store.Exec(`UPDATE releases SET image=NULL,image_source=NULL`))
-	import103(t, target, data, 204)
+	folder103(t, target, data, 204)
 	filled := imageIDs103(t, target)[1]
 	require.True(t, exists103(filled))
 	t.Cleanup(func() { _ = imagecache.DeleteImage(uuid.MustParse(filled)) })
@@ -165,33 +190,27 @@ func TestPackageOwnerImport103(t *testing.T) {
 	for _, id := range covers {
 		require.NoError(t, imagecache.DeleteImage(id))
 	}
-	upload := func(target *profileTestApp) {
-		cookie, owner := owner160(t, target)
-		actor := &profileTestApp{store: target.store, router: target.router, cookie: cookie}
-		w := actor.upload(t, "POST", "/apis/web/v1/profiles/"+owner.Slug+"/import", map[string]string{"format": "tunetrail"}, "file", "history.zip", data, true)
-		require.Equal(t, 204, w.Code, w.Body.String())
-	}
 	fresh := newProfileTestApp(t)
-	upload(fresh)
+	cookie, owner := owner160(t, fresh)
+	actor := &profileTestApp{store: fresh.store, router: fresh.router, cookie: cookie}
+	folderFor103(t, actor, owner.ID, "/apis/web/v1/profiles/"+owner.Slug+"/import", data, 204)
 	for _, id := range imageIDs103(t, fresh) {
-		require.True(t, exists103(id), "owner upload did not restore a new item's cover")
+		require.True(t, exists103(id), "owner restore did not fill a new item's cover")
 		t.Cleanup(func() { _ = imagecache.DeleteImage(uuid.MustParse(id)) })
 	}
 
-	// Items the owner's earlier import created are shared catalog by now: a later upload leaves them.
+	// Items the owner's earlier import created are shared catalog by now: a later restore leaves them.
 	shared := newProfileTestApp(t)
 	history, _ := members103(t, data)
-	cookie, owner := owner160(t, shared)
-	actor := &profileTestApp{store: shared.store, router: shared.router, cookie: cookie}
-	send := func(name string, content []byte) {
-		w := actor.upload(t, "POST", "/apis/web/v1/profiles/"+owner.Slug+"/import", map[string]string{"format": "tunetrail"}, "file", name, content, true)
-		require.Equal(t, 204, w.Code, w.Body.String())
-	}
-	send("history.json", history[export.PackageHistoryFile])
+	cookie, owner = owner160(t, shared)
+	actor = &profileTestApp{store: shared.store, router: shared.router, cookie: cookie}
+	url := "/apis/web/v1/profiles/" + owner.Slug + "/import"
+	w := actor.upload(t, "POST", url, map[string]string{"format": "tunetrail"}, "file", "history.json", history[export.PackageHistoryFile], true)
+	require.Equal(t, 204, w.Code, w.Body.String())
 	require.NoError(t, shared.store.Exec(`UPDATE releases SET image=NULL,image_source=NULL`))
 	require.NoError(t, shared.store.Exec(`UPDATE artists SET image=NULL,image_source=NULL`))
-	send("history.zip", data)
-	require.Equal(t, []string{"", ""}, imageIDs103(t, shared), "owner upload changed existing items")
+	folderFor103(t, actor, owner.ID, url, data, 204)
+	require.Equal(t, []string{"", ""}, imageIDs103(t, shared), "owner restore changed existing items")
 }
 
 // TestPackageRejected103 refuses altered packages before saving anything.
@@ -233,13 +252,15 @@ func TestPackageRejected103(t *testing.T) {
 			require.NotEqual(t, f[export.PackageHistoryFile], old)
 			history(f, m, old)
 		}),
-		"not a zip": []byte("PK\x03\x04 truncated"),
+		"not a zip":           []byte("PK\x03\x04 truncated"),
+		"compressed image":    recompress103(t, members),
+		"overlapping entries": overlap103(t, data),
 	}
 	for name, altered := range cases {
 		t.Run(name, func(t *testing.T) {
 			require.NotEqual(t, data, altered)
 			target := newProfileTestApp(t)
-			import103(t, target, altered, 400)
+			folder103(t, target, altered, 400)
 			require.Zero(t, count103(t, target, `SELECT (SELECT count(*) FROM listens)+(SELECT count(*) FROM artists)`))
 		})
 	}
@@ -254,7 +275,7 @@ func TestPackageRejected103(t *testing.T) {
 		m.Images[0].PackageFile = export.PackageFile{File: name, Size: int64(len(content)), SHA256: hex.EncodeToString(sum[:])}
 	})
 	target := newProfileTestApp(t)
-	import103(t, target, broken, 204)
+	folder103(t, target, broken, 204)
 	require.Positive(t, count103(t, target, `SELECT count(*) FROM listens`))
 	ids := imageIDs103(t, target)
 	require.False(t, exists103(ids[0]))
@@ -262,20 +283,68 @@ func TestPackageRejected103(t *testing.T) {
 	t.Cleanup(func() { _ = imagecache.DeleteImage(uuid.MustParse(ids[1])) })
 }
 
-// TestPackageImageLimit103 leaves out covers past the budget, so the package stays loadable.
-func TestPackageImageLimit103(t *testing.T) {
-	previous := export.MaxPackageImages
-	export.MaxPackageImages = 1
-	t.Cleanup(func() { export.MaxPackageImages = previous })
-	data, _ := package103(t)
-	_, manifest := members103(t, data)
-	require.Len(t, manifest.Images, 1)
-	import103(t, newProfileTestApp(t), data, 204)
+// recompress103 deflates every member, which a package never does to its images.
+func recompress103(t *testing.T, members map[string][]byte) []byte {
+	t.Helper()
+	var out bytes.Buffer
+	w := zip.NewWriter(&out)
+	for name, data := range members {
+		member, err := w.Create(name)
+		require.NoError(t, err)
+		_, err = member.Write(data)
+		require.NoError(t, err)
+	}
+	require.NoError(t, w.Close())
+	return out.Bytes()
 }
 
-// TestPackageFolderImport103 loads a package placed in the import folder, where the store is not
-// wrapped by the upload counter and the file name selects the format.
-func TestPackageFolderImport103(t *testing.T) {
+// overlap103 makes each image claim more stored bytes than the whole file has, as entries sharing
+// the same data would.
+func overlap103(t *testing.T, data []byte) []byte {
+	t.Helper()
+	altered := bytes.Clone(data)
+	changed := false
+	// Central directory record: compressed size at 20, uncompressed at 24, name at 46.
+	for i := 0; i+53 < len(altered); i++ {
+		if string(altered[i:i+4]) == "PK\x01\x02" && string(altered[i+46:i+53]) == "images/" {
+			size := uint32(len(altered))
+			binary.LittleEndian.PutUint32(altered[i+20:], size)
+			binary.LittleEndian.PutUint32(altered[i+24:], size)
+			changed = true
+		}
+	}
+	require.True(t, changed)
+	return altered
+}
+
+// TestPackageUploadRefused103 keeps the screen and the upload API to JSON histories.
+func TestPackageUploadRefused103(t *testing.T) {
+	data, _ := package103(t)
+	target := newProfileTestApp(t)
+	for _, format := range []string{"tunetrail", "koito"} {
+		w := target.upload(t, "POST", archivePath103+"import", map[string]string{"format": format}, "file", "images.zip", data, true)
+		require.Equal(t, 400, w.Code, w.Body.String())
+		require.Contains(t, w.Body.String(), "import folder")
+	}
+	path := filepath.Join(t.TempDir(), "images.zip")
+	require.NoError(t, os.WriteFile(path, data, 0600))
+	ctx := db.WithProfile(t.Context(), 1)
+	_, err := importer.Upload(ctx, target.store, nil, 1, "tunetrail", path)
+	require.ErrorIs(t, err, importer.ErrPackageUpload)
+	require.Zero(t, count103(t, target, `SELECT count(*) FROM listens`))
+
+	// The history sent first and the package placed on the server later still brings the covers.
+	history, _ := members103(t, data)
+	import103(t, target, history[export.PackageHistoryFile], 204)
+	require.NoError(t, target.store.Exec(`UPDATE releases SET image=NULL,image_source=NULL`))
+	folder103(t, target, data, 204)
+	id := imageIDs103(t, target)[1]
+	require.True(t, exists103(id))
+	t.Cleanup(func() { _ = imagecache.DeleteImage(uuid.MustParse(id)) })
+}
+
+// TestPackageStartupImport103 restores the file the server finds when it starts.
+func TestPackageStartupImport103(t *testing.T) {
 	data, covers := package103(t)
 	for _, id := range covers {
 		require.NoError(t, imagecache.DeleteImage(id))
@@ -283,9 +352,9 @@ func TestPackageFolderImport103(t *testing.T) {
 	target := newProfileTestApp(t)
 	folder := filepath.Join(cfg.ConfigDir(), "import", "1")
 	require.NoError(t, os.MkdirAll(folder, 0700))
-	require.NoError(t, os.WriteFile(filepath.Join(folder, "tunetrail_export.zip"), data, 0600))
-	w := target.request("POST", archivePath103+"import", `{"filename":"tunetrail_export.zip"}`, "", true)
-	require.Equal(t, 204, w.Code, w.Body.String())
+	require.NoError(t, os.WriteFile(filepath.Join(folder, "tunetrail_images.zip"), data, 0600))
+	nop := zerolog.Nop()
+	RunImporter(&nop, target.store, nil)
 	for _, id := range imageIDs103(t, target) {
 		require.True(t, exists103(id), "cover missing")
 		t.Cleanup(func() { _ = imagecache.DeleteImage(uuid.MustParse(id)) })

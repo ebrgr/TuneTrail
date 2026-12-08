@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"hash"
 	"io"
@@ -33,16 +34,11 @@ const (
 	PackageAlbum  = "album"
 )
 
-// MaxPackageImageBytes and MaxPackageImages bound the covers of one package on both sides, so an
-// exported package stays within the 512 MiB upload limit and is always accepted back. Covers beyond
-// them are left out. They are variables only so tests can reach the limit.
-var (
-	MaxPackageImageBytes int64 = 384 << 20
-	MaxPackageImages           = 100000
-)
+// MaxPackageImages keeps the manifest within what the restore reads. A package has no size limit.
+const MaxPackageImages = 150000
 
-// packageDownloadBudget bounds the time spent fetching covers that were never viewed here.
-const packageDownloadBudget = 2 * time.Minute
+// packageBusyWait is the pause before retrying a download while the image pipeline is full.
+const packageBusyWait = 200 * time.Millisecond
 
 type PackageManifest struct {
 	Format  string         `json:"format"`
@@ -142,10 +138,7 @@ func ExportPackage(ctx context.Context, profile *models.ListeningProfile, store 
 // writePackageImages adds each cited cover once, even when several items share its bytes. A cover
 // that cannot be obtained is left out; the history still carries its public address, if any.
 func writePackageImages(ctx context.Context, archive *zip.Writer, store db.ExportStore, cited map[string]map[int32]bool, manifest *PackageManifest) error {
-	downloads, cancel := context.WithTimeout(ctx, packageDownloadBudget)
-	defer cancel()
 	written := map[string]bool{}
-	var total int64
 	missing, over := 0, 0
 	for _, kind := range []string{PackageArtist, PackageAlbum} {
 		ids := make([]int32, 0, len(cited[kind]))
@@ -167,9 +160,9 @@ func writePackageImages(ctx context.Context, archive *zip.Writer, store db.Expor
 			}
 			path := imagecache.BuildImagePath(image.Image, imagecache.ImageSizeSource)
 			data, err := os.ReadFile(path)
-			if os.IsNotExist(err) && image.Source != "" && downloads.Err() == nil {
+			if os.IsNotExist(err) && image.Source != "" {
 				// Covers are fetched on first view, so some may not be on disk yet.
-				if err = imagecache.DownloadImageContext(downloads, image.Image, image.Source); err == nil {
+				if err = downloadCover(ctx, image); err == nil {
 					data, err = os.ReadFile(path)
 				}
 			}
@@ -179,7 +172,7 @@ func writePackageImages(ctx context.Context, archive *zip.Writer, store db.Expor
 			}
 			sum := sha256.Sum256(data)
 			file := PackageFile{File: "images/" + hex.EncodeToString(sum[:]) + ".webp", Size: int64(len(data)), SHA256: hex.EncodeToString(sum[:])}
-			if len(manifest.Images) >= MaxPackageImages || !written[file.File] && total+file.Size > MaxPackageImageBytes {
+			if len(manifest.Images) >= MaxPackageImages {
 				over++
 				continue
 			}
@@ -193,7 +186,6 @@ func writePackageImages(ctx context.Context, archive *zip.Writer, store db.Expor
 					return fmt.Errorf("export package: %w", err)
 				}
 				written[file.File] = true
-				total += file.Size
 			}
 			manifest.Images = append(manifest.Images, PackageImage{Kind: kind, ID: id, PackageFile: file})
 		}
@@ -202,4 +194,20 @@ func writePackageImages(ctx context.Context, archive *zip.Writer, store db.Expor
 		logger.FromContext(ctx).Warn().Int("missing", missing).Int("over_limit", over).Msg("Export package: some covers were left out")
 	}
 	return nil
+}
+
+// downloadCover fetches one cover, waiting for the shared image pipeline. Each request has its own
+// timeout, and the export stops when the person cancels the download.
+func downloadCover(ctx context.Context, image db.ArchiveImage) error {
+	for {
+		err := imagecache.DownloadImageContext(ctx, image.Image, image.Source)
+		if !errors.Is(err, imagepipeline.ErrBusy) {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(packageBusyWait):
+		}
+	}
 }

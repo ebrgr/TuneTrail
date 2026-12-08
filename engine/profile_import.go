@@ -100,7 +100,8 @@ func profileImportHandler(store db.DB, mbzc mbz.MusicBrainzCaller) http.HandlerF
 			utils.WriteError(w, "could not prepare import; file retained in staging", 500)
 			return
 		}
-		ctx := importer.WithUploadSource(r.Context(), stagePath)
+		// The file came from the server's folder, so it may be an image package (ISSUE-103).
+		ctx := importer.WithFolderImport(importer.WithUploadSource(r.Context(), stagePath))
 		if err := importProfileFile(ctx, store, mbzc, filename); err != nil {
 			// Preserve manual input for recovery outside the boot queue.
 			root := path.Join(cfg.ConfigDir(), "import_failed")
@@ -196,6 +197,9 @@ func uploadProfileImport(w http.ResponseWriter, r *http.Request, store db.DB, mb
 	if err = importProfileFile(ctx, store, mbzc, path.Join(fmt.Sprint(db.ProfileID(ctx)), name)); err != nil {
 		status := importFailureStatus(w, err)
 		message := "import failed; some records may have been saved. Check the file before retrying"
+		if errors.Is(err, importer.ErrPackageUpload) {
+			message = importer.ErrPackageUpload.Error()
+		}
 		if errors.Is(err, importer.ErrRequiredTextTooLarge) {
 			message = importer.ErrRequiredTextTooLarge.Error()
 		}

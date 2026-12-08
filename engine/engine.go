@@ -20,6 +20,7 @@ import (
 	"github.com/ebrgr/TuneTrail/internal/db"
 	"github.com/ebrgr/TuneTrail/internal/db/sqlite"
 	"github.com/ebrgr/TuneTrail/internal/images"
+	"github.com/ebrgr/TuneTrail/internal/importer"
 	"github.com/ebrgr/TuneTrail/internal/logger"
 	mbz "github.com/ebrgr/TuneTrail/internal/mbz"
 	"github.com/ebrgr/TuneTrail/internal/relayoutbox"
@@ -266,11 +267,17 @@ func Run(
 	l.Info().Msg("Engine: Beginning startup tasks...")
 
 	l.Debug().Msg("Engine: Checking import configuration")
-	if !cfg.SkipImport() {
-		go func() {
+	// The cover search starts after the folder import, so it cannot give a restored item a guessed
+	// cover before the package puts back the original one (ISSUE-103).
+	go func() {
+		if !cfg.SkipImport() {
 			RunImporter(l, store, mbzC)
-		}()
-	}
+		}
+		l.Info().Msg("Engine: Attempting to fetch missing artist images")
+		go catalog.FetchMissingArtistImages(ctx, store)
+		l.Info().Msg("Engine: Attempting to fetch missing album images")
+		go catalog.FetchMissingAlbumImages(ctx, store)
+	}()
 
 	l.Info().Msg("Engine: Pruning orphaned images")
 	go catalog.PruneOrphanedImages(logger.NewContext(l), store)
@@ -278,10 +285,6 @@ func Run(
 	go catalog.MigrateImageCache(logger.NewContext(l), store)
 	l.Info().Msg("Engine: Running duration backfill task")
 	go catalog.BackfillTrackDurationsFromMusicBrainz(ctx, store, mbzC)
-	l.Info().Msg("Engine: Attempting to fetch missing artist images")
-	go catalog.FetchMissingArtistImages(ctx, store)
-	l.Info().Msg("Engine: Attempting to fetch missing album images")
-	go catalog.FetchMissingAlbumImages(ctx, store)
 
 	l.Info().Msg("Engine: Initialization finished")
 	quit := make(chan os.Signal, 1)
@@ -353,7 +356,7 @@ func RunImporter(l *zerolog.Logger, store db.DB, mbzc mbz.MusicBrainzCaller) {
 			l.Error().Err(err).Msg("Importer: cannot read profile import directory")
 			continue
 		}
-		ctx := db.WithProfile(logger.NewContext(l), profile.ID)
+		ctx := importer.WithFolderImport(db.WithProfile(logger.NewContext(l), profile.ID))
 		for _, file := range files {
 			if file.IsDir() {
 				continue

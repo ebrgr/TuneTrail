@@ -639,6 +639,9 @@
         <option value="listenbrainz">ListenBrainz</option>
       </select></label>
       <label>Arquivo <input type="file" name="file" required></label>
+      <p>O pacote de imagens (.zip) não é enviado por aqui. Copie-o para esta pasta, dentro do diretório de configuração do servidor, e reinicie o TuneTrail:
+        <code>import/1/</code>
+      </p>
       <label><input type="checkbox" name="confirm" value="1" required> Confirmar este destino</label>
       <button class="account-action">Importar</button>
     </form>
@@ -648,7 +651,7 @@
   <section id="profile-export" class="account-card" aria-labelledby="profile-export-title">
     <h2 id="profile-export-title">Exportar</h2>
     <a class="account-secondary" href="/admin/profile/1/export">Baixar o histórico deste perfil</a>
-    <a class="account-secondary" href="/admin/profile/1/export?images=1">Baixar com as capas (.zip)</a>
+    <a class="account-secondary" href="/admin/profile/1/export?images=1">Baixar as imagens deste perfil (.zip)</a>
   </section>
 
     

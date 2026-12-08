@@ -37,13 +37,17 @@ func ImportKoitoFile(ctx context.Context, store importStore, filename string) er
 	}
 	defer f.Close()
 
-	// A package is the same history in a zip with its covers (ISSUE-103).
+	// A package is the same history in a zip with its covers; it is accepted only from the server's
+	// import folder (ISSUE-103).
 	zipped, err := isZip(f)
 	if err != nil {
 		return fmt.Errorf("ImportKoitoFile: %w", err)
 	}
 	var version string
 	var saved, present int
+	if zipped && !folderImport(ctx) {
+		return fmt.Errorf("%w: %w", ErrInvalidFile, ErrPackageUpload)
+	}
 	if zipped {
 		saved, present, err = importPackage(ctx, store, profileID, f)
 		version = export.ArchiveVersion

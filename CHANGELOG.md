@@ -4,7 +4,7 @@
 
 ### Added
 
-- A profile's history can be downloaded as a ZIP with its artist and album covers, and loaded into another installation with the TuneTrail format; covers already there are kept (ISSUE-103).
+- A profile's artist and album covers can be downloaded as a ZIP of any size, restored into another installation only by copying it to the server's import folder; covers already there are kept (ISSUE-103).
 
 ### Changed
 

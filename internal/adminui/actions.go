@@ -202,6 +202,10 @@ func (h *Handler) action(w http.ResponseWriter, r *http.Request, identity admin.
 				status = http.StatusBadRequest
 			}
 			detail := adminText(i18n.ViewOf(w), "admin.import.failed", "Import failed; some records may already be saved.")
+			if errors.Is(e, importer.ErrPackageUpload) {
+				// Nothing was saved: the package is refused before it is read (ISSUE-103).
+				detail = adminText(i18n.ViewOf(w), "admin.import.packageUpload", "Image packages are not uploaded here. Copy the file to the server's import folder.")
+			}
 			if errors.Is(e, importer.ErrRequiredTextTooLarge) {
 				detail = adminText(i18n.ViewOf(w), "admin.import.requiredTextTooLarge", importer.ErrRequiredTextTooLarge.Error())
 			}

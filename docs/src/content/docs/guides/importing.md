@@ -21,9 +21,10 @@ You can also use [your own MusicBrainz mirror](https://musicbrainz.org/doc/Music
 
 In **Settings → Administration**, select the destination in **Manage profile**,
 choose the import format and upload the history file (up to 512 MiB). Confirm
-that it belongs to the selected person, then import. ListenBrainz uses a ZIP, the
-TuneTrail format accepts JSON or the TuneTrail package ZIP, and the other formats
-use JSON. Export history from the same selected profile.
+that it belongs to the selected person, then import. ListenBrainz uses a ZIP; the
+other formats, TuneTrail included, use JSON. The administration screen accepts up
+to 100 MiB per upload; for a larger file, use the import folder described below.
+Export history from the same selected profile.
 
 For automatic startup imports, place files under
 `<config-directory>/import/<profile-id>/`, not directly under `import/`.
@@ -81,24 +82,49 @@ with a public web address is downloaded from that same address when first shown;
 if the address no longer answers, the default image is shown. To carry the images
 themselves, including the ones you uploaded, use the package.
 
-### Package with cover images
+### Images package
 
-**Download with cover images (.zip)**, or `images=1` on the HTTP export endpoint,
-produces one ZIP with the version 3 history, the artist and album covers of that
-history and a manifest with the size and SHA-256 of each file. Import it like the
-JSON file, with the TuneTrail format. For the automatic folder import, keep
-`tunetrail` in the file name.
+The JSON file is the only thing the administration screen exports and imports.
+**Download this profile's images (.zip)**, or `images=1` on the HTTP export
+endpoint, produces a separate package: the artist and album covers of the
+profile's history, the version 3 history they belong to and a manifest with the
+size and SHA-256 of each file. The package has no size limit.
 
-- A cover that already exists in the destination is never replaced.
-- An administrator's import also fills items that have no cover. A profile
-  owner's import adds covers only to the artists and albums it creates, because
-  covers are shared between profiles.
-- A package is checked before anything is saved: unexpected, missing or altered
-  files reject it. A listed file that is not a usable image is skipped.
-- A package holds up to 384 MiB of images, so that it fits the upload limit.
-  Covers beyond that, or that could not be downloaded in time during the export,
-  are left out and counted in the server log.
-- Like other imports, the processed file is kept in `import_complete`.
+**Restoring it is only possible from a folder on the server.** Neither the screen
+nor the HTTP upload accepts it.
+
+1. In the destination installation, create the account and profile.
+2. Open the profile's administration page. The import card shows its folder,
+   `import/<profile-id>/`.
+3. Stop TuneTrail.
+4. Copy the ZIP into that folder, inside the configuration directory. Keep
+   `tunetrail` in the file name, as in `tunetrail_images.zip`.
+5. Start TuneTrail with `TUNETRAIL_SKIP_IMPORT` off (the default).
+
+The restore runs in the background while the server is already answering, and its
+result appears only in the server log. The package alone restores listens and
+covers; loading it after the JSON file adds the covers without duplicating
+listens.
+
+- A cover that already exists in the destination is never replaced. Restoring from
+  the folder also fills items that have no cover.
+- In an installation already in use, listens arriving during the restore, or a
+  cover search already running, can give an item a cover first; that one is kept.
+- A package is checked before anything is saved: unexpected, missing, altered or
+  compressed image files reject it. A listed file that is not a usable image is
+  skipped.
+- Exporting downloads the covers that were never shown, so a large profile can
+  take a long time. A cover whose address no longer answers is left out and
+  counted in the server log. A reverse proxy with a short timeout can interrupt
+  the download.
+- The history inside the package follows the JSON limits (512 MiB and 1,048,576
+  listens), and one package lists at most 150,000 covers.
+- Keep free space for more than twice the package size: the file you copy and
+  the restored covers. The processed file is then kept in `import_complete`;
+  delete it when you no longer need it.
+- As a reference, 5,000 covers made a 2.4 GiB package that took about eight
+  minutes to restore on a desktop computer. Slower hardware takes longer; do not
+  stop the server before the log reports the restored covers.
 
 Export reads pages in event ID order and fixes the insertion boundary with
 the first page. Events added later appear in a subsequent export. Deletions

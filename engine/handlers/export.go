@@ -57,7 +57,7 @@ func ExportHandler(store interface {
 		}
 		name := "tunetrail_export.json"
 		if images {
-			name = "tunetrail_export.zip"
+			name = "tunetrail_images.zip"
 			w.Header().Set("Content-Type", "application/zip")
 		}
 		w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)

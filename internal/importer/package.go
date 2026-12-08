@@ -32,7 +32,7 @@ import (
 // This file restores TuneTrail packages: a version 3 history with its artist and album covers. The
 // uploaded zip is untrusted; it is checked whole before anything is saved (ISSUE-103).
 
-// maxPackageManifestBytes bounds the manifest; the image limits are shared with the exporter.
+// maxPackageManifestBytes bounds the manifest; the image count is shared with the exporter.
 const maxPackageManifestBytes = 32 << 20
 
 // packageBusyWait is the pause before retrying a cover while the image pipeline is full.
@@ -77,6 +77,8 @@ func openPackage(file *os.File) (*packageContent, error) {
 		return nil, invalidFile(fmt.Errorf("too many package members"))
 	}
 	content := &packageContent{members: map[string]*zip.File{}}
+	// A package has no size limit. Images are stored uncompressed and together cannot exceed the
+	// file, so a small zip cannot expand into more image data than it holds.
 	var images uint64
 	for _, member := range reader.File {
 		var limit uint64
@@ -87,11 +89,14 @@ func openPackage(file *os.File) (*packageContent, error) {
 			limit = uint64(MaxKoitoJSONBytes)
 		case packageImageName.MatchString(member.Name):
 			limit = imagepipeline.MaxBytes
-			images += min(member.UncompressedSize64, limit+1)
+			if member.Method != zip.Store || member.CompressedSize64 != member.UncompressedSize64 {
+				return nil, invalidFile(fmt.Errorf("package images must be stored uncompressed"))
+			}
+			images += min(member.CompressedSize64, uint64(info.Size())+1)
 		default:
 			return nil, invalidFile(fmt.Errorf("unexpected package member"))
 		}
-		if content.members[member.Name] != nil || !member.Mode().IsRegular() || member.UncompressedSize64 > limit || images > uint64(export.MaxPackageImageBytes) {
+		if content.members[member.Name] != nil || !member.Mode().IsRegular() || member.UncompressedSize64 > limit || images > uint64(info.Size()) {
 			return nil, invalidFile(fmt.Errorf("invalid package member"))
 		}
 		content.members[member.Name] = member

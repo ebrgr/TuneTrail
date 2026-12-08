@@ -259,6 +259,11 @@
         <option value="listenbrainz">ListenBrainz</option>
       </select></label>
       <label>{{tr "admin.text.file" "File"}} <input type="file" name="file" required></label>
+      <p>
+        {{- tr "admin.import.packageHint"
+          `An image package (.zip) is not uploaded here. Copy it to this folder inside the server's configuration directory and restart TuneTrail:`}}
+        <code>import/{{.Profile.ID}}/</code>
+      </p>
       <label><input type="checkbox" name="confirm" value="1" required> {{tr "admin.text.confirm_this_destination"
         "Confirm this destination"}}</label>
       <button class="account-action">{{tr "admin.text.import" "Import"}}</button>
@@ -273,7 +278,7 @@
       {{- tr "admin.text.download_this_profile_s_history" "Download this profile's history" -}}
     </a>
     <a class="account-secondary" href="/admin/profile/{{.Profile.ID}}/export?images=1">
-      {{- tr "admin.text.download_with_cover_images" "Download with cover images (.zip)" -}}
+      {{- tr "admin.text.download_images_zip" "Download this profile's images (.zip)" -}}
     </a>
   </section>
 {{end}}
