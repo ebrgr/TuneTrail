@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.0.160] - 2026-12-08
+
 ### Added
 
 - A profile's artist and album covers can be downloaded as a ZIP of any size, restored into another installation only by copying it to the server's import folder; covers already there are kept (ISSUE-103).
