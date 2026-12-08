@@ -184,7 +184,8 @@ func TestBufferAndLevelConcurrency(t *testing.T) {
 		run(func() { Get().Info().Msg("line"); Get().Debug().Msg("detail") })
 		run(func() { ring.Snapshot(); ring.CountSince(time.Now().Add(-time.Hour)); CurrentLevel() })
 	}
-	run(func() { StartTemporaryDebug(time.Microsecond, "root") })
+	// Long enough that no timer outlives the test; expiry has its own tests.
+	run(func() { StartTemporaryDebug(time.Hour, "root") })
 	run(func() { RestoreLevel("root") })
 	wg.Wait()
 	last := uint64(0)

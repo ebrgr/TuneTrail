@@ -16,6 +16,7 @@ func IsPage(path string) bool {
 		return false
 	}
 	// The ingestion health document shares the protected administration dispatcher.
+	// ISSUE-294: the logs document does too; its download is a query on the same path.
 	if adminweb.SettingsTab(path) != "" || path == "/admin/health" || path == logsPath || path == "/admin" || webassets.IsAccountPath(path) || path == "/admin/settings" || path == "/admin/redeem" || path == "/admin/sign-out" || path == webassets.LoginDestination {
 		return true
 	}

@@ -56,6 +56,7 @@ func (h *Handler) canReturnToRead(r *http.Request, actor *models.User, u *url.UR
 		}
 		_, err = h.healthProfile(read, actor, profiles)
 		return err == nil
+	// ISSUE-294: the logs page needs the same capability as the server configuration.
 	case "/admin/settings", logsPath:
 		return admin.AuthorizeAction(actor, admin.ManageServer, nil) == nil
 	}
