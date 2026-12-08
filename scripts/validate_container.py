@@ -12,6 +12,11 @@ import urllib.error
 import uuid
 from pathlib import Path
 
+# The expected schema follows the migrations in the repository, so a new
+# migration cannot leave this check behind. The image must be built from this tree.
+LATEST_SCHEMA_VERSION = max(int(p.name.split('_', 1)[0])
+                            for p in (Path(__file__).resolve().parents[1] / 'db/migrations_sqlite').glob('[0-9]*_*.sql'))
+
 
 def docker(*args, check=True):
     """Run Docker without a shell and keep output out of user data paths."""
@@ -100,8 +105,8 @@ def main():
                 if conn.execute('PRAGMA integrity_check').fetchall() != [('ok',)] or conn.execute('PRAGMA foreign_key_check').fetchall():
                     raise AssertionError('database integrity')
                 version = conn.execute('SELECT max(version_id) FROM goose_db_version WHERE is_applied=1').fetchone()[0]
-                if version != 8:
-                    raise AssertionError(f'unexpected schema {version}')
+                if version != LATEST_SCHEMA_VERSION:
+                    raise AssertionError(f'unexpected schema {version}, expected {LATEST_SCHEMA_VERSION}')
         docker('start', container)
         for _ in range(30):
             if docker('inspect', '-f', '{{.State.Health.Status}}', container).stdout.strip() == 'healthy':
@@ -114,7 +119,7 @@ def main():
         if not any(p['slug'] == 'persistence-marker' and p['id'] == marker_id for p in json.loads(body)):
             raise AssertionError('fictional marker did not survive restart')
         docker('stop', '--time', '20', container)
-        report.update(sigterm_exit=code, sqlite='v4 integrity ok', persistent_restart='ok')
+        report.update(sigterm_exit=code, sqlite=f'v{version} integrity ok', persistent_restart='ok')
         print(json.dumps(report, ensure_ascii=False, sort_keys=True))
     finally:
         if created_container:
