@@ -20,7 +20,7 @@ func TestTOMLStartupAndReset(t *testing.T) {
 	if action := os.Getenv("TUNETRAIL_TEST_039_ACTION"); action != "" {
 		os.Args = []string{"tunetrail"}
 		if action == "reset" {
-			os.Args = append(os.Args, "reset-password")
+			os.Args = append(os.Args, "reset-password", "default")
 		}
 		main()
 		return

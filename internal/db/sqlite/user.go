@@ -198,3 +198,35 @@ func (s *Sqlite) CountUsers(ctx context.Context) (int64, error) {
 	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM users`).Scan(&count)
 	return count, err
 }
+
+// ResetUserPassword preserves activation state and role while revoking sessions atomically.
+func (s *Sqlite) ResetUserPassword(ctx context.Context, id int32, password string) error {
+	pw, err := validateAndNormalizePassword(password)
+	if err != nil {
+		return fmt.Errorf("ResetUserPassword: %w", err)
+	}
+	hash, err := utils.HashPassword([]byte(pw))
+	if err != nil {
+		return fmt.Errorf("ResetUserPassword: hash: %w", err)
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("ResetUserPassword: begin: %w", err)
+	}
+	defer tx.Rollback()
+	result, err := tx.ExecContext(ctx, `UPDATE users SET password=? WHERE id=?`, hash, id)
+	if err != nil {
+		return fmt.Errorf("ResetUserPassword: update: %w", err)
+	}
+	n, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("ResetUserPassword: rows: %w", err)
+	}
+	if n != 1 {
+		return errors.New("ResetUserPassword: user not found")
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE user_id=?`, id); err != nil {
+		return fmt.Errorf("ResetUserPassword: sessions: %w", err)
+	}
+	return tx.Commit()
+}

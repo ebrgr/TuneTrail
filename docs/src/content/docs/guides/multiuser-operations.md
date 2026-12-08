@@ -47,11 +47,15 @@ since tokens carry 256 bits of entropy, are single-use and expire within
 24 hours.
 
 An administrator can issue a token for another administrator. If the instance
-has a single administrator and that person loses access, stop the service and run `tunetrail reset-password`
-locally using the existing data directory and configuration. The command
-generates a password, revokes that account's sessions and prints the password
-directly to the command output, never to the log. Protect that output, then restart the service and
-sign in.
+has a single administrator and that person loses access, stop the service and run
+`tunetrail reset-password <username>` locally using the existing data directory
+and configuration. The command requires exactly one existing username
+(administrator or regular account). Missing, unknown or extra arguments fail
+without changes. Pending accounts are refused and must use activation instead.
+The command preserves the account's role and activation state, generates a
+password, revokes only that account's sessions and prints the password once
+directly to the command output, never to the log. Protect that output, then
+restart the service and sign in.
 
 ## Protect listening history
 

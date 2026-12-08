@@ -157,8 +157,12 @@ configuration, with the service stopped or using a SQLite-consistent backup.
 Changing `TUNETRAIL_CONFIG_DIR` selects a different data directory; it does not move
 existing data. Global changes take effect after a service or container restart.
 Variables supplied by the host, Compose or VS Code keep their precedence after
-restart. `reset-password` uses the same data directory and configuration, so an
-invalid configuration must be corrected before running that command too.
+restart. `tunetrail reset-password <username>` requires exactly one existing username and uses the same data directory and configuration, so an
+invalid configuration must be corrected before running that command too. It resets
+only that account’s password and sessions, preserves its role and activation state,
+and prints the new password once to command output, never to the logger. Missing,
+unknown or extra arguments fail without changing accounts. Pending accounts must
+use activation instead: the command refuses them without changes.
 
 If TuneTrail cannot start after a configuration change, stop the service, edit
 or temporarily move `<data-directory>/conf.toml`, and restart it. Moving the file

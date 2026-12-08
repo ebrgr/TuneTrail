@@ -11,8 +11,9 @@ import (
 var Version = version.Current
 
 func main() {
+	// Pass every reset argument through validation before accessing installation data.
 	if len(os.Args) > 1 && os.Args[1] == "reset-password" {
-		if err := engine.ResetPassword(os.Getenv, os.Stdout, Version); err != nil {
+		if err := engine.ResetPassword(os.Getenv, os.Stdout, Version, os.Args[2:]...); err != nil {
 			fmt.Fprintf(os.Stderr, "%s\n", err)
 			os.Exit(1)
 		}

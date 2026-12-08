@@ -102,11 +102,12 @@ def wait_for(log_path, marker, timeout):
 
 
 def run_reset_password(binary, config_dir, level, failures):
+    # The disposable server bootstraps the default account; reset it explicitly.
     env = clean_environment()
     env.update({'TUNETRAIL_CONFIG_DIR': str(config_dir),
                 'TUNETRAIL_ENABLE_STRUCTURED_LOGGING': 'true',
                 'TUNETRAIL_LOG_LEVEL': level})
-    proc = subprocess.run([str(binary), 'reset-password'], capture_output=True, text=True,
+    proc = subprocess.run([str(binary), 'reset-password', 'default'], capture_output=True, text=True,
                           env=env, cwd=ROOT, timeout=120)
     label = f'reset-password (log level {level})'
     if proc.returncode != 0:
