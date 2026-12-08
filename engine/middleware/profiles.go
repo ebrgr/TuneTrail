@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"strings"
 
 	"github.com/ebrgr/TuneTrail/internal/admin"
 	"github.com/ebrgr/TuneTrail/internal/adminweb"
@@ -64,12 +63,7 @@ func ProfileScope(store db.ProfileStore) func(http.Handler) http.Handler {
 func IngestionKey(store db.ProfileStore) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			header := r.Header.Get("Authorization")
-			if len(header) < 7 || !strings.EqualFold(header[:6], "Token ") {
-				utils.WriteError(w, "invalid API key", 401)
-				return
-			}
-			p, err := store.GetProfileByAPIKey(r.Context(), strings.TrimSpace(header[6:]))
+			p, err := ResolveAPIKey(r, store)
 			if err != nil {
 				if errors.Is(err, db.ErrNotFound) {
 					utils.WriteError(w, "invalid API key", http.StatusUnauthorized)

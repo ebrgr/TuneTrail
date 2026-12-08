@@ -223,7 +223,7 @@ def run_import_relay_and_cache(binary,root):
         assert checked_json(server,'beta','/now-playing')['track']['id']==1
         # Revocation affects the player's own profile without invalidating the other key.
         server.request('DELETE',WEB+'/profiles/alpha/user/apikeys/1',admin=True,expected=204)
-        server.request('GET',LBZ+'/validate-token',token='fixture-alpha-key',expected=401)
+        assert server.request('GET',LBZ+'/validate-token',token='fixture-alpha-key')['valid'] is False
         assert server.request('GET',LBZ+'/validate-token',token='fixture-beta-key')['valid']
         with sqlite3.connect(server.directory/'tunetrail.db') as db:
             assert db.execute('PRAGMA integrity_check').fetchall()==[('ok',)]
@@ -258,7 +258,7 @@ def run_legacy_and_merge(binary,root):
             server.request('DELETE',WEB+'/profiles/'+slug,{'display_name':profile['display_name'],'listen_count':count},admin=True,expected=204)
         server.request('GET',WEB+'/profiles/beta/stats',expected=404)
         forms.request('POST','/admin/profile/2/save',stale,expected=404,headers={'Content-Type':'application/x-www-form-urlencoded'})
-        server.request('GET',LBZ+'/validate-token',token='fixture-beta-key',expected=401)
+        assert server.request('GET',LBZ+'/validate-token',token='fixture-beta-key')['valid'] is False
         assert checked_json(server,'alpha','/now-playing')['currently_playing']
         assert server.request('GET',WEB+'/stats')['listen_count']==3
         server.request('POST',WEB+'/profiles',{'display_name':'Reserved','slug':'admin'},admin=True,expected=400)

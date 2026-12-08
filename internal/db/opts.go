@@ -131,6 +131,8 @@ const (
 )
 
 type GetItemsOpts struct {
+	// Offset supports bounded API pagination without changing page-based web callers.
+	Offset    *int
 	Limit     int
 	Page      int
 	Timeframe Timeframe

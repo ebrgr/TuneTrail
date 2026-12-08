@@ -1,43 +1,44 @@
 package handlers
 
 import (
+	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/ebrgr/TuneTrail/engine/middleware"
-	"github.com/ebrgr/TuneTrail/internal/logger"
+	"github.com/ebrgr/TuneTrail/internal/db"
 	"github.com/ebrgr/TuneTrail/internal/utils"
 )
 
 type LbzValidateResponse struct {
 	Code     int    `json:"code"`
-	Error    string `json:"error,omitempty"`
-	Message  string `json:"message,omitempty"`
-	Valid    bool   `json:"valid,omitempty"`
+	Message  string `json:"message"`
+	Valid    bool   `json:"valid"`
 	UserName string `json:"user_name,omitempty"`
 }
 
-func LbzValidateTokenHandler() http.HandlerFunc {
+// LbzValidateTokenHandler follows ListenBrainz's 200/valid:false contract for any live player key.
+// Tokens are accepted only in Authorization to avoid exposing credentials in URLs and logs.
+func LbzValidateTokenHandler(store db.ProfileStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		ctx := r.Context()
-		l := logger.FromContext(ctx)
-
-		l.Debug().Msg("LbzValidateTokenHandler: Validating user token")
-
-		u := middleware.ProfileFromContext(ctx)
-		var response LbzValidateResponse
-		if u == nil {
-			l.Debug().Msg("LbzValidateTokenHandler: Invalid token, user not found in context")
-			response.Code = http.StatusUnauthorized
-			response.Error = "Incorrect Authorization"
-			w.WriteHeader(http.StatusUnauthorized)
-			utils.WriteJSON(w, http.StatusOK, response)
-		} else {
-			l.Debug().Msgf("LbzValidateTokenHandler: Token valid for user '%s'", u.Slug)
-			response.Code = http.StatusOK
-			response.Message = "Token valid."
-			response.Valid = true
-			response.UserName = u.Slug
-			utils.WriteJSON(w, http.StatusOK, response)
+		w.Header().Set("Cache-Control", "private, no-store")
+		headers := r.Header.Values("Authorization")
+		fields := strings.Fields(r.Header.Get("Authorization"))
+		if len(headers) != 1 || len(fields) != 2 || !strings.EqualFold(fields[0], "Token") {
+			utils.WriteError(w, "Authorization token required", 400)
+			return
 		}
+		p, err := middleware.ResolveAPIKey(r, store)
+		if err != nil && !errors.Is(err, db.ErrNotFound) {
+			utils.WriteError(w, "failed to validate API key", 500)
+			return
+		}
+		response := LbzValidateResponse{Code: 200, Message: "Token invalid."}
+		if err == nil {
+			response.Valid = true
+			response.Message = "Token valid."
+			response.UserName = p.Slug
+		}
+		utils.WriteJSON(w, 200, response)
 	}
 }

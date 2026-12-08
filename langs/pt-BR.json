@@ -1,4 +1,5 @@
 {
+  "admin.keys.statistics_warning": "Cada chave também lê as estatísticas deste perfil, mesmo privado. Guarde-a como uma senha.",
   "admin.health.undated": "Reproduções sem data real (antes de 01/01/1971 UTC)",
   "admin.merge.review_clear_mbid": "Revisar a limpeza do ID MusicBrainz da faixa sem álbum antes de mesclar",
   "admin.review.clear_destination_mbid": "O ID MusicBrainz da faixa de destino é limpo primeiro. O ID da gravação de origem é preservado; ambas as ocorrências mantêm seus lançamentos e reproduções.",

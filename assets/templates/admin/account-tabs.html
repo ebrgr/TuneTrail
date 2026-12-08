@@ -201,6 +201,7 @@
   {{$mine := eq $a.Card "profile-keys"}}
   <section id="profile-keys" class="account-card" data-section aria-labelledby="profile-keys-title">
     <h2 id="profile-keys-title">{{tr "admin.text.api_keys" "API keys"}}</h2>
+    <p>{{tr "admin.keys.statistics_warning" "Each key also reads this profile’s statistics, even when private. Keep it safe like a password."}}</p>
     {{if $mine}}{{template "admin/message" (msg "success" "profile-keys-notice" $a.Notice "section")}}{{end}}
     {{if $mine}}{{template "admin/message" (msg "error" "profile-keys-error" $a.Error "section")}}{{end}}
     {{range .Keys}}

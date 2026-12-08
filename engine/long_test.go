@@ -417,6 +417,7 @@ func TestMerge_ConflictingListens(t *testing.T) {
 	assert.Equal(t, 404, resp.StatusCode)
 }
 
+// TestValidateToken covers the upstream invalid-token contract without changing submission authorization.
 func TestValidateToken(t *testing.T) {
 	login(t)
 	getApiKey(t, session)
@@ -441,13 +442,13 @@ func TestValidateToken(t *testing.T) {
 	req.Header.Add("Authorization", "Token thisisasuperinvalidtoken")
 	resp, err = http.DefaultClient.Do(req)
 	require.NoError(t, err)
-	assert.Equal(t, 401, resp.StatusCode)
+	assert.Equal(t, 200, resp.StatusCode)
 
 	req, err = http.NewRequest("GET", host()+"/apis/listenbrainz/1/validate-token", nil)
 	require.NoError(t, err)
 	resp, err = http.DefaultClient.Do(req)
 	require.NoError(t, err)
-	assert.Equal(t, 401, resp.StatusCode)
+	assert.Equal(t, 400, resp.StatusCode)
 }
 
 func TestDelete(t *testing.T) {

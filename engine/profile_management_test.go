@@ -99,7 +99,10 @@ func TestProfileManagementLifecycle(t *testing.T) {
 	require.Equal(t, 400, a.request("DELETE", prefix, `{"display_name":"Wrong","listen_count":1}`, "", true).Code)
 	require.Equal(t, 204, a.request("DELETE", prefix, `{"display_name":"New Listener","listen_count":1}`, "", true).Code)
 	require.Equal(t, 404, a.request("GET", prefix, "", "", false).Code)
-	require.Equal(t, 401, a.request("GET", "/apis/listenbrainz/1/validate-token", "", keys[0].Key, false).Code)
+	// A deleted profile invalidates its key using the ListenBrainz validation contract.
+	invalid := a.request("GET", "/apis/listenbrainz/1/validate-token", "", keys[0].Key, false)
+	require.Equal(t, 200, invalid.Code)
+	require.Contains(t, invalid.Body.String(), `"valid":false`)
 	require.Equal(t, float64(1), getJSON(t, a, "/apis/web/v1/profiles/second/stats")["listen_count"])
 	// Shared catalog survives profile deletion.
 	_, err = a.store.GetTrack(ctx, db.GetTrackOpts{ID: 1})

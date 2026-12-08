@@ -113,7 +113,7 @@ def validate(server):
     f.request('POST',f'/admin/profile/{other["id"]}/keys/{key["id"]}/revoke',{'csrf_token':token,'profile_slug':'luna','confirm':'1'},expected=404)
     f.request('POST',prefix+f'keys/{key["id"]}/revoke',common,expected=400)
     f.request('POST',prefix+f'keys/{key["id"]}/revoke',dict(common,confirm='1'),expected=303)
-    server.request('GET',LBZ+'/validate-token',token=key['key'],expected=401)
+    assert server.request('GET',LBZ+'/validate-token',token=key['key'])['valid'] is False
     with relay_server() as origin:
         panel = f.request('GET', '/admin/settings/network')[0]
         assert b'RELAY_ALLOW_HTTP' in panel and b'RELAY_ALLOW_PRIVATE_NETWORK' in panel

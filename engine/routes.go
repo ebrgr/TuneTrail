@@ -155,6 +155,7 @@ func bindRoutes(
 	})
 
 	r.Route("/apis/listenbrainz/1", func(r chi.Router) {
+		r.Use(middleware.ListenBrainzRequests)
 		r.Use(cors.Handler(cors.Options{
 			AllowedOrigins: []string{"*"},
 			AllowedHeaders: []string{"Content-Type", "Authorization"},
@@ -162,8 +163,12 @@ func bindRoutes(
 
 		r.With(middleware.IngestionKey(db)).
 			Post("/submit-listens", handlers.LbzSubmitListenHandler(db, mbz))
-		r.With(middleware.IngestionKey(db)).
-			Get("/validate-token", handlers.LbzValidateTokenHandler())
+		r.Get("/validate-token", handlers.LbzValidateTokenHandler(db))
+		r.With(middleware.ListenBrainzStats(db)).Get("/user/{user}/listen-count", handlers.LbzListenCountHandler(db))
+		r.With(middleware.ListenBrainzStats(db)).Get("/stats/user/{user}/artists", handlers.LbzStatsHandler(db, "artists"))
+		r.With(middleware.ListenBrainzStats(db)).Get("/stats/user/{user}/recordings", handlers.LbzStatsHandler(db, "recordings"))
+		// Unsupported machine routes must never reach HTML actions or ingestion.
+		r.NotFound(func(w http.ResponseWriter, r *http.Request) { http.NotFound(w, r) })
 	})
 
 	// Serve Go documents and the external asset snapshot independently of the working directory.

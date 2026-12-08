@@ -505,6 +505,10 @@ func (s *Sqlite) GetTopArtistsPaginated(ctx context.Context, opts db.GetItemsOpt
 		opts.Limit = defaultItemsPerPage
 	}
 	offset := (opts.Page - 1) * opts.Limit
+	// Explicit offsets preserve ListenBrainz pagination independently of page size.
+	if opts.Offset != nil {
+		offset = *opts.Offset
+	}
 	// Calendar aggregates exclude undated events; all-time totals retain them.
 	t1, t2 := db.StatisticsTimeRange(opts.Timeframe)
 

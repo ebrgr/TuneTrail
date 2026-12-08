@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Player API keys can now read their own profile’s statistics, including private profiles, through ListenBrainz-compatible count, artist and track endpoints; key screens explain this access (ISSUE-287).
+
 ## [0.0.157] - 2026-12-07
 
 - Album covers from Navidrome (Subsonic) are now used only when the album matches by MusicBrainz release ID or by title and artist, so a same-titled album no longer lends its cover; otherwise the other cover sources are tried. Covers already saved are not changed (ISSUE-288).

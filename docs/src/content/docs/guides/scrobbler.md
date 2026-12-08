@@ -78,3 +78,58 @@ Lookup happens after TuneTrail accepts the listen. TuneTrail leaves unresolved
 IDs blank and retains matched IDs as ListenBrainz declarations with their
 observation time in v2 exports. Stop forwarding for the profile to disable
 this lookup. Custom forwarding servers do not enable this feature.
+
+## NaviBeat statistics (first delivery)
+
+Your existing player key can also read **its own profile's statistics, including
+when the profile is private**. New keys work the same way; there is no separate
+read permission or token format. Keep every key safe like a password. Revoke a
+lost device's key in **API keys**; that immediately stops both reading and sending.
+Other profiles' private statistics remain inaccessible to that key.
+
+To try it on your device:
+
+1. Copy your existing profile key, or create another in **My account → API keys**
+   (an administrator can select the profile under Administration).
+2. In NaviBeat, open **Settings → Scrobbling & stats → Use my own server**.
+   For the address, try `https://your-tunetrail.example/apis/listenbrainz`
+   (include a deployment subpath before `/apis` if needed). Use your full key as
+   the token, and the profile's URL name (slug) as the username, for example
+   `maria` from `/maria`. A server display name can be `TuneTrail`.
+3. Connect and enable **Your ListenBrainz shelf**. Check the listen count,
+   top artists and top tracks against the same profile in TuneTrail. Try a private
+   profile too; its own key should still work.
+4. If it fails, inspect the server's debug log for `ListenBrainz request` and the
+   requested `path`. This log excludes headers and query strings. Never share the
+   token. Tell the maintainer the NaviBeat version and paths requested.
+
+The address above assumes NaviBeat appends `/1`: its closed-source client does
+not publish the exact URL contract. If logs show a duplicated or missing `/1`,
+try the base ending in `/apis/listenbrainz/1` or adjust the entered base to obtain
+`/apis/listenbrainz/1/validate-token`. Device compatibility remains unconfirmed;
+no new key format is introduced. See the [NaviBeat own-server guide](https://navibeat.app/wiki/use-my-own-server).
+
+This delivery implements only `GET /1/user/{slug}/listen-count`,
+`GET /1/stats/user/{slug}/artists` and `/recordings`, in addition to the existing
+submission and token-validation routes. The mapping of NaviBeat's shelf to these
+three routes is an assumption based on its documentation, pending the device
+check. Feedback, recommendations, history, playing-now reads, releases,
+listening activity and deletion are unavailable (404, with no effect).
+
+Statistics accept `range` (`all_time` by default), `count` (25 by default,
+0–1000), and `offset` (0 by default, 0–10000). Invalid or excessive values return
+400. Following ListenBrainz, `week`, `month`, `year`, `quarter` and `half_yearly`
+mean the previous complete calendar period in UTC; `this_week`, `this_month`
+and `this_year` select the current calendar period. Empty results are JSON arrays,
+since TuneTrail computes statistics on demand. All-time includes undated
+listens; its `from_ts: 0` is a sentinel, not a date assigned to them.
+
+Public profiles allow anonymous statistics reads. A supplied Authorization header
+must contain a valid key for the requested profile; invalid or cross-profile
+credentials never fall back to public access or a browser session. Private and
+missing profiles both return 404 when access is denied. Responses use
+`Cache-Control: private, no-store`. Token validation uses an Authorization header
+and returns HTTP 200 with `valid: false` for an invalid/revoked key, HTTP 400
+without a token; submission still returns 401 for an invalid key. This follows
+the [ListenBrainz validation contract](https://listenbrainz.readthedocs.io/en/latest/users/api/core.html#get--1-validate-token),
+except that query-string tokens are deliberately unsupported.
