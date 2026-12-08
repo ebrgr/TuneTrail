@@ -40,6 +40,7 @@ func ImportKoitoFile(ctx context.Context, store importStore, filename string) er
 	// First pass: stream the export once to validate every listen before
 	// anything is written, so a rejected archive saves nothing, exactly as
 	// before the streaming change (ISSUE-245).
+	// Versions 2 and 3 share the archive path; 3 only adds optional metadata (ISSUE-103).
 	version, err := streamKoitoJSON(ctx, f, func(version string, _ int, listen *export.KoitoListen) error {
 		if err := ctx.Err(); err != nil {
 			return err

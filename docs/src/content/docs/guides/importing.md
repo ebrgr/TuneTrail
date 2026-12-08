@@ -71,6 +71,10 @@ An archive holds no accounts, passwords, player keys, relay settings, server
 metadata rules, profile presentation or `conf.toml`. In a new installation,
 create the account, import the file and give the players new keys.
 
+Cover addresses that carry credentials, such as Navidrome cover requests, are
+left out. Files exported by earlier releases may contain them: keep those private,
+or delete them and change the Navidrome password.
+
 Images are not part of the file. For an item the import creates, a cover with a
 public web address is downloaded from that same address when first shown; if the
 address no longer answers, the default image is shown. Covers you uploaded must

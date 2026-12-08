@@ -2,6 +2,7 @@ package engine
 
 import (
 	"encoding/json"
+	"fmt"
 	"testing"
 
 	"github.com/ebrgr/TuneTrail/internal/export"
@@ -140,4 +141,58 @@ func TestArchiveVersions103(t *testing.T) {
 			require.Zero(t, count103(t, empty, `SELECT count(*) FROM listens`))
 		})
 	}
+}
+
+// TestArchiveKeepsCredentialsAtHome103 never exports, stores or fetches a credentialed cover address.
+func TestArchiveKeepsCredentialsAtHome103(t *testing.T) {
+	const secret = "https://music.example.org/rest/getCoverArt?u=owner&t=secret-token&s=secret-salt&id=al-1"
+	source := sourceApp103(t)
+	require.NoError(t, source.store.Exec(`UPDATE releases SET image_source=? WHERE id=1`, secret))
+	require.NoError(t, source.store.Exec(`UPDATE artists SET image_source=? WHERE id=1`, secret))
+	for _, query := range []string{"", "?version=2", "?version=1"} {
+		data, _ := export103(t, source, query)
+		require.NotContains(t, string(data), "secret", query)
+		require.NotContains(t, string(data), "getCoverArt", query)
+	}
+
+	// An archive written by an earlier release still carries the address.
+	_, doc := export103(t, source, "")
+	doc.Listens[0].Album.ImageUrl = secret
+	doc.Listens[0].Artists[0].ImageUrl = secret
+	data, err := json.Marshal(doc)
+	require.NoError(t, err)
+	target := newProfileTestApp(t)
+	import103(t, target, data, 204)
+	require.Zero(t, count103(t, target, `SELECT (SELECT count(*) FROM artists WHERE image IS NOT NULL OR image_source IS NOT NULL)
+		+(SELECT count(*) FROM releases WHERE image IS NOT NULL OR image_source IS NOT NULL)`))
+}
+
+// TestArchiveStandaloneAndOwnerMetadata103 restores a listen without an album through a profile
+// owner's upload, keeping every value inside that profile.
+func TestArchiveStandaloneAndOwnerMetadata103(t *testing.T) {
+	source := sourceApp103(t)
+	for _, statement := range []string{
+		`INSERT INTO recordings(id,mbid_source) VALUES(50,'legacy_declared')`,
+		`INSERT INTO occurrences(id,recording_id,presented_title) VALUES(50,50,'Loose')`,
+		`INSERT INTO occurrence_credits(occurrence_id,position,name,artist_id) VALUES(50,0,'Artist',1)`,
+		`DELETE FROM listens WHERE profile_id=1`,
+		`INSERT INTO listens(profile_id,track_id,listened_at,event_id) VALUES(1,50,1700000100,'loose')`,
+		`INSERT INTO descriptive_metadata(profile_id,artist_id,source_id,kind,value,observed_at)
+			VALUES(1,1,901,'genre','Folk','2026-01-01T00:00:00Z')`,
+	} {
+		require.NoError(t, source.store.Exec(statement), statement)
+	}
+	data, doc := export103(t, source, "")
+	require.Len(t, doc.Listens, 1)
+	require.Nil(t, doc.Listens[0].Identity.ReleaseID)
+	require.NotEmpty(t, doc.Listens[0].Artists[0].Metadata)
+
+	target := newProfileTestApp(t)
+	cookie, owner := owner160(t, target)
+	actor := &profileTestApp{store: target.store, router: target.router, cookie: cookie}
+	w := actor.upload(t, "POST", "/apis/web/v1/profiles/"+owner.Slug+"/import", map[string]string{"format": "tunetrail"}, "file", "history.json", data, true)
+	require.Equal(t, 204, w.Code, w.Body.String())
+	require.Equal(t, len(doc.Listens[0].Artists[0].Metadata), count103(t, target,
+		fmt.Sprintf(`SELECT count(*) FROM descriptive_metadata WHERE profile_id=%d AND artist_id IS NOT NULL`, owner.ID)))
+	require.Zero(t, count103(t, target, fmt.Sprintf(`SELECT count(*) FROM descriptive_metadata WHERE profile_id<>%d`, owner.ID)))
 }

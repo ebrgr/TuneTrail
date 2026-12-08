@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/ebrgr/TuneTrail/internal/db"
+	"github.com/ebrgr/TuneTrail/internal/imagefetch"
 	"github.com/ebrgr/TuneTrail/internal/logger"
 	"github.com/ebrgr/TuneTrail/internal/models"
 	"github.com/google/uuid"
@@ -284,7 +285,7 @@ func convertToExportFormat(item *db.ExportItem) *KoitoListen {
 		Client: client,
 		Album: KoitoAlbum{
 			MBID:           item.ReleaseMbid,
-			ImageUrl:       item.ReleaseImageSource,
+			ImageUrl:       imagefetch.Shareable(item.ReleaseImageSource),
 			VariousArtists: item.VariousArtists,
 			Aliases:        item.ReleaseAliases,
 			Metadata:       item.ReleaseMetadata,
@@ -322,7 +323,7 @@ func exportCredits(artists []models.ArtistWithFullAliases) []KoitoArtist {
 	for _, artist := range artists {
 		credit := KoitoArtist{
 			ID: artist.ID, IsPrimary: artist.IsPrimary, MBID: artist.MbzID, MBIDSource: artist.MBIDSource, MBIDDeclaredAt: artist.MBIDDeclaredAt, MBIDDeclarations: artist.MBIDDeclarations,
-			Aliases: artist.Aliases, ImageUrl: artist.ImageSource, Metadata: artist.Metadata,
+			Aliases: artist.Aliases, ImageUrl: imagefetch.Shareable(artist.ImageSource), Metadata: artist.Metadata,
 		}
 		// Older archive readers do not understand artist provenance; keep scoped IDs out of their global field.
 		if artist.MBIDSource != "" {

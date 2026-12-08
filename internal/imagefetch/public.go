@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"strings"
 	"time"
 )
 
@@ -14,9 +15,21 @@ import (
 // Fragments are never sent over HTTP; keeping this marker in exports preserves the restriction.
 const PublicSourceFragment = "tunetrail-public-only"
 
-// PublicSource marks an imported URL for public-network-only fetching, including after restart.
-func PublicSource(raw string) string {
+// Shareable returns the stored image source unless it carries credentials, which must never leave the
+// installation: userinfo, or a Subsonic cover request, whose query holds the account parameters
+// (ISSUE-103). Other values, including the upload marker, are returned unchanged.
+func Shareable(raw string) string {
 	u, err := url.Parse(raw)
+	if err != nil || u.User != nil || strings.Contains(strings.ToLower(u.Path), "/rest/getcoverart") {
+		return ""
+	}
+	return raw
+}
+
+// PublicSource marks an imported URL for public-network-only fetching, including after restart.
+// A credentialed URL from an older archive is dropped rather than stored or fetched.
+func PublicSource(raw string) string {
+	u, err := url.Parse(Shareable(raw))
 	if err != nil {
 		return ""
 	}

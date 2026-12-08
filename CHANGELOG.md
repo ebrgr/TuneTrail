@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Security
+
+- Exported histories no longer include Navidrome cover addresses, which carried the access parameters of the account; treat files exported earlier as secret (ISSUE-103).
+
+### Changed
+
 - History exports now use format version 3, which also carries genres, tags, dates, artist country, ISRC and BPM; versions 1 and 2 still import, and `?version=2` serves earlier releases (ISSUE-103).
 - Importing an archive now downloads each new item's cover from the address recorded in the file instead of searching for another one (ISSUE-103).
 

@@ -49,6 +49,7 @@ func ExportHandler(store interface {
 		if version == "" {
 			version = export.ArchiveVersion
 		}
+		// Versions 1 and 2 stay available for earlier readers (ISSUE-103).
 		if !export.IsSupported(version) {
 			utils.WriteError(w, "unsupported export version", http.StatusBadRequest)
 			return
