@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.0.159] - 2026-12-08
+
 - Home and Rewind show a server-rendered listening fingerprint with accessible values and elapsed-day consistency; Home cards align side by side, and one-day periods hide the fingerprint (ISSUE-262).
 
 ## [0.0.158] - 2026-12-08
