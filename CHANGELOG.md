@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- A profile's history can be downloaded as a ZIP with its artist and album covers, and loaded into another installation with the TuneTrail format; covers already there are kept (ISSUE-103).
+
 ### Security
 
 - Exported histories no longer include Navidrome cover addresses, which carried the access parameters of the account; treat files exported earlier as secret (ISSUE-103).

@@ -493,6 +493,7 @@
   "admin.text.confirm_this_destination": "Confirmar este destino",
   "admin.text.import": "Importar",
   "admin.text.download_this_profile_s_history": "Baixar o histórico deste perfil",
+  "admin.text.download_with_cover_images": "Baixar com as capas (.zip)",
   "admin.text.listenbrainz_relay": "Relay ListenBrainz",
   "admin.text.server_url": "URL do servidor",
   "admin.text.token": "Token",

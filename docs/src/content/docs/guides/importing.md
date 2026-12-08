@@ -21,8 +21,9 @@ You can also use [your own MusicBrainz mirror](https://musicbrainz.org/doc/Music
 
 In **Settings → Administration**, select the destination in **Manage profile**,
 choose the import format and upload the history file (up to 512 MiB). Confirm
-that it belongs to the selected person, then import. ListenBrainz uses a ZIP;
-the other formats use JSON. Export history from the same selected profile.
+that it belongs to the selected person, then import. ListenBrainz uses a ZIP, the
+TuneTrail format accepts JSON or the TuneTrail package ZIP, and the other formats
+use JSON. Export history from the same selected profile.
 
 For automatic startup imports, place files under
 `<config-directory>/import/<profile-id>/`, not directly under `import/`.
@@ -38,7 +39,7 @@ archives stream in one listen at a time, up to 512 MiB and 1,048,576 listens,
 with size and depth limits on every listen that keep malformed or hostile files
 out. Spotify, Maloja and LastFM JSON imports are limited independently to
 32 MiB, 500,000 structural tokens and 250,000 entries; the first reached limit
-applies. ZIP imports allow 1,000 members, 256 MiB of expanded content and
+applies. ListenBrainz ZIP imports allow 1,000 members, 256 MiB of expanded content and
 JSONL lines up to 1 MiB. Split larger exports of those formats before upload.
 
 Import runs synchronously. The result distinguishes newly inserted listens,
@@ -75,10 +76,29 @@ Cover addresses that carry credentials, such as Navidrome cover requests, are
 left out. Files exported by earlier releases may contain them: keep those private,
 or delete them and change the Navidrome password.
 
-Images are not part of the file. For an item the import creates, a cover with a
-public web address is downloaded from that same address when first shown; if the
-address no longer answers, the default image is shown. Covers you uploaded must
-be uploaded again.
+Images are not part of the JSON file. For an item the import creates, a cover
+with a public web address is downloaded from that same address when first shown;
+if the address no longer answers, the default image is shown. To carry the images
+themselves, including the ones you uploaded, use the package.
+
+### Package with cover images
+
+**Download with cover images (.zip)**, or `images=1` on the HTTP export endpoint,
+produces one ZIP with the version 3 history, the artist and album covers of that
+history and a manifest with the size and SHA-256 of each file. Import it like the
+JSON file, with the TuneTrail format. For the automatic folder import, keep
+`tunetrail` in the file name.
+
+- A cover that already exists in the destination is never replaced.
+- An administrator's import also fills items that have no cover. A profile
+  owner's import adds covers only to the artists and albums it creates, because
+  covers are shared between profiles.
+- A package is checked before anything is saved: unexpected, missing or altered
+  files reject it. A listed file that is not a usable image is skipped.
+- A package holds up to 384 MiB of images, so that it fits the upload limit.
+  Covers beyond that, or that could not be downloaded in time during the export,
+  are left out and counted in the server log.
+- Like other imports, the processed file is kept in `import_complete`.
 
 Export reads pages in event ID order and fixes the insertion boundary with
 the first page. Events added later appear in a subsequent export. Deletions

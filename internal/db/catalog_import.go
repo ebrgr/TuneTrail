@@ -11,6 +11,29 @@ type editorialCatalogKey struct{}
 
 const ImportedAliasPrefix = "ProfileImport:"
 
+// MediaRef names one artist or album of the shared catalog.
+type MediaRef struct {
+	Kind string
+	ID   int32
+}
+
+// CreatedMedia collects the artists and albums an archive restore adds to the catalog (ISSUE-103).
+type CreatedMedia map[MediaRef]bool
+
+type createdMediaKey struct{}
+
+// WithCreatedMedia asks the restores run with ctx to record what they create.
+func WithCreatedMedia(ctx context.Context, created CreatedMedia) context.Context {
+	return context.WithValue(ctx, createdMediaKey{}, created)
+}
+
+// RecordCreatedMedia notes one new catalog item when a collection was requested.
+func RecordCreatedMedia(ctx context.Context, kind string, id int32) {
+	if created, ok := ctx.Value(createdMediaKey{}).(CreatedMedia); ok {
+		created[MediaRef{kind, id}] = true
+	}
+}
+
 // WithImportedCatalog preserves readable imported metadata while scoping alias resolution.
 func WithImportedCatalog(ctx context.Context, profileID int32) context.Context {
 	return context.WithValue(context.WithValue(ctx, importedCatalogKey{}, profileID), catalogProfileKey{}, profileID)

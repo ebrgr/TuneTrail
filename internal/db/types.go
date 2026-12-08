@@ -34,6 +34,19 @@ type RankedItem[T any] struct {
 	Rank int64 `json:"rank"`
 }
 
+// ArchiveImage is the cover association of one exported artist or album.
+type ArchiveImage struct {
+	Image  uuid.UUID
+	Source string
+}
+
+// ArchiveImageTarget is the local item a package cover belongs to.
+type ArchiveImageTarget struct {
+	ID     int32
+	Image  *uuid.UUID
+	Source string
+}
+
 type ExportItem struct {
 	ThroughSequence    int64
 	Cursor             string

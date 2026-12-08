@@ -41,6 +41,12 @@ func PublicSource(raw string) string {
 	return u.String()
 }
 
+// IsPublicSource reports a source stored by an import, restricted to public-network fetching.
+func IsPublicSource(raw string) bool {
+	u, err := url.Parse(raw)
+	return err == nil && u.Fragment == PublicSourceFragment
+}
+
 // publicAddress rejects local, private, unspecified and transition addresses that can embed IPv4.
 func publicAddress(ip netip.Addr) bool {
 	if !ip.IsValid() || ip.Zone() != "" {

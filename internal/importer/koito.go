@@ -37,11 +37,42 @@ func ImportKoitoFile(ctx context.Context, store importStore, filename string) er
 	}
 	defer f.Close()
 
+	// A package is the same history in a zip with its covers (ISSUE-103).
+	zipped, err := isZip(f)
+	if err != nil {
+		return fmt.Errorf("ImportKoitoFile: %w", err)
+	}
+	var version string
+	var saved, present int
+	if zipped {
+		saved, present, err = importPackage(ctx, store, profileID, f)
+		version = export.ArchiveVersion
+	} else {
+		version, saved, present, err = restoreKoitoHistory(ctx, store, profileID, f, nil)
+	}
+	if err != nil {
+		return fmt.Errorf("ImportKoitoFile: %w", err)
+	}
+	if export.IsArchive(version) {
+		// Folder and API imports have no result screen: the log reports what was recognized (ISSUE-252).
+		l.Info().Int("saved", saved).Int("already_present", present).Msg("TuneTrail archive restored")
+	}
+	return finishImport(ctx, filename, saved)
+}
+
+// restoreKoitoHistory validates and saves one JSON history, returning its version and the listens
+// saved and already present. cite, set by package restores, sees every listen that is restored and
+// requires an archive version, which is checked before anything is written.
+func restoreKoitoHistory(ctx context.Context, store importStore, profileID int32, f *os.File, cite func(*db.ExportItem)) (version string, saved, present int, err error) {
+	l := logger.FromContext(ctx)
 	// First pass: stream the export once to validate every listen before
 	// anything is written, so a rejected archive saves nothing, exactly as
 	// before the streaming change (ISSUE-245).
 	// Versions 2 and 3 share the archive path; 3 only adds optional metadata (ISSUE-103).
-	version, err := streamKoitoJSON(ctx, f, func(version string, _ int, listen *export.KoitoListen) error {
+	_, err = streamKoitoJSON(ctx, f, func(version string, _ int, listen *export.KoitoListen) error {
+		if cite != nil && !export.IsArchive(version) {
+			return invalidFile(fmt.Errorf("a package requires an archive history"))
+		}
 		if err := ctx.Err(); err != nil {
 			return err
 		}
@@ -55,17 +86,16 @@ func ImportKoitoFile(ctx context.Context, store importStore, filename string) er
 		}
 	})
 	if err != nil {
-		return fmt.Errorf("ImportKoitoFile: Decode: %w", err)
+		return "", 0, 0, fmt.Errorf("Decode: %w", err)
 	}
 	if _, err = f.Seek(0, io.SeekStart); err != nil {
-		return err
+		return "", 0, 0, err
 	}
 
 	// Second pass: stream again and ingest. Version 2 listens restore in
 	// bounded pages, so import memory stays proportional to one page instead of
 	// the archive; version 1 listens pass through the existing bounded file
 	// ingest pages.
-	var saved, present int
 	var page []*db.ExportItem
 	var ingestCtx context.Context
 	restorePage := func() error {
@@ -95,6 +125,9 @@ func ImportKoitoFile(ctx context.Context, store importStore, filename string) er
 				ignored(ctx)
 				return nil
 			}
+			if cite != nil {
+				cite(item)
+			}
 			page = append(page, item)
 			if len(page) == archiveRestorePageSize {
 				return restorePage()
@@ -114,28 +147,25 @@ func ImportKoitoFile(ctx context.Context, store importStore, filename string) er
 		}
 	})
 	if err != nil {
-		return fmt.Errorf("ImportKoitoFile: Decode: %w", err)
+		return "", 0, 0, fmt.Errorf("Decode: %w", err)
 	}
 	switch {
 	case export.IsArchive(version):
 		if len(page) != 0 {
 			if err := restorePage(); err != nil {
-				return err
+				return "", 0, 0, err
 			}
 		}
-		// Folder and API imports have no result screen: the log reports what was recognized (ISSUE-252).
-		l.Info().Int("saved", saved).Int("already_present", present).Msg("TuneTrail archive restored")
-		return finishImport(ctx, filename, saved)
 	case version == "1":
 		if ingestCtx != nil {
 			if err := flushFileIngest(ingestCtx); err != nil {
-				return err
+				return "", 0, 0, err
 			}
 		}
-		return finishImport(ctx, filename, 0)
 	default:
-		return invalidFile(fmt.Errorf("unsupported TuneTrail/Koito export version"))
+		return "", 0, 0, invalidFile(fmt.Errorf("unsupported TuneTrail/Koito export version"))
 	}
+	return version, saved, present, nil
 }
 
 // validateLegacyListen checks the required identities of one version 1 listen

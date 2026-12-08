@@ -371,6 +371,12 @@ func (c archiveCatalog) createMedia(ctx context.Context, kind string, mbid sql.N
 	if err != nil {
 		return 0, false, err
 	}
+	// Packages name albums "album"; the catalog table calls them releases.
+	media := kind
+	if kind == "release" {
+		media = "album"
+	}
+	db.RecordCreatedMedia(ctx, media, int32(id))
 	return id, true, c.saveAliases(ctx, kind, id, aliases)
 }
 

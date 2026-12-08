@@ -397,9 +397,17 @@ func (h *Handler) dispatch(w http.ResponseWriter, r *http.Request) {
 			h.failForSession(w, r, identity, err)
 			return
 		}
-		w.Header().Set("Content-Type", "application/json")
-		w.Header().Set("Content-Disposition", `attachment; filename="tunetrail_export.json"`)
-		if err := admin.ExportHistory(r.Context(), h.store, identity.User, profile.ID, w); err != nil {
+		// images=1 downloads the package with covers (ISSUE-103).
+		if r.URL.Query().Get("images") == "1" {
+			w.Header().Set("Content-Type", "application/zip")
+			w.Header().Set("Content-Disposition", `attachment; filename="tunetrail_export.zip"`)
+			err = admin.ExportPackage(r.Context(), h.store, identity.User, profile.ID, w)
+		} else {
+			w.Header().Set("Content-Type", "application/json")
+			w.Header().Set("Content-Disposition", `attachment; filename="tunetrail_export.json"`)
+			err = admin.ExportHistory(r.Context(), h.store, identity.User, profile.ID, w)
+		}
+		if err != nil {
 			logger.FromContext(r.Context()).Error().Err(err).Msg("Administrative export interrupted")
 		}
 		return

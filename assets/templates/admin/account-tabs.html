@@ -272,6 +272,9 @@
     <a class="account-secondary" href="/admin/profile/{{.Profile.ID}}/export">
       {{- tr "admin.text.download_this_profile_s_history" "Download this profile's history" -}}
     </a>
+    <a class="account-secondary" href="/admin/profile/{{.Profile.ID}}/export?images=1">
+      {{- tr "admin.text.download_with_cover_images" "Download with cover images (.zip)" -}}
+    </a>
   </section>
 {{end}}
 

@@ -17,6 +17,11 @@ import (
 
 type pages struct{ calls int }
 
+// ArchiveImages is unused by the JSON export.
+func (s *pages) ArchiveImages(context.Context, string, []int32) (map[int32]db.ArchiveImage, error) {
+	return nil, nil
+}
+
 func (s *pages) GetExportPage(ctx context.Context, o db.GetExportPageOpts) ([]*db.ExportItem, error) {
 	s.calls++
 	if s.calls == 1 {

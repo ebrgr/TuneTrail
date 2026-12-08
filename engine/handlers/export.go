@@ -29,8 +29,14 @@ func ExportHandler(store interface {
 	db.ProfileStore
 }) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.Header().Set("Content-Disposition", `attachment; filename="tunetrail_export.json"`)
+		// images=1 asks for the package with covers; the default stays the JSON history (ISSUE-103).
+		images := r.URL.Query().Get("images") == "1"
+		contentType, name := "application/json", "tunetrail_export.json"
+		if images {
+			contentType, name = "application/zip", "tunetrail_export.zip"
+		}
+		w.Header().Set("Content-Type", contentType)
+		w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
 		ctx := r.Context()
 		l := logger.FromContext(ctx)
 		l.Debug().Msg("ExportHandler: Received request for export file")
@@ -50,15 +56,21 @@ func ExportHandler(store interface {
 			version = export.ArchiveVersion
 		}
 		// Versions 1 and 2 stay available for earlier readers (ISSUE-103).
-		if !export.IsSupported(version) {
+		if !export.IsSupported(version) || images && version != export.ArchiveVersion {
 			utils.WriteError(w, "unsupported export version", http.StatusBadRequest)
 			return
 		}
 		stream := &exportResponse{ResponseWriter: w}
-		err := admin.ExportHistory(ctx, store, middleware.GetUserFromContext(ctx), u.ID, stream, version)
+		var err error
+		if images {
+			err = admin.ExportPackage(ctx, store, middleware.GetUserFromContext(ctx), u.ID, stream)
+		} else {
+			err = admin.ExportHistory(ctx, store, middleware.GetUserFromContext(ctx), u.ID, stream, version)
+		}
 		if err != nil {
 			l.Err(err).Msg("ExportHandler: Failed to create export file")
 			if !stream.started {
+				w.Header().Del("Content-Disposition")
 				utils.WriteError(w, "failed to create export file", http.StatusInternalServerError)
 			}
 			return

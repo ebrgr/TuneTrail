@@ -26,6 +26,18 @@ func ExportHistory(ctx context.Context, store interface {
 	return export.ExportVersion(ctx, profile, store, out, version)
 }
 
+// ExportPackage is ExportHistory for the zip that also carries the covers (ISSUE-103).
+func ExportPackage(ctx context.Context, store interface {
+	db.ProfileStore
+	db.ExportStore
+}, user *models.User, id int32, out io.Writer) error {
+	profile, err := AuthorizeProfile(ctx, store, user, id)
+	if err != nil {
+		return err
+	}
+	return export.ExportPackage(ctx, profile, store, out)
+}
+
 // ImportHistory authorizes a server-selected destination before staging or parsing.
 // Creating new musical identities with artwork/aliases is permitted by the user;
 // it does not grant access to the shared catalog's editorial operations.

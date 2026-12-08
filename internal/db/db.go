@@ -114,6 +114,8 @@ type ImageStore interface {
 
 type ExportStore interface {
 	GetExportPage(ctx context.Context, opts GetExportPageOpts) ([]*ExportItem, error)
+	// ArchiveImages returns the covers of the "artist" or "album" items of a package (ISSUE-103).
+	ArchiveImages(ctx context.Context, kind string, ids []int32) (map[int32]ArchiveImage, error)
 }
 
 type DB interface {
