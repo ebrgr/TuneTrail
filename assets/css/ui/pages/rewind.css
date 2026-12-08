@@ -82,4 +82,24 @@
 .rewind-discovery-leader img { width:64px; height:64px; flex:none; object-fit:cover; border-radius:var(--border-radius); }
 .rewind-discovery-leader > div { display:flex; flex-direction:column; min-width:0; }
 .rewind-discovery-leader span { color:var(--color-fg-secondary); font-size:12px; }
+/* ISSUE-262: one scalable SVG and a wrapping table fit the narrow report column. */
+.rewind-fingerprint { border-top:1px solid var(--color-border); padding-top:var(--space-5); min-width:0; }
+.rewind-fingerprint h2 { font-size:16px; font-weight:500; margin-bottom:var(--space-3); }
+.rewind-fingerprint p, .fingerprint-values caption { font-size:12px; color:var(--color-fg-secondary); line-height:1.5; }
+.fingerprint-radar { display:block; width:100%; max-width:28rem; height:auto; margin:var(--space-3) auto; overflow:visible; }
+.radar-grid { fill:none; stroke:var(--color-border); stroke-width:1; }
+.radar-data { fill:var(--color-primary); fill-opacity:.2; stroke:var(--color-primary); stroke-width:2; }
+.fingerprint-radar text { fill:var(--color-fg); font-size:14px; }
+.fingerprint-radar .radar-scale { font-size:8px; fill:var(--color-fg-secondary); }
+.fingerprint-values { width:100%; border-collapse:collapse; table-layout:fixed; font-size:14px; }
+.fingerprint-values caption { text-align:left; margin-bottom:var(--space-3); }
+.fingerprint-values th, .fingerprint-values td {
+  padding:var(--space-3) 0; border-bottom:1px solid var(--color-border);
+  text-align:left; vertical-align:top; overflow-wrap:anywhere;
+}
+.fingerprint-values th { font-weight:500; padding-right:var(--space-3); }
+.fingerprint-values th:first-child { width:72%; }
+.fingerprint-values td { font-variant-numeric:tabular-nums; text-align:right; }
+@media(min-width:40rem) { .fingerprint-radar text { font-size:12px; } }
+.fingerprint-values th span { display:block; margin-top:var(--space-1); font-weight:400; font-size:12px; color:var(--color-fg-secondary); line-height:1.5; }
 }

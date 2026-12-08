@@ -1147,5 +1147,22 @@
   "rewind.first_listens": "Descobertas",
   "rewind.of": "de",
   "rewind.discovery_leader": "Descoberta mais reproduzida",
-  "rewind.no_data": "Sem dados"
+  "rewind.no_data": "Sem dados",
+  "fingerprint.details": "Valores e definições",
+  "fingerprint.title": "Impressão digital de escuta",
+  "fingerprint.note": "Um retrato deste período. Poucas reproduções podem mudar bastante os valores; maior não significa melhor.",
+  "fingerprint.scale": "Cinco medidas de 0 a 100%. Os valores e as definições estão na tabela a seguir.",
+  "fingerprint.incomplete": "O radar precisa de créditos de artistas vinculados. As medidas disponíveis aparecem abaixo.",
+  "fingerprint.measure": "Medida",
+  "fingerprint.value": "Valor",
+  "fingerprint.consistency": "Constância",
+  "fingerprint.discovery": "Descoberta",
+  "fingerprint.repetition": "Repetição",
+  "fingerprint.variation": "Variação",
+  "fingerprint.concentration": "Concentração",
+  "fingerprint.consistency_help": "Dias com reprodução ÷ dias civis do intervalo. Em Tudo, conta desde a primeira reprodução datada.",
+  "fingerprint.discovery_help": "Artistas vinculados novos ÷ artistas vinculados distintos. Primeira reprodução em todo o histórico deste perfil; reproduções anteriores sem data impedem descoberta.",
+  "fingerprint.repetition_help": "Reproduções além da primeira de cada gravação ÷ reproduções neste período.",
+  "fingerprint.variation_help": "Chance de duas escolhas independentes deste período serem gravações diferentes: 1 − soma dos quadrados das proporções por gravação.",
+  "fingerprint.concentration_help": "Maior contagem de créditos de um artista ÷ todos os créditos vinculados. Cada colaborador distinto conta uma vez por reprodução."
 }

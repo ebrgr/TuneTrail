@@ -73,6 +73,7 @@ type TrackStore interface {
 }
 
 type ListenStore interface {
+	GetListeningFingerprint(ctx context.Context, tf Timeframe, includeDiscovery bool) (ListeningFingerprint, error)
 	GetListenDistribution(ctx context.Context, intervals []ListenInterval) ([]ListenDistribution, error)
 	GetListensPaginated(ctx context.Context, opts GetItemsOpts) (*PaginatedResponse[*models.Listen], error)
 	GetListenActivity(ctx context.Context, opts ListenActivityOpts) ([]ListenActivityItem, error)

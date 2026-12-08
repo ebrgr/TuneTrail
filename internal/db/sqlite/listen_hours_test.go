@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestListenHoursProfileAndDST checks repeated civil hours and profile isolation.
+// TestListenHoursProfileAndDST checks repeated civil hours and the shared fingerprint clock.
 func TestListenHoursProfileAndDST(t *testing.T) {
 	s := mergeFixture(t)
 	execSQL(t, s, `DELETE FROM listens`)
@@ -21,6 +21,10 @@ func TestListenHoursProfileAndDST(t *testing.T) {
 	hours, err := s.ListenHours(db.WithProfile(t.Context(), 1), tf)
 	require.NoError(t, err)
 	require.EqualValues(t, 2, hours[1])
+	fingerprint, err := s.GetListeningFingerprint(db.WithProfile(t.Context(), 1), tf, false)
+	require.NoError(t, err)
+	require.Equal(t, hours, fingerprint.Hours)
+	require.Equal(t, 1, fingerprint.ActiveDays)
 	hours, err = s.ListenHours(db.WithProfile(t.Context(), 2), tf)
 	require.NoError(t, err)
 	require.EqualValues(t, 1, hours[1])

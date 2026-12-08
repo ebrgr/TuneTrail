@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Home and Rewind show a listening fingerprint with five explained measures, a server-rendered radar and an accessible values table (ISSUE-262).
+
 ## [0.0.158] - 2026-12-08
 
 - Player API keys can now read their own profile’s statistics, including private profiles, through ListenBrainz-compatible count, artist and track endpoints; key screens explain this access (ISSUE-287).

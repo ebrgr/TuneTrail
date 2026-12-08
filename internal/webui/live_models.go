@@ -86,6 +86,7 @@ type LivePage struct {
 	MetadataGraphs                             []MetadataGraph
 	MetadataRanking                            *MetadataRanking
 	Hours                                      *HourGraph
+	Fingerprint                                *ListeningFingerprint
 }
 
 // ManageListening controls listen actions independently of catalog management.

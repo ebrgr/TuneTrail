@@ -10,7 +10,7 @@
       
       <link rel="stylesheet" href="/web-assets/themes.css?v=689a9f914ac843c4aff5f0a9bf28006b4329db7f66e964f13464957b648412c1">
       <script src="/web-assets/theme.js?v=9fcaf5d915fffad2684e8dcb0e22b624450069d4bad100fb61724692ba5c5d1d"></script>
-      <link rel="stylesheet" href="/web-assets/ui.css?v=6652e5de3ea5d0f2ac24710dd15c96c87dcfdb27b0f5ff68889e12025caf4776">
+      <link rel="stylesheet" href="/web-assets/ui.css?v=8e2960b3374f18ce0036cf9908b19767e48b447813b0fb4a1baf75cd44e712bf">
       <script defer src="/web-assets/theme-picker.js?v=367a52f916f122851f2fae80ff56f2c4144edd69eb62d8277e72ce7cf1d0e4c2"></script>
       
       <script defer src="/web-assets/ui.js?v=ea8325bf79b4abd89126396760b6fa381531ad2c1a4d7e8284514ebdaa5b65a1"></script>
@@ -42,7 +42,7 @@
       data-cover-fallback-url="/web-assets/icons/Disc3.svg?v=7126dd36422a0ef86efa8d2a4bac38ba04df0dd92a3b33be1a4310558017aa15"
       data-i18n-delete-label="Delete listening record"
       data-assets="/web-assets"
-      data-ui-generation="0.10-3bf8d473da7c2a80d90fc1cdeb7306137f5cb5ea1b320799894d22c18b224b19"
+      data-ui-generation="0.10-46e04bf06e7e38ef63bd2a1c4dea443edf269d3d30429b42c9fc125da9730dc0"
       data-timezone="UTC"
       data-week-start="0"
       data-force-timezone="false"
@@ -396,6 +396,88 @@
               </div>
             </div>
           </section>
+          
+  
+    <section class="rewind-fingerprint" aria-labelledby="fingerprint-title">
+      <h2 id="fingerprint-title">Listening fingerprint</h2>
+      <p>12 plays · A snapshot of this period. Small samples can change substantially; higher is not better.</p>
+      
+        <svg class="fingerprint-radar" viewBox="0 0 320 280" role="img" aria-labelledby="radar-title radar-desc">
+          <title id="radar-title">Listening fingerprint</title>
+          <desc id="radar-desc">Five measures from 0 to 100%. Values and definitions follow in the table.</desc>
+          <polygon class="radar-grid" points="160,55 245.6,117.2 212.9,217.8 107.1,217.8 74.4,117.2"/>
+          <polygon class="radar-grid" points="160,100 202.8,131.1 186.5,181.4 133.5,181.4 117.2,131.1"/>
+          
+            <line class="radar-grid" x1="160" y1="145" x2="160.00" y2="30.00"/>
+          
+            <line class="radar-grid" x1="160" y1="145" x2="269.37" y2="109.46"/>
+          
+            <line class="radar-grid" x1="160" y1="145" x2="227.60" y2="238.04"/>
+          
+            <line class="radar-grid" x1="160" y1="145" x2="92.40" y2="238.04"/>
+          
+            <line class="radar-grid" x1="160" y1="145" x2="50.63" y2="109.46"/>
+          
+          <polygon class="radar-data" points="160.00,144.73 245.60,117.19 182.04,175.34 118.12,202.64 95.80,124.14"/>
+          
+            <text x="160.00" y="30.00" text-anchor="middle" dominant-baseline="middle">Consistency</text>
+          
+            <text x="269.37" y="109.46" text-anchor="middle" dominant-baseline="middle">Discovery</text>
+          
+            <text x="227.60" y="238.04" text-anchor="middle" dominant-baseline="middle">Repetition</text>
+          
+            <text x="92.40" y="238.04" text-anchor="middle" dominant-baseline="middle">Variation</text>
+          
+            <text x="50.63" y="109.46" text-anchor="middle" dominant-baseline="middle">Concentration</text>
+          
+          <text x="164" y="143" class="radar-scale">0</text><text x="164" y="53" class="radar-scale">100%</text>
+        </svg>
+      
+      <details class="graph-values fingerprint-details">
+        <summary>Values and definitions</summary>
+        <table class="fingerprint-values">
+          <caption>Five measures from 0 to 100%. Values and definitions follow in the table.</caption>
+          <thead>
+            <tr><th scope="col">Measure</th><th scope="col">Value</th></tr>
+          </thead>
+          <tbody>
+            
+              <tr>
+                <th scope="row">Consistency
+                  <span>Days with plays ÷ calendar days in the interval. All time starts at the first dated play.</span></th>
+                <td>0.3%</td>
+              </tr>
+            
+              <tr>
+                <th scope="row">Discovery
+                  <span>New linked artists ÷ distinct linked artists. First play in this profile’s entire history; undated earlier plays prevent discovery.</span></th>
+                <td>100.0%</td>
+              </tr>
+            
+              <tr>
+                <th scope="row">Repetition
+                  <span>Plays beyond the first of each recording ÷ plays in this period.</span></th>
+                <td>41.7%</td>
+              </tr>
+            
+              <tr>
+                <th scope="row">Variation
+                  <span>Chance that two independent choices from this period are different recordings: 1 − sum of squared recording shares.</span></th>
+                <td>79.2%</td>
+              </tr>
+            
+              <tr>
+                <th scope="row">Concentration
+                  <span>Largest artist credit count ÷ all linked artist credits. Each distinct collaborator counts once per play.</span></th>
+                <td>75.0%</td>
+              </tr>
+            
+          </tbody>
+        </table>
+      </details>
+    </section>
+  
+
           <section class="rewind-discoveries" aria-labelledby="rewind-discoveries-title">
             <h2 id="rewind-discoveries-title">Discoveries</h2>
             <div class="rewind-discovery-grid">

@@ -1147,5 +1147,22 @@
   "rewind.first_listens": "Discoveries",
   "rewind.of": "of",
   "rewind.discovery_leader": "Most played discovery",
-  "rewind.no_data": "No data"
+  "rewind.no_data": "No data",
+  "fingerprint.details": "Values and definitions",
+  "fingerprint.title": "Listening fingerprint",
+  "fingerprint.note": "A snapshot of this period. Small samples can change substantially; higher is not better.",
+  "fingerprint.scale": "Five measures from 0 to 100%. Values and definitions follow in the table.",
+  "fingerprint.incomplete": "The radar needs linked artist credits. Available measures are shown below.",
+  "fingerprint.measure": "Measure",
+  "fingerprint.value": "Value",
+  "fingerprint.consistency": "Consistency",
+  "fingerprint.discovery": "Discovery",
+  "fingerprint.repetition": "Repetition",
+  "fingerprint.variation": "Variation",
+  "fingerprint.concentration": "Concentration",
+  "fingerprint.consistency_help": "Days with plays ÷ calendar days in the interval. All time starts at the first dated play.",
+  "fingerprint.discovery_help": "New linked artists ÷ distinct linked artists. First play in this profile’s entire history; undated earlier plays prevent discovery.",
+  "fingerprint.repetition_help": "Plays beyond the first of each recording ÷ plays in this period.",
+  "fingerprint.variation_help": "Chance that two independent choices from this period are different recordings: 1 − sum of squared recording shares.",
+  "fingerprint.concentration_help": "Largest artist credit count ÷ all linked artist credits. Each distinct collaborator counts once per play."
 }

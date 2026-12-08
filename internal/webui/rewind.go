@@ -16,7 +16,7 @@ import (
 	"github.com/ebrgr/TuneTrail/internal/webquery"
 )
 
-// serveRewind keeps the full document title while presenting a separate period heading.
+// serveRewind renders period data and the fingerprint only after profile visibility checks.
 func (h *Pages) serveRewind(w http.ResponseWriter, r *http.Request, p LivePage) {
 	now := h.options.Now()
 	selection, err := webquery.Rewind(r, now)
@@ -64,6 +64,17 @@ func (h *Pages) serveRewind(w http.ResponseWriter, r *http.Request, p LivePage) 
 		Title:       title, Year: selection.Year, Month: selection.Month, ShowTime: selection.ShowTime,
 		InProgress: selection.InProgress, Stats: stats,
 		Empty: stats.Plays == 0,
+	}
+	if !page.Empty {
+		tf := db.Timeframe{From: stats.IntervalFrom, To: stats.IntervalTo, Resolved: true, Timezone: loc}
+		aggregates, readErr := h.store.GetListeningFingerprint(r.Context(), tf, false)
+		if readErr != nil {
+			log.Printf("HTML rewind fingerprint failed: %v", readErr)
+			h.fail(w, p, http.StatusInternalServerError)
+			return
+		}
+		aggregates.NewArtists = stats.NewArtists
+		page.Fingerprint = buildListeningFingerprint(aggregates, tf)
 	}
 	artistGroup, albumGroup, trackGroup := RewindGroup{Title: translated(p.Locale, "rewind.top_artist", "Top Artist")}, RewindGroup{Title: translated(p.Locale, "rewind.top_album", "Top Album")}, RewindGroup{Title: translated(p.Locale, "rewind.top_track", "Top Track")}
 	for _, entry := range stats.TopArtists {

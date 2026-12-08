@@ -8,6 +8,7 @@ import (
 	"time"
 )
 
+// loadHome shares one aggregate statement between the clock and listening fingerprint.
 func (h *Pages) loadHome(ctx context.Context, p *LivePage) {
 	fail := func(key string, err error) bool {
 		if err == nil {
@@ -34,16 +35,11 @@ func (h *Pages) loadHome(ctx context.Context, p *LivePage) {
 			fail("metadata", h.loadMetadataGraphs(ctx, p, periodListens))
 		}
 	}
-	// The listening clock is independent of metadata enrichment.
-	if store, ok := h.store.(interface {
-		ListenHours(context.Context, db.Timeframe) ([24]int64, error)
-	}); ok {
-		counts, hourErr := store.ListenHours(ctx, p.Options.Timeframe)
-		if !fail("hours", hourErr) {
-			p.Hours = buildHourGraph(counts)
-		}
-	} else {
-		p.Errors["hours"] = true
+	// The fingerprint replaces the clock read, adding no SQL statements to Home.
+	aggregates, fingerprintErr := h.store.GetListeningFingerprint(ctx, p.Options.Timeframe, true)
+	if !fail("hours", fingerprintErr) {
+		p.Hours = buildHourGraph(aggregates.Hours)
+		p.Fingerprint = buildListeningFingerprint(aggregates, p.Options.Timeframe)
 	}
 	// Secondary facts retain their historical universe below the period cards.
 	p.Stats, err = listening.ReadStatsAt(ctx, h.store, all, h.options.Now())

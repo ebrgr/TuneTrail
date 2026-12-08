@@ -28,10 +28,11 @@ func TestListeningClockShowsValues(t *testing.T) {
 // fixedHours212 makes the tooltip rendering test independent of the wall clock.
 type fixedHours212 struct{ ReadStore }
 
-func (s fixedHours212) ListenHours(context.Context, db.Timeframe) ([24]int64, error) {
+// GetListeningFingerprint fixes the shared clock aggregate without depending on the current hour.
+func (s fixedHours212) GetListeningFingerprint(context.Context, db.Timeframe, bool) (db.ListeningFingerprint, error) {
 	var counts [24]int64
 	counts[22] = 14
-	return counts, nil
+	return db.ListeningFingerprint{Hours: counts}, nil
 }
 
 // TestHourTooltips212 covers localized focus targets, axis labels and the retained table.

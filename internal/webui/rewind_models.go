@@ -19,6 +19,7 @@ type RewindPage struct {
 	Year, Month                 int
 	ShowTime, InProgress, Empty bool
 	Stats                       *summary.Summary
+	Fingerprint                 *ListeningFingerprint
 	Discoveries                 []RewindDiscovery
 	Groups                      []RewindGroup
 	Monthly, Yearly             RewindChoice
