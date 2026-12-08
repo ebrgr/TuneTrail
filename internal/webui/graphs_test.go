@@ -278,7 +278,8 @@ func TestGraphFailuresPreserveHeadersWithoutFakeZeros(t *testing.T) {
 		}
 		for _, path := range []string{"/alpha", "/alpha/artist/1"} {
 			w := pageRequest(h, path)
-			body := w.Body.String()
+			// Release notes can mention private profiles; inspect only the requested page.
+			body := withoutNews(w.Body.String())
 			if w.Code != 200 || !strings.Contains(body, `data-listen-count="3"`) || !strings.Contains(body, "Activity unavailable") || strings.Contains(body, "private ") || strings.Contains(body, "Activity values") {
 				t.Fatal("failed graph became valid data")
 			}

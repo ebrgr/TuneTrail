@@ -88,6 +88,8 @@ ui.check:
 	CGO_ENABLED=0 go vet ./internal/webui ./internal/webquery ./internal/listening ./cmd/ui-preview
 	CGO_ENABLED=0 go test -count=1 ./internal/webui ./internal/webquery ./internal/listening ./cmd/ui-preview
 	node --check assets/js/theme.js
+	node --check assets/js/news.js
+	node --test internal/webui/news.test.mjs
 	node --check assets/js/ui.js
 	node --check assets/js/theme-picker.js
 	node --check assets/js/search.js

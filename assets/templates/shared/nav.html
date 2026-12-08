@@ -79,6 +79,7 @@
       </div>
     {{end}}
   </nav>
+  {{template "partial/news" .News}}
 {{end}}
 
 {{/* Profile header shared by public pages and administration (ISSUE-109, ISSUE-123).
@@ -124,13 +125,10 @@
       {{end}}
     {{end}}
     <h2 class="nav-group-title">{{tr "ui.about" "About"}} TuneTrail</h2>
-      <a
-        class="nav-button"
-        href="https://github.com/ebrgr/TuneTrail"
-        target="_blank"
-        rel="noopener"
-        aria-label="{{tr "ui.about" "About"}} TuneTrail {{.Version}} ({{tr "ui.opens_new_tab" "opens in a new tab"}})"
-      >{{icon "Info"}}<span>{{tr "ui.about" "About"}} TuneTrail {{.Version}} ↗</span></a>
+    {{/* ISSUE-289: About opens release notes; the link remains useful without JavaScript. */}}
+    <a class="nav-button" href="https://github.com/ebrgr/TuneTrail" data-news-open aria-haspopup="dialog">
+      {{icon "Info"}}<span>{{tr "ui.about" "About"}} TuneTrail {{.Version}}</span>
+    </a>
 {{end}}
 
 {{define "partial/nav-link"}}
@@ -217,4 +215,39 @@
     <input type="hidden" name="return_to" value="{{.Return}}">
     <button type="submit">{{.T "language.save"}}</button>
   </form>
+{{end}}
+
+{{/* ISSUE-289: server-escaped release text, shared with every visitor and administration. */}}
+{{define "partial/news"}}
+  <dialog id="news-dialog" class="news-dialog" aria-labelledby="news-title"
+    data-news-current="{{.Current}}" data-news-versions="{{.Versions}}">
+    <form method="dialog" class="news-header">
+      <h2 id="news-title" tabindex="-1" autofocus>{{tr "ui.whats_new" "What's new"}} · TuneTrail {{.Current}}</h2>
+      <button type="submit" aria-label="{{tr "ui.close_dialog" "Close dialog"}}">×</button>
+    </form>
+    <div class="news-content" tabindex="0" role="region" aria-labelledby="news-title">
+      <p data-news-empty hidden>{{tr "ui.news_empty" "No new user-visible changes."}}</p>
+      {{range .Entries}}
+        <section data-news-version="{{.Version}}" data-news-truncated="{{.Truncated}}" lang="en">
+          <h3>{{.Version}}</h3>
+          {{range .Blocks}}
+            {{if .Heading}}<h4>{{.Heading}}</h4>
+            {{else}}<ul>{{range .Items}}<li>{{.}}</li>{{end}}</ul>{{end}}
+          {{end}}
+        </section>
+      {{end}}
+      <p data-news-limit hidden>{{tr "ui.news_limit" "Showing up to 10 releases and 20,000 characters. See the full history for more."}}</p>
+    </div>
+    <footer class="news-footer">
+      <a class="news-project" href="https://github.com/ebrgr/TuneTrail" target="_blank" rel="noopener">
+        {{tr "ui.news_project" "Project on GitHub"}} ↗
+        <span class="sr-only"> ({{tr "ui.opens_new_tab" "opens in a new tab"}})</span>
+      </a>
+      <a href="https://github.com/ebrgr/TuneTrail/blob/main/CHANGELOG.md" target="_blank" rel="noopener">
+        {{tr "ui.news_history" "Full history on GitHub"}} ↗
+        <span class="sr-only"> ({{tr "ui.opens_new_tab" "opens in a new tab"}})</span>
+      </a>
+      <form method="dialog"><button type="submit">{{tr "ui.news_close" "Close"}}</button></form>
+    </footer>
+  </dialog>
 {{end}}

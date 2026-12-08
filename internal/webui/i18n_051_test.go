@@ -49,7 +49,8 @@ func TestTranslatedRewindAndPartialFailures(t *testing.T) {
 			t.Fatalf("partial error missing: %s", want)
 		}
 	}
-	if w.Code != 200 || strings.Contains(w.Body.String(), "private ") {
+	// Release notes can mention private profiles; preserve the page error-leak check.
+	if w.Code != 200 || strings.Contains(withoutNews(w.Body.String()), "private ") {
 		t.Fatal("partial errors leaked or changed status")
 	}
 }

@@ -4,6 +4,8 @@ ENV CGO_ENABLED=0
 WORKDIR /app
 COPY go.mod go.sum ./
 RUN go mod download
+# Embed the release history in the binary alongside the version (ISSUE-289).
+COPY changelog.go CHANGELOG.md ./
 COPY cmd/ ./cmd/
 COPY engine/ ./engine/
 COPY imagecache/ ./imagecache/

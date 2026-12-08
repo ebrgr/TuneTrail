@@ -9,7 +9,7 @@
       
       <link rel="stylesheet" href="/web-assets/themes.css?v=689a9f914ac843c4aff5f0a9bf28006b4329db7f66e964f13464957b648412c1">
       <script src="/web-assets/theme.js?v=9fcaf5d915fffad2684e8dcb0e22b624450069d4bad100fb61724692ba5c5d1d"></script>
-      <link rel="stylesheet" href="/web-assets/ui.css?v=456fd5d7d47cda452b927cab1d4e4fb160c39beb4b2df2be840bac7c3fe5c6b7">
+      <link rel="stylesheet" href="/web-assets/ui.css?v=be1b3b196de3a3ff052224997be94cdc232a72848897bb22408f7b92f1a73f7e">
       <script defer src="/web-assets/theme-picker.js?v=367a52f916f122851f2fae80ff56f2c4144edd69eb62d8277e72ce7cf1d0e4c2"></script>
       <link rel="stylesheet" href="/web-assets/admin.css?v=1c6db3b06eaf5be1bdc690f24995cb418cc4b9528081124e82195cc77a1e2c37">
       
@@ -18,6 +18,7 @@
       <script defer src="/web-assets/enhance.js?v=f1fa6eab3a7b1c753aae17941eb317575d91d92cf80f91b2fdc98010847728c6"></script>
       
       <script defer src="/web-assets/ui.js?v=ea8325bf79b4abd89126396760b6fa381531ad2c1a4d7e8284514ebdaa5b65a1"></script>
+      <script defer src="/web-assets/news.js?v=ecff341edba7a20c8f1f3ae285e6a6f42b5b9522645e5766e25585b89cd7c531"></script>
 </head>
 <body data-admin-ui="go">
 <a class="skip-link" href="#admin-main">Ir para o conteúdo</a>
@@ -138,14 +139,11 @@
       
     
     <h2 class="nav-group-title">Sobre TuneTrail</h2>
-      <a
-        class="nav-button"
-        href="https://github.com/ebrgr/TuneTrail"
-        target="_blank"
-        rel="noopener"
-        aria-label="Sobre TuneTrail 0.10 (abre em nova aba)"
-      ><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-info" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M12 16v-4"></path><path d="M12 8h.01"></path></svg>
-<span>Sobre TuneTrail 0.10 ↗</span></a>
+    
+    <a class="nav-button" href="https://github.com/ebrgr/TuneTrail" data-news-open aria-haspopup="dialog">
+      <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-info" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M12 16v-4"></path><path d="M12 8h.01"></path></svg>
+<span>Sobre TuneTrail 0.10</span>
+    </a>
 
           
         </div>
@@ -167,6 +165,86 @@
       </div>
     
   </nav>
+  
+  <dialog id="news-dialog" class="news-dialog" aria-labelledby="news-title"
+    data-news-current="0.10" data-news-versions="[{&#34;Version&#34;:&#34;0.10&#34;,&#34;Visible&#34;:true},{&#34;Version&#34;:&#34;0.9&#34;,&#34;Visible&#34;:true},{&#34;Version&#34;:&#34;0.8&#34;,&#34;Visible&#34;:true}]">
+    <form method="dialog" class="news-header">
+      <h2 id="news-title" tabindex="-1" autofocus>Novidades · TuneTrail 0.10</h2>
+      <button type="submit" aria-label="Fechar janela">×</button>
+    </form>
+    <div class="news-content" tabindex="0" role="region" aria-labelledby="news-title">
+      <p data-news-empty hidden>Nenhuma mudança visível nova.</p>
+      
+        <section data-news-version="0.10" data-news-truncated="false" lang="en">
+          <h3>0.10</h3>
+          
+            <h4>Added</h4>
+            
+          
+            <ul><li>Configuration variables can use the TUNETRAIL_ prefix (and TUNETRAIL_*_FILE); KOITO_ names keep working with a startup warning and a DEPRECATED mark on the settings page, and different values under both names stop startup without revealing them (ISSUE-111).</li></ul>
+          
+            <h4>Changed</h4>
+            
+          
+            <ul><li>The default data directory is `/etc/tunetrail`; installations that still mount `/etc/koito` keep using it with a log notice until 2.0, and TuneTrail refuses to start if both hold a database (ISSUE-111).</li><li>The supplied compose project and service are renamed to `tunetrail`; stop the old `koito-sum` project before starting the new one (see DEPLOYMENT.md). A second server on the same data directory now refuses to start (ISSUE-111).</li><li>Exports are named `tunetrail_export.json` and the import page offers the TuneTrail format; Koito exports are still accepted (ISSUE-111).</li><li>The container image no longer presets configuration variables and the supplied compose file passes `TUNETRAIL_` names; an existing `deploy/.env` keeps working unchanged (ISSUE-111).</li><li>The administrative session cookie is now `tunetrail_session`; administrators sign in again once after upgrading (ISSUE-111).</li><li>TuneTrail now identifies itself as TuneTrail, with its own project contact, to MusicBrainz, Deezer, Last.fm and Subsonic servers (ISSUE-111).</li></ul>
+          
+        </section>
+      
+        <section data-news-version="0.9" data-news-truncated="false" lang="en">
+          <h3>0.9</h3>
+          
+            <h4>Fixed</h4>
+            
+          
+            <ul><li>Removing a track artist now removes its derived album participation while preserving independent and legacy album credits, without a database migration (ISSUE-049).</li></ul>
+          
+            <h4>Added</h4>
+            
+          
+            <ul><li>Step-by-step guide to recover an interrupted or refused database migration and to roll back, in DEPLOYMENT.md (ISSUE-064).</li></ul>
+          
+        </section>
+      
+        <section data-news-version="0.8" data-news-truncated="false" lang="en">
+          <h3>0.8</h3>
+          
+            <h4>Added</h4>
+            
+          
+            <ul><li>Localize displayed dates, numbers, relative times and plural quantities in English and Brazilian Portuguese.</li><li>Translate administrative pages, notices and accessibility labels using the external language catalogs.</li><li>Translate public navigation, listening pages and rewind into Brazilian Portuguese using external language catalogs.</li><li>Add browser language selection in settings and external English and Brazilian Portuguese catalogs for the profile-selection screen.</li><li>Provide a sample TOML configuration and offline recovery and upgrade instructions.</li><li>Add an authenticated server configuration page with saved, active and override states, plus a non-saving Subsonic connection test.</li><li>Persist `conf.toml` changes atomically with revision tracking and comment preservation.</li><li>Read optional `conf.toml` settings with environment and `_FILE` precedence, validation and bounded Subsonic startup checks.</li><li>Go administration includes login/account, profiles, avatars, keys, relay, import/export, catalog editing and reviewed deletion/merging. Forms work without JavaScript, preserve profile context and reject duplicate submissions.</li><li>Listening history links to exact-record management with filtered return, and the Go editor supports artist/merge search, timezone selection and artwork drop.</li><li>Isolated Go visual preview for the interface migration, with fictional profiles, existing themes and cards; available through `make ui.preview` without a database.</li><li>`KOITO_WEB_UI=go` renders profile selection, home, rankings and listening history from real scoped data, with search, appearance and existing admin actions.</li></ul>
+          
+            <h4>Changed</h4>
+            
+          
+            <ul><li>Improve rewind ranking spacing and keep all items visible at every screen size.</li><li>Refine rewind accent lines and constrain ranking details to the image height.</li><li>Align the rewind card, year navigation and theme-colored accents with the original layout.</li><li>Keep all rewind months visible, move period modes above the summary and apply the listening-time option immediately.</li><li>Use “reproduções” for listening records in the Brazilian Portuguese interface.</li><li>Disable configuration fields controlled by environment variables and show the controlling variable name.</li><li>Show profile relay tokens as ordinary editable text and require both relay fields when saving or testing.</li><li>Migrate legacy `koito.db` databases to `tunetrail.db` with a consistent backup, schema v2-to-v3 upgrade, and conflict protection.</li><li>Name the built application executable `tunetrail`.</li><li>Use the TuneTrail Go module path and update repository and container references.</li><li>Publish the `latest` container tag alongside each versioned image.</li><li>Update project links and the target container image for the TuneTrail repository.</li><li>Adopt TuneTrail 0.x versioning, starting at 0.3, independently of the Koito engine version.</li><li>Rebrand the application as TuneTrail with updated browser icons and project documentation.</li><li>The application builds and runs without CGO or libvips, including in Docker; the optional race detector still requires a C compiler.</li><li>Artwork and avatars use a Go image pipeline. JPEG, PNG and static WebP are supported; animated images and other formats are rejected. Existing WebP cache files remain readable.</li><li>Removed the React application and its build; the Go interface and public assets are bundled with the server. Existing `KOITO_WEB_UI=react` must be removed.</li></ul>
+          
+            <h4>Fixed</h4>
+            
+          
+            <ul><li>Add breathing room between dropdown arrows and the edge of selection fields.</li><li>Prevent the listening-interest curve from overshooting its values and disappearing at the graph boundaries.</li><li>Automatic artist and album images are protected from orphan cleanup while their catalog associations are being saved.</li><li>Administrative image uploads now limit waiting requests before reading their bodies, and report oversized files and unsupported formats consistently. Concurrent requests for the same image can cancel independently.</li><li>Go administration now uses the same responsive navigation style as public pages.</li><li>The default VS Code debug configuration starts Go directly and opens its address, without waiting for the React development server.</li><li>Administrative controls and links in the Pearl theme have more readable text contrast and focus outlines.</li><li>Profile selection and personal search remain reachable from Go navigation when JavaScript is disabled.</li><li>Successful ListenBrainz submissions and storage errors now send the JSON content type in the HTTP response headers.</li><li>ListenBrainz submissions now reject request bodies over 16 MiB before buffering or forwarding them; the existing 1,000-listen limit remains.</li><li>A failed artist-to-album association is reported instead of saving a listen as if the association had succeeded.</li><li>Concurrent listens with different metadata no longer collide when names contain separator characters.</li><li>Automatic image downloads and provider responses now have size and timeout limits, image files are published atomically, and failed downloads return a fallback to each requester. Provider queues cancel pending work at shutdown.</li><li>Profile and player-key lookups report database failures as server errors instead of incorrectly claiming that a profile or key does not exist.</li><li>A stale now-playing lookup or catalog confirmation no longer removes a newer playback update from the same profile.</li><li>Upload imports distinguish invalid files from storage failures while warning that some records may already have been saved.</li><li>Media alias and artist-relation endpoints return not found for media outside the selected profile, instead of reporting a server error.</li><li>Listening activity, streaks and active days now use local calendar dates, including fractional offsets and daylight-saving transitions. Month and ISO week filters resolve in the selected timezone, and include the last second.</li><li>Activity graphs now fill the correct default, Monday-based weekly and annual ranges and retain the process timezone when no timezone is supplied.</li><li>Administrator credentials and request query parameters are no longer written to startup or access/search logs. Ambiguous logout cookies are rejected and cross-origin rejections prevent caching.</li><li>Catalog deletion and merges no longer sweep unrelated unplayed tracks or artists; an unplayed merge destination is retained.</li><li>Profile deletion distinguishes stale confirmation from database failures and checks image references before removing a cached avatar.</li><li>Editing track artists uses one transaction and no longer removes unrelated unplayed catalog entries; missing relations cannot clear an existing primary.</li><li>Artwork replacement keeps shared images, cleans up failed publications, and bounds downloads, redirects, upload size and image dimensions.</li><li>Administrative alias edits reject removal of a primary or missing alias; listen deletion rejects overflowing track identifiers.</li><li>Profile import uploads no longer enter the startup import queue, report archive failures, respect cancellation and enforce JSON and ZIP resource limits.</li><li>Exports include pre-1970 listens and stop cleanly on stream errors without appending an error document to a partially written download.</li><li>Profile relay validation and forwarding share bounded timeouts and responses, reject redirects, and retry server errors with the complete payload.</li><li>Avatar publication is protected from concurrent orphan collection; a failed association lookup no longer causes that collector to delete images.</li><li>Catalog merges reject invalid, identical or missing source/destination IDs, preserve transactional reads with a single SQLite connection, and return public errors without database details.</li><li>Rewind and summary API averages now count the full selected calendar period, including leap days and daylight-saving changes. All-time averages use the profile’s first listen through the current date; rolling ranges use elapsed days.</li><li>Dragging artwork onto a track editor targets the track’s album rather than the track ID; image handling follows the active item when switching pages.</li><li>Version checks now read the multiuser design documents from `docs-dev/`.</li><li>Chart filters retain their profile slug; pagination starts at one, date labels use the queried interval, and history refreshes after administrative deletion.</li><li>Listening history uses a deterministic tie-break for simultaneous plays and propagates count-query failures instead of returning misleading totals.</li><li>Media details propagate count, duration and rank-query failures; their API distinguishes missing items (404) from internal failures (500), and rejects nonpositive IDs (400).</li><li>Interest intervals now match their listen counts, include the final instant, exclude future listens, and reject bucket counts outside 1–512 before allocating. Internal interest-query errors no longer expose database details in the API.</li></ul>
+          
+            <h4>Changed</h4>
+            
+          
+            <ul><li>Administrator sessions now have fixed 24-hour or 30-day lifetimes matching their cookies. Changing the password revokes all sessions and requires login again, including logins racing with the password change.</li><li>Go Home and the prepared media pages share activity calendars with accessible data tables; media interest uses server-rendered SVG and a non-JavaScript table. Media details, rewind and management links are served by Go.</li></ul>
+          
+        </section>
+      
+      <p data-news-limit hidden>Exibindo até 10 versões e 20.000 caracteres. Veja mais no histórico completo.</p>
+    </div>
+    <footer class="news-footer">
+      <a class="news-project" href="https://github.com/ebrgr/TuneTrail" target="_blank" rel="noopener">
+        Projeto no GitHub ↗
+        <span class="sr-only"> (abre em nova aba)</span>
+      </a>
+      <a href="https://github.com/ebrgr/TuneTrail/blob/main/CHANGELOG.md" target="_blank" rel="noopener">
+        Histórico completo no GitHub ↗
+        <span class="sr-only"> (abre em nova aba)</span>
+      </a>
+      <form method="dialog"><button type="submit">Fechar</button></form>
+    </footer>
+  </dialog>
+
 
   <div
     id="theme-panel"

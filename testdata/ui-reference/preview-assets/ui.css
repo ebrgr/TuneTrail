@@ -1287,6 +1287,30 @@ dialog h2 {
   }
 }
 }
+
+/* ISSUE-289: keep dismissal reachable while long release notes scroll, including at 320px. */
+@layer components {
+  .news-dialog { padding:0; }
+  .news-dialog[open] { display:flex; flex-direction:column; }
+  .news-header, .news-footer { display:flex; align-items:center; gap:var(--space-3); padding:var(--space-4); flex-shrink:0; }
+  .news-header h2 { margin:0; flex:1; font-size:18px; }
+  .news-header button, .news-footer button { min-width:44px; min-height:44px; }
+  .news-content { padding:0 var(--space-4); overflow:auto; overflow-wrap:anywhere; }
+  .news-content section { margin-bottom:var(--space-5); }
+  .news-content h3 { margin-bottom:var(--space-2); }
+  .news-content h4 { margin:var(--space-3) 0 var(--space-2); }
+  .news-content ul { padding-left:var(--space-4); list-style:disc; line-height:1.6; }
+  .news-content li + li { margin-top:var(--space-2); }
+  .news-dialog .news-footer {
+    margin:0; text-align:left; font-size:14px; justify-content:space-between;
+    flex-wrap:wrap; border-top:1px solid var(--color-bg-tertiary);
+  }
+  .news-footer a { text-decoration:underline; }
+  .news-footer .news-project {
+    display:inline-flex; align-items:center; min-height:44px; padding:var(--space-2);
+    border:1px solid var(--color-bg-tertiary); border-radius:var(--radius-md); text-decoration:none;
+  }
+}
 /* Components: theme panel popover, swatches and custom theme form. */
 @layer components {
 /* ISSUE-110: theme panel as a native popover. Older browsers ignore :popover-open and drop

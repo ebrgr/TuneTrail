@@ -25,6 +25,7 @@
     "css/admin/settings.css",
     "css/admin/subsonic.css"
   ],
+  "public/static/news.js": "js/news.js",
   "public/static/admin.js": "js/admin.js",
   "public/static/avatar.webp": "preview/avatar.webp",
   "public/static/enhance.js": "js/enhance.js",

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- After an update, visitors see new release notes once per browser, with the About menu reopening them and linking to the project (ISSUE-289).
+
 ## [0.0.161] - 2026-12-08
 
 ### Fixed

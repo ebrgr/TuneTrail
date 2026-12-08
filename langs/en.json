@@ -1,4 +1,10 @@
 {
+  "ui.news_project": "Project on GitHub",
+  "ui.news_close": "Close",
+  "ui.whats_new": "What's new",
+  "ui.news_empty": "No new user-visible changes.",
+  "ui.news_limit": "Showing up to 10 releases and 20,000 characters. See the full history for more.",
+  "ui.news_history": "Full history on GitHub",
   "admin.keys.statistics_warning": "Each key also reads this profile’s statistics, even when private. Keep it safe like a password.",
   "admin.health.undated": "Listens without a reliable date (before 1971-01-01 UTC)",
   "admin.merge.review_clear_mbid": "Review clearing the standalone track’s MusicBrainz ID before merging",

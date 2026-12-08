@@ -1,4 +1,10 @@
 {
+  "ui.news_project": "Projeto no GitHub",
+  "ui.news_close": "Fechar",
+  "ui.whats_new": "Novidades",
+  "ui.news_empty": "Nenhuma mudança visível nova.",
+  "ui.news_limit": "Exibindo até 10 versões e 20.000 caracteres. Veja mais no histórico completo.",
+  "ui.news_history": "Histórico completo no GitHub",
   "admin.keys.statistics_warning": "Cada chave também lê as estatísticas deste perfil, mesmo privado. Guarde-a como uma senha.",
   "admin.health.undated": "Reproduções sem data real (antes de 01/01/1971 UTC)",
   "admin.merge.review_clear_mbid": "Revisar a limpeza do ID MusicBrainz da faixa sem álbum antes de mesclar",
