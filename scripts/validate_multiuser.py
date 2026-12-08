@@ -386,14 +386,15 @@ def run(binary, root, example=None):
                 assert conn.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
                 assert not conn.execute("PRAGMA foreign_key_check").fetchall()
             sample.stop()
+            # Select the copied administrator before resetting, then log in as that same account.
+            with sqlite3.connect(sample_dir / "tunetrail.db") as conn:
+                username = conn.execute("SELECT username FROM users WHERE role='admin' LIMIT 1").fetchone()[0]
             # Only the disposable copy gets a temporary known password for the journey.
             reset_env = {**sample.env, "TUNETRAIL_LOG_LEVEL": "info"}
-            reset = subprocess.run([str(binary), "reset-password"], cwd=ROOT, env=reset_env,
+            reset = subprocess.run([str(binary), "reset-password", username], cwd=ROOT, env=reset_env,
                                    capture_output=True, text=True, check=True)
             password = re.search(r"New password: ([A-Za-z0-9]+)", reset.stdout)
             assert password, "No temporary password returned for example copy"
-            with sqlite3.connect(sample_dir / "tunetrail.db") as conn:
-                username = conn.execute("SELECT username FROM users WHERE role='admin' LIMIT 1").fetchone()[0]
             sample.start()
             sample.login(username, password.group(1))
             # Normalize only the copied admin credentials so the same journey is reusable.
