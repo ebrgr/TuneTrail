@@ -282,7 +282,7 @@
       </div>
       {{with .Peak}}
         <div class="home-strip-highlight">
-          <span class="home-kpi-badge">{{icon "Award"}} {{tr "home.bars.short_peak" "Peak"}} ·
+          <span class="home-kpi-badge">{{icon "Award"}}
             <strong>{{if $graph.Minutes}}
               {{if lt .Seconds 60}}{{number .Seconds}} s{{else}}{{decimal .Minutes}} min{{end}}
               {{else}}{{quantity "quantity.plays" .Count}}{{end}}</strong>

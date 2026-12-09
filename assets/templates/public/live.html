@@ -200,9 +200,6 @@
                         "Month" (tr (printf "date.month.%d" .Date.Month) (.Date.Format "January"))}}
                       <span>{{.Date.Year}}</span>
                     </time>
-                    <span class="home-kpi-badge home-kpi-day-badge">{{icon "Award"}}
-                      {{tr "home.kpi.active_day_badge" "Most active day of the period"}}
-                    </span>
                   {{end}}
                 {{end}}
                 {{- /* Keep every period inside the original KPI cards, including all-time strips. */ -}}

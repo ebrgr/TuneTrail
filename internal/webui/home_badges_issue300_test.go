@@ -25,19 +25,22 @@ func TestHomeBadgesLocalizeApprovedPeakCard(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, tc := range []struct{ lang, weekday, date, label string }{
-		{"en", "Monday", "December 7", "Most active day of the period"},
-		{"pt-BR", "Segunda-feira", "7 de dezembro", "Dia mais ativo do período"},
+	for _, tc := range []struct{ lang, weekday, date string }{
+		{"en", "Monday", "December 7"},
+		{"pt-BR", "Segunda-feira", "7 de dezembro"},
 	} {
 		req := httptest.NewRequest("GET", "/alpha?period=all_time&tz=UTC&lang="+tc.lang, nil)
 		req.AddCookie(&http.Cookie{Name: "tunetrail_language", Value: tc.lang})
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, req)
 		body := w.Body.String()
-		if w.Code != 200 || strings.Count(body, `class="home-kpi-badge`) != 3 {
-			t.Fatalf("%s: missing three badge treatments", tc.lang)
+		if w.Code != 200 || strings.Count(body, `class="home-kpi-badge`) != 2 {
+			t.Fatalf("%s: missing two peak badges", tc.lang)
 		}
-		for _, want := range []string{tc.weekday, tc.date, tc.label, `class="home-kpi-date" datetime="2026-12-07"`} {
+		if strings.Contains(body, "home-kpi-day-badge") || strings.Contains(body, ">Pico ·") || strings.Contains(body, ">Peak ·") {
+			t.Fatal("badges must not repeat the peak or most-active-day labels")
+		}
+		for _, want := range []string{tc.weekday, tc.date, `class="home-kpi-date" datetime="2026-12-07"`} {
 			if !strings.Contains(body, want) {
 				t.Fatalf("%s: missing %s", tc.lang, want)
 			}

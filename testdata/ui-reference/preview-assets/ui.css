@@ -1862,13 +1862,13 @@ h2.search-section-title,
 }
 /* Colored comparison labels keep direction in text, independently of color. */
 .home-kpi-value>.home-kpi-change {
-  padding:var(--space-1) var(--space-2);
-  border:1px solid var(--home-change-color);
-  border-radius:var(--radius-sm);
-  background:color-mix(in srgb,var(--home-change-color) 20%,var(--color-bg-secondary));
+  padding:7px 10px;
+  border:0;
+  border-radius:999px;
+  background:color-mix(in srgb,var(--home-change-color) 13%,var(--color-bg-secondary));
   color:var(--color-fg);
-  font-weight:600;
-  line-height:1.5;
+  font-weight:500;
+  line-height:1.35;
 }
 .home-kpi-change-more { --home-change-color:var(--color-success); }
 .home-kpi-change-less { --home-change-color:var(--color-info); }
@@ -1953,7 +1953,7 @@ html:has(.home .period-selector) { scroll-padding-top: calc(var(--space-2) + 8re
  .home-bar-slot.activity-level-0 svg { fill:Canvas; stroke:CanvasText; }
 }
 
-/* Approved badge treatment is shared by chart peaks and the most-active-day card. */
+/* Rounded, softly tinted badges distinguish peak values from period comparisons. */
 .home-kpi-badge {
  display:inline-flex; flex-wrap:wrap; align-items:center; gap:7px; max-width:100%; align-self:flex-start;
  padding:7px 10px; border-radius:999px; font-size:.8125rem; line-height:1.35; font-weight:500;
@@ -1965,7 +1965,6 @@ html:has(.home .period-selector) { scroll-padding-top: calc(var(--space-2) + 8re
 .home-kpi-peak .home-kpi-value>strong { font-size:3.75rem; line-height:1; letter-spacing:-2px; }
 .home-kpi-date { display:block; margin-top:var(--space-3); font-size:var(--step-0); line-height:1.5; }
 .home-kpi-date>span { display:block; color:var(--color-fg-secondary); font-size:.875rem; }
-.home-kpi-day-badge { margin-top:var(--space-4); }
 /* Pages: profile selection. */
 @layer pages {
 
