@@ -5,17 +5,36 @@ import (
 	"errors"
 	"image"
 	"os"
+	"time"
 
 	"github.com/ebrgr/TuneTrail/imagecache"
 	"github.com/ebrgr/TuneTrail/internal/imagepipeline"
 	"github.com/google/uuid"
 )
 
+// busyRetry is the wait between attempts while the shared image pipeline is full.
+const busyRetry = 100 * time.Millisecond
+
 // CachedCover reads a cover from the local image cache only: it derives the size from
 // the stored source when needed and never downloads. A missing or unreadable file
-// yields nil (the placeholder); a busy image pipeline fails the card, so that a
-// temporary condition never changes what the image shows.
+// yields nil (the placeholder). A busy image pipeline (imports, downloads) is retried
+// until the card deadline and then fails the card, so that a temporary condition
+// never changes what the image shows.
 func CachedCover(ctx context.Context, id uuid.UUID, size int) (image.Image, error) {
+	for {
+		cover, err := readCover(ctx, id, size)
+		if !errors.Is(err, imagepipeline.ErrBusy) {
+			return cover, err
+		}
+		select {
+		case <-ctx.Done():
+			return nil, errors.Join(err, ctx.Err())
+		case <-time.After(busyRetry):
+		}
+	}
+}
+
+func readCover(ctx context.Context, id uuid.UUID, size int) (image.Image, error) {
 	variant := imagecache.ImageSizeLarge
 	if size <= imagecache.ImageSizeMedium.Width() {
 		variant = imagecache.ImageSizeMedium

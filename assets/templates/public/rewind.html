@@ -199,7 +199,13 @@
       <a href="{{$share.BackURL}}">{{tr "card.back" "Back to the Rewind"}}</a>
     </header>
     <nav class="share-options" aria-label="{{tr "card.format" "Image format"}}">
-      {{range $share.Formats}}{{template "partial/rewind-choice" .}}{{end}}
+      {{range $share.Formats}}
+        {{if .Current}}
+          <span class="card rewind-choice" aria-current="true">{{.Label}}</span>
+        {{else}}
+          <a class="rewind-choice" href="{{.URL}}">{{.Label}}</a>
+        {{end}}
+      {{end}}
     </nav>
     <p class="share-privacy">
       {{if $share.ShowName}}
