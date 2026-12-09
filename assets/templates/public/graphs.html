@@ -263,8 +263,13 @@
       <div class="home-bars-plot">
         {{- range .Rows -}}
           <span class="home-bar-slot activity-level-{{.Level}}{{if .Peak}} home-strip-peak{{end}}" tabindex="0" role="img"
-            data-tip="{{datetime .From}} – {{datetime .To}}{{if .Partial}} · {{tr "home.bars.partial" "partial"}}{{end}} ·
-              {{if $graph.Minutes}}{{decimal .Minutes}} min ({{number .Seconds}} s){{else}}{{quantity "quantity.plays" .Count}}{{end}}"
+            data-tip="{{if $graph.Strip}}{{datetime .From}} – {{datetime .To}}
+                {{if .Partial}} · {{tr "home.bars.partial" "partial"}}{{end}}
+              {{else if eq $graph.Unit "hour"}}{{.From.Format "15:04"}}–{{.To.Format "15:04"}}
+              {{else if eq $graph.Unit "month"}}{{tr (printf "date.month.%d.short" .From.Month) (.From.Format "Jan")}}/{{.From.Year}}
+              {{else}}{{printf "%.5s" (date .From)}}{{end}} ·
+              {{if $graph.Minutes}}{{decimal .Minutes}} min{{if $graph.Strip}} ({{number .Seconds}} s){{end}}
+              {{else}}{{quantity "quantity.plays" .Count}}{{end}}"
             aria-label="{{datetime .From}} – {{datetime .To}}
               {{if .Partial}} · {{tr "home.bars.partial" "partial"}}{{end}} ·
               {{if $graph.Minutes}}{{decimal .Minutes}} {{tr "home.bars.minutes_unit" "min"}}
