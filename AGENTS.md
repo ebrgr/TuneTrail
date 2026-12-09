@@ -34,14 +34,27 @@ Se a sessão roda no Orca (terminais e worktrees gerenciados por ele), delegue a
 - Fora do Orca (terminal comum), continue usando `make issue.start` e delegue pela CLI, uma vez.
 - O agente despachado trabalha numa worktree: o `make check` e o commit dependem das permissões do sandbox dele. Se ele não conseguir commitar ou abrir portas de teste, quem despachou termina o commit e roda o `make check`.
 
+### DeepSeek (`dsh-tui`)
+`make issue.worktree` não serve para ele, porque liga o `backlog/` inteiro, inclusive os estudos privados. Use:
+1. `orca worktree create --repo path:<checkout> --name issue-NNN --branch <tipo>/issue-NNN-slug --base-branch main --setup skip --no-parent`.
+2. `.agents/deepseek/prepare-worktree.py <worktree>` — liga o `backlog/` sem `docs/estudos-locais` e copia o `.env`.
+3. `orca terminal create --worktree path:<worktree> --command "dsh-tui --patch <checkout>/.agents/deepseek/sandbox.patch.yml"`, e envie o prompt como no item 2 acima. Marque a tarefa "Em andamento".
+
+O que o sandbox dele permite:
+- **Escreve** na worktree, em `backlog/tasks`, `backlog/.locks`, `backlog/evidencias` e no cache do Go. Para outra pasta (`decisions`, `docs`, `archive`), quem despachou faz o registro.
+- **Não commita:** o `.git` fica fora de propósito. Quem despachou faz o commit e roda o `make check`.
+- **Lê fora da worktree:** deixar os estudos privados sem link não impede a leitura. O prompt deve proibir lê-los.
+- A busca de arquivos (`glob`) não segue pastas ligadas: peça `ls` e leitura direta no `backlog/`.
+- Variáveis com `KEY`, `PASSWORD`, `SECRET` ou `TOKEN` no nome não chegam ao shell dele.
+
 ## Níveis de delegação (Advisor)
 | Tipo de revisão | `@Sol` (Codex) | `@Opus` (Claude) |
 | --- | --- | --- |
 | Configuração, rotas, CRUDs simples (opcional) | `effort=low` | `effort=medium` |
 | Criptografia, finanças, mensageria, algoritmos matemáticos (obrigatório) | `effort=medium` | `effort=high` |
 
-## Protocolo Multi-Agente (Claude ↔ Codex) — Memória e economia
-Os dois CLIs trabalham no mesmo repositório. Use `ai-memory` e `graphify` antes de ler arquivos inteiros. O Backlog.md continua sendo o registro oficial; o `ai-memory` guarda apenas o resumo curto para a troca entre agentes, sem duplicar o texto da issue.
+## Protocolo Multi-Agente (Claude ↔ Codex ↔ Deepseek=dsh-tui) — Memória e economia
+Os três CLIs trabalham no mesmo repositório. Use `ai-memory` e `graphify` antes de ler arquivos inteiros. O Backlog.md continua sendo o registro oficial; o `ai-memory` guarda apenas o resumo curto para a troca entre agentes, sem duplicar o texto da issue.
 
 1. **Início de sessão ou issue:** antes de planejar ou editar, consulte o `ai-memory` (`memory_query`) pelo `ISSUE-NNN` ou módulo afetado. Depois use `graphify query` para achar dependências e só então abra os arquivos.
 2. **Plano para outro agente executar:** grave no `ai-memory` com tag `[PLANO ISSUE-NNN]`: **Objetivo** (1 linha); **Arquivos-alvo** (caminhos e funções exatos); **Restrições** (o que NÃO alterar e edge cases). Não despeje planos no chat; confirme só o ID salvo. O plano completo, se necessário, vai na tarefa do Backlog.
@@ -56,7 +69,6 @@ Os dois CLIs trabalham no mesmo repositório. Use `ai-memory` e `graphify` antes
 
 - **`backlog/`** — Registro oficial de issues, roadmaps, estudos e decisões, gerenciado pelo [Backlog.md](https://github.com/MrLesk/Backlog.md). **Só local desde a ISSUE-276:** está no `.gitignore`, não vai ao GitHub e não entra em commits; as worktrees do Orca o ligam ao checkout principal, então há uma única cópia dos registros. Faça backup local. Nada que o CI ou o `make check` leia pode ficar nele (fixtures vão para `testdata/`). Veja a seção **Registro do projeto — Backlog.md** abaixo. Após as alterações e testes, faça um resumo do que foi alterado e registre-o na tarefa correspondente.
 
-- **`docs-dev/`** — Removido em 12/11/2026. Issues, roadmaps, estudos e PRs estão em `backlog/`; as evidências (capturas e relatórios) em `backlog/evidencias/`; os agentes em `/.agents/`. O conteúdo original permanece no histórico do Git.
 
 
 ## Convenções de trabalho
@@ -68,7 +80,7 @@ A única exceção permanente: uma vez que um *branch* de um *Pull Request* (PR)
 - **Commits, tags e PRs em inglês (ISSUE-276):** títulos e corpos de commit, mensagens de tag e descrições e comentários de PR são escritos primariamente em inglês, mantendo o prefixo `ISSUE-NNN: `. Os registros do Backlog.md e as respostas ao usuário continuam em pt-BR.
 - **Comente o código em inglês:** sempre que fazer uma mudança em alguma função deixe um comentário no código para posterior validação.
 - **Simplicidade para o usuário final (decision-019):** cada funcionalidade deve depender o mínimo possível de quem usa. Se exigir intervenção do usuário ou trouxer complicação, considere não adicioná-la e diga isso antes de implementar.
-- **Esquema do banco congelado (decision-017):** desde 29/11/2026 não se cria, edita nem remove migração, e nenhuma tabela, coluna, índice ou gatilho muda, sem autorização explícita do usuário para aquela mudança. Todo desenvolvimento trabalha sobre o esquema atual (`003_consolidated_schema.sql`, versão 3). Se uma tarefa só puder ser feita mudando o esquema, pare, explique a mudança e o motivo e aguarde a resposta.
+- **Esquema do banco congelado (decision-017):** desde 29/11/2026 não se cria, edita nem remove migração, e nenhuma tabela, coluna, índice ou gatilho muda, sem autorização explícita do usuário para aquela mudança. Se uma tarefa só puder ser feita mudando o esquema, pare, explique a mudança e o motivo e aguarde a resposta.
 
 ## Registro do projeto — Backlog.md
 
