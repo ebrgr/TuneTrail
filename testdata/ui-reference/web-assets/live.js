@@ -33,6 +33,14 @@
   // Apply the selected display option using the existing GET form.
   const rewindForm = document.querySelector('[data-rewind-time-form]');
   rewindForm?.querySelector('input[name=show_time]')?.addEventListener('change', () => rewindForm.requestSubmit());
+  // Cards are drawn on the server: pass on the theme chosen in this browser (ISSUE-099).
+  document.addEventListener('click', event => {
+    const link = event.target.closest('a[data-card-theme]');
+    if (!link) return;
+    const url = new URL(link.href);
+    url.searchParams.set('theme', document.documentElement.dataset.theme);
+    link.href = url;
+  });
   // Each activation owns its requests; suspended documents must not retain authority.
   let active = null;
 

@@ -134,6 +134,15 @@ func (h *Pages) serveRewind(w http.ResponseWriter, r *http.Request, p LivePage) 
 		page.Discoveries = append(page.Discoveries, d)
 	}
 
+	if !page.Empty {
+		// The share page keeps the selected period and zone (ISSUE-099).
+		share := cloneQuery(selection.Query)
+		share.Set("year", strconv.Itoa(selection.Year))
+		if selection.Month > 0 {
+			share.Set("month", strconv.Itoa(selection.Month))
+		}
+		page.ShareURL = queryURL("/"+p.Profile.Slug+"/rewind/share", share)
+	}
 	buildRewindChoices(page, selection.Query, "/"+p.Profile.Slug+"/rewind", now, first)
 	for i := range page.Months {
 		page.Months[i].Label = capitalizeFirst(p.Locale.Month(time.Month(i+1), true))

@@ -37,6 +37,7 @@ export default defineConfig({
             // Each item here is one entry in the navigation menu.
             { label: "Installation", slug: "guides/installation" },
             { label: "Listening profiles", slug: "guides/profiles" },
+            { label: "Social cards", slug: "guides/social-cards" },
             { label: "Multiuser operations", slug: "guides/multiuser-operations" },
             { label: "Importing Data", slug: "guides/importing" },
             { label: "Listening history ingestion", slug: "guides/active-ingestion" },

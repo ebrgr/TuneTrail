@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- A **Share** link on the rewind opens a page with downloadable PNG cards in feed (1080×1350) and stories (1080×1920) sizes: Top 5 of the month, most played artist, album and track of the month, and the annual rewind. Cards use the chosen theme, hide the profile name unless you ask for it, need at least five plays, and draw Japanese, Chinese and Korean titles (ISSUE-099).
+
 ## [0.0.171] - 2026-12-09
 
 ### Added

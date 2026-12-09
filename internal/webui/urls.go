@@ -30,6 +30,10 @@ func switchURL(slug, path string, q url.Values) string {
 	suffix := ""
 	if len(parts) > 1 {
 		candidate := strings.Join(parts[1:], "/")
+		// The share page keeps the period when switching profiles (ISSUE-099).
+		if candidate == "rewind/share" {
+			candidate = "rewind"
+		}
 		switch candidate {
 		case "listens", "rewind", "chart/top/artists", "chart/top/albums", "chart/top/tracks", "chart/top/genres", "chart/top/decades", "chart/top/countries":
 			suffix = "/" + candidate

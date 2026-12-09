@@ -6,6 +6,7 @@ package imageurl
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/ebrgr/TuneTrail/imagecache"
 	"github.com/ebrgr/TuneTrail/internal/db"
@@ -31,4 +32,18 @@ func List(ctx context.Context, imageid *uuid.UUID) models.ImageList {
 		Large:  base + imagecache.ImageSizeLarge.String() + ".webp",
 		XL:     base + imagecache.ImageSizeXL.String() + ".webp",
 	}
+}
+
+// ID recovers the image ID from the routes built by List; uuid.Nil stands for the
+// placeholder. Server-side renderers use it to read the cached file (ISSUE-099).
+func ID(list models.ImageList) uuid.UUID {
+	parts := strings.Split(list.Medium, "/")
+	if len(parts) < 2 {
+		return uuid.Nil
+	}
+	id, err := uuid.Parse(parts[len(parts)-2])
+	if err != nil {
+		return uuid.Nil
+	}
+	return id
 }

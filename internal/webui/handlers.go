@@ -7,9 +7,11 @@ import (
 	"fmt"
 	"github.com/ebrgr/TuneTrail/internal/admin"
 	"github.com/ebrgr/TuneTrail/internal/adminweb"
+	"github.com/ebrgr/TuneTrail/internal/card"
 	"html/template"
 	"net/http"
 	"net/url"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -47,6 +49,9 @@ type Pages struct {
 	store     ReadStore
 	options   Options
 	templates *template.Template
+	// Social cards (ISSUE-099): fonts load on first use and the gate bounds rendering.
+	fonts *card.Fonts
+	cards *card.Gate
 }
 
 // NewHandler binds templates and asset URLs to one validated external generation.
@@ -61,7 +66,15 @@ func NewHandler(store ReadStore, options Options) (*Pages, error) {
 	if options.Now == nil {
 		options.Now = time.Now
 	}
-	return &Pages{store, options, tmpl}, nil
+	assets, err := webassets.Locate()
+	if err != nil {
+		return nil, err
+	}
+	return &Pages{
+		store: store, options: options, templates: tmpl,
+		fonts: card.NewFonts(filepath.Join(assets, "fonts")),
+		cards: card.NewGate(card.MaxActive, card.MaxWaiting, card.Timeout, card.MaxOutput),
+	}, nil
 }
 
 // ServeHTTP defaults errors to no-store; successful documents select their private cache policy.
@@ -124,6 +137,11 @@ func (h *Pages) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.serveSearchFragment(w, r, p)
 		return
 	}
+	// The card image needs only the authorized profile, like the search fragment (ISSUE-099).
+	if p.Profile != nil && p.Section == "rewind/card.png" {
+		h.serveCard(w, r, p)
+		return
+	}
 	all, err := h.store.ListListeningProfiles(r.Context())
 	if err != nil {
 		h.fail(w, r, p, 500)
@@ -161,6 +179,10 @@ func (h *Pages) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// Rewind shares its summary service with the JSON API.
 	if p.Section == "rewind" {
 		h.serveRewind(w, r, p)
+		return
+	}
+	if p.Section == "rewind/share" {
+		h.serveShare(w, r, p)
 		return
 	}
 	var queryErr error

@@ -56,6 +56,23 @@
 .rewind-stats b { display:block; font-size:24px; font-weight:600; line-height:1.2; margin-bottom:var(--space-1); }
 .rewind-empty { color:var(--color-fg-secondary); }
 
+/* ISSUE-099: the share entry sits under the period; the previews wrap to the width. */
+.rewind-share, .share-download {
+  display:inline-block; margin-top:var(--space-3); padding:8px 16px;
+  border:1px solid var(--color-bg-tertiary); border-radius:var(--radius-md);
+}
+.rewind-share { margin-top:0; }
+.rewind-share:hover, .share-download:hover { background:var(--color-bg-tertiary); }
+.share-layout { width:min(95%,62rem); margin:40px auto; }
+.share-header h1 { margin:0 0 var(--space-2); }
+.share-header a, .share-privacy a { text-decoration:underline; text-underline-offset:3px; }
+.share-options { display:flex; flex-wrap:wrap; gap:var(--space-2); margin:var(--space-5) 0 var(--space-3); }
+.share-privacy { font-size:14px; color:var(--color-fg-secondary); margin-bottom:var(--space-5); }
+.share-cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr)); gap:var(--space-5); align-items:start; }
+.share-card { min-width:0; }
+.share-card h2 { font-size:16px; font-weight:500; margin-bottom:var(--space-3); }
+.share-card img { display:block; width:100%; max-width:22.5rem; height:auto; border:1px solid var(--color-bg-tertiary); border-radius:var(--radius-md); }
+
 @media(min-width:40rem) {
   .rewind-card { padding:var(--space-5); }
   .rewind-period { font-size:28px; }

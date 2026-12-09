@@ -16,6 +16,7 @@ type RewindGroup struct {
 }
 type RewindPage struct {
 	Title, PeriodLabel          string
+	ShareURL                    string // empty when there is nothing to share (ISSUE-099)
 	Year, Month                 int
 	ShowTime, InProgress, Empty bool
 	Stats                       *summary.Summary

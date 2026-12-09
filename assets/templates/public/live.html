@@ -51,6 +51,8 @@
             {{template "page/home" .}}
           {{else if .Media}}
             {{template "page/media" .}}
+          {{else if .Share}}
+            {{template "page/rewind-share" .}}
           {{else if .Rewind}}
             {{template "page/rewind" .}}
           {{else if eq .Section "search"}}

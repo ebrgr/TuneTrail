@@ -77,6 +77,10 @@
             <span class="rewind-period">{{$rewind.PeriodLabel}}</span></h1>
           {{- if $rewind.InProgress}}<p>{{tr "ui.in_progress" "So far"}}</p>{{end}}
         </header>
+        {{- if $rewind.ShareURL}}
+          {{/* A script may add the browser theme; without it the cards use the server theme. */}}
+          <div><a class="rewind-share" href="{{$rewind.ShareURL}}" data-card-theme>{{tr "card.share" "Share"}}</a></div>
+        {{- end}}
         {{if $rewind.Empty}}
           <p class="rewind-empty">{{tr
             "ui.not_enough_data_exists_to_create_a_rewind_for_this_period"
@@ -183,6 +187,42 @@
         {{end}}
       </div>
     </section>
+  </main>
+{{end}}
+
+{{/* ISSUE-099: every preview is the file that the download link returns. */}}
+{{define "page/rewind-share"}}
+  {{$share:=.Share}}
+  <main class="share-layout">
+    <header class="share-header">
+      <h1>{{$share.Title}}</h1>
+      <a href="{{$share.BackURL}}">{{tr "card.back" "Back to the Rewind"}}</a>
+    </header>
+    <nav class="share-options" aria-label="{{tr "card.format" "Image format"}}">
+      {{range $share.Formats}}{{template "partial/rewind-choice" .}}{{end}}
+    </nav>
+    <p class="share-privacy">
+      {{if $share.ShowName}}
+        {{tr "card.name_shown" "The profile name is on the images and leaves TuneTrail with them."}}
+        <a href="{{$share.NameURL}}">{{tr "card.hide_name" "Hide profile name"}}</a>
+      {{else}}
+        {{tr "card.name_hidden" "The profile name is not on the images."}}
+        <a href="{{$share.NameURL}}">{{tr "card.show_name" "Show profile name"}}</a>
+      {{end}}
+    </p>
+    <div class="share-cards">
+      {{range $share.Cards}}
+        <section class="share-card">
+          <h2>{{.Title}}</h2>
+          {{if .ImageURL}}
+            <img src="{{.ImageURL}}" alt="{{.Title}}" width="1080" height="{{.Height}}">
+            <a class="share-download" href="{{.DownloadURL}}">{{tr "card.download" "Download PNG"}}</a>
+          {{else}}
+            <p class="rewind-empty">{{tr "card.not_enough" "Not enough plays in this period to create a card."}}</p>
+          {{end}}
+        </section>
+      {{end}}
+    </div>
   </main>
 {{end}}
 
