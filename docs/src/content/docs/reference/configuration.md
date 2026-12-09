@@ -269,7 +269,7 @@ at startup and changes nothing. Remove the variable and use the profile’s
 
 Administrators can read recent log lines at **Administration → Logs** (`/admin/logs`), without access to the host:
 
-- The lines are kept only in memory, as JSON, whatever the console format: at most 5,000 lines and 8 MB, with each line limited to 64 KB (longer lines are shortened and marked `truncated`). Nothing is written to disk and a restart empties the list. A quarter of the lines and of the bytes is reserved for warnings and errors, so debug and info lines cannot push them out. These limits are not configurable.
+- The lines are kept only in memory, as JSON, whatever the console format: at most 5,000 lines and 8 MB, with each line limited to 64 KB (longer lines are shortened and marked `truncated`). Nothing is written to disk and a restart empties the list. A quarter of that space is reserved: the most recent warnings and errors, up to 1,250 lines or 2 MB, are kept however many debug and info lines arrive. These limits are not configurable.
 - Choose the minimum level with one click, filter by type, profile, text and request ID, select a request ID to see the whole request, and download the filtered lines as JSON Lines.
 - **Log debug details for 30 minutes** changes the level of the running server without a restart; the configured level returns on its own. Debug output is verbose and shortens how far back debug and info lines go.
 - The ingestion health page shows administrators the errors and warnings of the last hour that are still in memory.
