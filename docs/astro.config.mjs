@@ -42,6 +42,7 @@ export default defineConfig({
             { label: "Listening history ingestion", slug: "guides/active-ingestion" },
             { label: "Metadata rules", slug: "guides/metadata-rules" },
             { label: "Setting up the Scrobbler", slug: "guides/scrobbler" },
+            { label: "Setting up Pano Scrobbler", slug: "guides/pano-scrobbler" },
             { label: "Editing Data", slug: "guides/editing" },
           ],
         },
