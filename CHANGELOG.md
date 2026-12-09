@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- Twenty new appearance themes inspired by color gradients, each in a light and a dark variant: Horizon, Sorbet, Aurora, Blossom, Opal, Synthwave, Afterglow, Ember, Supernova and Riviera (ISSUE-306)
+
 ## [0.0.168] - 2026-12-09
 
 ### Changed
