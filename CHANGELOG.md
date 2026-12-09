@@ -4,7 +4,7 @@
 
 ### Added
 
-- Nineteen new appearance themes inspired by color gradients, with tinted multi-hue surfaces: Horizon, Sorbet, Aurora, Blossom, Opal, Synthwave, Afterglow, Ember, Supernova and Riviera, in light and dark variants (Sorbet light only) (ISSUE-306)
+- Eleven new appearance themes inspired by color gradients: Horizon and Sorbet (Horizon also in a dark variant), Aurora, Blossom, Opal, Synthwave, Afterglow, Ember, Supernova and Riviera (ISSUE-306)
 
 ### Removed
 

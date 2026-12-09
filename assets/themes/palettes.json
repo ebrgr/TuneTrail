@@ -384,22 +384,6 @@
     "info": "#0a527a"
   },
   "aurora": {
-    "bg": "#dbf0e6",
-    "bgSecondary": "#cdeade",
-    "bgTertiary": "#b4dfd4",
-    "fg": "#11271c",
-    "fgSecondary": "#325d47",
-    "fgTertiary": "#416c57",
-    "primary": "#6d37cf",
-    "primaryDim": "#5b2bb2",
-    "accent": "#2c6840",
-    "accentDim": "#2b653e",
-    "error": "#ad2929",
-    "warning": "#924a0f",
-    "success": "#136a30",
-    "info": "#0c6292"
-  },
-  "aurora-dark": {
     "bg": "#0f1f18",
     "bgSecondary": "#162d24",
     "bgTertiary": "#244c42",
@@ -431,22 +415,6 @@
     "success": "#146f32",
     "info": "#0c6597"
   },
-  "blossom-dark": {
-    "bg": "#2d1b24",
-    "bgSecondary": "#39222c",
-    "bgTertiary": "#56343c",
-    "fg": "#f4ecf0",
-    "fgSecondary": "#d5b9c7",
-    "fgTertiary": "#ba8ca3",
-    "primary": "#fef597",
-    "primaryDim": "#fef16f",
-    "accent": "#d898ca",
-    "accentDim": "#d794c8",
-    "error": "#ff8a80",
-    "warning": "#ffb454",
-    "success": "#6fd08a",
-    "info": "#7cc4ff"
-  },
   "opal": {
     "bg": "#eadef7",
     "bgSecondary": "#dccef3",
@@ -462,22 +430,6 @@
     "warning": "#71390b",
     "success": "#0f5526",
     "info": "#094c71"
-  },
-  "opal-dark": {
-    "bg": "#17142a",
-    "bgSecondary": "#211a37",
-    "bgTertiary": "#3c2957",
-    "fg": "#eceaf5",
-    "fgSecondary": "#bcb6d8",
-    "fgTertiary": "#948cba",
-    "primary": "#f6c46b",
-    "primaryDim": "#f4b545",
-    "accent": "#8cb2f8",
-    "accentDim": "#6b9bf6",
-    "error": "#ff8a80",
-    "warning": "#ffb454",
-    "success": "#6fd08a",
-    "info": "#7cc4ff"
   },
   "synthwave": {
     "bg": "#f6daf4",
@@ -495,22 +447,6 @@
     "success": "#105928",
     "info": "#0a527a"
   },
-  "synthwave-dark": {
-    "bg": "#210b28",
-    "bgSecondary": "#330f38",
-    "bgTertiary": "#5d1957",
-    "fg": "#f3eaf6",
-    "fgSecondary": "#cfb6d8",
-    "fgTertiary": "#af8cba",
-    "primary": "#eb66ff",
-    "primaryDim": "#f08fff",
-    "accent": "#ebf88c",
-    "accentDim": "#e4f666",
-    "error": "#ff8a80",
-    "warning": "#ffb454",
-    "success": "#6fd08a",
-    "info": "#7cc4ff"
-  },
   "afterglow": {
     "bg": "#ede0cf",
     "bgSecondary": "#e7d4c0",
@@ -526,22 +462,6 @@
     "warning": "#7f400d",
     "success": "#115d2a",
     "info": "#0a567f"
-  },
-  "afterglow-dark": {
-    "bg": "#0c1732",
-    "bgSecondary": "#101f42",
-    "bgTertiary": "#182d67",
-    "fg": "#eaedf6",
-    "fgSecondary": "#b6c0d8",
-    "fgTertiary": "#8c9aba",
-    "primary": "#e67f44",
-    "primaryDim": "#e67e44",
-    "accent": "#6698ec",
-    "accentDim": "#6598ed",
-    "error": "#ff8a80",
-    "warning": "#ffb454",
-    "success": "#6fd08a",
-    "info": "#7cc4ff"
   },
   "ember": {
     "bg": "#f6dcd5",
@@ -559,39 +479,7 @@
     "success": "#115d2a",
     "info": "#0a5984"
   },
-  "ember-dark": {
-    "bg": "#23110b",
-    "bgSecondary": "#321a10",
-    "bgTertiary": "#55301b",
-    "fg": "#f6ecea",
-    "fgSecondary": "#d8beb6",
-    "fgTertiary": "#ba978c",
-    "primary": "#fa804d",
-    "primaryDim": "#fa814d",
-    "accent": "#a19fd8",
-    "accentDim": "#a19fd9",
-    "error": "#ff8a80",
-    "warning": "#ffb454",
-    "success": "#6fd08a",
-    "info": "#7cc4ff"
-  },
   "supernova": {
-    "bg": "#fae3bd",
-    "bgSecondary": "#f8d6aa",
-    "bgTertiary": "#f5bc89",
-    "fg": "#271f11",
-    "fgSecondary": "#5d4d32",
-    "fgTertiary": "#6c5c41",
-    "primary": "#a9041a",
-    "primaryDim": "#810314",
-    "accent": "#2e2af0",
-    "accentDim": "#2e2bef",
-    "error": "#9d2525",
-    "warning": "#7f400d",
-    "success": "#115d2a",
-    "info": "#0a567f"
-  },
-  "supernova-dark": {
     "bg": "#05071f",
     "bgSecondary": "#080830",
     "bgTertiary": "#160e58",
@@ -608,22 +496,6 @@
     "info": "#7cc4ff"
   },
   "riviera": {
-    "bg": "#cdf0f3",
-    "bgSecondary": "#bde5ef",
-    "bgTertiary": "#a0d0e9",
-    "fg": "#112527",
-    "fgSecondary": "#32595d",
-    "fgTertiary": "#41686c",
-    "primary": "#0008ed",
-    "primaryDim": "#0007c4",
-    "accent": "#6a5029",
-    "accentDim": "#4d3a1e",
-    "error": "#a12626",
-    "warning": "#84430d",
-    "success": "#12622c",
-    "info": "#0a5984"
-  },
-  "riviera-dark": {
     "bg": "#081e26",
     "bgSecondary": "#0c2836",
     "bgTertiary": "#143a5c",
