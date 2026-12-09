@@ -1850,8 +1850,6 @@ h2.search-section-title,
   font-weight:700;
   min-width:0;
 }
-/* Keep the peak date beside its value instead of reserving an extra card row. */
-.home-kpi-value>time { font:400 var(--step-0) / 1.5 'Jost',sans-serif; color:var(--color-fg-secondary); }
 .home-kpi-value>strong { font:inherit; max-width:100%; overflow-wrap:anywhere; }
 .home-kpi-value>span {
   font-family:'Jost',sans-serif;
@@ -1954,6 +1952,20 @@ html:has(.home .period-selector) { scroll-padding-top: calc(var(--space-2) + 8re
  .home-bar-slot svg { forced-color-adjust:none; fill:CanvasText; }
  .home-bar-slot.activity-level-0 svg { fill:Canvas; stroke:CanvasText; }
 }
+
+/* Approved badge treatment is shared by chart peaks and the most-active-day card. */
+.home-kpi-badge {
+ display:inline-flex; flex-wrap:wrap; align-items:center; gap:7px; max-width:100%; align-self:flex-start;
+ padding:7px 10px; border-radius:999px; font-size:.8125rem; line-height:1.35; font-weight:500;
+ background:color-mix(in srgb,var(--color-primary) 13%,var(--color-bg-secondary)); color:var(--color-fg);
+}
+.home-kpi-badge svg { width:16px; height:16px; flex:0 0 16px; color:var(--color-primary); }
+.home-strip-highlight>.home-kpi-badge { color:var(--color-fg); }
+.home-kpi-peak .home-kpi-value { margin-top:var(--space-3); }
+.home-kpi-peak .home-kpi-value>strong { font-size:3.75rem; line-height:1; letter-spacing:-2px; }
+.home-kpi-date { display:block; margin-top:var(--space-3); font-size:var(--step-0); line-height:1.5; }
+.home-kpi-date>span { display:block; color:var(--color-fg-secondary); font-size:.875rem; }
+.home-kpi-day-badge { margin-top:var(--space-4); }
 /* Pages: profile selection. */
 @layer pages {
 

@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- Quick Facts now show date labels and highlighted peaks in every period, with adaptive all-time strips inside their original cards (ISSUE-300).
+- Quick Facts now show matching peak badges across all three cards, a clearer most-active-day date, and adaptive all-time strips (ISSUE-300).
 
 ## [0.0.166] - 2026-12-09
 

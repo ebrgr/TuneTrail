@@ -10,7 +10,7 @@
       
       <link rel="stylesheet" href="/web-assets/themes.css?v=689a9f914ac843c4aff5f0a9bf28006b4329db7f66e964f13464957b648412c1">
       <script src="/web-assets/theme.js?v=58d34e2247aece08da40d77f58c0568f9a67448e9e3feda25686db8af4a4052c"></script>
-      <link rel="stylesheet" href="/web-assets/ui.css?v=16599ffce088b1b0c7d78522a0338bbd31d0824fc9892fe9ab44305c3adbfaa1">
+      <link rel="stylesheet" href="/web-assets/ui.css?v=604d05665c48c2edbbbfea9b427a010ed1c9519efd5b279368c3ae0494738c4e">
       <script defer src="/web-assets/theme-picker.js?v=367a52f916f122851f2fae80ff56f2c4144edd69eb62d8277e72ce7cf1d0e4c2"></script>
       
       <script defer src="/web-assets/ui.js?v=ea8325bf79b4abd89126396760b6fa381531ad2c1a4d7e8284514ebdaa5b65a1"></script>
@@ -43,7 +43,7 @@
       data-cover-fallback-url="/web-assets/icons/Disc3.svg?v=7126dd36422a0ef86efa8d2a4bac38ba04df0dd92a3b33be1a4310558017aa15"
       data-i18n-delete-label="Delete listening record"
       data-assets="/web-assets"
-      data-ui-generation="0.10-4cd1d520264437152a02298cff72c7deb4235a8a73f16b9cce83601c52c7d82b"
+      data-ui-generation="0.10-25a56627a9977cfd6f9f9c87ef70c8b13463af2f444b87da15d3994245982154"
       data-timezone="UTC"
       data-week-start="0"
       data-force-timezone="false"
@@ -249,7 +249,9 @@
                   
                     <span class="home-kpi-change home-kpi-change-more">↑ 300% More</span>
                   
-                </div><div class="home-bars">
+                </div>
+                
+                <div class="home-bars">
     
     <p class="sr-only">
       Minutes per interval ·
@@ -720,7 +722,22 @@
           </span></div>
       
         <div class="home-strip-highlight">
-          <span>Peak ·
+          <span class="home-kpi-badge"><svg
+  aria-hidden="true"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="m15.477 12.89 1.515 8.526a.5.5 0 0 1-.81.47l-3.58-2.687a1 1 0 0 0-1.197 0l-3.586 2.686a.5.5 0 0 1-.81-.469l1.514-8.526" />
+  <circle cx="12" cy="8" r="6" />
+</svg>
+ Peak ·
             <strong>
               36.0 min
               </strong>
@@ -1019,7 +1036,9 @@
                   
                     <span class="home-kpi-change home-kpi-change-more">↑ 300% More</span>
                   
-                </div><div class="home-bars">
+                </div>
+                
+                <div class="home-bars">
     
     <p class="sr-only">
       Plays per interval ·
@@ -1458,7 +1477,22 @@
           </span></div>
       
         <div class="home-strip-highlight">
-          <span>Peak ·
+          <span class="home-kpi-badge"><svg
+  aria-hidden="true"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="m15.477 12.89 1.515 8.526a.5.5 0 0 1-.81.47l-3.58-2.687a1 1 0 0 0-1.197 0l-3.586 2.686a.5.5 0 0 1-.81-.469l1.514-8.526" />
+  <circle cx="12" cy="8" r="6" />
+</svg>
+ Peak ·
             <strong>12 plays</strong>
           </span>
           <span>05/01/2024
@@ -1747,15 +1781,43 @@
                 
               </div>
             
-              <div class="card home-kpi">
+              <div class="card home-kpi home-kpi-peak">
                 <span>Plays on most active day</span>
                 <div class="home-kpi-value">
                   <strong>12</strong>
-                  <time datetime="2024-05-01">05/01/2024</time>
+                  <span>plays</span>
                   
                     <span class="home-kpi-change home-kpi-change-more">↑ 300% More</span>
                   
                 </div>
+                
+                
+                  
+                    <time class="home-kpi-date" datetime="2024-05-01">
+                      Wednesday,
+                      May 1
+                      <span>2024</span>
+                    </time>
+                    <span class="home-kpi-badge home-kpi-day-badge"><svg
+  aria-hidden="true"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="m15.477 12.89 1.515 8.526a.5.5 0 0 1-.81.47l-3.58-2.687a1 1 0 0 0-1.197 0l-3.586 2.686a.5.5 0 0 1-.81-.469l1.514-8.526" />
+  <circle cx="12" cy="8" r="6" />
+</svg>
+
+                      Most active day of the period
+                    </span>
+                  
+                
                   <p class="home-kpi-previous">
                     vs. 3
                     (previous period)

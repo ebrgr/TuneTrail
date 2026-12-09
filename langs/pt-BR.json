@@ -1212,5 +1212,15 @@
   "home.bars.unit.week": "Semana",
   "home.bars.unit.month": "Mês",
   "home.bars.unit.quarter": "Trimestre",
-  "home.bars.unit.year": "Ano"
+  "home.bars.unit.year": "Ano",
+  "home.kpi.plays_unit": "reproduções",
+  "home.kpi.long_date": "{{.Day}} de {{.Month}}",
+  "home.kpi.active_day_badge": "Dia mais ativo do período",
+  "date.weekday.Monday": "Segunda-feira",
+  "date.weekday.Tuesday": "Terça-feira",
+  "date.weekday.Wednesday": "Quarta-feira",
+  "date.weekday.Thursday": "Quinta-feira",
+  "date.weekday.Friday": "Sexta-feira",
+  "date.weekday.Saturday": "Sábado",
+  "date.weekday.Sunday": "Domingo"
 }

@@ -188,7 +188,7 @@ func TestHomeStripsMarkup(t *testing.T) {
 	minutes, average, peak := strings.Index(html, "Listening time (minutes)"), strings.Index(html, "Average plays / day"), strings.Index(html, "Plays on most active day")
 	first := strings.Index(html, `class="home-bars home-bars-strip"`)
 	second := strings.LastIndex(html, `class="home-bars home-bars-strip"`)
-	if !(minutes < first && first < average && average < second && second < peak) || strings.Count(html, `class="card home-kpi"`) != 3 {
+	if !(minutes < first && first < average && average < second && second < peak) || strings.Count(html, `class="card home-kpi`) != 3 {
 		t.Fatal("strips must remain in the original minutes and average cards")
 	}
 	if strings.Contains(html, "<summary>View values</summary>") || strings.Contains(html, "home-bars-heading") || strings.Contains(html, "home-bars-legend") {

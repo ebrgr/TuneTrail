@@ -179,11 +179,11 @@
             <p class="error">{{tr "ui.statistics_unavailable_please_retry" "Statistics unavailable. Please retry."}}</p>
           {{else}}
             {{range .KPIs}}
-              <div class="card home-kpi">
+              <div class="card home-kpi{{if eq .Key "peak"}} home-kpi-peak{{end}}">
                 <span>{{tr (printf "home.kpi.%s" .Key) .Label}}</span>
                 <div class="home-kpi-value">
                   <strong>{{if eq .Key "average"}}{{decimal .Average}}{{else}}{{number .Value}}{{end}}</strong>
-                  {{if not .Date.IsZero}}<time datetime="{{.Date.Format "2006-01-02"}}">{{date .Date}}</time>{{end}}
+                  {{if eq .Key "peak"}}<span>{{tr "home.kpi.plays_unit" "plays"}}</span>{{end}}
                   {{if eq .Direction "same"}}<span>{{tr "home.change.same" "Same"}}</span>
                   {{else if eq .Direction "more"}}
                     <span class="home-kpi-change home-kpi-change-more">↑ {{tr1 "home.change.more" "{{.N}}% More" "N" .Change}}</span>
@@ -191,6 +191,20 @@
                     <span class="home-kpi-change home-kpi-change-less">↓ {{tr1 "home.change.less" "{{.N}}% Less" "N" .Change}}</span>
                   {{end}}
                 </div>
+                {{/* The approved peak card separates its civil date from the main value. */}}
+                {{if eq .Key "peak"}}
+                  {{if not .Date.IsZero}}
+                    <time class="home-kpi-date" datetime="{{.Date.Format "2006-01-02"}}">
+                      {{tr (printf "date.weekday.%s" .Date.Weekday) (.Date.Format "Monday")}},
+                      {{tr2 "home.kpi.long_date" "{{.Month}} {{.Day}}" "Day" .Date.Day
+                        "Month" (tr (printf "date.month.%d" .Date.Month) (.Date.Format "January"))}}
+                      <span>{{.Date.Year}}</span>
+                    </time>
+                    <span class="home-kpi-badge home-kpi-day-badge">{{icon "Award"}}
+                      {{tr "home.kpi.active_day_badge" "Most active day of the period"}}
+                    </span>
+                  {{end}}
+                {{end}}
                 {{- /* Keep every period inside the original KPI cards, including all-time strips. */ -}}
                 {{- with .Bars}}{{template "partial/home-bars" .}}{{end -}}
                 {{if .Compare}}
