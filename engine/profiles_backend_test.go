@@ -232,7 +232,7 @@ func TestProfileImportAndRelay(t *testing.T) {
 	require.Equal(t, 401, a.request("POST", "/apis/web/v1/profiles/second/import", reqBody, "second-key", false).Code)
 	require.Equal(t, 400, a.request("POST", "/apis/web/v1/profiles/second/import", `{"filename":"../secret"}`, "", true).Code)
 	w := a.request("POST", "/apis/web/v1/profiles/second/import", reqBody, "", true)
-	require.Equal(t, 204, w.Code, w.Body.String())
+	require.Equal(t, 200, w.Code, w.Body.String())
 	resolveFixtureHistory(t, a)
 	require.Equal(t, float64(0), getJSON(t, a, "/apis/web/v1/profiles/default/stats")["listen_count"])
 	require.Equal(t, float64(1), getJSON(t, a, "/apis/web/v1/profiles/second/stats")["listen_count"])

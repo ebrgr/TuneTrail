@@ -61,6 +61,10 @@ func ImportKoitoFile(ctx context.Context, store importStore, filename string) er
 		// Folder and API imports have no result screen: the log reports what was recognized (ISSUE-252).
 		l.Info().Int("saved", saved).Int("already_present", present).Msg("TuneTrail archive restored")
 	}
+	// Active imports admit receipts instead of saving listens directly.
+	if n := admittedCount(ctx); n > saved {
+		saved = n
+	}
 	return finishImport(ctx, filename, saved)
 }
 
@@ -126,7 +130,7 @@ func restoreKoitoHistory(ctx context.Context, store importStore, profileID int32
 			// ordinal, then the import time window.
 			seen(ctx)
 			if !inImportTimeWindow(listen.ListenedAt) {
-				ignored(ctx)
+				ignored(ctx, reasonOutsideWindow)
 				return nil
 			}
 			if cite != nil {
@@ -203,7 +207,7 @@ func ingestLegacyListen(ctx context.Context, item *export.KoitoListen) error {
 	}
 	if !inImportTimeWindow(item.ListenedAt) {
 		logger.FromContext(ctx).Debug().Msgf("Skipping import due to import time rules")
-		ignored(ctx)
+		ignored(ctx, reasonOutsideWindow)
 		return nil
 	}
 	snapshot := ingest.Snapshot{

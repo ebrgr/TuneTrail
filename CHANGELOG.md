@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Imports now report why rows were skipped (not a completed play, missing artist or title, unreadable date, outside the import window, invalid JSON, oversized); the manual import folder returns these counters, startup imports log one summary line per file, and a file in which no row could be admitted (for example a Spotify export in the wrong format) is rejected with a clear reason and moved to `import_failed` instead of being reported as a success. Re-importing a file that is entirely duplicated is still a success (ISSUE-297).
+
 ## [0.0.165] - 2026-12-08
 
 ### Added

@@ -99,6 +99,7 @@ func flushFileIngest(ctx context.Context) error {
 			result.TruncatedFields += item.Snapshot.TruncatedFields
 			result.IgnoredAliasLimit += item.Snapshot.IgnoredAliasLimit
 		}
+		result.admitted += len(results)
 		for _, receipt := range results {
 			result.IgnoredAliasConflicts += receipt.IgnoredAliasConflicts
 			result.IgnoredMBIDConflicts += receipt.IgnoredMBIDConflicts

@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path"
+	"strings"
 
 	"github.com/ebrgr/TuneTrail/internal/cfg"
 	"github.com/ebrgr/TuneTrail/internal/db"
@@ -27,7 +28,59 @@ type Result struct {
 	Active                                           bool `json:",omitempty"`
 	Processed, Imported, Duplicates, Ignored, Errors int
 	Pending                                          int // Active receipts awaiting a decision, or shadow reviews in legacy mode.
+	// Per-reason counters for rows refused before admission (ISSUE-297). Each is
+	// also part of Ignored. The "oversized" reason is RejectedOversizedItems.
+	InvalidJSON   int `json:",omitempty"`
+	MissingArtist int `json:",omitempty"`
+	MissingTitle  int `json:",omitempty"`
+	BadDate       int `json:",omitempty"`
+	OutsideWindow int `json:",omitempty"`
+	NotTrackDone  int `json:",omitempty"`
+	// admitted counts every receipt handed back by admission, whatever its state.
+	admitted int
 }
+
+// Reasons for refusing a row before admission.
+type ignoreReason int
+
+const (
+	reasonInvalidJSON ignoreReason = iota
+	reasonMissingArtist
+	reasonMissingTitle
+	reasonBadDate
+	reasonOutsideWindow
+	reasonNotTrackDone
+)
+
+// WithResult attaches a fresh Result so folder and startup imports can report counters (ISSUE-297).
+func WithResult(ctx context.Context) (context.Context, *Result) {
+	result := new(Result)
+	return context.WithValue(ctx, resultKey{}, result), result
+}
+
+// admittedCount reports how many rows reached receipt admission in this import.
+func admittedCount(ctx context.Context) int {
+	if r, ok := ctx.Value(resultKey{}).(*Result); ok {
+		return r.admitted
+	}
+	return 0
+}
+
+// ReasonSummary lists the non-zero refusal counters, e.g. "not_trackdone=3, bad_date=1".
+func (r Result) ReasonSummary() string {
+	var parts []string
+	for _, reason := range []struct {
+		name  string
+		count int
+	}{{"invalid_json", r.InvalidJSON}, {"missing_artist", r.MissingArtist}, {"missing_title", r.MissingTitle}, {"bad_date", r.BadDate},
+		{"outside_window", r.OutsideWindow}, {"not_trackdone", r.NotTrackDone}, {"oversized", r.RejectedOversizedItems}} {
+		if reason.count > 0 {
+			parts = append(parts, fmt.Sprintf("%s=%d", reason.name, reason.count))
+		}
+	}
+	return strings.Join(parts, ", ")
+}
+
 type resultKey struct{}
 
 // seen advances the absolute file ordinal before validation or filtering.
@@ -39,9 +92,27 @@ func seen(ctx context.Context) {
 		r.Processed++
 	}
 }
-func ignored(ctx context.Context) {
-	if r, ok := ctx.Value(resultKey{}).(*Result); ok {
-		r.Ignored++
+
+// ignored counts a refused row under Ignored and under its specific reason.
+func ignored(ctx context.Context, reason ignoreReason) {
+	r, ok := ctx.Value(resultKey{}).(*Result)
+	if !ok {
+		return
+	}
+	r.Ignored++
+	switch reason {
+	case reasonInvalidJSON:
+		r.InvalidJSON++
+	case reasonMissingArtist:
+		r.MissingArtist++
+	case reasonMissingTitle:
+		r.MissingTitle++
+	case reasonBadDate:
+		r.BadDate++
+	case reasonOutsideWindow:
+		r.OutsideWindow++
+	case reasonNotTrackDone:
+		r.NotTrackDone++
 	}
 }
 

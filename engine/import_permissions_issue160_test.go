@@ -37,7 +37,7 @@ func TestOwnerHTTPImportProvenance160(t *testing.T) {
 				require.NoError(t, os.WriteFile(file, []byte(data), 0600))
 				t.Cleanup(func() { os.Remove(file) })
 				response := json160(a, "POST", path, `{"filename":"tunetrail-160.json"}`, cookie, "")
-				require.Equal(t, 204, response.Code, response.Body.String())
+				require.Equal(t, 200, response.Code, response.Body.String())
 			case "json-upload":
 				response := actor.upload(t, "POST", path, map[string]string{"format": "koito"}, "file", "history.json", []byte(data), true)
 				require.Equal(t, 204, response.Code, response.Body.String())

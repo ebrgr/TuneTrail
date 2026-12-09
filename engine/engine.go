@@ -372,8 +372,14 @@ func RunImporter(l *zerolog.Logger, store db.DB, mbzc mbz.MusicBrainzCaller) (pa
 				continue
 			}
 			filename := path.Join(fmt.Sprint(profile.ID), file.Name())
-			if err := importProfileFile(ctx, store, mbzc, filename); err != nil {
+			if _, err := importProfileFile(ctx, store, mbzc, filename); err != nil {
 				l.Error().Err(err).Msg("Importer: profile import failed")
+				// A file with no admissible row would fail on every boot: set it aside (ISSUE-297).
+				if errors.Is(err, importer.ErrNothingAdmitted) {
+					if qerr := quarantineImportFile(path.Join(cfg.ConfigDir(), "import", filename), profile.ID, file.Name()); qerr != nil {
+						l.Error().Err(qerr).Msg("Importer: could not move the refused file to import_failed")
+					}
+				}
 				packagePending = packagePending || errors.Is(err, importer.ErrPackageIncomplete)
 			}
 		}

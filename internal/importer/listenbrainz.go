@@ -105,7 +105,10 @@ func ImportListenBrainzExport(ctx context.Context, store importStore, mbzc mbz.M
 	if err := flushFileIngest(ctx); err != nil {
 		return err
 	}
-	return finishImport(ctx, filename, 0)
+	if err := failIfNothingAdmitted(ctx, filename); err != nil {
+		return err
+	}
+	return finishImport(ctx, filename, admittedCount(ctx))
 }
 
 type archiveLinesKey struct{}
@@ -141,17 +144,21 @@ func ImportListenBrainzFile(ctx context.Context, store importStore, mbzc mbz.Mus
 		err := json.Unmarshal(line, payload)
 		if err != nil {
 			l.Err(err).Msg("Error unmarshaling JSON")
-			ignored(ctx)
+			ignored(ctx, reasonInvalidJSON)
 			continue
 		}
-		if strings.TrimSpace(payload.TrackMeta.ArtistName) == "" || strings.TrimSpace(payload.TrackMeta.TrackName) == "" {
-			ignored(ctx)
+		if strings.TrimSpace(payload.TrackMeta.ArtistName) == "" {
+			ignored(ctx, reasonMissingArtist)
+			continue
+		}
+		if strings.TrimSpace(payload.TrackMeta.TrackName) == "" {
+			ignored(ctx, reasonMissingTitle)
 			continue
 		}
 		ts := time.Unix(int64(payload.ListenedAt), 0)
 		if !inImportTimeWindow(ts) {
 			l.Debug().Msgf("Skipping import due to import time rules")
-			ignored(ctx)
+			ignored(ctx, reasonOutsideWindow)
 			continue
 		}
 		var observedAt time.Time

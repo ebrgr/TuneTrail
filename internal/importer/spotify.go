@@ -61,6 +61,7 @@ func ImportSpotifyFile(ctx context.Context, store importStore, mbzc mbz.MusicBra
 	export := make([]SpotifyExportItem, 0)
 	err = decodeJSON(ctx, file, &export)
 	if err != nil {
+		countInvalidJSON(ctx, err)
 		return fmt.Errorf("ImportSpotifyFile: %w", err)
 	}
 
@@ -77,17 +78,21 @@ func ImportSpotifyFile(ctx context.Context, store importStore, mbzc mbz.MusicBra
 			return err
 		}
 		if item.ReasonEnd != "trackdone" {
-			ignored(ctx)
+			ignored(ctx, reasonNotTrackDone)
 			continue
 		}
 		if !inImportTimeWindow(item.Timestamp) {
 			l.Debug().Msgf("Skipping import due to import time rules")
-			ignored(ctx)
+			ignored(ctx, reasonOutsideWindow)
 			continue
 		}
 		if item.TrackName == "" || item.ArtistName == "" {
 			l.Debug().Msg("Skipping non-track item")
-			ignored(ctx)
+			if item.ArtistName == "" {
+				ignored(ctx, reasonMissingArtist)
+			} else {
+				ignored(ctx, reasonMissingTitle)
+			}
 			continue
 		}
 		opts := catalog.SubmitListenOpts{
@@ -121,5 +126,8 @@ func ImportSpotifyFile(ctx context.Context, store importStore, mbzc mbz.MusicBra
 	if err := flushFileIngest(ctx); err != nil {
 		return err
 	}
-	return finishImport(ctx, filename, len(export))
+	if err := failIfNothingAdmitted(ctx, filename); err != nil {
+		return err
+	}
+	return finishImport(ctx, filename, admittedCount(ctx))
 }

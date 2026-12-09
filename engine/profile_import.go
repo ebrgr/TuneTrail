@@ -25,7 +25,14 @@ import (
 	"github.com/google/uuid"
 )
 
-func importProfileFile(ctx context.Context, store db.DB, mbzc mbz.MusicBrainzCaller, filename string) error {
+// importProfileFile imports one file and returns its per-reason counters (ISSUE-297).
+func importProfileFile(ctx context.Context, store db.DB, mbzc mbz.MusicBrainzCaller, filename string) (importer.Result, error) {
+	ctx, result := importer.WithResult(ctx)
+	err := importProfileFormat(ctx, store, mbzc, filename)
+	return *result, err
+}
+
+func importProfileFormat(ctx context.Context, store db.DB, mbzc mbz.MusicBrainzCaller, filename string) error {
 	switch {
 	case strings.Contains(filename, "Streaming_History_Audio"):
 		return importer.ImportSpotifyFile(ctx, store, mbzc, filename)
@@ -102,37 +109,16 @@ func profileImportHandler(store db.DB, mbzc mbz.MusicBrainzCaller) http.HandlerF
 		}
 		// The file came from the server's folder, so it may be an image package (ISSUE-103).
 		ctx := importer.WithFolderImport(importer.WithUploadSource(r.Context(), stagePath))
-		if err := importProfileFile(ctx, store, mbzc, filename); err != nil {
+		result, err := importProfileFile(ctx, store, mbzc, filename)
+		if err != nil {
 			// Preserve manual input for recovery outside the boot queue.
-			root := path.Join(cfg.ConfigDir(), "import_failed")
-			failedDir := path.Join(root, fmt.Sprint(db.ProfileID(ctx)))
-			quarantineErr := os.MkdirAll(root, 0700)
-			if quarantineErr == nil {
-				var info os.FileInfo
-				info, quarantineErr = os.Lstat(root)
-				if quarantineErr == nil && !info.IsDir() {
-					quarantineErr = fmt.Errorf("invalid failed import directory")
-				}
-			}
-			if quarantineErr == nil {
-				quarantineErr = os.Mkdir(failedDir, 0700)
-				if errors.Is(quarantineErr, os.ErrExist) {
-					quarantineErr = nil
-				}
-			}
-			if quarantineErr == nil {
-				var info os.FileInfo
-				info, quarantineErr = os.Lstat(failedDir)
-				if quarantineErr == nil && !info.IsDir() {
-					quarantineErr = fmt.Errorf("invalid profile failed import directory")
-				}
-			}
-			if quarantineErr == nil {
-				quarantineErr = utils.MoveFile(stagePath, path.Join(failedDir, uuid.NewString()+"-"+body.Filename))
-			}
+			quarantineErr := quarantineImportFile(stagePath, db.ProfileID(ctx), body.Filename)
 			message := "import failed; some records may have been saved"
 			if errors.Is(err, importer.ErrRequiredTextTooLarge) {
 				message = importer.ErrRequiredTextTooLarge.Error()
+			} else if errors.Is(err, importer.ErrInvalidFile) {
+				// Invalid files carry their own reason, including the per-reason counters.
+				message = err.Error()
 			}
 			if quarantineErr != nil {
 				logger.FromContext(ctx).Error().Err(quarantineErr).Msg("Manual import remains in staging")
@@ -142,8 +128,41 @@ func profileImportHandler(store db.DB, mbzc mbz.MusicBrainzCaller) http.HandlerF
 			utils.WriteError(w, message, status)
 			return
 		}
-		w.WriteHeader(http.StatusNoContent)
+		// Return the counters instead of an empty reply (ISSUE-297).
+		utils.WriteJSON(w, http.StatusOK, result)
 	}
+}
+
+// quarantineImportFile moves a failed file into import_failed/<profile>/ and
+// returns an error when the file could not be preserved there.
+func quarantineImportFile(src string, profileID int32, name string) error {
+	root := path.Join(cfg.ConfigDir(), "import_failed")
+	failedDir := path.Join(root, fmt.Sprint(profileID))
+	err := os.MkdirAll(root, 0700)
+	if err == nil {
+		var info os.FileInfo
+		info, err = os.Lstat(root)
+		if err == nil && !info.IsDir() {
+			err = fmt.Errorf("invalid failed import directory")
+		}
+	}
+	if err == nil {
+		err = os.Mkdir(failedDir, 0700)
+		if errors.Is(err, os.ErrExist) {
+			err = nil
+		}
+	}
+	if err == nil {
+		var info os.FileInfo
+		info, err = os.Lstat(failedDir)
+		if err == nil && !info.IsDir() {
+			err = fmt.Errorf("invalid profile failed import directory")
+		}
+	}
+	if err == nil {
+		err = utils.MoveFile(src, path.Join(failedDir, uuid.NewString()+"-"+name))
+	}
+	return err
 }
 
 // Uploads have server-generated filenames; the selected format selects the
@@ -194,7 +213,7 @@ func uploadProfileImport(w http.ResponseWriter, r *http.Request, store db.DB, mb
 	}
 	name := uuid.NewString() + "-" + suffix
 	ctx := importer.WithUploadSource(r.Context(), destination)
-	if err = importProfileFile(ctx, store, mbzc, path.Join(fmt.Sprint(db.ProfileID(ctx)), name)); err != nil {
+	if _, err = importProfileFile(ctx, store, mbzc, path.Join(fmt.Sprint(db.ProfileID(ctx)), name)); err != nil {
 		status := importFailureStatus(w, err)
 		message := "import failed; some records may have been saved. Check the file before retrying"
 		if errors.Is(err, importer.ErrPackageUpload) {

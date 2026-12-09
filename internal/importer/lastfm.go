@@ -56,9 +56,9 @@ func ImportLastFMFile(ctx context.Context, store importStore, mbzc mbz.MusicBrai
 	export := make([]LastFMExportPage, 0)
 	err = decodeJSON(ctx, file, &export)
 	if err != nil {
+		countInvalidJSON(ctx, err)
 		return fmt.Errorf("ImportLastFMFile: %w", err)
 	}
-	count := 0
 	total := 0
 	if len(export) > MaxImportItems {
 		return invalidFile(fmt.Errorf("too many import items"))
@@ -84,7 +84,11 @@ func ImportLastFMFile(ctx context.Context, store importStore, mbzc mbz.MusicBrai
 
 			if track.Name == "" || track.Artist.Text == "" {
 				l.Debug().Msg("Skipping invalid LastFM import item")
-				ignored(ctx)
+				if track.Artist.Text == "" {
+					ignored(ctx, reasonMissingArtist)
+				} else {
+					ignored(ctx, reasonMissingTitle)
+				}
 				continue
 			}
 			albumMbzID, err := uuid.Parse(track.Album.MBID)
@@ -105,7 +109,7 @@ func ImportLastFMFile(ctx context.Context, store importStore, mbzc mbz.MusicBrai
 				ts, err = time.Parse("02 Jan 2006, 15:04", track.Date.Text)
 				if err != nil {
 					l.Err(err).Msg("Could not parse time from listen activity, skipping...")
-					ignored(ctx)
+					ignored(ctx, reasonBadDate)
 					continue
 				}
 			} else {
@@ -113,7 +117,7 @@ func ImportLastFMFile(ctx context.Context, store importStore, mbzc mbz.MusicBrai
 			}
 			if !inImportTimeWindow(ts) {
 				l.Debug().Msgf("Skipping import due to import time rules")
-				ignored(ctx)
+				ignored(ctx, reasonOutsideWindow)
 				continue
 			}
 
@@ -143,7 +147,6 @@ func ImportLastFMFile(ctx context.Context, store importStore, mbzc mbz.MusicBrai
 				l.Err(err).Msg("Failed to import LastFM playback item")
 				return fmt.Errorf("ImportLastFMFile: %w", err)
 			}
-			count++
 			if err := throttle(ctx); err != nil {
 				return err
 			}
@@ -152,5 +155,8 @@ func ImportLastFMFile(ctx context.Context, store importStore, mbzc mbz.MusicBrai
 	if err := flushFileIngest(ctx); err != nil {
 		return err
 	}
-	return finishImport(ctx, filename, count)
+	if err := failIfNothingAdmitted(ctx, filename); err != nil {
+		return err
+	}
+	return finishImport(ctx, filename, admittedCount(ctx))
 }

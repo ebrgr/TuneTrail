@@ -313,8 +313,34 @@ func throttle(ctx context.Context) error {
 	}
 }
 
+// ErrNothingAdmitted marks a file whose rows were all refused before admission (ISSUE-297).
+var ErrNothingAdmitted = errors.New("no row matched the expected format")
+
+// countInvalidJSON records a whole-file decode failure under invalid_json.
+func countInvalidJSON(ctx context.Context, err error) {
+	if errors.Is(err, ErrInvalidFile) {
+		if r, ok := ctx.Value(resultKey{}).(*Result); ok {
+			r.InvalidJSON++
+		}
+	}
+}
+
+// failIfNothingAdmitted rejects a file that had rows but admitted none of them
+// (no receipt admitted; Pending+Imported+Duplicates == 0). A fully duplicated replay has Duplicates > 0
+// and stays a success; an empty file has Processed == 0 and also stays a success.
+func failIfNothingAdmitted(ctx context.Context, filename string) error {
+	r, ok := ctx.Value(resultKey{}).(*Result)
+	if !ok || r.Processed == 0 || r.admitted+r.Pending+r.Imported+r.Duplicates > 0 {
+		return nil
+	}
+	summary := r.ReasonSummary()
+	logger.FromContext(ctx).Warn().Int("processed", r.Processed).Int("ignored", r.Ignored).Str("reasons", summary).Str("file", path.Base(filename)).Msg("Import refused: no row was admitted")
+	return fmt.Errorf("%w: %w: %d rows processed, none admitted (%s)", ErrInvalidFile, ErrNothingAdmitted, r.Processed, summary)
+}
+
 // finishImport archives only completed files and reports failures to the caller.
-func finishImport(ctx context.Context, filename string, numImported int) error {
+// numProcessed is the number of rows actually submitted for admission.
+func finishImport(ctx context.Context, filename string, numProcessed int) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -325,8 +351,13 @@ func finishImport(ctx context.Context, filename string, numImported int) error {
 	if err := utils.MoveFile(importPath(ctx, filename), destination); err != nil {
 		return fmt.Errorf("archive import: %w", err)
 	}
-	if numImported > 0 {
-		logger.FromContext(ctx).Info().Int("processed", numImported).Msg("Import finished")
+	// One summary line per file, with the refusal reasons when a Result is attached.
+	event := logger.FromContext(ctx).Info().Int("processed", numProcessed)
+	if r, ok := ctx.Value(resultKey{}).(*Result); ok {
+		event = event.Int("rows", r.Processed).Int("ignored", r.Ignored).Int("duplicates", r.Duplicates).Int("pending", r.Pending).Str("reasons", r.ReasonSummary())
+	}
+	if numProcessed > 0 || ctx.Value(resultKey{}) != nil {
+		event.Msg("Import finished")
 	}
 	return nil
 }

@@ -71,13 +71,17 @@ func ImportMalojaFile(ctx context.Context, store importStore, mbzc mbz.MusicBrai
 		artists := utils.UniqueIgnoringCase(martists)
 		if len(item.Track.Artists) < 1 || item.Track.Title == "" {
 			l.Debug().Msg("Skipping invalid maloja import item")
-			ignored(ctx)
+			if len(item.Track.Artists) < 1 {
+				ignored(ctx, reasonMissingArtist)
+			} else {
+				ignored(ctx, reasonMissingTitle)
+			}
 			continue
 		}
 		ts := time.Unix(item.Time, 0)
 		if !inImportTimeWindow(ts) {
 			l.Debug().Msgf("Skipping import due to import time rules")
-			ignored(ctx)
+			ignored(ctx, reasonOutsideWindow)
 			continue
 		}
 		opts := catalog.SubmitListenOpts{
@@ -103,5 +107,8 @@ func ImportMalojaFile(ctx context.Context, store importStore, mbzc mbz.MusicBrai
 	if err := flushFileIngest(ctx); err != nil {
 		return err
 	}
-	return finishImport(ctx, filename, len(export.Scrobbles))
+	if err := failIfNothingAdmitted(ctx, filename); err != nil {
+		return err
+	}
+	return finishImport(ctx, filename, admittedCount(ctx))
 }
