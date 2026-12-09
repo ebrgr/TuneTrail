@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/ebrgr/TuneTrail/internal/db"
+	"github.com/ebrgr/TuneTrail/internal/i18n"
 )
 
 type HomeBar struct {
@@ -190,4 +191,40 @@ func homeIntervalUnit(period db.Period, from, end time.Time) (string, int) {
 		return "quarter", 0
 	}
 	return "year", (last.Year() - from.Year() + 24) / 24
+}
+
+// homeIntervalLabel names the actual clipped bucket without introducing future dates.
+func homeIntervalLabel(locale *i18n.View, from, to time.Time, unit string) string {
+	shortDate := func(t time.Time) string { return fmt.Sprintf("%.5s", locale.Date(t)) }
+	switch unit {
+	case "week":
+		if from.Year() != to.Year() {
+			return locale.Date(from) + "–" + locale.Date(to)
+		}
+		if from.YearDay() == to.YearDay() {
+			return shortDate(from)
+		}
+		if from.Month() == to.Month() {
+			if locale != nil && locale.Tag == "pt-BR" {
+				return from.Format("02") + "–" + shortDate(to)
+			}
+			return shortDate(from) + "–" + to.Format("02")
+		}
+		return shortDate(from) + "–" + shortDate(to)
+	case "month":
+		return fmt.Sprintf("%s/%d", locale.Month(from.Month(), true), from.Year())
+	case "quarter":
+		quarter := (int(from.Month())-1)/3 + 1
+		if locale != nil {
+			return locale.Format("home.bars.quarter_label", map[string]any{"Quarter": quarter, "Year": from.Year()}, nil)
+		}
+		return fmt.Sprintf("Q%d/%d", quarter, from.Year())
+	case "year":
+		if from.Year() != to.Year() {
+			return fmt.Sprintf("%d–%d", from.Year(), to.Year())
+		}
+		return fmt.Sprint(from.Year())
+	default:
+		return shortDate(from)
+	}
 }

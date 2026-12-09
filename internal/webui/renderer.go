@@ -137,6 +137,9 @@ func translated(locale *i18n.View, key, fallback string) string {
 // formatFuncs formats only visible UI content; raw dates and values remain unchanged.
 func formatFuncs(locale *i18n.View) template.FuncMap {
 	return template.FuncMap{
+		"homeIntervalLabel": func(from, to time.Time, unit string) string {
+			return homeIntervalLabel(locale, from, to, unit)
+		},
 		"date":     func(t time.Time) string { return locale.Date(t) },
 		"datetime": func(t time.Time) string { return locale.DateTime(t) },
 		"weekday":  func(s string) string { return locale.Weekday(s) },
