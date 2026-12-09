@@ -53,104 +53,93 @@ func ImportLastFMFile(ctx context.Context, store importStore, mbzc mbz.MusicBrai
 	}
 	defer file.Close()
 
-	export := make([]LastFMExportPage, 0)
-	err = decodeJSON(ctx, file, &export)
-	if err != nil {
+	// First pass: stream the whole file to validate it, so a refused file writes nothing,
+	// exactly as when the file was decoded in memory (ISSUE-298).
+	if err = streamLastFMJSON(ctx, file, func(*LastFMTrack) error { return nil }); err != nil {
 		countInvalidJSON(ctx, err)
 		return fmt.Errorf("ImportLastFMFile: %w", err)
-	}
-	total := 0
-	if len(export) > MaxImportItems {
-		return invalidFile(fmt.Errorf("too many import items"))
 	}
 	ctx, err = withFileIngest(ctx, store, db.ProfileID(ctx), "lastfm", file)
 	if err != nil {
 		return err
 	}
-	for _, item := range export {
+	// Second pass: stream again and admit one track at a time; seen() keeps the absolute ordinal.
+	err = streamLastFMJSON(ctx, file, func(track *LastFMTrack) error {
+		seen(ctx)
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		total += len(item.Track)
-		if total > MaxImportItems {
-			return invalidFile(fmt.Errorf("too many import items"))
-		}
-		for _, track := range item.Track {
-			seen(ctx)
-			if err := ctx.Err(); err != nil {
-				return err
-			}
-			album := track.Album.Text
+		album := track.Album.Text
 
-			if track.Name == "" || track.Artist.Text == "" {
-				l.Debug().Msg("Skipping invalid LastFM import item")
-				if track.Artist.Text == "" {
-					ignored(ctx, reasonMissingArtist)
-				} else {
-					ignored(ctx, reasonMissingTitle)
-				}
-				continue
-			}
-			albumMbzID, err := uuid.Parse(track.Album.MBID)
-			if err != nil {
-				albumMbzID = uuid.Nil
-			}
-			artistMbzID, err := uuid.Parse(track.Artist.MBID)
-			if err != nil {
-				artistMbzID = uuid.Nil
-			}
-			trackMbzID, err := uuid.Parse(track.MBID)
-			if err != nil {
-				trackMbzID = uuid.Nil
-			}
-			var ts time.Time
-			unix, err := strconv.ParseInt(track.Date.Unix, 10, 64)
-			if err != nil {
-				ts, err = time.Parse("02 Jan 2006, 15:04", track.Date.Text)
-				if err != nil {
-					l.Err(err).Msg("Could not parse time from listen activity, skipping...")
-					ignored(ctx, reasonBadDate)
-					continue
-				}
+		if track.Name == "" || track.Artist.Text == "" {
+			l.Debug().Msg("Skipping invalid LastFM import item")
+			if track.Artist.Text == "" {
+				ignored(ctx, reasonMissingArtist)
 			} else {
-				ts = time.Unix(unix, 0).UTC()
+				ignored(ctx, reasonMissingTitle)
 			}
-			if !inImportTimeWindow(ts) {
-				l.Debug().Msgf("Skipping import due to import time rules")
-				ignored(ctx, reasonOutsideWindow)
-				continue
-			}
-
-			var artistMbidMap []catalog.ArtistMbidMap
-			if artistMbzID != uuid.Nil {
-				artistMbidMap = append(artistMbidMap, catalog.ArtistMbidMap{Artist: track.Artist.Text, Mbid: artistMbzID})
-			}
-
-			opts := catalog.SubmitListenOpts{
-				MbzCaller:          mbzc,
-				Artist:             track.Artist.Text,
-				ArtistMbzIDs:       []uuid.UUID{artistMbzID},
-				TrackTitle:         track.Name,
-				RecordingMbzID:     trackMbzID,
-				ReleaseTitle:       album,
-				ReleaseMbzID:       albumMbzID,
-				ArtistMbidMappings: artistMbidMap,
-				Client:             "lastfm",
-				Time:               ts,
-				ProfileID:          db.ProfileID(ctx),
-				SkipCacheImage:     !cfg.FetchImagesDuringImport(),
-			}
-			err = submitFileListen(ctx, opts, track.Date.Unix, func(snapshot *ingest.Snapshot) {
-				snapshot.ArtistNames = []string{track.Artist.Text}
-			})
-			if err != nil {
-				l.Err(err).Msg("Failed to import LastFM playback item")
-				return fmt.Errorf("ImportLastFMFile: %w", err)
-			}
-			if err := throttle(ctx); err != nil {
-				return err
-			}
+			return nil
 		}
+		albumMbzID, err := uuid.Parse(track.Album.MBID)
+		if err != nil {
+			albumMbzID = uuid.Nil
+		}
+		artistMbzID, err := uuid.Parse(track.Artist.MBID)
+		if err != nil {
+			artistMbzID = uuid.Nil
+		}
+		trackMbzID, err := uuid.Parse(track.MBID)
+		if err != nil {
+			trackMbzID = uuid.Nil
+		}
+		var ts time.Time
+		unix, err := strconv.ParseInt(track.Date.Unix, 10, 64)
+		if err != nil {
+			ts, err = time.Parse("02 Jan 2006, 15:04", track.Date.Text)
+			if err != nil {
+				l.Err(err).Msg("Could not parse time from listen activity, skipping...")
+				ignored(ctx, reasonBadDate)
+				return nil
+			}
+		} else {
+			ts = time.Unix(unix, 0).UTC()
+		}
+		if !inImportTimeWindow(ts) {
+			l.Debug().Msgf("Skipping import due to import time rules")
+			ignored(ctx, reasonOutsideWindow)
+			return nil
+		}
+
+		var artistMbidMap []catalog.ArtistMbidMap
+		if artistMbzID != uuid.Nil {
+			artistMbidMap = append(artistMbidMap, catalog.ArtistMbidMap{Artist: track.Artist.Text, Mbid: artistMbzID})
+		}
+
+		opts := catalog.SubmitListenOpts{
+			MbzCaller:          mbzc,
+			Artist:             track.Artist.Text,
+			ArtistMbzIDs:       []uuid.UUID{artistMbzID},
+			TrackTitle:         track.Name,
+			RecordingMbzID:     trackMbzID,
+			ReleaseTitle:       album,
+			ReleaseMbzID:       albumMbzID,
+			ArtistMbidMappings: artistMbidMap,
+			Client:             "lastfm",
+			Time:               ts,
+			ProfileID:          db.ProfileID(ctx),
+			SkipCacheImage:     !cfg.FetchImagesDuringImport(),
+		}
+		err = submitFileListen(ctx, opts, track.Date.Unix, func(snapshot *ingest.Snapshot) {
+			snapshot.ArtistNames = []string{track.Artist.Text}
+		})
+		if err != nil {
+			l.Err(err).Msg("Failed to import LastFM playback item")
+			return fmt.Errorf("ImportLastFMFile: %w", err)
+		}
+		return throttle(ctx)
+	})
+	if err != nil {
+		return err
 	}
 	if err := flushFileIngest(ctx); err != nil {
 		return err

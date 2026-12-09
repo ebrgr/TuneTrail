@@ -43,19 +43,18 @@ func ImportMalojaFile(ctx context.Context, store importStore, mbzc mbz.MusicBrai
 	}
 	defer file.Close()
 
-	export := new(MalojaExport)
-	err = decodeJSON(ctx, file, &export)
-	if err != nil {
+	// First pass: stream the whole file to validate it, so a refused file writes nothing,
+	// exactly as when the file was decoded in memory (ISSUE-298).
+	if err = streamMalojaJSON(ctx, file, func(*MalojaExportItem) error { return nil }); err != nil {
+		countInvalidJSON(ctx, err)
 		return fmt.Errorf("ImportMalojaFile: %w", err)
-	}
-	if len(export.Scrobbles) > MaxImportItems {
-		return invalidFile(fmt.Errorf("too many import items"))
 	}
 	ctx, err = withFileIngest(ctx, store, db.ProfileID(ctx), "maloja", file)
 	if err != nil {
 		return err
 	}
-	for _, item := range export.Scrobbles {
+	// Second pass: stream again and admit one scrobble at a time; seen() keeps the absolute ordinal.
+	err = streamMalojaJSON(ctx, file, func(item *MalojaExportItem) error {
 		seen(ctx)
 		if err := ctx.Err(); err != nil {
 			return err
@@ -76,13 +75,13 @@ func ImportMalojaFile(ctx context.Context, store importStore, mbzc mbz.MusicBrai
 			} else {
 				ignored(ctx, reasonMissingTitle)
 			}
-			continue
+			return nil
 		}
 		ts := time.Unix(item.Time, 0)
 		if !inImportTimeWindow(ts) {
 			l.Debug().Msgf("Skipping import due to import time rules")
 			ignored(ctx, reasonOutsideWindow)
-			continue
+			return nil
 		}
 		opts := catalog.SubmitListenOpts{
 			MbzCaller:      mbzc,
@@ -95,14 +94,14 @@ func ImportMalojaFile(ctx context.Context, store importStore, mbzc mbz.MusicBrai
 			ProfileID:      db.ProfileID(ctx),
 			SkipCacheImage: !cfg.FetchImagesDuringImport(),
 		}
-		err = submitFileListen(ctx, opts, "")
-		if err != nil {
+		if err := submitFileListen(ctx, opts, ""); err != nil {
 			l.Err(err).Msg("Failed to import maloja playback item")
 			return fmt.Errorf("ImportMalojaFile: %w", err)
 		}
-		if err := throttle(ctx); err != nil {
-			return err
-		}
+		return throttle(ctx)
+	})
+	if err != nil {
+		return err
 	}
 	if err := flushFileIngest(ctx); err != nil {
 		return err

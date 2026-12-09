@@ -35,7 +35,7 @@ func importPath(ctx context.Context, filename string) string {
 	return path.Join(cfg.ConfigDir(), "import", filename)
 }
 
-const MaxJSONBytes int64 = 32 << 20
+// MaxImportItems bounds the rows of one Spotify, Last.fm or Maloja file.
 const MaxImportItems = 250000
 
 // TuneTrail/Koito archives stream one listen at a time instead of decoding the
@@ -227,64 +227,6 @@ func checkStreamValue(raw json.RawMessage) error {
 			}
 		}
 	}
-}
-
-func decodeJSON(ctx context.Context, file *os.File, target any) error {
-	info, err := file.Stat()
-	if err != nil {
-		return err
-	}
-	if info.Size() > MaxJSONBytes {
-		return invalidFile(fmt.Errorf("JSON exceeds import limit"))
-	}
-	// Bound structural complexity before decoding into slices: compact arrays of
-	// empty objects can otherwise allocate far more memory than the input size.
-	preflight := json.NewDecoder(&contextReader{ctx: ctx, reader: io.LimitReader(file, MaxJSONBytes+1)})
-	preflight.UseNumber()
-	for tokens := 0; ; tokens++ {
-		if tokens > 500000 {
-			return invalidFile(fmt.Errorf("JSON exceeds structural limit"))
-		}
-		_, e := preflight.Token()
-		if errors.Is(e, io.EOF) {
-			break
-		}
-		if e != nil {
-			if ctx.Err() != nil {
-				return ctx.Err()
-			}
-			var disk *os.PathError
-			if errors.As(e, &disk) {
-				return e
-			}
-			return invalidFile(e)
-		}
-	}
-	if _, err = file.Seek(0, io.SeekStart); err != nil {
-		return err
-	}
-	dec := json.NewDecoder(&contextReader{ctx: ctx, reader: io.LimitReader(file, MaxJSONBytes+1)})
-	if err = dec.Decode(target); err != nil {
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-		var disk *os.PathError
-		if errors.As(err, &disk) {
-			return err
-		}
-		return invalidFile(err)
-	}
-	var extra any
-	if err = dec.Decode(&extra); !errors.Is(err, io.EOF) {
-		if err == nil {
-			return invalidFile(fmt.Errorf("extra JSON document"))
-		}
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-		return invalidFile(err)
-	}
-	return ctx.Err()
 }
 
 type contextReader struct {

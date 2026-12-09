@@ -1,0 +1,125 @@
+{
+ "Batches": [
+  {
+   "APIKeyID": 0,
+   "ProfileID": 1,
+   "Source": "file",
+   "Operation": "import",
+   "ReceivedAt": "0001-01-01T00:00:00Z",
+   "ClientKey": "",
+   "FileDigest": "d81794152bfe0c93c26e944ea7a56485885394a08d05e9aabb703e0f3e739db2",
+   "FileFormat": "spotify",
+   "Items": [
+    {
+     "Ordinal": 0,
+     "Snapshot": {
+      "artist_names": [
+       "Beyoncé"
+      ],
+      "client": "spotify",
+      "artist": "Beyoncé",
+      "title": "Halo",
+      "release": "I Am... Sasha Fierce",
+      "duration_played": 200,
+      "duration_ms": 200000,
+      "time_semantics": "end",
+      "original_time": "2024-01-02T03:04:05Z",
+      "skip_cache_image": true
+     },
+     "ListenedAt": "2024-01-02T03:04:05Z",
+     "ExternalNamespace": "",
+     "ExternalID": ""
+    },
+    {
+     "Ordinal": 4,
+     "Snapshot": {
+      "artist_names": [
+       "Sigur Rós"
+      ],
+      "client": "spotify",
+      "artist": "Sigur Rós",
+      "title": "Ünïcödé \"Quoted\" Title",
+      "release": "()",
+      "duration_played": 240,
+      "duration_ms": 240000,
+      "time_semantics": "end",
+      "original_time": "2024-01-02T03:11:00.123456789Z",
+      "skip_cache_image": true
+     },
+     "ListenedAt": "2024-01-02T03:11:00.123456789Z",
+     "ExternalNamespace": "",
+     "ExternalID": ""
+    },
+    {
+     "Ordinal": 5,
+     "Snapshot": {
+      "artist_names": [
+       "Duo"
+      ],
+      "client": "spotify",
+      "artist": "Duo",
+      "title": "No Duration",
+      "time_semantics": "end",
+      "original_time": "2024-01-02T03:12:00Z",
+      "skip_cache_image": true
+     },
+     "ListenedAt": "2024-01-02T03:12:00Z",
+     "ExternalNamespace": "",
+     "ExternalID": ""
+    },
+    {
+     "Ordinal": 7,
+     "Snapshot": {
+      "artist_names": [
+       "Zone"
+      ],
+      "client": "spotify",
+      "artist": "Zone",
+      "title": "Offset Time",
+      "release": "Z",
+      "duration_played": 100,
+      "duration_ms": 100000,
+      "time_semantics": "end",
+      "original_time": "2024-01-02T03:14:00+02:00",
+      "skip_cache_image": true
+     },
+     "ListenedAt": "2024-01-02T01:14:00Z",
+     "ExternalNamespace": "",
+     "ExternalID": ""
+    },
+    {
+     "Ordinal": 8,
+     "Snapshot": {
+      "artist_names": [
+       "Beyoncé"
+      ],
+      "client": "spotify",
+      "artist": "Beyoncé",
+      "title": "Halo",
+      "release": "I Am... Sasha Fierce",
+      "duration_played": 200,
+      "duration_ms": 200000,
+      "time_semantics": "end",
+      "original_time": "2024-01-02T03:04:05Z",
+      "skip_cache_image": true
+     },
+     "ListenedAt": "2024-01-02T03:04:05Z",
+     "ExternalNamespace": "",
+     "ExternalID": ""
+    }
+   ]
+  }
+ ],
+ "Result": {
+  "Active": true,
+  "Processed": 9,
+  "Imported": 0,
+  "Duplicates": 0,
+  "Ignored": 4,
+  "Errors": 0,
+  "Pending": 5,
+  "MissingArtist": 2,
+  "MissingTitle": 1,
+  "NotTrackDone": 1
+ }
+}

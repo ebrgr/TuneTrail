@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Spotify, Last.fm and Maloja JSON imports now stream the file one item at a time instead of loading it whole, so large histories (above the former 32 MiB and 500,000-token limits, up to 512 MiB and 250,000 entries) are accepted with constant memory; a file with invalid JSON or an unreadable Spotify timestamp is still refused before anything is saved, and re-importing a file imported earlier is still recognized as a duplicate (ISSUE-298).
+
 ## [0.0.167] - 2026-12-09
 
 - Quick Facts now show compact tooltips matched to every period, rounded badges, a clearer most-active-day date, and adaptive all-time strips (ISSUE-300).

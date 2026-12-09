@@ -1,0 +1,91 @@
+{
+ "Batches": [
+  {
+   "APIKeyID": 0,
+   "ProfileID": 1,
+   "Source": "file",
+   "Operation": "import",
+   "ReceivedAt": "0001-01-01T00:00:00Z",
+   "ClientKey": "",
+   "FileDigest": "757cb7151d1af1463fff29fcedd5cb5b423de11d28183d3abff0ce12ce76ef72",
+   "FileFormat": "maloja",
+   "Items": [
+    {
+     "Ordinal": 0,
+     "Snapshot": {
+      "artist_names": [
+       "Daft Punk"
+      ],
+      "client": "maloja",
+      "artist": "Daft Punk",
+      "title": "One More Time",
+      "release": "Discovery",
+      "skip_cache_image": true
+     },
+     "ListenedAt": "2024-01-02T03:04:05Z",
+     "ExternalNamespace": "",
+     "ExternalID": ""
+    },
+    {
+     "Ordinal": 1,
+     "Snapshot": {
+      "artist_names": [
+       "Tyler",
+       "Kali Uchis"
+      ],
+      "client": "maloja",
+      "artist": "Tyler • Kali Uchis",
+      "title": "See You Again",
+      "release": "Flower Boy",
+      "skip_cache_image": true
+     },
+     "ListenedAt": "2024-01-02T03:05:00Z",
+     "ExternalNamespace": "",
+     "ExternalID": ""
+    },
+    {
+     "Ordinal": 4,
+     "Snapshot": {
+      "artist_names": [
+       "Solo"
+      ],
+      "client": "maloja",
+      "artist": "Solo",
+      "title": "Dupes",
+      "skip_cache_image": true
+     },
+     "ListenedAt": "2024-01-02T03:10:00Z",
+     "ExternalNamespace": "",
+     "ExternalID": ""
+    },
+    {
+     "Ordinal": 5,
+     "Snapshot": {
+      "artist_names": [
+       "Daft Punk"
+      ],
+      "client": "maloja",
+      "artist": "Daft Punk",
+      "title": "One More Time",
+      "release": "Discovery",
+      "skip_cache_image": true
+     },
+     "ListenedAt": "2024-01-02T03:04:05Z",
+     "ExternalNamespace": "",
+     "ExternalID": ""
+    }
+   ]
+  }
+ ],
+ "Result": {
+  "Active": true,
+  "Processed": 6,
+  "Imported": 0,
+  "Duplicates": 0,
+  "Ignored": 2,
+  "Errors": 0,
+  "Pending": 4,
+  "MissingArtist": 1,
+  "MissingTitle": 1
+ }
+}

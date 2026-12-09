@@ -38,10 +38,10 @@ import can have saved some records, so check before retrying.
 The HTTP upload limit is 512 MiB including multipart overhead. TuneTrail
 archives stream in one listen at a time, up to 512 MiB and 1,048,576 listens,
 with size and depth limits on every listen that keep malformed or hostile files
-out. Spotify, Maloja and LastFM JSON imports are limited independently to
-32 MiB, 500,000 structural tokens and 250,000 entries; the first reached limit
-applies. ListenBrainz ZIP imports allow 1,000 members, 256 MiB of expanded content and
-JSONL lines up to 1 MiB. Split larger exports of those formats before upload.
+out. Spotify, Maloja and LastFM JSON imports also stream one item at a time, up to
+512 MiB and 250,000 entries per file, with the same depth and size limits on
+every item; the whole file is validated before the first row is saved. ListenBrainz ZIP imports allow
+1,000 members, 256 MiB of expanded content and JSONL lines up to 1 MiB. Split ListenBrainz exports larger than that before upload.
 
 Import runs synchronously. The result distinguishes newly inserted listens,
 duplicates, ignored entries and errors. A failure can leave a saved prefix;

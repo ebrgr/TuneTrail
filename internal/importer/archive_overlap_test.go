@@ -159,7 +159,7 @@ func TestArchiveOverUpgradedKoito(t *testing.T) {
 	want, archive := history(t, source)
 	require.Len(t, want, allListens)
 	source.Close(t.Context())
-	require.LessOrEqual(t, int64(len(archive)), importer.MaxJSONBytes)
+	require.LessOrEqual(t, int64(len(archive)), int64(32<<20))
 	file := filepath.Join(t.TempDir(), "history.json")
 	require.NoError(t, os.WriteFile(file, archive, 0600))
 

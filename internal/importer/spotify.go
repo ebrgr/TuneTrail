@@ -58,33 +58,30 @@ func ImportSpotifyFile(ctx context.Context, store importStore, mbzc mbz.MusicBra
 	}
 	defer file.Close()
 
-	export := make([]SpotifyExportItem, 0)
-	err = decodeJSON(ctx, file, &export)
-	if err != nil {
+	// First pass: stream the whole file to validate it, so a refused file writes nothing,
+	// exactly as when the file was decoded in memory (ISSUE-298).
+	if err = streamSpotifyJSON(ctx, file, func(*SpotifyExportItem) error { return nil }); err != nil {
 		countInvalidJSON(ctx, err)
 		return fmt.Errorf("ImportSpotifyFile: %w", err)
-	}
-
-	if len(export) > MaxImportItems {
-		return invalidFile(fmt.Errorf("too many import items"))
 	}
 	ctx, err = withFileIngest(ctx, store, db.ProfileID(ctx), "spotify", file)
 	if err != nil {
 		return err
 	}
-	for _, item := range export {
+	// Second pass: stream again and admit one item at a time; seen() keeps the absolute ordinal.
+	err = streamSpotifyJSON(ctx, file, func(item *SpotifyExportItem) error {
 		seen(ctx)
 		if err := ctx.Err(); err != nil {
 			return err
 		}
 		if item.ReasonEnd != "trackdone" {
 			ignored(ctx, reasonNotTrackDone)
-			continue
+			return nil
 		}
 		if !inImportTimeWindow(item.Timestamp) {
 			l.Debug().Msgf("Skipping import due to import time rules")
 			ignored(ctx, reasonOutsideWindow)
-			continue
+			return nil
 		}
 		if item.TrackName == "" || item.ArtistName == "" {
 			l.Debug().Msg("Skipping non-track item")
@@ -93,7 +90,7 @@ func ImportSpotifyFile(ctx context.Context, store importStore, mbzc mbz.MusicBra
 			} else {
 				ignored(ctx, reasonMissingTitle)
 			}
-			continue
+			return nil
 		}
 		opts := catalog.SubmitListenOpts{
 			MbzCaller:      mbzc,
@@ -105,7 +102,7 @@ func ImportSpotifyFile(ctx context.Context, store importStore, mbzc mbz.MusicBra
 			ProfileID:      db.ProfileID(ctx),
 			SkipCacheImage: !cfg.FetchImagesDuringImport(),
 		}
-		err = submitFileListen(ctx, opts, item.Timestamp.Format(time.RFC3339Nano), func(snapshot *ingest.Snapshot) {
+		err := submitFileListen(ctx, opts, item.Timestamp.Format(time.RFC3339Nano), func(snapshot *ingest.Snapshot) {
 			snapshot.ArtistNames = []string{item.ArtistName}
 			snapshot.OriginalTime = item.rawTimestamp
 			// Keep the completed-play duration as the legacy catalog estimate.
@@ -119,9 +116,10 @@ func ImportSpotifyFile(ctx context.Context, store importStore, mbzc mbz.MusicBra
 			l.Err(err).Msg("Failed to import spotify playback item")
 			return fmt.Errorf("ImportSpotifyFile: %w", err)
 		}
-		if err := throttle(ctx); err != nil {
-			return err
-		}
+		return throttle(ctx)
+	})
+	if err != nil {
+		return err
 	}
 	if err := flushFileIngest(ctx); err != nil {
 		return err

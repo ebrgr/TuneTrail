@@ -1,0 +1,8 @@
+{"info":{"version":"3","tags":["a","b"]},"scrobbles":[
+  {"time":1704164645,"track":{"artists":["Daft Punk"],"title":"One More Time","album":{"albumtitle":"Discovery"}},"duration":320,"origin":"client:x"},
+  {"time":1704164700,"track":{"artists":["Tyler","Tyler • Kali Uchis"],"title":"See You Again","album":{"albumtitle":"Flower Boy"}}},
+  {"time":1704164800,"track":{"artists":[],"title":"No Artists","album":{"albumtitle":"X"}}},
+  {"time":1704164900,"track":{"artists":["Ghost"],"title":"","album":{"albumtitle":"X"}}},
+  {"time":1704165000,"track":{"artists":["Solo","solo"],"title":"Dupes","album":{"albumtitle":null}}},
+  {"time":1704164645,"track":{"artists":["Daft Punk"],"title":"One More Time","album":{"albumtitle":"Discovery"}}}
+],"trailer":[1,2,3]}

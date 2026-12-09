@@ -1,0 +1,107 @@
+{
+ "Batches": [
+  {
+   "APIKeyID": 0,
+   "ProfileID": 1,
+   "Source": "file",
+   "Operation": "import",
+   "ReceivedAt": "0001-01-01T00:00:00Z",
+   "ClientKey": "",
+   "FileDigest": "427c11371f6d5780a50da2fa3c916f11c903b15250bd475d782cd2d08ab623a8",
+   "FileFormat": "lastfm",
+   "Items": [
+    {
+     "Ordinal": 0,
+     "Snapshot": {
+      "mbid_source": "lastfm",
+      "artist_mbids": [
+       "11111111-1111-1111-1111-111111111111"
+      ],
+      "artist_names": [
+       "Radiohead"
+      ],
+      "client": "lastfm",
+      "release_mbid": "33333333-3333-3333-3333-333333333333",
+      "artist": "Radiohead",
+      "title": "Karma Police",
+      "release": "OK Computer",
+      "recording_mbid": "22222222-2222-2222-2222-222222222222",
+      "original_time": "1704164645",
+      "artist_mbid_mappings": [
+       {
+        "name": "Radiohead",
+        "mbid": "11111111-1111-1111-1111-111111111111"
+       }
+      ],
+      "skip_cache_image": true
+     },
+     "ListenedAt": "2024-01-02T03:04:05Z",
+     "ExternalNamespace": "",
+     "ExternalID": ""
+    },
+    {
+     "Ordinal": 1,
+     "Snapshot": {
+      "artist_names": [
+       "Björk"
+      ],
+      "client": "lastfm",
+      "artist": "Björk",
+      "title": "Jóga",
+      "release": "Homogenic",
+      "original_time": "1704164700",
+      "skip_cache_image": true
+     },
+     "ListenedAt": "2024-01-02T03:05:00Z",
+     "ExternalNamespace": "",
+     "ExternalID": ""
+    },
+    {
+     "Ordinal": 5,
+     "Snapshot": {
+      "artist_names": [
+       "Text Date"
+      ],
+      "client": "lastfm",
+      "artist": "Text Date",
+      "title": "From Text",
+      "release": "A",
+      "skip_cache_image": true
+     },
+     "ListenedAt": "2024-01-03T10:30:00Z",
+     "ExternalNamespace": "",
+     "ExternalID": ""
+    },
+    {
+     "Ordinal": 7,
+     "Snapshot": {
+      "artist_names": [
+       "Radiohead"
+      ],
+      "client": "lastfm",
+      "artist": "Radiohead",
+      "title": "Karma Police",
+      "release": "OK Computer",
+      "original_time": "1704164645",
+      "skip_cache_image": true
+     },
+     "ListenedAt": "2024-01-02T03:04:05Z",
+     "ExternalNamespace": "",
+     "ExternalID": ""
+    }
+   ]
+  }
+ ],
+ "Result": {
+  "Active": true,
+  "Processed": 8,
+  "Imported": 0,
+  "Duplicates": 0,
+  "Ignored": 4,
+  "Errors": 0,
+  "Pending": 4,
+  "MissingArtist": 1,
+  "MissingTitle": 1,
+  "BadDate": 2
+ }
+}
