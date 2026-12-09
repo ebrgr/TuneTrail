@@ -15,9 +15,6 @@ import (
 	"github.com/ebrgr/TuneTrail/internal/utils"
 )
 
-type MalojaExport struct {
-	Scrobbles []MalojaExportItem `json:"scrobbles"`
-}
 type MalojaExportItem struct {
 	Time  int64       `json:"time"`
 	Track MalojaTrack `json:"track"`
@@ -43,6 +40,10 @@ func ImportMalojaFile(ctx context.Context, store importStore, mbzc mbz.MusicBrai
 	}
 	defer file.Close()
 
+	info, err := file.Stat()
+	if err != nil {
+		return err
+	}
 	// First pass: stream the whole file to validate it, so a refused file writes nothing,
 	// exactly as when the file was decoded in memory (ISSUE-298).
 	if err = streamMalojaJSON(ctx, file, func(*MalojaExportItem) error { return nil }); err != nil {
@@ -52,6 +53,9 @@ func ImportMalojaFile(ctx context.Context, store importStore, mbzc mbz.MusicBrai
 	ctx, err = withFileIngest(ctx, store, db.ProfileID(ctx), "maloja", file)
 	if err != nil {
 		return err
+	}
+	if err = fileSizeUnchanged(file, info.Size()); err != nil {
+		return fmt.Errorf("ImportMalojaFile: %w", err)
 	}
 	// Second pass: stream again and admit one scrobble at a time; seen() keeps the absolute ordinal.
 	err = streamMalojaJSON(ctx, file, func(item *MalojaExportItem) error {

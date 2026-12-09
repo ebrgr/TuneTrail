@@ -53,6 +53,10 @@ func ImportLastFMFile(ctx context.Context, store importStore, mbzc mbz.MusicBrai
 	}
 	defer file.Close()
 
+	info, err := file.Stat()
+	if err != nil {
+		return err
+	}
 	// First pass: stream the whole file to validate it, so a refused file writes nothing,
 	// exactly as when the file was decoded in memory (ISSUE-298).
 	if err = streamLastFMJSON(ctx, file, func(*LastFMTrack) error { return nil }); err != nil {
@@ -62,6 +66,9 @@ func ImportLastFMFile(ctx context.Context, store importStore, mbzc mbz.MusicBrai
 	ctx, err = withFileIngest(ctx, store, db.ProfileID(ctx), "lastfm", file)
 	if err != nil {
 		return err
+	}
+	if err = fileSizeUnchanged(file, info.Size()); err != nil {
+		return fmt.Errorf("ImportLastFMFile: %w", err)
 	}
 	// Second pass: stream again and admit one track at a time; seen() keeps the absolute ordinal.
 	err = streamLastFMJSON(ctx, file, func(track *LastFMTrack) error {

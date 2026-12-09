@@ -38,6 +38,20 @@ func newJSONStream(ctx context.Context, file *os.File) (*jsonStream, error) {
 	return &jsonStream{ctx: ctx, budget: budget, dec: json.NewDecoder(budget)}, nil
 }
 
+// fileSizeUnchanged refuses a file whose size differs from the one validated in the
+// first pass, so a file still being copied into the import folder is never admitted
+// from a different content than the one that was checked (ISSUE-298).
+func fileSizeUnchanged(file *os.File, validated int64) error {
+	info, err := file.Stat()
+	if err != nil {
+		return err
+	}
+	if info.Size() != validated {
+		return invalidFile(fmt.Errorf("file changed during import"))
+	}
+	return nil
+}
+
 // token returns the next token, refilling the per-value budget first.
 func (s *jsonStream) token() (json.Token, error) {
 	s.budget.N = maxStreamValueBytes + 1

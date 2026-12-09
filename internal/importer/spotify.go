@@ -58,6 +58,10 @@ func ImportSpotifyFile(ctx context.Context, store importStore, mbzc mbz.MusicBra
 	}
 	defer file.Close()
 
+	info, err := file.Stat()
+	if err != nil {
+		return err
+	}
 	// First pass: stream the whole file to validate it, so a refused file writes nothing,
 	// exactly as when the file was decoded in memory (ISSUE-298).
 	if err = streamSpotifyJSON(ctx, file, func(*SpotifyExportItem) error { return nil }); err != nil {
@@ -67,6 +71,9 @@ func ImportSpotifyFile(ctx context.Context, store importStore, mbzc mbz.MusicBra
 	ctx, err = withFileIngest(ctx, store, db.ProfileID(ctx), "spotify", file)
 	if err != nil {
 		return err
+	}
+	if err = fileSizeUnchanged(file, info.Size()); err != nil {
+		return fmt.Errorf("ImportSpotifyFile: %w", err)
 	}
 	// Second pass: stream again and admit one item at a time; seen() keeps the absolute ordinal.
 	err = streamSpotifyJSON(ctx, file, func(item *SpotifyExportItem) error {
