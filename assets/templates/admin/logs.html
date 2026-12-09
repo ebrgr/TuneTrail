@@ -27,13 +27,18 @@
       </form>
     </section>
 
+    {{/* The minimum level is a set of plain links, so one click applies it without scripting. */}}
+    <nav class="server-logs-levels" aria-labelledby="logs-min-level">
+      <span id="logs-min-level">{{tr "admin.logs.min_level" "Minimum level"}}</span>
+      {{range $page.Levels}}
+        <a href="{{.URL}}"{{if .Current}} aria-current="true"{{end}}>
+          {{- if .Level}}{{.Level}}{{else}}{{tr "admin.logs.all" "All"}}{{end -}}
+        </a>
+      {{end}}
+    </nav>
+
     <form class="server-logs-filter" method="get" action="/admin/logs">
-      <label>{{tr "admin.logs.min_level" "Minimum level"}}
-        <select name="level">
-          <option value="">{{tr "admin.logs.all" "All"}}</option>
-          {{range $page.Levels}}<option value="{{.}}" {{if eq . $page.Filter.Level}}selected{{end}}>{{.}}</option>{{end}}
-        </select>
-      </label>
+      {{if $page.Filter.Level}}<input type="hidden" name="level" value="{{$page.Filter.Level}}">{{end}}
       <label>{{tr "admin.logs.type" "Type"}}
         <select name="type">
           <option value="">{{tr "admin.logs.all" "All"}}</option>
@@ -63,40 +68,36 @@
     </p>
 
     {{if $page.Rows}}
-      <div class="server-logs-table" tabindex="0" role="region" aria-labelledby="page-title">
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">{{tr "admin.logs.time" "Time"}}</th>
-              <th scope="col">{{tr "admin.logs.level" "Level"}}</th>
-              <th scope="col">{{tr "admin.logs.type" "Type"}}</th>
-              <th scope="col">{{tr "admin.logs.component" "Component"}}</th>
-              <th scope="col">{{tr "admin.text.profile" "Profile"}}</th>
-              <th scope="col">{{tr "admin.logs.request_id" "Request ID"}}</th>
-              <th scope="col">{{tr "admin.logs.message" "Message"}}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {{range $page.Rows}}
-              <tr data-level="{{.Level}}">
-                <td class="server-logs-time">{{.Time}}</td>
-                <td>{{.Level}}</td>
-                <td>{{.Type}}</td>
-                <td>{{.Component}}</td>
-                <td>{{.Profile}}</td>
-                <td>{{if .RequestURL}}<a href="{{.RequestURL}}">{{.RequestID}}</a>{{end}}</td>
-                <td class="server-logs-message">
-                  <span>{{.Message}}</span>
-                  <details>
-                    <summary>{{tr "admin.logs.details" "Details"}}</summary>
-                    <code>{{.Raw}}</code>
-                  </details>
-                </td>
-              </tr>
-            {{end}}
-          </tbody>
-        </table>
-      </div>
+      <ol class="server-logs-list">
+        {{range $page.Rows}}
+          <li data-level="{{.Level}}">
+            <p class="server-logs-meta">
+              <time datetime="{{.ISOTime}}" title="{{.FullTime}}">{{.ShortTime}}</time>
+              {{/* The level is written out, so the colour is never its only indicator. */}}
+              {{if .Level}}
+                <strong><span class="sr-only">{{tr "admin.logs.level" "Level"}}: </span>{{.Level}}</strong>
+              {{end}}
+              {{if .Type}}<span><span class="sr-only">{{tr "admin.logs.type" "Type"}}: </span>{{.Type}}</span>{{end}}
+              {{if .Component}}
+                <span><span class="sr-only">{{tr "admin.logs.component" "Component"}}: </span>{{.Component}}</span>
+              {{end}}
+              {{if .Profile}}<span>{{tr "admin.text.profile" "Profile"}}: {{.Profile}}</span>{{end}}
+              {{if .RequestURL}}
+                <span>
+                  <span class="sr-only">{{tr "admin.logs.request_id" "Request ID"}}: </span>
+                  <a href="{{.RequestURL}}">{{.RequestID}}</a>
+                </span>
+              {{end}}
+            </p>
+            <p class="server-logs-message">{{.Message}}</p>
+            <details>
+              <summary>{{tr "admin.logs.details" "Details"}}</summary>
+              <p>{{.FullTime}}</p>
+              <code>{{.Raw}}</code>
+            </details>
+          </li>
+        {{end}}
+      </ol>
     {{else}}
       <p>{{tr "admin.logs.empty" "No lines match these filters."}}</p>
     {{end}}

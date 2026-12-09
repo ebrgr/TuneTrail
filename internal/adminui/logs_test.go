@@ -122,10 +122,23 @@ func TestServerLogs294(t *testing.T) {
 		filtered := call("GET", "/admin/logs?"+query, nil, admin)
 		require.Equal(t, 200, filtered.Code, query)
 		for _, text := range []string{"first line", "broken", "alert(1)"} {
-			found := strings.Contains(filtered.Body.String(), "<span>"+text) || text == "alert(1)" && strings.Contains(filtered.Body.String(), "<span>&lt;script&gt;")
+			const message = `<p class="server-logs-message">`
+			found := strings.Contains(filtered.Body.String(), message+text) || text == "alert(1)" && strings.Contains(filtered.Body.String(), message+"&lt;script&gt;")
 			require.Equal(t, strings.Contains(strings.Join(want, "|"), text), found, "%s: %s", query, text)
 		}
 	}
+	// The level links keep the other filters and mark the current choice; the form keeps the level.
+	chosen := call("GET", "/admin/logs?level=warn&type=app&q=disk", nil, admin).Body.String()
+	require.Contains(t, chosen, `href="/admin/logs?level=error&amp;q=disk&amp;type=app"`)
+	require.Contains(t, chosen, `href="/admin/logs?q=disk&amp;type=app"`)
+	require.Contains(t, chosen, `href="/admin/logs?level=warn&amp;q=disk&amp;type=app" aria-current="true">warn</a>`)
+	require.Equal(t, 1, strings.Count(chosen, `aria-current="true"`))
+	require.Contains(t, chosen, `<input type="hidden" name="level" value="warn">`)
+	require.NotContains(t, chosen, `<select name="level"`)
+	require.Contains(t, body, `href="/admin/logs" aria-current="true">All</a>`)
+	require.NotContains(t, body, `name="level" value=`)
+	require.Regexp(t, `<time datetime="\d{4}-\d\d-\d\dT[^"]+" title="\d{4}-\d\d-\d\d `, body)
+
 	for _, query := range []string{"level=fatal", "type=x", "request_id=a+b", "other=1", "level=info&level=warn", "download=0"} {
 		require.Equal(t, 400, call("GET", "/admin/logs?"+query, nil, admin).Code, query)
 	}

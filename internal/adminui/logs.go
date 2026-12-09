@@ -40,12 +40,36 @@ type logFilter struct {
 
 // logRow is one decoded line; every field is untrusted text that the template escapes.
 type logRow struct {
-	Time, Level, Type, Component, Profile, RequestID, RequestURL, Message, Raw string
+	// ShortTime is shown; FullTime keeps the date and offset, ISOTime is for the time element.
+	ShortTime, FullTime, ISOTime                                         string
+	Level, Type, Component, Profile, RequestID, RequestURL, Message, Raw string
+}
+
+// logLevelLink is one choice of the minimum level, keeping the other filters.
+type logLevelLink struct {
+	Level, URL string // an empty level means every line
+	Current    bool
+}
+
+// levelLinks builds the one-click minimum level choices.
+func (f logFilter) levelLinks() []logLevelLink {
+	links := make([]logLevelLink, 0, len(logLevelOptions)+1)
+	for _, level := range append([]string{""}, logLevelOptions...) {
+		choice := f
+		choice.Level = level
+		target := logsPath
+		if query := choice.values().Encode(); query != "" {
+			target += "?" + query
+		}
+		links = append(links, logLevelLink{Level: level, URL: target, Current: level == f.Level})
+	}
+	return links
 }
 
 type logsPage struct {
 	Filter                       logFilter
-	Levels, Types, Profiles      []string
+	Levels                       []logLevelLink
+	Types, Profiles              []string
 	Rows                         []logRow
 	Matched, Shown               int
 	DownloadURL                  string
@@ -133,8 +157,9 @@ func (f logFilter) match(fields map[string]any) bool {
 	return false
 }
 
-// newLogRow formats one buffered line for the table.
-func newLogRow(entry logger.Entry, fields map[string]any) logRow {
+// newLogRow formats one buffered line for the page. Lines from the day of now
+// show only the time; older ones keep the date in the short form too.
+func newLogRow(entry logger.Entry, fields map[string]any, now time.Time) logRow {
 	text := func(name string) string {
 		switch v := fields[name].(type) {
 		case nil:
@@ -149,8 +174,13 @@ func newLogRow(entry logger.Entry, fields map[string]any) logRow {
 	if ms, ok := fields[zerolog.TimestampFieldName].(float64); ok {
 		at = time.UnixMilli(int64(ms))
 	}
+	short := at.Format("2006-01-02 15:04:05")
+	if today := now.In(at.Location()).Format("2006-01-02 "); strings.HasPrefix(short, today) {
+		short = strings.TrimPrefix(short, today)
+	}
 	row := logRow{
-		Time: at.Format("2006-01-02 15:04:05.000 -07:00"), Level: text(zerolog.LevelFieldName),
+		ShortTime: short, FullTime: at.Format("2006-01-02 15:04:05.000 -07:00"),
+		ISOTime: at.Format("2006-01-02T15:04:05.000Z07:00"), Level: text(zerolog.LevelFieldName),
 		Type: text("type"), Component: text("component"), Profile: text("profile"),
 		RequestID: text("request_id"), Message: text(zerolog.MessageFieldName), Raw: string(entry.Line),
 	}
@@ -196,7 +226,7 @@ func (h *Handler) logs(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, err)
 		return
 	}
-	page := &logsPage{Filter: filter, Levels: logLevelOptions, Types: logTypeOptions}
+	page := &logsPage{Filter: filter, Levels: filter.levelLinks(), Types: logTypeOptions}
 	profiles := map[string]bool{}
 	if filter.Profile != "" {
 		profiles[filter.Profile] = true
@@ -215,7 +245,7 @@ func (h *Handler) logs(w http.ResponseWriter, r *http.Request) {
 		}
 		page.Matched++
 		if len(page.Rows) < logsRowLimit {
-			page.Rows = append(page.Rows, newLogRow(entries[i], fields))
+			page.Rows = append(page.Rows, newLogRow(entries[i], fields, h.now()))
 		}
 	}
 	page.Shown = len(page.Rows)

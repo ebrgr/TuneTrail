@@ -3,6 +3,7 @@ package logger
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"strings"
 	"sync"
@@ -29,6 +30,75 @@ func TestRingEvictsByCountAndBytes(t *testing.T) {
 	got = byBytes.Snapshot()
 	if len(got) != 2 || string(got[0].Line) != "bbbb" {
 		t.Fatalf("byte eviction: %+v", got)
+	}
+}
+
+// levelsOf lists the buffered lines in reading order.
+func levelsOf(entries []Entry) string {
+	var b strings.Builder
+	for _, e := range entries {
+		b.Write(e.Line)
+		b.WriteByte(' ')
+	}
+	return strings.TrimSpace(b.String())
+}
+
+// TestRingReservesSpaceForWarnings checks that routine lines never evict the
+// reserved warnings and errors, and that reading keeps the arrival order.
+func TestRingReservesSpaceForWarnings(t *testing.T) {
+	r := NewRing(8, 1000, 100) // two lines reserved
+	r.Append(zerolog.WarnLevel, []byte("W1"))
+	r.Append(zerolog.ErrorLevel, []byte("E2"))
+	for i := range 50 {
+		level := []zerolog.Level{zerolog.DebugLevel, zerolog.InfoLevel, zerolog.NoLevel}[i%3]
+		r.Append(level, fmt.Appendf(nil, "d%d", i))
+	}
+	if got := levelsOf(r.Snapshot()); got != "W1 E2 d44 d45 d46 d47 d48 d49" {
+		t.Fatalf("reserve: %s", got)
+	}
+	// A third important line exceeds the reserve: the oldest line goes, whatever its kind.
+	r.Append(zerolog.FatalLevel, []byte("F"))
+	if got := levelsOf(r.Snapshot()); got != "E2 d44 d45 d46 d47 d48 d49 F" {
+		t.Fatalf("beyond reserve: %s", got)
+	}
+	r.Append(zerolog.PanicLevel, []byte("P"))
+	r.Append(zerolog.InfoLevel, []byte("i"))
+	if got := levelsOf(r.Snapshot()); !strings.HasPrefix(got, "d4") || !strings.HasSuffix(got, "F P i") {
+		t.Fatalf("order: %s", got)
+	}
+}
+
+// TestRingImportantLinesMayFillTheBuffer keeps the whole capacity usable without routine traffic.
+func TestRingImportantLinesMayFillTheBuffer(t *testing.T) {
+	r := NewRing(4, 1000, 100)
+	for _, s := range []string{"a", "b", "c", "d", "e"} {
+		r.Append(zerolog.ErrorLevel, []byte(s))
+	}
+	if got := levelsOf(r.Snapshot()); got != "b c d e" {
+		t.Fatalf("important only: %s", got)
+	}
+	r.Append(zerolog.InfoLevel, []byte("i"))
+	if got := levelsOf(r.Snapshot()); got != "c d e i" {
+		t.Fatalf("routine after important: %s", got)
+	}
+}
+
+// TestRingReserveRespectsByteBudget holds the total bytes while protecting the reserved ones.
+func TestRingReserveRespectsByteBudget(t *testing.T) {
+	r := NewRing(100, 40, 20) // ten bytes reserved
+	r.Append(zerolog.ErrorLevel, []byte("eeeeeeeeee"))
+	for range 20 {
+		r.Append(zerolog.DebugLevel, []byte("dddddddddd"))
+		total := 0
+		for _, e := range r.Snapshot() {
+			total += len(e.Line)
+		}
+		if total > 40 {
+			t.Fatalf("byte budget exceeded: %d", total)
+		}
+	}
+	if got := r.Snapshot(); len(got) != 4 || got[0].Level != zerolog.ErrorLevel {
+		t.Fatalf("reserved bytes lost: %s", levelsOf(got))
 	}
 }
 
@@ -181,7 +251,7 @@ func TestBufferAndLevelConcurrency(t *testing.T) {
 		}()
 	}
 	for range 4 {
-		run(func() { Get().Info().Msg("line"); Get().Debug().Msg("detail") })
+		run(func() { Get().Info().Msg("line"); Get().Debug().Msg("detail"); Get().Warn().Msg("warning") })
 		run(func() { ring.Snapshot(); ring.CountSince(time.Now().Add(-time.Hour)); CurrentLevel() })
 	}
 	// Long enough that no timer outlives the test; expiry has its own tests.

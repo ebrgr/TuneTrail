@@ -632,23 +632,37 @@ html[data-theme="pearl"] .metadata-review-dialog { color-scheme:light; }
   #metadata-review .metadata-review-summary > div { grid-template-columns:1fr 2fr; gap:var(--space-3); }
 }
 }
-/* ISSUE-294: server logs. Only theme tokens; the wide table scrolls inside its own region. */
+/* ISSUE-294: server logs. Only theme tokens; every entry wraps, so narrow screens never scroll sideways. */
 @layer pages {
+.admin-main .server-logs-levels { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-2); margin:var(--space-4) 0; }
+.admin-main .server-logs-levels span { flex-basis:100%; }
+.admin-main .server-logs-levels a {
+  display:inline-flex; align-items:center; justify-content:center; min-width:44px; min-height:44px; padding:8px 14px;
+  border:1px solid color-mix(in srgb,var(--color-fg) 60%,var(--color-bg)); border-radius:var(--radius-md);
+  color:var(--color-fg); text-decoration:none;
+}
+.admin-main .server-logs-levels a[aria-current] {
+  background:var(--color-bg-tertiary); box-shadow:inset 0 -3px 0 var(--color-fg); font-weight:700;
+}
 .admin-main .server-logs-filter { flex-direction:row; flex-wrap:wrap; align-items:end; gap:var(--space-2); }
 .admin-main .server-logs-filter label { display:flex; flex-direction:column; gap:6px; flex:1 1 10rem; width:auto; min-width:0; }
 .admin-main .server-logs :is(select,input,button) { min-height:44px; }
-.admin-main .server-logs-table { max-width:100%; overflow-x:auto; }
-.admin-main .server-logs-table table { width:100%; border-collapse:collapse; font-size:.8125rem; }
-.admin-main .server-logs-table :is(th,td) {
-  padding:6px 8px; text-align:left; vertical-align:top; border-bottom:1px solid var(--color-bg-tertiary);
+.admin-main .server-logs-list { margin:var(--space-4) 0; padding:0; list-style:none; }
+.admin-main .server-logs-list li {
+  --log-tone:var(--color-bg-tertiary);
+  margin:0 0 var(--space-2); padding:8px 12px; min-width:0; border-left:4px solid var(--log-tone);
+  background:var(--color-bg-secondary); border-radius:var(--radius-md); overflow-wrap:anywhere;
 }
-.admin-main .server-logs-time { white-space:nowrap; }
-.admin-main .server-logs-message { min-width:14rem; overflow-wrap:anywhere; }
-.admin-main .server-logs-message > span { white-space:pre-wrap; }
-.admin-main .server-logs-message details { margin:4px 0 0; padding:0; border:0; background:none; }
-.admin-main .server-logs-message code { display:block; white-space:pre-wrap; overflow-wrap:anywhere; }
-.admin-main .server-logs tr[data-level="warn"] td:nth-child(2) { color:var(--color-warning); }
-.admin-main .server-logs tr:is([data-level="error"],[data-level="fatal"],[data-level="panic"]) td:nth-child(2) { color:var(--color-error); }
+.admin-main .server-logs-list li[data-level="warn"] { --log-tone:var(--color-warning); }
+.admin-main .server-logs-list li:is([data-level="error"],[data-level="fatal"],[data-level="panic"]) { --log-tone:var(--color-error); }
+.admin-main .server-logs-meta {
+  display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 12px; margin:0;
+  color:var(--color-fg-secondary); font-size:.8125rem;
+}
+.admin-main .server-logs-meta strong { color:var(--color-fg); text-transform:uppercase; }
+.admin-main .server-logs-message { margin:4px 0 0; white-space:pre-wrap; }
+.admin-main .server-logs-list details { margin:4px 0 0; padding:0; border:0; background:none; font-size:.8125rem; }
+.admin-main .server-logs-list code { display:block; white-space:pre-wrap; overflow-wrap:anywhere; }
 }
 /* ISSUE-193: metadata rules tab. Cards, forms and button states come from account.css; only theme
    tokens are used here. */
