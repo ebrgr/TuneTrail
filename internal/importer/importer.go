@@ -356,7 +356,12 @@ func finishImport(ctx context.Context, filename string, numProcessed int) error 
 	if r, ok := ctx.Value(resultKey{}).(*Result); ok {
 		event = event.Int("rows", r.Processed).Int("ignored", r.Ignored).Int("duplicates", r.Duplicates).Int("pending", r.Pending).Str("reasons", r.ReasonSummary())
 	}
-	if numProcessed > 0 || ctx.Value(resultKey{}) != nil {
+	// Log only when rows were seen or admitted, so empty files do not add noise (ISSUE-297).
+	rows := 0
+	if r, ok := ctx.Value(resultKey{}).(*Result); ok {
+		rows = r.Processed
+	}
+	if numProcessed > 0 || rows > 0 {
 		event.Msg("Import finished")
 	}
 	return nil

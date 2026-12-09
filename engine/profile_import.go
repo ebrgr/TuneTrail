@@ -221,6 +221,10 @@ func uploadProfileImport(w http.ResponseWriter, r *http.Request, store db.DB, mb
 		}
 		if errors.Is(err, importer.ErrRequiredTextTooLarge) {
 			message = importer.ErrRequiredTextTooLarge.Error()
+		} else if errors.Is(err, importer.ErrNothingAdmitted) {
+			// Nothing was saved, so the generic "some records may have been saved" would mislead:
+			// show the refusal reasons, as the manual folder import does (ISSUE-297).
+			message = err.Error()
 		}
 		utils.WriteError(w, message, status)
 		return
