@@ -45,8 +45,7 @@ the ones Pano sends.
 - TuneTrail never returns a `recording_msid`, even when `return_msid=true` is
   requested. Pano tolerates the missing field for submission, but features that
   need an msid degrade: deleting a listen is ignored and love/unlove is skipped
-  when the track has no MusicBrainz ID. Supporting msids would require storing
-  them per listen; it is proposed separately and not implemented yet.
+  when the track has no MusicBrainz ID. Returning msids is not implemented yet.
 - With the same key, the server answers the listen count
   (`user/{user}/listen-count`) and the top artists and tracks
   (`stats/user/{user}/artists` and `recordings`) of that key's own profile.
