@@ -296,11 +296,15 @@ html:has(.home .period-selector) { scroll-padding-top: calc(var(--space-2) + 8re
 .home-bar-cell { position:relative; display:block; height:100%; min-width:0; }
 .home-bar-slot svg { fill:var(--activity-level-color); }
 .home-bar-slot.activity-level-0 { --activity-level-color:var(--color-bg-tertiary); }
-.home-bars-strip .home-bars-plot { height:48px; border:0; gap:1px; }
+.home-bars-plot { height:48px; gap:3px; }
+.home-bars-strip .home-bars-plot { border:0; }
 /* A single callout keeps exact peak values readable even when cells become narrow. */
-.home-bars-strip .home-bars-plot { gap:3px; }
+/* Outline the data bar itself; the slot still retains its original proportional height. */
+.home-bars:not(.home-bars-strip) .home-strip-peak rect {
+ stroke:var(--color-fg); stroke-width:2; vector-effect:non-scaling-stroke; stroke-linejoin:round;
+}
 .home-bars-strip .home-bar-cell { border-radius:4px; overflow:hidden; }
-.home-strip-peak .home-bar-cell::after {
+.home-bars-strip .home-strip-peak .home-bar-cell::after {
  content:""; position:absolute; inset:0; border:2px solid var(--color-fg); border-radius:4px; pointer-events:none;
 }
 .home-strip-axis,.home-strip-highlight { display:flex; justify-content:space-between; gap:.5rem; font-size:.75rem; }

@@ -253,18 +253,16 @@
     {{end}}
     {{if .Empty}}<p class="home-bars-empty">{{tr "ui.no_listens_in_this_interval" "No listens in this interval."}}</p>{{end}}
     {{- if .Rows -}}
-      {{/* All-time needs a time anchor, while rolling charts retain their compact form. */}}
-      {{if .Strip}}
-        <div class="home-strip-axis" aria-hidden="true">
-          <span>{{date (index .Rows 0).From}}</span>
-          <span>{{if gt .Years 1}}{{tr1 "home.bars.years" "{{.N}} years per interval" "N" .Years}}
-            {{else}}{{tr (printf "home.bars.unit.%s" .Unit) .Unit}}{{end}}</span>
-          <span>{{date .End}}</span>
-        </div>
-      {{end}}
+      {{/* Use the same time anchors and peak callout with strips or vertical bars. */}}
+      <div class="home-strip-axis" aria-hidden="true">
+        <span>{{date (index .Rows 0).From}}</span>
+        <span>{{if gt .Years 1}}{{tr1 "home.bars.years" "{{.N}} years per interval" "N" .Years}}
+          {{else}}{{tr (printf "home.bars.unit.%s" .Unit) .Unit}}{{end}}</span>
+        <span>{{date .End}}</span>
+      </div>
       <div class="home-bars-plot">
         {{- range .Rows -}}
-          <span class="home-bar-slot activity-level-{{.Level}}{{if and $graph.Strip .Peak}} home-strip-peak{{end}}" tabindex="0" role="img"
+          <span class="home-bar-slot activity-level-{{.Level}}{{if .Peak}} home-strip-peak{{end}}" tabindex="0" role="img"
             data-tip="{{datetime .From}} – {{datetime .To}}{{if .Partial}} · {{tr "home.bars.partial" "partial"}}{{end}} ·
               {{if $graph.Minutes}}{{decimal .Minutes}} min ({{number .Seconds}} s){{else}}{{quantity "quantity.plays" .Count}}{{end}}"
             aria-label="{{datetime .From}} – {{datetime .To}}
@@ -282,16 +280,18 @@
           </span>
         {{- end -}}
       </div>
-      {{if .Strip}}{{with .Peak}}
+      {{with .Peak}}
         <div class="home-strip-highlight">
           <span>{{tr "home.bars.short_peak" "Peak"}} ·
             <strong>{{if $graph.Minutes}}
               {{if lt .Seconds 60}}{{number .Seconds}} s{{else}}{{decimal .Minutes}} min{{end}}
               {{else}}{{quantity "quantity.plays" .Count}}{{end}}</strong>
           </span>
-          <span>{{date .From}} – {{date .To}}{{if .Partial}} · {{tr "home.bars.partial" "partial"}}{{end}}</span>
+          <span>{{if eq $graph.Unit "hour"}}{{date .From}} · {{.From.Format "15:04"}}–{{.To.Format "15:04"}}
+            {{else}}{{date .From}}{{if ne (.From.Format "2006-01-02") (.To.Format "2006-01-02")}} – {{date .To}}{{end}}
+            {{end}}{{if .Partial}} · {{tr "home.bars.partial" "partial"}}{{end}}</span>
         </div>
-      {{end}}{{end}}
+      {{end}}
       <p class="sr-only">
         {{tr "home.bars.legend"
           "Stronger color = higher total in this chart. Equal widths represent intervals, including partial intervals; zero is neutral."}}

@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- Quick Facts now show compact adaptive all-time strips with date labels, a highlighted peak, and relative intensity inside their original cards (ISSUE-300).
+- Quick Facts now show date labels and highlighted peaks in every period, with adaptive all-time strips inside their original cards (ISSUE-300).
 
 ## [0.0.166] - 2026-12-09
 
