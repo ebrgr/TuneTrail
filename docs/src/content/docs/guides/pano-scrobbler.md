@@ -20,8 +20,9 @@ Each key sends to exactly one profile, so different people and devices stay sepa
 
 ## What the server accepts
 
-The exchange below is verified against the TuneTrail server with Pano-shaped
-requests and dummy data. Device checks are pending; see the next section.
+This setup has **not yet been tried with the Pano Scrobbler app on a device**.
+The behavior below was checked on the TuneTrail server with requests shaped like
+the ones Pano sends.
 
 - **Login** calls `GET /apis/listenbrainz/1/validate-token` and requires a
   `user_name` in the response. TuneTrail returns the profile slug there for a
@@ -39,29 +40,6 @@ requests and dummy data. Device checks are pending; see the next section.
 - **Profile isolation** is enforced by the key: the same music sent with two
   keys lands in two independent histories.
 
-## Check before you rely on it
-
-The following still needs a real Pano Scrobbler on a device; the server side
-above was verified with tests only. Run it once on Android and once on a
-desktop build, then record the Pano version and the results in the issue.
-
-1. Add your TuneTrail server as **ListenBrainz (custom server)** with the base
-   URL above and a fresh profile key. Confirm the account registers (a `user_name`
-   is required; if the login fails, check the server debug log for the requested
-   path — it never contains your token).
-2. Play a track. Confirm the track appears in **TuneTrail's** now-playing view
-   for that profile, then let it finish and confirm exactly one listen in the
-   profile history with the time it was actually played.
-3. Stop the network (airplane mode or a firewall rule) for a couple of tracks,
-   reconnect, and confirm the batch arrives as one `import` with the original
-   timestamps and no duplicates.
-4. Revoke the key in TuneTrail while Pano is still running. Confirm Pano rejects
-   the next submission and a new login with the same key reports an invalid
-   token; other profiles' keys keep working.
-5. Open Pano's history, charts, loved tracks and delete actions against the
-   custom server. They use routes TuneTrail does not serve and should show an
-   error or stay empty. Confirm the app still records new listens afterwards.
-
 ## Known limitations
 
 - TuneTrail never returns a `recording_msid`, even when `return_msid=true` is
@@ -69,11 +47,13 @@ desktop build, then record the Pano version and the results in the issue.
   need an msid degrade: deleting a listen is ignored and love/unlove is skipped
   when the track has no MusicBrainz ID. Supporting msids would require storing
   them per listen; it is proposed separately and not implemented yet.
-- The browsing surfaces Pano uses outside submission are unavailable (404):
-  `user/{user}/listens`, `user/{user}/playing-now`,
-  `stats/user/{user}/releases`, `stats/user/{user}/listening-activity`,
-  `feedback/recording-feedback`, `delete-listen`, `user/{user}/following` and
-  `metadata/lookup`. Pano works as a sender; use the TuneTrail web pages for
-  history, charts and statistics.
+- With the same key, the server answers the listen count
+  (`user/{user}/listen-count`) and the top artists and tracks
+  (`stats/user/{user}/artists` and `recordings`) of that key's own profile.
+- These routes are not available yet (404): `user/{user}/listens`,
+  `user/{user}/playing-now`, `stats/user/{user}/releases`,
+  `stats/user/{user}/listening-activity`, `feedback/recording-feedback`,
+  `delete-listen`, `user/{user}/following` and `metadata/lookup`. Use the
+  TuneTrail web pages for history, now playing and charts.
 - The ISRC sent by Pano is currently ignored by the server; the listen is still
   recorded normally.
