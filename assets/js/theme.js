@@ -2,9 +2,9 @@
 (() => {
   const names = ['yuu','varia','midnight','catppuccin','autumn','black','wine','pearl','rosebud','urim','match','lemon',
     // ISSUE-278: terminal-inspired palettes; must mirror themeOrder in themes.go.
-    'dracula','nord','nord-light','catppuccin-latte','catppuccin-macchiato','gotham','gotham-day','gruvbox-dark','gruvbox-light','tokyo-night','tokyo-night-day',
+    'dracula','nord','nord-light','catppuccin-latte','gotham','gotham-day','gruvbox','tokyo-night','tokyo-night-day',
     // ISSUE-306: gradient-inspired palettes (light and dark), same order as themeOrder.
-    'horizon','horizon-dark','sorbet','sorbet-dark','aurora','aurora-dark','blossom','blossom-dark','opal','opal-dark','synthwave','synthwave-dark','afterglow','afterglow-dark','ember','ember-dark','supernova','supernova-dark','riviera','riviera-dark'];
+    'horizon','horizon-dark','sorbet','aurora','aurora-dark','blossom','blossom-dark','opal','opal-dark','synthwave','synthwave-dark','afterglow','afterglow-dark','ember','ember-dark','supernova','supernova-dark','riviera','riviera-dark'];
   const keys = ['bg','bgSecondary','bgTertiary','fg','fgSecondary','fgTertiary','primary','primaryDim','accent','accentDim','error','warning','info','success'];
   const root = document.documentElement;
   const defaultTheme = root.dataset.theme;

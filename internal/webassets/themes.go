@@ -14,8 +14,9 @@ import (
 type Palette map[string]string
 
 // ISSUE-278: terminal-inspired palettes appended after the original twelve.
-// ISSUE-306: twenty gradient-inspired themes (light and dark) appended after the original 23.
-var themeOrder = []string{"yuu", "varia", "midnight", "catppuccin", "autumn", "black", "wine", "pearl", "rosebud", "urim", "match", "lemon", "dracula", "nord", "nord-light", "catppuccin-latte", "catppuccin-macchiato", "gotham", "gotham-day", "gruvbox-dark", "gruvbox-light", "tokyo-night", "tokyo-night-day", "horizon", "horizon-dark", "sorbet", "sorbet-dark", "aurora", "aurora-dark", "blossom", "blossom-dark", "opal", "opal-dark", "synthwave", "synthwave-dark", "afterglow", "afterglow-dark", "ember", "ember-dark", "supernova", "supernova-dark", "riviera", "riviera-dark"}
+// ISSUE-306: gradient-inspired themes appended; catppuccin-macchiato, gruvbox-light and sorbet-dark
+// removed and gruvbox-dark renamed to gruvbox at the user's request.
+var themeOrder = []string{"yuu", "varia", "midnight", "catppuccin", "autumn", "black", "wine", "pearl", "rosebud", "urim", "match", "lemon", "dracula", "nord", "nord-light", "catppuccin-latte", "gotham", "gotham-day", "gruvbox", "tokyo-night", "tokyo-night-day", "horizon", "horizon-dark", "sorbet", "aurora", "aurora-dark", "blossom", "blossom-dark", "opal", "opal-dark", "synthwave", "synthwave-dark", "afterglow", "afterglow-dark", "ember", "ember-dark", "supernova", "supernova-dark", "riviera", "riviera-dark"}
 var colorKeys = []string{"bg", "bgSecondary", "bgTertiary", "fg", "fgSecondary", "fgTertiary", "primary", "primaryDim", "accent", "accentDim", "error", "warning", "info", "success"}
 var colorValue = regexp.MustCompile(`^(#[0-9a-fA-F]{3}|#[0-9a-fA-F]{6}|#[0-9a-fA-F]{8})$`)
 

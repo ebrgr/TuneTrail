@@ -54,9 +54,9 @@ func TestPalettesComplete(t *testing.T) {
 	if err := ensureAssets(); err != nil {
 		t.Fatal(err)
 	}
-	// ISSUE-278: 12 original themes plus 11 terminal-inspired ones; ISSUE-306 adds 20 gradient-inspired ones.
-	if len(palettes) != 43 || len(themeNames) != 43 {
-		t.Fatalf("expected all 43 palettes, got %d", len(palettes))
+	// ISSUE-278: 12 original themes plus 11 terminal-inspired ones; ISSUE-306 adds 19 gradient-inspired ones and removes two terminal ones (40).
+	if len(palettes) != 40 || len(themeNames) != 40 {
+		t.Fatalf("expected all 40 palettes, got %d", len(palettes))
 	}
 	for _, name := range themeNames {
 		if _, ok := palettes[name]; !ok {

@@ -4,7 +4,11 @@
 
 ### Added
 
-- Twenty new appearance themes inspired by color gradients, each in a light and a dark variant: Horizon, Sorbet, Aurora, Blossom, Opal, Synthwave, Afterglow, Ember, Supernova and Riviera (ISSUE-306)
+- Nineteen new appearance themes inspired by color gradients, with tinted multi-hue surfaces: Horizon, Sorbet, Aurora, Blossom, Opal, Synthwave, Afterglow, Ember, Supernova and Riviera, in light and dark variants (Sorbet light only) (ISSUE-306)
+
+### Removed
+
+- The Catppuccin Macchiato and Gruvbox Light themes; Gruvbox Dark is now simply Gruvbox, and browsers that had a removed or renamed theme selected fall back to the default (ISSUE-306)
 
 ## [0.0.168] - 2026-12-09
 
