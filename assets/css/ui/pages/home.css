@@ -291,14 +291,7 @@ html:has(.home .period-selector) { scroll-padding-top: calc(var(--space-2) + 8re
 }
 }
 
-/* ISSUE-300: shared widths preserve chronological alignment independently of copy. */
-.home-time-strips { min-width:0; padding:var(--space-4); margin-top:var(--space-4); }
-.home-bars-heading,.home-bars-peak,.home-bars-legend { margin:var(--space-2) 0; overflow-wrap:anywhere; }
-.home-bars-heading { font-weight:600; }
-.home-bars-scale { display:inline-flex; gap:2px; margin-inline-end:.5rem; }
-.home-bars-scale i { width:12px; height:12px; background:var(--activity-level-color,var(--color-bg-tertiary)); border:1px solid var(--color-fg-secondary); }
-.home-bars-legend,.home-bars-extents { font-size:.875rem; color:var(--color-fg-secondary); }
-.home-bars-extents { display:flex; flex-wrap:wrap; justify-content:space-between; gap:.25rem 1rem; }
+/* ISSUE-300: compact charts stay inside their existing KPI cards. */
 .home-bar-slot { flex:1 1 0; }
 .home-bar-cell { position:relative; display:block; height:100%; min-width:0; container-type:inline-size; }
 .home-bar-slot svg { fill:var(--activity-level-color); }
@@ -310,11 +303,6 @@ html:has(.home .period-selector) { scroll-padding-top: calc(var(--space-2) + 8re
 }
 @container (min-width:5rem) { .home-bar-number { display:block; } }
 .home-bars-plot:has(>.home-bar-slot:nth-child(25)) .home-bar-number { display:none; }
-.home-bars-values summary { cursor:pointer; padding:.75rem 0; }
-.home-bars-values summary:focus-visible { outline:2px solid var(--color-fg); }
-.home-bars-values table { width:100%; table-layout:fixed; font-size:.875rem; }
-.home-bars-values th,.home-bars-values td { overflow-wrap:anywhere; padding:.35rem; text-align:start; }
-.home-bars-values th:first-child { width:60%; }
 @media(forced-colors:active) {
  .home-bar-slot svg { forced-color-adjust:none; fill:CanvasText; }
  .home-bar-slot.activity-level-0 svg { fill:Canvas; stroke:CanvasText; }

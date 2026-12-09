@@ -158,11 +158,11 @@ func TestHomeStripsMarkup(t *testing.T) {
 				}
 			}
 			html := out.String()
-			if strings.Count(html, `tabindex="0" role="img"`) != n*2 || strings.Count(html, `<details class="home-bars-values">`) != 2 || strings.Contains(html, "ZgotmplZ") {
+			if strings.Count(html, `tabindex="0" role="img"`) != n*2 || strings.Count(html, `class="sr-only home-bars-values"`) != 2 || strings.Contains(html, "ZgotmplZ") {
 				t.Fatal("missing accessible values")
 			}
 			if dir := os.Getenv("TUNETRAIL_TEST_STRIP_HTML"); dir != "" {
-				page := `<!doctype html><html lang="` + lang + `" data-theme="pearl"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/web-assets/themes.css"><link rel="stylesheet" href="/web-assets/ui.css"><body><main style="max-width:960px;margin:auto;padding:16px"><h1>Quick Facts · fictional fixture</h1><div class="card home-time-strips">` + html + `</div></main></body></html>`
+				page := `<!doctype html><html lang="` + lang + `" data-theme="pearl"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/web-assets/themes.css"><link rel="stylesheet" href="/web-assets/ui.css"><body><main style="max-width:960px;margin:auto;padding:16px"><h1>Quick Facts · fictional fixture</h1><div class="card home-kpi">` + html + `</div></main></body></html>`
 				if err := os.WriteFile(filepath.Join(dir, fmt.Sprintf("%s-%d.html", lang, n)), []byte(page), 0600); err != nil {
 					t.Fatal(err)
 				}
@@ -174,8 +174,19 @@ func TestHomeStripsMarkup(t *testing.T) {
 		t.Fatal(err)
 	}
 	response := pageRequest(h, "/alpha?period=all_time")
-	if response.Code != 200 || strings.Count(response.Body.String(), "home-bars-strip") != 2 || !strings.Contains(response.Body.String(), "home-time-strips") {
+	if response.Code != 200 || strings.Count(response.Body.String(), "home-bars-strip") != 2 || strings.Contains(response.Body.String(), "home-time-strips") {
 		t.Fatal("all-time layout failed")
+	}
+	// Each strip follows its original metric instead of creating another card.
+	html := response.Body.String()
+	minutes, average, peak := strings.Index(html, "Listening time (minutes)"), strings.Index(html, "Average plays / day"), strings.Index(html, "Plays on most active day")
+	first := strings.Index(html, `class="home-bars home-bars-strip"`)
+	second := strings.LastIndex(html, `class="home-bars home-bars-strip"`)
+	if !(minutes < first && first < average && average < second && second < peak) || strings.Count(html, `class="card home-kpi"`) != 3 {
+		t.Fatal("strips must remain in the original minutes and average cards")
+	}
+	if strings.Contains(html, "<summary>View values</summary>") || strings.Contains(html, "home-bars-heading") || strings.Contains(html, "home-bars-legend") {
+		t.Fatal("compact charts must not add descriptive visual blocks")
 	}
 }
 

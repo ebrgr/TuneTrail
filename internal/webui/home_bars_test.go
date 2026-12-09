@@ -93,7 +93,7 @@ func TestHomeBarsMarkup(t *testing.T) {
 		t.Fatal(err)
 	}
 	html := pageRequest(h, "/alpha?period=week").Body.String()
-	for _, marker := range []string{`class="home-bars-plot"`, `tabindex="0" role="img"`, `<details class="home-bars-values">`, `Minutes per interval`, `Plays per interval`, `scope="row"`} {
+	for _, marker := range []string{`class="home-bars-plot"`, `tabindex="0" role="img"`, `class="sr-only home-bars-values"`, `Minutes per interval`, `Plays per interval`, `scope="row"`} {
 		if !strings.Contains(html, marker) {
 			t.Fatalf("missing %s", marker)
 		}

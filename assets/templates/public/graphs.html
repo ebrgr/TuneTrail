@@ -235,13 +235,14 @@
 {{- define "partial/home-bars" -}}
   {{- $graph:=. -}}
   <div class="home-bars{{if .Strip}} home-bars-strip{{end}}">
-    <p class="home-bars-heading">
+    {{/* Keep descriptive chart metadata available without adding visual copy. */}}
+    <p class="sr-only">
       {{if .Minutes}}{{tr "home.bars.minutes" "Minutes per interval"}}{{else}}{{tr "home.bars.plays" "Plays per interval"}}{{end}} ·
       {{if gt .Years 1}}{{tr1 "home.bars.years" "{{.N}} years per interval" "N" .Years}}
       {{else}}{{tr (printf "home.bars.unit.%s" .Unit) .Unit}}{{end}}
     </p>
     {{with .Peak}}
-      <p class="home-bars-peak">
+      <p class="sr-only">
         {{tr "home.bars.peak" "Strongest interval"}}: {{date .From}} – {{date .To}}
         {{if .Partial}} · {{tr "home.bars.partial" "partial"}}{{end}} ·
         {{if $graph.Minutes}}{{decimal .Minutes}} min ({{number .Seconds}} s){{else}}{{quantity "quantity.plays" .Count}}{{end}}
@@ -277,16 +278,11 @@
           </span>
         {{- end -}}
       </div>
-      <p class="home-bars-extents"><span>{{date (index .Rows 0).From}}</span><span>{{date .End}}</span></p>
-      <p class="home-bars-legend">
-        <span class="home-bars-scale" aria-hidden="true">
-          <i class="activity-level-0"></i><i class="activity-level-5"></i><i class="activity-level-4"></i>
-          <i class="activity-level-3"></i><i class="activity-level-2"></i><i class="activity-level-1"></i>
-        </span>
+      <p class="sr-only">
         {{tr "home.bars.legend"
           "Stronger color = higher total in this chart. Equal widths represent intervals, including partial intervals; zero is neutral."}}
       </p>
-      <details class="home-bars-values"><summary>{{tr "home.bars.values" "View values"}}</summary>
+      <div class="sr-only home-bars-values">
         <table>
           <caption>{{if .Minutes}}{{tr "home.bars.minutes" "Minutes per interval"}}{{else}}{{tr "home.bars.plays" "Plays per interval"}}{{end}}</caption>
           <thead><tr>
@@ -309,7 +305,7 @@
             {{if .Minutes}}<td>{{number .TotalSeconds}}</td>{{end}}
           </tr></tfoot>
         </table>
-      </details>
+      </div>
     {{- end -}}
   </div>
 {{- end -}}
