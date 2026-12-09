@@ -1200,6 +1200,7 @@
   "fingerprint.variation_help": "Chance that two independent choices from this period are different recordings: 1 − sum of squared recording shares.",
   "fingerprint.concentration_help": "Largest artist credit count ÷ all linked artist credits. Each distinct collaborator counts once per play.",
   "home.bars.years": "{{.N}} years per interval",
+  "home.bars.short_peak": "Peak",
   "home.bars.peak": "Strongest interval",
   "home.bars.ties": "{{.N}} tied intervals; first shown",
   "home.bars.no_time": "No listening time recorded in this interval.",

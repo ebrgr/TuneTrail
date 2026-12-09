@@ -293,16 +293,21 @@ html:has(.home .period-selector) { scroll-padding-top: calc(var(--space-2) + 8re
 
 /* ISSUE-300: compact charts stay inside their existing KPI cards. */
 .home-bar-slot { flex:1 1 0; }
-.home-bar-cell { position:relative; display:block; height:100%; min-width:0; container-type:inline-size; }
+.home-bar-cell { position:relative; display:block; height:100%; min-width:0; }
 .home-bar-slot svg { fill:var(--activity-level-color); }
 .home-bar-slot.activity-level-0 { --activity-level-color:var(--color-bg-tertiary); }
 .home-bars-strip .home-bars-plot { height:48px; border:0; gap:1px; }
-.home-bar-number {
- display:none; position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); max-width:100%; padding:0 2px;
- background:var(--color-bg); color:var(--color-fg); font-size:.75rem; line-height:1.4; overflow:hidden;
+/* A single callout keeps exact peak values readable even when cells become narrow. */
+.home-bars-strip .home-bars-plot { gap:3px; }
+.home-bars-strip .home-bar-cell { border-radius:4px; overflow:hidden; }
+.home-strip-peak .home-bar-cell::after {
+ content:""; position:absolute; inset:0; border:2px solid var(--color-fg); border-radius:4px; pointer-events:none;
 }
-@container (min-width:5rem) { .home-bar-number { display:block; } }
-.home-bars-plot:has(>.home-bar-slot:nth-child(25)) .home-bar-number { display:none; }
+.home-strip-axis,.home-strip-highlight { display:flex; justify-content:space-between; gap:.5rem; font-size:.75rem; }
+.home-strip-axis { color:var(--color-fg-secondary); margin-bottom:.5rem; flex-wrap:wrap; }
+.home-strip-highlight { margin-top:.5rem; flex-wrap:wrap; align-items:baseline; }
+.home-strip-highlight>span:last-child { color:var(--color-fg-secondary); }
+.home-strip-highlight strong { color:var(--color-fg); }
 @media(forced-colors:active) {
  .home-bar-slot svg { forced-color-adjust:none; fill:CanvasText; }
  .home-bar-slot.activity-level-0 svg { fill:Canvas; stroke:CanvasText; }

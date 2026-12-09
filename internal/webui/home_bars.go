@@ -14,7 +14,7 @@ type HomeBar struct {
 	Y, Height      string
 	Partial        bool
 	Level          int
-	InlineValue    bool
+	Peak           bool
 }
 
 type HomeBars struct {
@@ -131,8 +131,8 @@ func buildHomeBars(intervals []db.ListenInterval, partial []bool, items []db.Lis
 		g.TotalCount += item.Listens
 		g.TotalSeconds += item.Seconds
 		g.Rows = append(g.Rows, HomeBar{
-			Level: level, InlineValue: value <= 999999,
-			From: intervals[i].From, To: intervals[i].To.Add(-time.Second),
+			Level: level,
+			From:  intervals[i].From, To: intervals[i].To.Add(-time.Second),
 			Count: item.Listens, Seconds: item.Seconds, Minutes: float32(item.Seconds) / 60,
 			Y: fmt.Sprintf("%.3f", 32-height), Height: fmt.Sprintf("%.3f", height), Partial: partial[i],
 		})
@@ -152,6 +152,8 @@ func buildHomeBars(intervals []db.ListenInterval, partial []bool, items []db.Lis
 			g.Ties++
 			if g.Peak == nil {
 				g.Peak = row
+				// Mark only the first numeric peak, independently of its intensity band.
+				row.Peak = true
 			}
 		}
 	}

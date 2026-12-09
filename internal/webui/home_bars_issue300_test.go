@@ -105,6 +105,9 @@ func TestHomeIntensityAndPeaks(t *testing.T) {
 	if plays.Peak.Count != 5 || plays.Ties != 1 || minutes.Peak.Seconds != 100 || minutes.Ties != 2 || !minutes.Peak.From.Equal(intervals[1].From) || minutes.Rows[2].Level != 1 {
 		t.Fatal("numeric tie selection failed")
 	}
+	if !plays.Rows[5].Peak || !minutes.Rows[1].Peak || minutes.Rows[2].Peak || minutes.Rows[3].Peak {
+		t.Fatal("only the first numeric peak should have a visual marker")
+	}
 	for _, value := range []int64{0, 1, math.MaxInt64} {
 		g := buildHomeBars(intervals[:1], partial[:1], []db.ListenDistribution{{Listens: 1, Seconds: value}}, true)
 		if value == 0 {
@@ -158,6 +161,9 @@ func TestHomeStripsMarkup(t *testing.T) {
 				}
 			}
 			html := out.String()
+			if strings.Count(html, `home-strip-highlight`) != 2 || strings.Count(html, ` home-strip-peak`) != 2 {
+				t.Fatal("each all-time measure needs one visible peak callout")
+			}
 			if strings.Count(html, `tabindex="0" role="img"`) != n*2 || strings.Count(html, `class="sr-only home-bars-values"`) != 2 || strings.Contains(html, "ZgotmplZ") {
 				t.Fatal("missing accessible values")
 			}
