@@ -11,7 +11,8 @@ import (
 // ProjectURL is the public contact sent in the User-Agent to external services.
 const ProjectURL = "https://github.com/ebrgr/TuneTrail"
 
-// DeprecationNotices returns the deprecated-variable notices found at startup.
+// DeprecationNotices returns the configuration warnings found at startup:
+// deprecated or removed variables and ignored artist separators (ISSUE-295).
 // Load runs before the logger exists, so initLogger reports them once.
 func DeprecationNotices() []string {
 	lock.RLock()

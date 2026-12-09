@@ -278,7 +278,7 @@ Administrators can read recent log lines at **Administration → Logs** (`/admin
 ##### TUNETRAIL_ARTIST_SEPARATORS_REGEX
 
 - Default: `\s+·\s+`
-- Description: The list of regex patterns TuneTrail will use to separate artist strings, separated by two semicolons (`;;`).
+- Description: The list of regex patterns TuneTrail will use to separate artist strings, separated by two semicolons (`;;`). A pattern that is empty, is not a valid regular expression or matches empty text is ignored with a warning in the startup log; if no pattern remains, the default is used.
 
 ##### TUNETRAIL_MUSICBRAINZ_URL
 
