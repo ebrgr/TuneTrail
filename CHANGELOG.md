@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.0.167] - 2026-12-09
+
 - Quick Facts now show compact tooltips matched to every period, rounded badges, a clearer most-active-day date, and adaptive all-time strips (ISSUE-300).
 
 ## [0.0.166] - 2026-12-09
