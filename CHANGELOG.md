@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Quick Facts now show adaptive all-time strips, relative intensity, interval peaks, and expandable values (ISSUE-300).
+
 ## [0.0.166] - 2026-12-09
 
 ### Changed

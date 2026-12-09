@@ -66,6 +66,15 @@ func homeValues(ctx context.Context, s listening.StatsStore, tf db.Timeframe, ch
 			seconds += item.Seconds
 		}
 		bars = []*HomeBars{buildHomeBars(intervals, partial, distribution, true), buildHomeBars(intervals, partial, distribution, false)}
+		// Presentation metadata never triggers another distribution read.
+		unit, years := "day", 0
+		if len(intervals) > 0 {
+			unit, years = homeIntervalUnit(tf.Period, intervals[0].From, intervals[len(intervals)-1].To)
+		}
+		for _, graph := range bars {
+			graph.Strip = tf.From.IsZero() || tf.Period == db.PeriodAllTime
+			graph.Unit, graph.Years = unit, years
+		}
 	} else {
 		seconds, err = s.CountTimeListened(ctx, tf)
 		if err != nil {

@@ -1198,5 +1198,18 @@
   "fingerprint.discovery_help": "New linked artists ÷ distinct linked artists. First play in this profile’s entire history; undated earlier plays prevent discovery.",
   "fingerprint.repetition_help": "Plays beyond the first of each recording ÷ plays in this period.",
   "fingerprint.variation_help": "Chance that two independent choices from this period are different recordings: 1 − sum of squared recording shares.",
-  "fingerprint.concentration_help": "Largest artist credit count ÷ all linked artist credits. Each distinct collaborator counts once per play."
+  "fingerprint.concentration_help": "Largest artist credit count ÷ all linked artist credits. Each distinct collaborator counts once per play.",
+  "home.bars.years": "{{.N}} years per interval",
+  "home.bars.peak": "Strongest interval",
+  "home.bars.ties": "{{.N}} tied intervals; first shown",
+  "home.bars.no_time": "No listening time recorded in this interval.",
+  "home.bars.legend": "Stronger color = higher total in this chart. Equal widths represent intervals, including partial intervals; zero is neutral.",
+  "home.bars.values": "View values",
+  "home.bars.total": "Total",
+  "home.bars.unit.hour": "Hour",
+  "home.bars.unit.day": "Day",
+  "home.bars.unit.week": "Week",
+  "home.bars.unit.month": "Month",
+  "home.bars.unit.quarter": "Quarter",
+  "home.bars.unit.year": "Year"
 }

@@ -234,33 +234,64 @@
 
 {{- define "partial/home-bars" -}}
   {{- $graph:=. -}}
-  <div class="home-bars">
+  <div class="home-bars{{if .Strip}} home-bars-strip{{end}}">
+    <p class="home-bars-heading">
+      {{if .Minutes}}{{tr "home.bars.minutes" "Minutes per interval"}}{{else}}{{tr "home.bars.plays" "Plays per interval"}}{{end}} ·
+      {{if gt .Years 1}}{{tr1 "home.bars.years" "{{.N}} years per interval" "N" .Years}}
+      {{else}}{{tr (printf "home.bars.unit.%s" .Unit) .Unit}}{{end}}
+    </p>
+    {{with .Peak}}
+      <p class="home-bars-peak">
+        {{tr "home.bars.peak" "Strongest interval"}}: {{date .From}} – {{date .To}}
+        {{if .Partial}} · {{tr "home.bars.partial" "partial"}}{{end}} ·
+        {{if $graph.Minutes}}{{decimal .Minutes}} min ({{number .Seconds}} s){{else}}{{quantity "quantity.plays" .Count}}{{end}}
+        {{if gt $graph.Ties 1}} · {{tr1 "home.bars.ties" "{{.N}} tied intervals; first shown" "N" $graph.Ties}}{{end}}
+      </p>
+    {{else}}
+      {{if and .Minutes (not .Empty)}}<p>{{tr "home.bars.no_time" "No listening time recorded in this interval."}}</p>{{end}}
+    {{end}}
     {{if .Empty}}<p class="home-bars-empty">{{tr "ui.no_listens_in_this_interval" "No listens in this interval."}}</p>{{end}}
     {{- if .Rows -}}
       <div class="home-bars-plot">
         {{- range .Rows -}}
-          <span class="home-bar-slot" tabindex="0" role="img"
-            data-tip="{{.From.Format "02/01/06"}} - {{if $graph.Minutes -}}
-              {{decimal .Minutes}} min ({{number .Seconds}} s){{- else -}}
-              {{quantity "quantity.plays" .Count}}{{- end}}"
+          <span class="home-bar-slot activity-level-{{.Level}}" tabindex="0" role="img"
+            data-tip="{{datetime .From}} – {{datetime .To}}{{if .Partial}} · {{tr "home.bars.partial" "partial"}}{{end}} ·
+              {{if $graph.Minutes}}{{decimal .Minutes}} min ({{number .Seconds}} s){{else}}{{quantity "quantity.plays" .Count}}{{end}}"
             aria-label="{{datetime .From}} – {{datetime .To}}
               {{if .Partial}} · {{tr "home.bars.partial" "partial"}}{{end}} ·
               {{if $graph.Minutes}}{{decimal .Minutes}} {{tr "home.bars.minutes_unit" "min"}}
               ({{number .Seconds}} {{tr "home.bars.seconds_unit" "s"}}){{else}}{{quantity "quantity.plays" .Count}}{{end}}">
-            <svg viewBox="0 0 20 32" preserveAspectRatio="none" aria-hidden="true">
-              <rect x="2" y="{{.Y}}" width="16" height="{{.Height}}" rx="1"/>
-            </svg>
+            <span class="home-bar-cell">
+              <svg viewBox="0 0 20 32" preserveAspectRatio="none" aria-hidden="true">
+                {{if $graph.Strip}}<rect width="20" height="32"/>
+                {{else}}<rect x="2" y="{{if eq .Level 0}}31{{else}}{{.Y}}{{end}}" width="16"
+                  height="{{if eq .Level 0}}1{{else}}{{.Height}}{{end}}" rx="1"/>
+                {{end}}
+              </svg>
+              {{if and $graph.Strip .InlineValue}}
+                <span class="home-bar-number" aria-hidden="true">
+                  {{if $graph.Minutes}}{{decimal .Minutes}}{{else}}{{number .Count}}{{end}}
+                </span>
+              {{end}}
+            </span>
           </span>
         {{- end -}}
       </div>
-      {{/* Exact interval values remain available to assistive technology without a visible disclosure. */}}
-      <div class="sr-only home-bars-values">
+      <p class="home-bars-extents"><span>{{date (index .Rows 0).From}}</span><span>{{date .End}}</span></p>
+      <p class="home-bars-legend">
+        <span class="home-bars-scale" aria-hidden="true">
+          <i class="activity-level-0"></i><i class="activity-level-5"></i><i class="activity-level-4"></i>
+          <i class="activity-level-3"></i><i class="activity-level-2"></i><i class="activity-level-1"></i>
+        </span>
+        {{tr "home.bars.legend"
+          "Stronger color = higher total in this chart. Equal widths represent intervals, including partial intervals; zero is neutral."}}
+      </p>
+      <details class="home-bars-values"><summary>{{tr "home.bars.values" "View values"}}</summary>
         <table>
           <caption>{{if .Minutes}}{{tr "home.bars.minutes" "Minutes per interval"}}{{else}}{{tr "home.bars.plays" "Plays per interval"}}{{end}}</caption>
           <thead><tr>
             <th scope="col">{{tr "home.bars.interval" "Interval (inclusive)"}}</th>
-            <th scope="col">{{if .Minutes}}{{tr "home.kpi.minutes" "Minutes"}}{{else}}{{tr "ui.plays" "Plays"}}{{end}}
-            </th>
+            <th scope="col">{{if .Minutes}}{{tr "home.kpi.minutes" "Minutes"}}{{else}}{{tr "ui.plays" "Plays"}}{{end}}</th>
             {{if .Minutes}}<th scope="col">{{tr "home.bars.seconds" "Seconds"}}</th>{{end}}
           </tr></thead>
           <tbody>{{range .Rows}}<tr>
@@ -269,10 +300,16 @@
               <time datetime="{{.To.Format "2006-01-02T15:04:05Z07:00"}}">{{datetime .To}}</time>
               {{if .Partial}} · {{tr "home.bars.partial" "partial"}}{{end}}
             </th>
-            <td>{{if $graph.Minutes}}{{decimal .Minutes}}{{else}}{{number .Count}}{{end}}</td>{{if $graph.Minutes}}<td>{{number .Seconds}}</td>{{end}}
+            <td>{{if $graph.Minutes}}{{decimal .Minutes}}{{else}}{{number .Count}}{{end}}</td>
+            {{if $graph.Minutes}}<td>{{number .Seconds}}</td>{{end}}
           </tr>{{end}}</tbody>
+          <tfoot><tr>
+            <th scope="row">{{tr "home.bars.total" "Total"}}</th>
+            <td>{{if .Minutes}}{{decimal .TotalMinutes}}{{else}}{{number .TotalCount}}{{end}}</td>
+            {{if .Minutes}}<td>{{number .TotalSeconds}}</td>{{end}}
+          </tr></tfoot>
         </table>
-      </div>
+      </details>
     {{- end -}}
   </div>
 {{- end -}}

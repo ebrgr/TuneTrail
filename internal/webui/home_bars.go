@@ -13,12 +13,22 @@ type HomeBar struct {
 	Minutes        float32
 	Y, Height      string
 	Partial        bool
+	Level          int
+	InlineValue    bool
 }
 
 type HomeBars struct {
-	Rows    []HomeBar
-	Minutes bool
-	Empty   bool
+	Rows                     []HomeBar
+	Minutes                  bool
+	Empty                    bool
+	Strip                    bool
+	Unit                     string
+	Years                    int
+	Peak                     *HomeBar
+	Ties                     int
+	TotalCount, TotalSeconds int64
+	End                      time.Time
+	TotalMinutes             float32
 }
 
 // homeIntervals clips civil boundaries to the selected rolling interval.
@@ -46,16 +56,7 @@ func homeIntervals(tf db.Timeframe, first time.Time) ([]db.ListenInterval, []boo
 			period = db.PeriodYear
 		}
 	}
-	stepYears := 0
-	monthly := period == db.PeriodYear
-	if period == db.PeriodAllTime {
-		months := (end.Add(-time.Second).Year()-from.Year())*12 + int(end.Add(-time.Second).Month()-from.Month()) + 1
-		monthly = months <= 24
-		if !monthly {
-			years := end.Add(-time.Second).Year() - from.Year() + 1
-			stepYears = (years + 23) / 24
-		}
-	}
+	unit, stepYears := homeIntervalUnit(period, from, end)
 	var intervals []db.ListenInterval
 	var partial []bool
 	for start := from; start.Before(end); {
@@ -63,12 +64,20 @@ func homeIntervals(tf db.Timeframe, first time.Time) ([]db.ListenInterval, []boo
 		switch {
 		case period == db.PeriodDay:
 			base, next = start, start.Add(time.Hour)
-		case monthly:
+		case unit == "month" || unit == "quarter":
 			base = db.CivilDayStart(time.Date(start.Year(), start.Month(), 1, 12, 0, 0, 0, loc))
-			next = db.CivilDayStart(time.Date(start.Year(), start.Month()+1, 1, 12, 0, 0, 0, loc))
+			months := 1
+			if unit == "quarter" {
+				months = 3
+				base = db.CivilDayStart(time.Date(start.Year(), time.Month((int(start.Month())-1)/3*3+1), 1, 12, 0, 0, 0, loc))
+			}
+			next = db.CivilDayStart(time.Date(base.Year(), base.Month()+time.Month(months), 1, 12, 0, 0, 0, loc))
 		case stepYears > 0:
 			base = db.CivilDayStart(time.Date(start.Year(), 1, 1, 12, 0, 0, 0, loc))
 			next = db.CivilDayStart(time.Date(start.Year()+stepYears, 1, 1, 12, 0, 0, 0, loc))
+		case unit == "week":
+			base = db.CivilDayStart(time.Date(start.Year(), start.Month(), start.Day()-(int(start.Weekday())+6)%7, 12, 0, 0, 0, loc))
+			next = db.CivilDayStart(time.Date(base.Year(), base.Month(), base.Day()+7, 12, 0, 0, 0, loc))
 		default:
 			base = db.CivilDayStart(start)
 			next = db.CivilDayStart(time.Date(start.Year(), start.Month(), start.Day()+1, 12, 0, 0, 0, loc))
@@ -109,11 +118,74 @@ func buildHomeBars(intervals []db.ListenInterval, partial []bool, items []db.Lis
 		if peak > 0 {
 			height = 32 * float64(value) / float64(peak)
 		}
+		level := 0
+		if value > 0 {
+			// Integer thresholds preserve exact boundaries without multiplying large totals.
+			for band := int64(1); band <= 5; band++ {
+				if value <= peak/5*band+peak%5*band/5 {
+					level = 6 - int(band)
+					break
+				}
+			}
+		}
+		g.TotalCount += item.Listens
+		g.TotalSeconds += item.Seconds
 		g.Rows = append(g.Rows, HomeBar{
+			Level: level, InlineValue: value <= 999999,
 			From: intervals[i].From, To: intervals[i].To.Add(-time.Second),
 			Count: item.Listens, Seconds: item.Seconds, Minutes: float32(item.Seconds) / 60,
 			Y: fmt.Sprintf("%.3f", 32-height), Height: fmt.Sprintf("%.3f", height), Partial: partial[i],
 		})
 	}
+	if len(g.Rows) > 0 {
+		g.End = g.Rows[len(g.Rows)-1].To
+	}
+	g.TotalMinutes = float32(g.TotalSeconds) / 60
+	// Select the numeric maximum before formatting minutes; the first tie wins.
+	for i := range g.Rows {
+		row := &g.Rows[i]
+		value := row.Count
+		if minutes {
+			value = row.Seconds
+		}
+		if peak > 0 && value == peak {
+			g.Ties++
+			if g.Peak == nil {
+				g.Peak = row
+			}
+		}
+	}
 	return g
+}
+
+// homeIntervalUnit counts actual civil buckets, including both partial extremes.
+func homeIntervalUnit(period db.Period, from, end time.Time) (string, int) {
+	if period == db.PeriodDay {
+		return "hour", 0
+	}
+	if period == db.PeriodYear {
+		return "month", 0
+	}
+	if period != db.PeriodAllTime {
+		return "day", 0
+	}
+	last := end.Add(-time.Second)
+	civil := func(t time.Time) time.Time { return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC) }
+	days := int(civil(last).Sub(civil(from)).Hours()/24) + 1
+	if days <= 31 {
+		return "day", 0
+	}
+	monday := civil(from).AddDate(0, 0, -(int(from.Weekday())+6)%7)
+	if int(civil(last).Sub(monday).Hours()/24)/7+1 <= 24 {
+		return "week", 0
+	}
+	months := (last.Year()-from.Year())*12 + int(last.Month()-from.Month()) + 1
+	if months <= 24 {
+		return "month", 0
+	}
+	quarters := (last.Year()-from.Year())*4 + (int(last.Month())-1)/3 - (int(from.Month())-1)/3 + 1
+	if quarters <= 24 {
+		return "quarter", 0
+	}
+	return "year", (last.Year() - from.Year() + 24) / 24
 }

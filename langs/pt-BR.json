@@ -1198,5 +1198,18 @@
   "fingerprint.discovery_help": "Artistas vinculados novos ÷ artistas vinculados distintos. Primeira reprodução em todo o histórico deste perfil; reproduções anteriores sem data impedem descoberta.",
   "fingerprint.repetition_help": "Reproduções além da primeira de cada gravação ÷ reproduções neste período.",
   "fingerprint.variation_help": "Chance de duas escolhas independentes deste período serem gravações diferentes: 1 − soma dos quadrados das proporções por gravação.",
-  "fingerprint.concentration_help": "Maior contagem de créditos de um artista ÷ todos os créditos vinculados. Cada colaborador distinto conta uma vez por reprodução."
+  "fingerprint.concentration_help": "Maior contagem de créditos de um artista ÷ todos os créditos vinculados. Cada colaborador distinto conta uma vez por reprodução.",
+  "home.bars.years": "{{.N}} anos por intervalo",
+  "home.bars.peak": "Intervalo com maior total",
+  "home.bars.ties": "{{.N}} intervalos empatados; primeiro exibido",
+  "home.bars.no_time": "Nenhum tempo de escuta registrado neste intervalo.",
+  "home.bars.legend": "Cor mais forte = maior total deste gráfico. Larguras iguais representam intervalos, inclusive parciais; zero é neutro.",
+  "home.bars.values": "Ver valores",
+  "home.bars.total": "Total",
+  "home.bars.unit.hour": "Hora",
+  "home.bars.unit.day": "Dia",
+  "home.bars.unit.week": "Semana",
+  "home.bars.unit.month": "Mês",
+  "home.bars.unit.quarter": "Trimestre",
+  "home.bars.unit.year": "Ano"
 }

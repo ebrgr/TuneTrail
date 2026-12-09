@@ -191,8 +191,8 @@
                     <span class="home-kpi-change home-kpi-change-less">↓ {{tr1 "home.change.less" "{{.N}}% Less" "N" .Change}}</span>
                   {{end}}
                 </div>
-                {{- /* ISSUE-167: charts remain inside their existing cards and section order. */ -}}
-                {{- with .Bars}}{{template "partial/home-bars" .}}{{end -}}
+                {{- /* Rolling-period charts stay inside their KPI cards. */ -}}
+                {{- with .Bars}}{{if not .Strip}}{{template "partial/home-bars" .}}{{end}}{{end -}}
                 {{if .Compare}}
                   <p class="home-kpi-previous">
                     {{tr "home.vs" "vs."}} {{if eq .Key "average"}}{{decimal .PreviousAverage}}{{else}}{{number .Previous}}{{end}}
@@ -203,6 +203,13 @@
             {{end}}
           {{end}}
         </div>
+        {{/* Both all-time measures share the full-width grid, plays first. */}}
+        {{if not (index .Errors "kpis")}}{{if .KPIs}}{{with (index .KPIs 1).Bars}}{{if .Strip}}
+          <div class="card home-time-strips">
+            {{template "partial/home-bars" .}}
+            {{template "partial/home-bars" (index $.KPIs 0).Bars}}
+          </div>
+        {{end}}{{end}}{{end}}{{end}}
       </section>
       <div class="overview">
         <section class="activity">
