@@ -87,6 +87,9 @@ type LivePage struct {
 	MetadataRanking                            *MetadataRanking
 	Hours                                      *HourGraph
 	Fingerprint                                *ListeningFingerprint
+
+	// PlayingToken identifies the shown playback state for live updates (ISSUE-084).
+	PlayingToken string
 }
 
 // ManageListening controls listen actions independently of catalog management.

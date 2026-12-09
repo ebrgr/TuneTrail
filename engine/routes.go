@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"context"
 	"fmt"
 	"github.com/ebrgr/TuneTrail/internal/admin"
 	"github.com/ebrgr/TuneTrail/internal/adminui"
@@ -29,6 +30,7 @@ func bindRoutes(
 	ready *atomic.Bool,
 	db dbstore.DB,
 	mbz mbz.MusicBrainzCaller,
+	streams ...context.Context, // ISSUE-084: ends live streams on shutdown.
 ) {
 	if !(len(cfg.AllowedOrigins()) == 0) && !(cfg.AllowedOrigins()[0] == "") {
 		r.Use(cors.Handler(cors.Options{
@@ -197,7 +199,7 @@ func bindRoutes(
 		if err != nil {
 			panic(fmt.Errorf("initialize Go administration: %w", err))
 		}
-		pages, err = webui.NewHandler(db, webui.Options{EnrichmentEnabled: settingsStore.ActiveEnrichmentEnabled, Languages: catalog, DefaultTheme: cfg.DefaultTheme(), ForcedTimezone: cfg.ForceTZ() != nil, Sessions: db})
+		pages, err = webui.NewHandler(db, webui.Options{EnrichmentEnabled: settingsStore.ActiveEnrichmentEnabled, Languages: catalog, DefaultTheme: cfg.DefaultTheme(), ForcedTimezone: cfg.ForceTZ() != nil, Sessions: db, StreamsDone: streamsDone(streams)})
 		if err != nil {
 			panic(fmt.Errorf("initialize Go pages: %w", err))
 		}
@@ -209,6 +211,14 @@ func bindRoutes(
 	}
 
 	publicServer(r, "/public", webui.PublicAssets())
+}
+
+// streamsDone is nil, and so never fires, when no shutdown context was given.
+func streamsDone(streams []context.Context) <-chan struct{} {
+	if len(streams) == 0 {
+		return nil
+	}
+	return streams[0].Done()
 }
 
 // goPageServer uses the shared task allowlist for GET and HEAD documents; POST contracts remain separate.

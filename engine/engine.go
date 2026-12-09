@@ -237,12 +237,16 @@ func Run(
 	mux.Use(middleware.Logger(l))
 	mux.Use(chimiddleware.Recoverer)
 	mux.Use(chimiddleware.RealIP)
-	bindRoutes(mux, &ready, store, mbzC)
+	// Shutdown does not cancel active requests, so live streams get their own signal (ISSUE-084).
+	streamCtx, stopStreams := context.WithCancel(ctx)
+	defer stopStreams()
+	bindRoutes(mux, &ready, store, mbzC, streamCtx)
 
 	httpServer := &http.Server{
 		Addr:    cfg.ListenAddr(),
 		Handler: mux,
 	}
+	httpServer.RegisterOnShutdown(stopStreams)
 
 	// Lift startup-dependent relay pauses before any submission handler can observe the database.
 	relayStore, ok := store.(interface {

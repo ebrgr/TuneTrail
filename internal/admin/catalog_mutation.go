@@ -42,20 +42,23 @@ func ApplyCatalogMutation(ctx context.Context, s CatalogMutationStore, user *mod
 		affected[plan.To] = true
 	}
 	// Snapshot cache entries before commit; a later update must not be deleted.
-	versions := map[string]uint64{}
+	versions := map[int32]uint64{}
 	for _, p := range profiles {
 		key := fmt.Sprintf("now-playing:%d", p.ID)
 		if v, version, ok := memkv.Store.GetVersioned(key); ok {
 			if entry, ok := v.(listening.NowPlayingEntry); ok && affected[entry.TrackID] {
-				versions[key] = version
+				versions[p.ID] = version
 			}
 		}
 	}
 	if err = s.ApplyCatalogMutation(ctx, plan); err != nil {
 		return err
 	}
-	for key, version := range versions {
-		memkv.Store.DeleteVersion(key, version)
+	// Live streams learn about a removed entry (ISSUE-084).
+	for id, version := range versions {
+		if memkv.Store.DeleteVersion(fmt.Sprintf("now-playing:%d", id), version) {
+			listening.Notify(id)
+		}
 	}
 	// Orphan image cleanup is deferred to the global collector; committed changes are never reported as rolled back.
 	return nil

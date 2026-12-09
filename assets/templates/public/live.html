@@ -153,11 +153,10 @@
   </nav>
 {{end}}
 
-{{define "page/home"}}
-  <main class="home">
-    <div class="home-inner">
-      {{if .Playing}}
-        <section class="card home-playing" aria-label="{{tr "ui.now_playing" "Now Playing"}}">
+{{/* ISSUE-084: always present so the live script has a place to fill. */}}
+{{define "partial/now-playing-card"}}
+  <section class="card home-playing" data-now-playing="{{.PlayingToken}}" aria-label="{{tr "ui.now_playing" "Now Playing"}}"{{if not .Playing}} hidden{{end}}>
+    {{if .Playing}}
           <span class="now-dot"></span>
           <div><h2>{{tr "ui.now_playing" "Now Playing"}}</h2>
             <div class="media small">
@@ -168,8 +167,29 @@
               </div>
             </div>
           </div>
-        </section>
-      {{end}}
+    {{end}}
+  </section>
+{{end}}
+
+{{define "partial/now-playing-row"}}
+  <tbody data-now-playing="{{.PlayingToken}}"{{if not .Playing}} hidden{{end}}>
+    {{if .Playing}}
+      <tr>
+        <td><img src="{{.Playing.Image.Small}}" width="32" height="32" alt="" data-cover></td>
+        <td class="listen-description">
+          <a class="listen-title" title="{{.Playing.Title}}" href="{{.Playing.URL}}">{{.Playing.Title}}</a>
+          {{template "partial/artists" .Playing}}
+        </td>
+        <td class="listen-time"><span class="now-dot"></span>{{tr "ui.now_playing" "Now Playing"}}</td>
+      </tr>
+    {{end}}
+  </tbody>
+{{end}}
+
+{{define "page/home"}}
+  <main class="home">
+    <div class="home-inner">
+      {{template "partial/now-playing-card" .}}
       {{template "partial/periods" .}}
       <section class="home-kpis" aria-labelledby="home-quick-facts">
         {{/* ISSUE-260: the heading follows the page language. */}}
@@ -418,17 +438,10 @@
           <th class="sr-only" scope="col">{{tr "ui.when" "When"}}</th>
         </tr>
       </thead>
+      {{if and .PlayingToken (ne .Section "home")}}
+        {{template "partial/now-playing-row" .}}
+      {{end}}
       <tbody>
-        {{if and .Playing (ne .Section "home")}}
-          <tr>
-            <td><img src="{{.Playing.Image.Small}}" width="32" height="32" alt="" data-cover></td>
-            <td class="listen-description">
-              <a class="listen-title" title="{{.Playing.Title}}" href="{{.Playing.URL}}">{{.Playing.Title}}</a>
-              {{template "partial/artists" .Playing}}
-            </td>
-            <td class="listen-time"><span class="now-dot"></span>{{tr "ui.now_playing" "Now Playing"}}</td>
-          </tr>
-        {{end}}
         {{range .Listens}}
           <tr data-track-id="{{.Item.ID}}" data-unix="{{.Unix}}">
             <td><a href="{{.Item.URL}}"><img src="{{.Item.Image.Small}}" width="32" height="32" alt="{{.Item.Title}}" data-cover></a></td>
@@ -454,6 +467,10 @@
       </tbody>
     </table>
   {{else}}
+    {{/* ISSUE-084: an empty history still needs a place for the live row. */}}
+    {{if and .PlayingToken (ne .Section "home")}}
+      <table class="listens">{{template "partial/now-playing-row" .}}</table>
+    {{end}}
     <p>{{tr "ui.nothing_to_show_on_this_page" "Nothing to show on this page."}}</p>
   {{end}}
 {{end}}

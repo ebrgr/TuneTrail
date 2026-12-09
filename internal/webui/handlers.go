@@ -38,6 +38,10 @@ type Options struct {
 	ForcedTimezone bool
 	DefaultTheme   string
 	Now            func() time.Time
+	// StreamsDone ends live streams when the server shuts down (ISSUE-084).
+	StreamsDone <-chan struct{}
+	// Heartbeat and StreamLifetime default to 25s and 5 minutes.
+	Heartbeat, StreamLifetime time.Duration
 }
 type Pages struct {
 	store     ReadStore
@@ -89,6 +93,15 @@ func (h *Pages) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		// Authorize before dispatching any document or fragment read.
 		if admin.AuthorizeAction(p.identity.User, admin.ReadListening, profile) != nil {
 			h.fail(w, r, p, http.StatusNotFound)
+			return
+		}
+		// The live stream and its fragment follow the document's read policy (ISSUE-084).
+		if len(parts) == 2 && parts[1] == "events" {
+			h.serveEvents(w, r, profile.ID)
+			return
+		}
+		if r.URL.Query().Get("partial") == "playing" && adminweb.FragmentRequested(r) {
+			h.servePlayingFragment(w, r.WithContext(db.WithProfile(r.Context(), profile.ID)), p, profile, parts)
 			return
 		}
 		visited = profile

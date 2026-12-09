@@ -36,7 +36,10 @@ func ReadNowPlaying(ctx context.Context, s db.TrackStore) (NowPlaying, error) {
 	}
 	track, err := s.GetTrack(ctx, db.GetTrackOpts{ID: entry.TrackID, AllowUnplayed: true})
 	if errors.Is(err, db.ErrNotFound) {
-		memkv.Store.DeleteVersion(key, version)
+		// Only a real removal wakes live streams (ISSUE-084).
+		if memkv.Store.DeleteVersion(key, version) {
+			Notify(db.ProfileID(ctx))
+		}
 		return NowPlaying{}, nil
 	}
 	if err != nil {

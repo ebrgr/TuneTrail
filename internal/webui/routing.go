@@ -32,7 +32,7 @@ func IsPage(path string) bool {
 	}
 	suffix := strings.Join(parts[1:], "/")
 	switch suffix {
-	case "listens", "search", "rewind", "chart/top/artists", "chart/top/albums", "chart/top/tracks", "chart/top/genres", "chart/top/decades", "chart/top/countries":
+	case "events", "listens", "search", "rewind", "chart/top/artists", "chart/top/albums", "chart/top/tracks", "chart/top/genres", "chart/top/decades", "chart/top/countries":
 		return true
 	}
 	// Route known media shapes before validating the ID in the handler.

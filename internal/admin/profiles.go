@@ -12,6 +12,7 @@ import (
 
 	"github.com/ebrgr/TuneTrail/imagecache"
 	"github.com/ebrgr/TuneTrail/internal/db"
+	"github.com/ebrgr/TuneTrail/internal/listening"
 	"github.com/ebrgr/TuneTrail/internal/memkv"
 	"github.com/ebrgr/TuneTrail/internal/models"
 	"github.com/ebrgr/TuneTrail/internal/utils"
@@ -152,6 +153,8 @@ func UpdateProfile(ctx context.Context, store db.ProfileStore, user *models.User
 	if err := store.UpdateListeningProfile(ctx, id, strings.TrimSpace(name), slug, requireLogin); err != nil {
 		return nil, err
 	}
+	// A visibility change reaches open live streams at once (ISSUE-084).
+	listening.Notify(id)
 	return store.GetListeningProfileByID(ctx, id)
 }
 
@@ -324,6 +327,8 @@ func DeleteProfile(ctx context.Context, store interface {
 		return err
 	}
 	memkv.Store.Delete(fmt.Sprintf("now-playing:%d", id))
+	// Open streams re-check the profile and close (ISSUE-084).
+	listening.Notify(id)
 	if p.AvatarImageID != nil {
 		uid, e := uuid.Parse(*p.AvatarImageID)
 		if e == nil {

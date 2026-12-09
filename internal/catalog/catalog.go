@@ -118,6 +118,8 @@ func setNowPlaying(profile int32, track *models.Track, requestedAt, receivedAt t
 		}
 		return listening.NowPlayingEntry{TrackID: track.ID, StartedAt: startedAt}, startedAt.Add(duration)
 	})
+	// Signal live streams outside the store lock (ISSUE-084).
+	listening.Notify(profile)
 }
 
 // resolveListenAssociation resolves shared catalog identity under the caller's

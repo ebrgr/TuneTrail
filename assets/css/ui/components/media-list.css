@@ -155,7 +155,8 @@
   padding: 12px 0;
   border-bottom: 1px solid var(--color-bg-tertiary)
 }
-.listens tr:last-child td {
+/* ISSUE-084: the live row has its own tbody and keeps its divider. */
+.listens tbody:not([data-now-playing]) tr:last-child td {
   border-bottom: 0
 }
 

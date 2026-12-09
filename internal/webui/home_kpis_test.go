@@ -114,7 +114,8 @@ func TestHomeNowPlayingAppearsBeforePeriodSummary(t *testing.T) {
 	if playing < 0 || summary < playing || strings.Count(body, `class="now-dot"`) != 1 {
 		t.Fatal("playing must appear once above the summary")
 	}
-	if strings.Contains(pageRequest(h, "/empty").Body.String(), `class="card home-playing"`) {
+	// ISSUE-084: the idle card stays in the document, hidden and empty, for live updates.
+	if empty := pageRequest(h, "/empty").Body.String(); !strings.Contains(empty, `data-now-playing="none"`) || strings.Contains(empty, `class="now-dot"`) {
 		t.Fatal("playing leaked to empty profile")
 	}
 }

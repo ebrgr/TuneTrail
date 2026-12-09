@@ -99,3 +99,51 @@
   // revalidate it like a restore so a stale badge or controls never survive a logout.
   activate(performance.getEntriesByType('navigation')[0]?.type === 'back_forward');
 })();
+
+/* Live "now playing" (ISSUE-084). The stream only announces a new state; the element
+   is then fetched from this same page. It stays closed while the tab is hidden, and
+   without this script the page simply shows the state it was loaded with. */
+(() => {
+  const current = () => document.querySelector('[data-now-playing]');
+  const slug = document.body.dataset.profileSlug;
+  if (!current() || !slug || !window.EventSource) return;
+  let source = null;
+  let request = null;
+
+  async function update(token) {
+    request?.abort();
+    if (current().dataset.nowPlaying === token) return;
+    const controller = request = new AbortController();
+    const url = new URL(location.href);
+    url.searchParams.set('partial', 'playing');
+    try {
+      const response = await fetch(url, {signal: controller.signal, cache: 'no-store',
+        credentials: 'same-origin', redirect: 'error', headers: {'X-TuneTrail-Partial': '1'}});
+      if (!response.ok) return;
+      const template = document.createElement('template');
+      template.innerHTML = (await response.text()).trim();
+      const next = template.content.firstElementChild;
+      if (next?.matches('[data-now-playing]') && !controller.signal.aborted) current().replaceWith(next);
+    } catch {
+      // The next reconnection announces the state again.
+    }
+  }
+
+  function close() {
+    source?.close();
+    source = null;
+    request?.abort();
+  }
+  function open() {
+    if (document.hidden) {close();return;}
+    // A refused stream (for example after a sign-out) stays closed until the tab returns.
+    if (source && source.readyState !== EventSource.CLOSED) return;
+    source = new EventSource(`/${encodeURIComponent(slug)}/events`);
+    source.addEventListener('now-playing', event => update(event.data));
+  }
+
+  document.addEventListener('visibilitychange', open);
+  addEventListener('pagehide', close);
+  addEventListener('pageshow', event => { if (event.persisted) open(); });
+  open();
+})();
