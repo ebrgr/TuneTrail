@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.0.170] - 2026-12-09
+
 ### Changed
 
 - An invalid `TUNETRAIL_ARTIST_SEPARATORS_REGEX` no longer stops the server from starting: empty or invalid patterns, and patterns that match empty text, are ignored with a startup warning, and the default separator applies if none remain (ISSUE-295).
