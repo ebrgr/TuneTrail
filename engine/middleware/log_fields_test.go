@@ -80,7 +80,10 @@ func TestRequestLinesCarryMinimumFields(t *testing.T) {
 // request keeps the request logger, so its lines carry the request_id.
 func TestRequestLoggerReachesBackgroundWork(t *testing.T) {
 	var out bytes.Buffer
-	base := logger.New(&out, zerolog.DebugLevel)
+	// The background goroutine and the access-line defer of the request both
+	// write to out concurrently, so the writer must be synchronized (ISSUE-296).
+	// Production writes to os.Stdout, which is safe, so this is test-only.
+	base := logger.New(zerolog.SyncWriter(&out), zerolog.DebugLevel)
 	done := make(chan struct{})
 	mux := http.NewServeMux()
 	mux.HandleFunc("/x", func(w http.ResponseWriter, r *http.Request) {
