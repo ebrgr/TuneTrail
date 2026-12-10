@@ -19,7 +19,7 @@
       <script src="/web-assets/theme.js?v=d2e8f104a00769aef3b1392f645eebba05e480f08b12f6624e902680d0fc3c40"></script>
       <link rel="stylesheet" href="/web-assets/ui.css?v=eb190225759b565e57c7075b0e838100fb2841823176cef68d35948f0e4d7f17">
       <script defer src="/web-assets/theme-picker.js?v=367a52f916f122851f2fae80ff56f2c4144edd69eb62d8277e72ce7cf1d0e4c2"></script>
-      <link rel="stylesheet" href="/web-assets/admin.css?v=5e3efd0e898c3693dca58f2ce58fc389f7d2a79fbbaa4ea620b014e0dee11c12">
+      <link rel="stylesheet" href="/web-assets/admin.css?v=4e41a6d89e451ac45b099fb0621debe3928bf48fab770c25f49f618980552151">
       
       <link rel="stylesheet" href="/web-assets/media-dialog.css?v=65116a51f296648b7fa36e28b68972ddc72ffa82d643ebfe680a804e2caca669">
       <script defer src="/web-assets/admin.js?v=6e661b5ae7cad5e4ab5b0d67082849438a43c53d06acf1e19fa8263be609c4d6"></script>
@@ -754,7 +754,8 @@
           <a class="admin-button" href="/account/reconciliation?confirm=1">Importar todos</a>
         </nav>
         <p>As escutas já gravadas estão fora da lista. As escolhas de não importar ficam lembradas até restaurar; elas nunca apagam escutas no ListenBrainz.</p>
-        <form method="get" action="/account/reconciliation" class="account-form">
+        
+        <form method="get" action="/account/reconciliation" class="account-form reconciliation-filters">
           <input type="hidden" name="mode" value="">
           <label>Origem declarada<select name="origin">
             <option value="">Todas as origens</option>
@@ -790,7 +791,7 @@
     <strong>Fictional listen 0187</strong>
     <span>Fictional reconciliation artist · </span>
     </div>
-                <span>Spotify</span>
+                <span>Spotify · via listenbrainz</span>
                 <time datetime="2024-05-31T23:32:00Z">2024-05-31 23:32:00 UTC</time>
                 
           <button name="exclude" value="fixture-listen-0187" class="account-secondary">Não importar</button>
@@ -806,7 +807,7 @@
     <strong>Fictional listen 0188</strong>
     <span>Fictional reconciliation artist · </span>
     </div>
-                <span>Spotify</span>
+                <span>Spotify · via listenbrainz</span>
                 <time datetime="2024-05-31T23:28:00Z">2024-05-31 23:28:00 UTC</time>
                 
           <button name="exclude" value="fixture-listen-0188" class="account-secondary">Não importar</button>
@@ -822,7 +823,7 @@
     <strong>Fictional listen 0189</strong>
     <span>Fictional reconciliation artist · </span>
     </div>
-                <span>Spotify</span>
+                <span>Spotify · via Pano Scrobbler</span>
                 <time datetime="2024-05-31T23:24:00Z">2024-05-31 23:24:00 UTC</time>
                 
           <button name="exclude" value="fixture-listen-0189" class="account-secondary">Não importar</button>
@@ -838,7 +839,7 @@
     <strong>Fictional listen 0190</strong>
     <span>Fictional reconciliation artist · </span>
     </div>
-                <span>Spotify</span>
+                <span>Spotify · via listenbrainz</span>
                 <time datetime="2024-05-31T23:20:00Z">2024-05-31 23:20:00 UTC</time>
                 
           <button name="exclude" value="fixture-listen-0190" class="account-secondary">Não importar</button>
@@ -854,7 +855,7 @@
     <strong>Fictional listen 0191</strong>
     <span>Fictional reconciliation artist · </span>
     </div>
-                <span>Spotify</span>
+                <span>Spotify · via listenbrainz</span>
                 <time datetime="2024-05-31T23:16:00Z">2024-05-31 23:16:00 UTC</time>
                 
           <button name="exclude" value="fixture-listen-0191" class="account-secondary">Não importar</button>
@@ -870,7 +871,7 @@
     <strong>Fictional listen 0192</strong>
     <span>Fictional reconciliation artist · </span>
     </div>
-                <span>Spotify</span>
+                <span>Spotify · via Pano Scrobbler</span>
                 <time datetime="2024-05-31T23:12:00Z">2024-05-31 23:12:00 UTC</time>
                 
           <button name="exclude" value="fixture-listen-0192" class="account-secondary">Não importar</button>
@@ -886,7 +887,7 @@
     <strong>Fictional listen 0193</strong>
     <span>Fictional reconciliation artist · </span>
     </div>
-                <span>Spotify</span>
+                <span>Spotify · via listenbrainz</span>
                 <time datetime="2024-05-31T23:08:00Z">2024-05-31 23:08:00 UTC</time>
                 
           <button name="exclude" value="fixture-listen-0193" class="account-secondary">Não importar</button>
@@ -902,7 +903,7 @@
     <strong>Fictional listen 0194</strong>
     <span>Fictional reconciliation artist · </span>
     </div>
-                <span>Spotify</span>
+                <span>Spotify · via listenbrainz</span>
                 <time datetime="2024-05-31T23:04:00Z">2024-05-31 23:04:00 UTC</time>
                 
           <button name="exclude" value="fixture-listen-0194" class="account-secondary">Não importar</button>
@@ -918,7 +919,7 @@
     <strong>Fictional listen 0195</strong>
     <span>Fictional reconciliation artist · </span>
     </div>
-                <span>Spotify</span>
+                <span>Spotify · via Pano Scrobbler</span>
                 <time datetime="2024-05-31T23:00:00Z">2024-05-31 23:00:00 UTC</time>
                 
           <button name="exclude" value="fixture-listen-0195" class="account-secondary">Não importar</button>
@@ -934,7 +935,7 @@
     <strong>Fictional listen 0196</strong>
     <span>Fictional reconciliation artist · </span>
     </div>
-                <span>Spotify</span>
+                <span>Spotify · via listenbrainz</span>
                 <time datetime="2024-05-31T22:56:00Z">2024-05-31 22:56:00 UTC</time>
                 
           <button name="exclude" value="fixture-listen-0196" class="account-secondary">Não importar</button>
@@ -950,7 +951,7 @@
     <strong>Fictional listen 0197</strong>
     <span>Fictional reconciliation artist · </span>
     </div>
-                <span>Spotify</span>
+                <span>Spotify · via listenbrainz</span>
                 <time datetime="2024-05-31T22:52:00Z">2024-05-31 22:52:00 UTC</time>
                 
           <button name="exclude" value="fixture-listen-0197" class="account-secondary">Não importar</button>
@@ -966,7 +967,7 @@
     <strong>Fictional listen 0198</strong>
     <span>Fictional reconciliation artist · </span>
     </div>
-                <span>Spotify</span>
+                <span>Spotify · via Pano Scrobbler</span>
                 <time datetime="2024-05-31T22:48:00Z">2024-05-31 22:48:00 UTC</time>
                 
           <button name="exclude" value="fixture-listen-0198" class="account-secondary">Não importar</button>
@@ -982,7 +983,7 @@
     <strong>Fictional listen 0199</strong>
     <span>Fictional reconciliation artist · </span>
     </div>
-                <span>Spotify</span>
+                <span>Spotify · via listenbrainz</span>
                 <time datetime="2024-05-31T22:44:00Z">2024-05-31 22:44:00 UTC</time>
                 
           <button name="exclude" value="fixture-listen-0199" class="account-secondary">Não importar</button>
@@ -998,7 +999,7 @@
     <strong>Fictional listen 0200</strong>
     <span>Fictional reconciliation artist · </span>
     </div>
-                <span>Spotify</span>
+                <span>Spotify · via listenbrainz</span>
                 <time datetime="2024-05-31T22:40:00Z">2024-05-31 22:40:00 UTC</time>
                 
           <button name="exclude" value="fixture-listen-0200" class="account-secondary">Não importar</button>
@@ -1014,7 +1015,7 @@
     <strong>Fictional listen 0201</strong>
     <span>Fictional reconciliation artist · </span>
     </div>
-                <span>Spotify</span>
+                <span>Spotify · via Pano Scrobbler</span>
                 <time datetime="2024-05-31T22:36:00Z">2024-05-31 22:36:00 UTC</time>
                 
           <button name="exclude" value="fixture-listen-0201" class="account-secondary">Não importar</button>
@@ -1030,7 +1031,7 @@
     <strong>Fictional listen 0202</strong>
     <span>Fictional reconciliation artist · </span>
     </div>
-                <span>Spotify</span>
+                <span>Spotify · via listenbrainz</span>
                 <time datetime="2024-05-31T22:32:00Z">2024-05-31 22:32:00 UTC</time>
                 
           <button name="exclude" value="fixture-listen-0202" class="account-secondary">Não importar</button>
@@ -1046,7 +1047,7 @@
     <strong>Fictional listen 0203</strong>
     <span>Fictional reconciliation artist · </span>
     </div>
-                <span>Spotify</span>
+                <span>Spotify · via listenbrainz</span>
                 <time datetime="2024-05-31T22:28:00Z">2024-05-31 22:28:00 UTC</time>
                 
           <button name="exclude" value="fixture-listen-0203" class="account-secondary">Não importar</button>
@@ -1062,7 +1063,7 @@
     <strong>Fictional listen 0204</strong>
     <span>Fictional reconciliation artist · </span>
     </div>
-                <span>Spotify</span>
+                <span>Spotify · via Pano Scrobbler</span>
                 <time datetime="2024-05-31T22:24:00Z">2024-05-31 22:24:00 UTC</time>
                 
           <button name="exclude" value="fixture-listen-0204" class="account-secondary">Não importar</button>
@@ -1078,7 +1079,7 @@
     <strong>Fictional listen 0205</strong>
     <span>Fictional reconciliation artist · </span>
     </div>
-                <span>Spotify</span>
+                <span>Spotify · via listenbrainz</span>
                 <time datetime="2024-05-31T22:20:00Z">2024-05-31 22:20:00 UTC</time>
                 
           <button name="exclude" value="fixture-listen-0205" class="account-secondary">Não importar</button>
@@ -1094,7 +1095,7 @@
     <strong>Fictional listen 0206</strong>
     <span>Fictional reconciliation artist · </span>
     </div>
-                <span>Spotify</span>
+                <span>Spotify · via listenbrainz</span>
                 <time datetime="2024-05-31T22:16:00Z">2024-05-31 22:16:00 UTC</time>
                 
           <button name="exclude" value="fixture-listen-0206" class="account-secondary">Não importar</button>
@@ -1110,7 +1111,7 @@
     <strong>Fictional listen 0207</strong>
     <span>Fictional reconciliation artist · </span>
     </div>
-                <span>Spotify</span>
+                <span>Spotify · via Pano Scrobbler</span>
                 <time datetime="2024-05-31T22:12:00Z">2024-05-31 22:12:00 UTC</time>
                 
           <button name="exclude" value="fixture-listen-0207" class="account-secondary">Não importar</button>
@@ -1126,7 +1127,7 @@
     <strong>Fictional listen 0208</strong>
     <span>Fictional reconciliation artist · </span>
     </div>
-                <span>Spotify</span>
+                <span>Spotify · via listenbrainz</span>
                 <time datetime="2024-05-31T22:08:00Z">2024-05-31 22:08:00 UTC</time>
                 
           <button name="exclude" value="fixture-listen-0208" class="account-secondary">Não importar</button>
@@ -1142,7 +1143,7 @@
     <strong>Fictional listen 0209</strong>
     <span>Fictional reconciliation artist · </span>
     </div>
-                <span>Spotify</span>
+                <span>Spotify · via listenbrainz</span>
                 <time datetime="2024-05-31T22:04:00Z">2024-05-31 22:04:00 UTC</time>
                 
           <button name="exclude" value="fixture-listen-0209" class="account-secondary">Não importar</button>
@@ -1158,7 +1159,7 @@
     <strong>Fictional listen 0210</strong>
     <span>Fictional reconciliation artist · </span>
     </div>
-                <span>Spotify</span>
+                <span>Spotify · via Pano Scrobbler</span>
                 <time datetime="2024-05-31T22:00:00Z">2024-05-31 22:00:00 UTC</time>
                 
           <button name="exclude" value="fixture-listen-0210" class="account-secondary">Não importar</button>
@@ -1174,7 +1175,7 @@
     <strong>Fictional listen 0211</strong>
     <span>Fictional reconciliation artist · </span>
     </div>
-                <span>Spotify</span>
+                <span>Spotify · via listenbrainz</span>
                 <time datetime="2024-05-31T21:56:00Z">2024-05-31 21:56:00 UTC</time>
                 
           <button name="exclude" value="fixture-listen-0211" class="account-secondary">Não importar</button>
@@ -1190,7 +1191,7 @@
     <strong>Fictional listen 0212</strong>
     <span>Fictional reconciliation artist · </span>
     </div>
-                <span>Spotify</span>
+                <span>Spotify · via listenbrainz</span>
                 <time datetime="2024-05-31T21:52:00Z">2024-05-31 21:52:00 UTC</time>
                 
           <button name="exclude" value="fixture-listen-0212" class="account-secondary">Não importar</button>
@@ -1206,7 +1207,7 @@
     <strong>Fictional listen 0213</strong>
     <span>Fictional reconciliation artist · </span>
     </div>
-                <span>Spotify</span>
+                <span>Spotify · via Pano Scrobbler</span>
                 <time datetime="2024-05-31T21:48:00Z">2024-05-31 21:48:00 UTC</time>
                 
           <button name="exclude" value="fixture-listen-0213" class="account-secondary">Não importar</button>
@@ -1222,7 +1223,7 @@
     <strong>Fictional listen 0214</strong>
     <span>Fictional reconciliation artist · </span>
     </div>
-                <span>Spotify</span>
+                <span>Spotify · via listenbrainz</span>
                 <time datetime="2024-05-31T21:44:00Z">2024-05-31 21:44:00 UTC</time>
                 
           <button name="exclude" value="fixture-listen-0214" class="account-secondary">Não importar</button>
@@ -1238,7 +1239,7 @@
     <strong>Fictional listen 0215</strong>
     <span>Fictional reconciliation artist · </span>
     </div>
-                <span>Spotify</span>
+                <span>Spotify · via listenbrainz</span>
                 <time datetime="2024-05-31T21:40:00Z">2024-05-31 21:40:00 UTC</time>
                 
           <button name="exclude" value="fixture-listen-0215" class="account-secondary">Não importar</button>
@@ -1254,7 +1255,7 @@
     <strong>Fictional listen 0216</strong>
     <span>Fictional reconciliation artist · </span>
     </div>
-                <span>Spotify</span>
+                <span>Spotify · via Pano Scrobbler</span>
                 <time datetime="2024-05-31T21:36:00Z">2024-05-31 21:36:00 UTC</time>
                 
           <button name="exclude" value="fixture-listen-0216" class="account-secondary">Não importar</button>
@@ -1270,7 +1271,7 @@
     <strong>Fictional listen 0217</strong>
     <span>Fictional reconciliation artist · </span>
     </div>
-                <span>Spotify</span>
+                <span>Spotify · via listenbrainz</span>
                 <time datetime="2024-05-31T21:32:00Z">2024-05-31 21:32:00 UTC</time>
                 
           <button name="exclude" value="fixture-listen-0217" class="account-secondary">Não importar</button>
@@ -1286,7 +1287,7 @@
     <strong>Fictional listen 0218</strong>
     <span>Fictional reconciliation artist · </span>
     </div>
-                <span>Spotify</span>
+                <span>Spotify · via listenbrainz</span>
                 <time datetime="2024-05-31T21:28:00Z">2024-05-31 21:28:00 UTC</time>
                 
           <button name="exclude" value="fixture-listen-0218" class="account-secondary">Não importar</button>
@@ -1302,7 +1303,7 @@
     <strong>Fictional listen 0219</strong>
     <span>Fictional reconciliation artist · </span>
     </div>
-                <span>Spotify</span>
+                <span>Spotify · via Pano Scrobbler</span>
                 <time datetime="2024-05-31T21:24:00Z">2024-05-31 21:24:00 UTC</time>
                 
           <button name="exclude" value="fixture-listen-0219" class="account-secondary">Não importar</button>
@@ -1318,7 +1319,7 @@
     <strong>Fictional listen 0220</strong>
     <span>Fictional reconciliation artist · </span>
     </div>
-                <span>Spotify</span>
+                <span>Spotify · via listenbrainz</span>
                 <time datetime="2024-05-31T21:20:00Z">2024-05-31 21:20:00 UTC</time>
                 
           <button name="exclude" value="fixture-listen-0220" class="account-secondary">Não importar</button>
@@ -1334,7 +1335,7 @@
     <strong>Fictional listen 0221</strong>
     <span>Fictional reconciliation artist · </span>
     </div>
-                <span>Spotify</span>
+                <span>Spotify · via listenbrainz</span>
                 <time datetime="2024-05-31T21:16:00Z">2024-05-31 21:16:00 UTC</time>
                 
           <button name="exclude" value="fixture-listen-0221" class="account-secondary">Não importar</button>
@@ -1350,7 +1351,7 @@
     <strong>Fictional listen 0222</strong>
     <span>Fictional reconciliation artist · </span>
     </div>
-                <span>Spotify</span>
+                <span>Spotify · via Pano Scrobbler</span>
                 <time datetime="2024-05-31T21:12:00Z">2024-05-31 21:12:00 UTC</time>
                 
           <button name="exclude" value="fixture-listen-0222" class="account-secondary">Não importar</button>
@@ -1366,7 +1367,7 @@
     <strong>Fictional listen 0223</strong>
     <span>Fictional reconciliation artist · </span>
     </div>
-                <span>Spotify</span>
+                <span>Spotify · via listenbrainz</span>
                 <time datetime="2024-05-31T21:08:00Z">2024-05-31 21:08:00 UTC</time>
                 
           <button name="exclude" value="fixture-listen-0223" class="account-secondary">Não importar</button>
@@ -1382,7 +1383,7 @@
     <strong>Fictional listen 0224</strong>
     <span>Fictional reconciliation artist · </span>
     </div>
-                <span>Spotify</span>
+                <span>Spotify · via listenbrainz</span>
                 <time datetime="2024-05-31T21:04:00Z">2024-05-31 21:04:00 UTC</time>
                 
           <button name="exclude" value="fixture-listen-0224" class="account-secondary">Não importar</button>
@@ -1398,7 +1399,7 @@
     <strong>Fictional listen 0225</strong>
     <span>Fictional reconciliation artist · </span>
     </div>
-                <span>Spotify</span>
+                <span>Spotify · via Pano Scrobbler</span>
                 <time datetime="2024-05-31T21:00:00Z">2024-05-31 21:00:00 UTC</time>
                 
           <button name="exclude" value="fixture-listen-0225" class="account-secondary">Não importar</button>
@@ -1414,7 +1415,7 @@
     <strong>Fictional listen 0226</strong>
     <span>Fictional reconciliation artist · </span>
     </div>
-                <span>Spotify</span>
+                <span>Spotify · via listenbrainz</span>
                 <time datetime="2024-05-31T20:56:00Z">2024-05-31 20:56:00 UTC</time>
                 
           <button name="exclude" value="fixture-listen-0226" class="account-secondary">Não importar</button>
@@ -1430,7 +1431,7 @@
     <strong>Fictional listen 0227</strong>
     <span>Fictional reconciliation artist · </span>
     </div>
-                <span>Spotify</span>
+                <span>Spotify · via listenbrainz</span>
                 <time datetime="2024-05-31T20:52:00Z">2024-05-31 20:52:00 UTC</time>
                 
           <button name="exclude" value="fixture-listen-0227" class="account-secondary">Não importar</button>
@@ -1446,7 +1447,7 @@
     <strong>Fictional listen 0228</strong>
     <span>Fictional reconciliation artist · </span>
     </div>
-                <span>Spotify</span>
+                <span>Spotify · via Pano Scrobbler</span>
                 <time datetime="2024-05-31T20:48:00Z">2024-05-31 20:48:00 UTC</time>
                 
           <button name="exclude" value="fixture-listen-0228" class="account-secondary">Não importar</button>
@@ -1462,7 +1463,7 @@
     <strong>Fictional listen 0229</strong>
     <span>Fictional reconciliation artist · </span>
     </div>
-                <span>Spotify</span>
+                <span>Spotify · via listenbrainz</span>
                 <time datetime="2024-05-31T20:44:00Z">2024-05-31 20:44:00 UTC</time>
                 
           <button name="exclude" value="fixture-listen-0229" class="account-secondary">Não importar</button>
@@ -1478,7 +1479,7 @@
     <strong>Fictional listen 0230</strong>
     <span>Fictional reconciliation artist · </span>
     </div>
-                <span>Spotify</span>
+                <span>Spotify · via listenbrainz</span>
                 <time datetime="2024-05-31T20:40:00Z">2024-05-31 20:40:00 UTC</time>
                 
           <button name="exclude" value="fixture-listen-0230" class="account-secondary">Não importar</button>
@@ -1494,7 +1495,7 @@
     <strong>Fictional listen 0231</strong>
     <span>Fictional reconciliation artist · </span>
     </div>
-                <span>Spotify</span>
+                <span>Spotify · via Pano Scrobbler</span>
                 <time datetime="2024-05-31T20:36:00Z">2024-05-31 20:36:00 UTC</time>
                 
           <button name="exclude" value="fixture-listen-0231" class="account-secondary">Não importar</button>
@@ -1510,7 +1511,7 @@
     <strong>Fictional listen 0232</strong>
     <span>Fictional reconciliation artist · </span>
     </div>
-                <span>Spotify</span>
+                <span>Spotify · via listenbrainz</span>
                 <time datetime="2024-05-31T20:32:00Z">2024-05-31 20:32:00 UTC</time>
                 
           <button name="exclude" value="fixture-listen-0232" class="account-secondary">Não importar</button>
@@ -1526,7 +1527,7 @@
     <strong>Fictional listen 0233</strong>
     <span>Fictional reconciliation artist · </span>
     </div>
-                <span>Spotify</span>
+                <span>Spotify · via listenbrainz</span>
                 <time datetime="2024-05-31T20:28:00Z">2024-05-31 20:28:00 UTC</time>
                 
           <button name="exclude" value="fixture-listen-0233" class="account-secondary">Não importar</button>
@@ -1542,7 +1543,7 @@
     <strong>Fictional listen 0234</strong>
     <span>Fictional reconciliation artist · </span>
     </div>
-                <span>Spotify</span>
+                <span>Spotify · via Pano Scrobbler</span>
                 <time datetime="2024-05-31T20:24:00Z">2024-05-31 20:24:00 UTC</time>
                 
           <button name="exclude" value="fixture-listen-0234" class="account-secondary">Não importar</button>
@@ -1558,7 +1559,7 @@
     <strong>Fictional listen 0235</strong>
     <span>Fictional reconciliation artist · </span>
     </div>
-                <span>Spotify</span>
+                <span>Spotify · via listenbrainz</span>
                 <time datetime="2024-05-31T20:20:00Z">2024-05-31 20:20:00 UTC</time>
                 
           <button name="exclude" value="fixture-listen-0235" class="account-secondary">Não importar</button>
@@ -1574,7 +1575,7 @@
     <strong>Fictional listen 0236</strong>
     <span>Fictional reconciliation artist · </span>
     </div>
-                <span>Spotify</span>
+                <span>Spotify · via listenbrainz</span>
                 <time datetime="2024-05-31T20:16:00Z">2024-05-31 20:16:00 UTC</time>
                 
           <button name="exclude" value="fixture-listen-0236" class="account-secondary">Não importar</button>

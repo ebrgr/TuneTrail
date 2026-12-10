@@ -1324,5 +1324,14 @@
   "recon.error": "The operation could not finish. Your saved choices were kept. Try again.",
   "recon.changed": "The preview changed or expired. Review the list before importing.",
   "recon.remembered": "Remembered choices in this account:",
-  "recon.restore_all": "Restore all remembered choices"
+  "recon.restore_all": "Restore all remembered choices",
+  "recon.cancel": "Cancel this consultation",
+  "recon.cancel_help": "Cancellation is local. You can consult again; nothing is deleted from ListenBrainz.",
+  "recon.ambiguous_help": "These listens cannot be imported here. They are excluded from Import all; no override is available.",
+  "recon.export_missing": "The export no longer exists on ListenBrainz.",
+  "recon.export_limit": "The export exceeds the supported size or listen count limits.",
+  "recon.export_format": "The downloaded export is malformed or uses an unsupported format.",
+  "recon.download_failed": "The export could not be downloaded. You can consult again.",
+  "recon.export_cancelled": "Consultation cancelled locally. You can consult again.",
+  "recon.via": "via"
 }

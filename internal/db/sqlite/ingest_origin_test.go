@@ -17,11 +17,11 @@ func TestOriginDigestReplay(t *testing.T) {
 	var payload listenbrainz.LbzSubmitListenPayload
 	require.NoError(t, json.Unmarshal([]byte(`{"track_metadata":{"artist_name":"A","track_name":"T","additional_info":{"media_player":"Navidrome","submission_client":"Pano","submission_client_version":"1.2"}}}`), &payload))
 	item := ingest.Item{Snapshot: ingest.ListenBrainzSnapshot(payload.TrackMeta)}
-	for _, version := range []string{ingest.LegacyDigestVersion, ingest.DigestVersionV2, ingest.DigestVersionV3, ingest.DigestVersion} {
+	for _, version := range []string{ingest.LegacyDigestVersion, ingest.DigestVersionV2, ingest.DigestVersionV3, ingest.DigestVersionV4, ingest.DigestVersion} {
 		t.Run(version, func(t *testing.T) {
 			digest := item.DigestV3()
 			raw, _ := item.Encode()
-			if version == ingest.DigestVersion {
+			if version == ingest.DigestVersion || version == ingest.DigestVersionV4 {
 				digest = ingest.Digest(raw)
 			} else {
 				old := item

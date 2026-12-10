@@ -15,7 +15,8 @@ const (
 	LegacyDigestVersion = "sha256-json-v1"
 	DigestVersionV2     = "sha256-json-v2"
 	DigestVersionV3     = "sha256-json-v3"
-	DigestVersion       = "sha256-json-v4"
+	DigestVersionV4     = "sha256-json-v4"
+	DigestVersion       = "sha256-json-v5"
 )
 
 // These source types own temporary shadow integration identities.
@@ -36,37 +37,41 @@ type Snapshot struct {
 	IgnoredAliasLimit int            `json:"ignored_alias_limit,omitempty"`
 	NativeAliases     *NativeAliases `json:"native_aliases,omitempty"`
 
-	TrackMBID            string            `json:"track_mbid,omitempty"`
-	DiscNumber           int               `json:"disc_number,omitempty"`
-	TrackNumber          int               `json:"track_number,omitempty"`
-	MBIDSource           string            `json:"mbid_source,omitempty"`
-	MBIDDeclaredAt       string            `json:"mbid_declared_at,omitempty"`
-	CatalogTrackID       int32             `json:"catalog_track_id,omitempty"`
-	ArtistMBIDs          []string          `json:"artist_mbids,omitempty"`
-	MappedArtistMBIDs    []string          `json:"mapped_artist_mbids,omitempty"`
-	ReleaseGroupMBID     string            `json:"release_group_mbid,omitempty"`
-	ArtistNames          []string          `json:"artist_names,omitempty"`
-	Client               string            `json:"client,omitempty"`
-	MediaPlayer          string            `json:"media_player,omitempty"`
-	SubmissionClient     string            `json:"submission_client,omitempty"`
-	ClientVersion        string            `json:"client_version,omitempty"`
-	MappedRecording      string            `json:"mapped_recording_mbid,omitempty"`
-	ReleaseMBID          string            `json:"release_mbid,omitempty"`
-	MappedReleaseMBID    string            `json:"mapped_release_mbid,omitempty"`
-	Artist               string            `json:"artist"`
-	Title                string            `json:"title"`
-	Release              string            `json:"release,omitempty"`
-	Recording            string            `json:"recording_mbid,omitempty"`
-	DurationPlayed       *int64            `json:"duration_played,omitempty"`
-	DurationMS           int64             `json:"duration_ms,omitempty"`
-	TimeSemantics        string            `json:"time_semantics,omitempty"`
-	OriginalTime         string            `json:"original_time,omitempty"`
-	ArtistMbidMappings   []ArtistMapping   `json:"artist_mbid_mappings,omitempty"`
-	NativeReleaseImage   string            `json:"native_release_image,omitempty"`
-	NativeArtistImages   map[string]string `json:"native_artist_images,omitempty"`
-	NativeVariousArtists bool              `json:"native_various_artists,omitempty"`
-	OwnerImport          bool              `json:"owner_import,omitempty"`
-	SkipCacheImage       bool              `json:"skip_cache_image,omitempty"`
+	TrackMBID                string            `json:"track_mbid,omitempty"`
+	DiscNumber               int               `json:"disc_number,omitempty"`
+	TrackNumber              int               `json:"track_number,omitempty"`
+	MBIDSource               string            `json:"mbid_source,omitempty"`
+	MBIDDeclaredAt           string            `json:"mbid_declared_at,omitempty"`
+	CatalogTrackID           int32             `json:"catalog_track_id,omitempty"`
+	ArtistMBIDs              []string          `json:"artist_mbids,omitempty"`
+	MappedArtistMBIDs        []string          `json:"mapped_artist_mbids,omitempty"`
+	ReleaseGroupMBID         string            `json:"release_group_mbid,omitempty"`
+	ArtistNames              []string          `json:"artist_names,omitempty"`
+	Client                   string            `json:"client,omitempty"`
+	MediaPlayer              string            `json:"media_player,omitempty"`
+	MusicService             string            `json:"music_service,omitempty"`
+	MusicServiceName         string            `json:"music_service_name,omitempty"`
+	OriginalSubmissionClient string            `json:"original_submission_client,omitempty"`
+	OriginURL                string            `json:"origin_url,omitempty"`
+	SubmissionClient         string            `json:"submission_client,omitempty"`
+	ClientVersion            string            `json:"client_version,omitempty"`
+	MappedRecording          string            `json:"mapped_recording_mbid,omitempty"`
+	ReleaseMBID              string            `json:"release_mbid,omitempty"`
+	MappedReleaseMBID        string            `json:"mapped_release_mbid,omitempty"`
+	Artist                   string            `json:"artist"`
+	Title                    string            `json:"title"`
+	Release                  string            `json:"release,omitempty"`
+	Recording                string            `json:"recording_mbid,omitempty"`
+	DurationPlayed           *int64            `json:"duration_played,omitempty"`
+	DurationMS               int64             `json:"duration_ms,omitempty"`
+	TimeSemantics            string            `json:"time_semantics,omitempty"`
+	OriginalTime             string            `json:"original_time,omitempty"`
+	ArtistMbidMappings       []ArtistMapping   `json:"artist_mbid_mappings,omitempty"`
+	NativeReleaseImage       string            `json:"native_release_image,omitempty"`
+	NativeArtistImages       map[string]string `json:"native_artist_images,omitempty"`
+	NativeVariousArtists     bool              `json:"native_various_artists,omitempty"`
+	OwnerImport              bool              `json:"owner_import,omitempty"`
+	SkipCacheImage           bool              `json:"skip_cache_image,omitempty"`
 }
 
 // NativeAliases carries explicit secondary names from a Koito v1 file.
@@ -193,12 +198,21 @@ func (i Item) LegacyDigest(source, fileFormat string) string {
 	return i.DigestV2(source, fileFormat)
 }
 
+// DigestV4 removes the service evidence added in v5, preserving historical keyed replay.
+func (i Item) DigestV4() string {
+	i.Snapshot.MusicService = ""
+	i.Snapshot.MusicServiceName = ""
+	i.Snapshot.OriginalSubmissionClient = ""
+	i.Snapshot.OriginURL = ""
+	_, digest := i.Encode()
+	return digest
+}
+
 // DigestV3 excludes the origin declarations added in v4 for historical keyed retries.
 func (i Item) DigestV3() string {
 	i.Snapshot.MediaPlayer = ""
 	i.Snapshot.SubmissionClient = ""
-	_, digest := i.Encode()
-	return digest
+	return i.DigestV4()
 }
 
 // DigestV2 emulates the ListenBrainz adapter's earlier compaction for stored v2 keys.

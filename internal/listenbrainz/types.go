@@ -49,23 +49,27 @@ type LbzMBIDMapping struct {
 }
 
 type LbzAdditionalInfo struct {
-	TrackMBID               string          `json:"track_mbid,omitempty"`
-	DiscNumber              json.RawMessage `json:"discnumber,omitempty"`
-	TrackNumber             json.RawMessage `json:"tracknumber,omitempty"`
-	MBIDSource              string          `json:"mbid_source,omitempty"`
-	MBIDDeclaredAt          string          `json:"mbid_declared_at,omitempty"`
-	MediaPlayer             string          `json:"media_player,omitempty"`
-	SubmissionClient        string          `json:"submission_client,omitempty"`
-	SubmissionClientVersion string          `json:"submission_client_version,omitempty"`
-	ReleaseMBID             string          `json:"release_mbid,omitempty"`
-	ReleaseGroupMBID        string          `json:"release_group_mbid,omitempty"`
-	ArtistMBIDs             []string        `json:"artist_mbids,omitempty"`
-	ArtistNames             []string        `json:"artist_names,omitempty"`
-	RecordingMBID           string          `json:"recording_mbid,omitempty"`
-	DurationPlayed          json.RawMessage `json:"duration_played,omitempty"`
-	DurationPlayedMs        json.RawMessage `json:"duration_played_ms,omitempty"`
-	DurationMs              int32           `json:"duration_ms,omitempty"`
-	Duration                int32           `json:"duration,omitempty"`
-	Tags                    []string        `json:"tags,omitempty"`
-	AlbumArtist             string          `json:"albumartist,omitempty"`
+	OriginURL                string          `json:"origin_url,omitempty"`
+	OriginalSubmissionClient string          `json:"original_submission_client,omitempty"`
+	MusicServiceName         string          `json:"music_service_name,omitempty"`
+	MusicService             string          `json:"music_service,omitempty"` // Declared service, distinct from the submitting client.
+	TrackMBID                string          `json:"track_mbid,omitempty"`
+	DiscNumber               json.RawMessage `json:"discnumber,omitempty"`
+	TrackNumber              json.RawMessage `json:"tracknumber,omitempty"`
+	MBIDSource               string          `json:"mbid_source,omitempty"`
+	MBIDDeclaredAt           string          `json:"mbid_declared_at,omitempty"`
+	MediaPlayer              string          `json:"media_player,omitempty"`
+	SubmissionClient         string          `json:"submission_client,omitempty"`
+	SubmissionClientVersion  string          `json:"submission_client_version,omitempty"`
+	ReleaseMBID              string          `json:"release_mbid,omitempty"`
+	ReleaseGroupMBID         string          `json:"release_group_mbid,omitempty"`
+	ArtistMBIDs              []string        `json:"artist_mbids,omitempty"`
+	ArtistNames              []string        `json:"artist_names,omitempty"`
+	RecordingMBID            string          `json:"recording_mbid,omitempty"`
+	DurationPlayed           json.RawMessage `json:"duration_played,omitempty"`
+	DurationPlayedMs         json.RawMessage `json:"duration_played_ms,omitempty"`
+	DurationMs               int32           `json:"duration_ms,omitempty"`
+	Duration                 int32           `json:"duration,omitempty"`
+	Tags                     []string        `json:"tags,omitempty"`
+	AlbumArtist              string          `json:"albumartist,omitempty"`
 }

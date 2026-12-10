@@ -41,6 +41,7 @@ type Job struct {
 	Profile                                    int32
 	ID, Account, Phase, Digest, Error, Consent string
 	ExportID                                   int64
+	AvoidExportID                              int64 `json:",omitempty"`
 	Updated, Next                              time.Time
 	Entries                                    []Entry
 }
@@ -148,7 +149,7 @@ func (m Manager) refresh(ctx context.Context, p int32, j *Job) error {
 	return nil
 }
 
-// Load never contacts ListenBrainz or writes receipts on document GETs.
+// Load renews snapshot review time without contacting ListenBrainz or writing receipts on GETs.
 func (m Manager) Load(ctx context.Context, p int32) (Job, error) {
 	var job Job
 	err := m.withProfile(ctx, p, func(dir string) error {
@@ -160,6 +161,9 @@ func (m Manager) Load(ctx context.Context, p int32) (Job, error) {
 		if err != nil {
 			return err
 		}
+		// Renew only the stored timestamp; derived statuses and consent stay untouched.
+		stored := job
+		job.Entries = append([]Entry(nil), job.Entries...)
 		if err = m.refresh(ctx, p, &job); err != nil {
 			return err
 		}
@@ -167,6 +171,11 @@ func (m Manager) Load(ctx context.Context, p int32) (Job, error) {
 		if err == nil {
 			applyChoices(&job, c)
 			job.Remembered = len(c.Keys)
+		}
+		if err == nil && job.Phase == "ready" {
+			stored.Updated = m.clock()
+			job.Updated = stored.Updated
+			err = saveJob(dir, stored)
 		}
 		return err
 	})
@@ -187,10 +196,17 @@ func (m Manager) Start(ctx context.Context, p int32, token string) error {
 		if err != nil {
 			return err
 		}
-		if old.Account == account && (old.Phase == "importing" || old.Phase == "waiting") {
+		if old.Account == account && (old.Phase == "importing" || old.Phase == "waiting" || old.Phase == "requesting") {
 			return ErrChanged
 		}
 		j := Job{Version: 1, Profile: p, ID: uuid.NewString(), Account: account, Phase: "requesting", Updated: m.clock()}
+		// A cancelled or failed export must not be selected again from the remote list.
+		if old.Account == account && old.Phase == "failed" {
+			j.AvoidExportID = old.ExportID
+			if j.AvoidExportID == 0 {
+				j.AvoidExportID = old.AvoidExportID
+			}
+		}
 		if err := saveJob(dir, j); err != nil {
 			return err
 		}
@@ -203,9 +219,12 @@ func (m Manager) exportStep(ctx context.Context, dir, token string, j *Job) erro
 	var e Export
 	var err error
 	if j.ExportID == 0 {
-		e, err = m.Client.Begin(ctx, token, m.clock())
+		e, err = m.Client.begin(ctx, token, m.clock(), j.AvoidExportID)
 	} else {
 		e, err = m.Client.Status(ctx, token, j.ExportID)
+	}
+	if errors.Is(err, ErrNotFound) {
+		return failExport(dir, j, "export_missing")
 	}
 	if err != nil {
 		return err
@@ -218,15 +237,21 @@ func (m Manager) exportStep(ctx context.Context, dir, token string, j *Job) erro
 	}
 	switch e.Status {
 	case "failed":
-		j.Phase = "failed"
-		j.Error = "export_failed"
-		return saveJob(dir, *j)
+		return failExport(dir, j, "export_failed")
 	case "waiting", "in_progress":
 		return nil
 	case "completed":
 		items, err := m.Client.Download(ctx, token, e.ID, dir)
 		if err != nil {
-			return err
+			reason := "download_failed"
+			if errors.Is(err, ErrLimit) {
+				reason = "export_limit"
+			} else if errors.Is(err, ErrFormat) {
+				reason = "export_format"
+			} else if errors.Is(err, ErrNotFound) {
+				reason = "export_missing"
+			}
+			return failExport(dir, j, reason)
 		}
 		// Sorting gives overlapping exports a deterministic order; equal rows retain multiplicity.
 		sort.SliceStable(items, func(a, b int) bool { return items[a].ListenedAt.After(items[b].ListenedAt) })
@@ -257,6 +282,27 @@ func (m Manager) exportStep(ctx context.Context, dir, token string, j *Job) erro
 	default:
 		return ErrRemote
 	}
+}
+
+// failExport stores only a fixed reason, never upstream text or credentials.
+func failExport(dir string, j *Job, reason string) error {
+	j.Phase, j.Error = "failed", reason
+	j.Next = time.Time{}
+	return saveJob(dir, *j)
+}
+
+// Cancel abandons only local export preparation; it never deletes anything remotely.
+func (m Manager) Cancel(ctx context.Context, p int32, id string) error {
+	return m.withProfile(ctx, p, func(dir string) error {
+		j, err := readJob(dir)
+		if err != nil {
+			return err
+		}
+		if j.ID != id || (j.Phase != "waiting" && j.Phase != "requesting") {
+			return ErrChanged
+		}
+		return failExport(dir, &j, "export_cancelled")
+	})
 }
 
 // Confirmation binds all eligible rows, never just the current visual filter.
@@ -405,13 +451,13 @@ func (m Manager) Exclude(ctx context.Context, p int32, id string, keys []string,
 		if err := WriteJSON(accountFile(dir, j.Account), c); err != nil {
 			return err
 		}
+		// Reviewing a selection renews the snapshot without changing its identity.
+		j.Updated = m.clock()
 		if restore && j.Phase == "complete" {
 			j.Phase = "ready"
-			j.Updated = m.clock()
 			j.Consent = ""
-			return saveJob(dir, j)
 		}
-		return nil
+		return saveJob(dir, j)
 	})
 }
 
@@ -438,12 +484,11 @@ func (m Manager) ClearExclusions(ctx context.Context, p int32, id string) error 
 		if err := WriteJSON(accountFile(dir, j.Account), Choices{Version: 1, Keys: map[string]bool{}}); err != nil {
 			return err
 		}
+		j.Updated = m.clock()
 		if j.Phase == "complete" {
 			j.Phase = "ready"
-			j.Updated = m.clock()
 			j.Consent = ""
-			return saveJob(dir, j)
 		}
-		return nil
+		return saveJob(dir, j)
 	})
 }

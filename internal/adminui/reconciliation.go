@@ -14,6 +14,7 @@ import (
 	"github.com/ebrgr/TuneTrail/internal/cfg"
 	"github.com/ebrgr/TuneTrail/internal/db"
 	"github.com/ebrgr/TuneTrail/internal/i18n"
+	"github.com/ebrgr/TuneTrail/internal/ingest"
 	"github.com/ebrgr/TuneTrail/internal/models"
 	"github.com/ebrgr/TuneTrail/internal/reconciliation"
 	"github.com/ebrgr/TuneTrail/internal/webassets"
@@ -134,7 +135,8 @@ func (h *Handler) reconciliationView(r *http.Request, p *models.ListeningProfile
 		return nil, err
 	}
 	v.Consent = reconciliation.Confirmation(v.Job)
-	origins := map[string]bool{}
+	origins := map[string]string{}
+	v.Origin = ingest.CanonicalOrigin(v.Origin)
 	var filtered []reconciliation.Entry
 	for _, e := range v.Job.Entries {
 		switch e.Status {
@@ -160,14 +162,18 @@ func (h *Handler) reconciliationView(r *http.Request, p *models.ListeningProfile
 		if e.Status == "existing" || e.Status == "duplicate" {
 			continue
 		}
-		origins[e.Item.Snapshot.Client] = true
+		origin := e.Origin()
+		originKey := strings.ToLower(origin)
+		if _, exists := origins[originKey]; !exists {
+			origins[originKey] = origin
+		}
 		include := e.Status == "new"
 		if v.Mode == "excluded" {
 			include = e.Status == "excluded"
 		} else if v.Mode == "ambiguous" {
 			include = reconciliationAttention(e.Status)
 		}
-		if !include || v.Origin != "" && e.Item.Snapshot.Client != v.Origin {
+		if !include || v.Origin != "" && !strings.EqualFold(origin, v.Origin) {
 			continue
 		}
 		at := e.Item.ListenedAt
@@ -176,7 +182,10 @@ func (h *Handler) reconciliationView(r *http.Request, p *models.ListeningProfile
 		}
 		filtered = append(filtered, e)
 	}
-	for origin := range origins {
+	for _, origin := range origins {
+		if strings.EqualFold(origin, v.Origin) {
+			v.Origin = origin
+		}
 		if origin != "" {
 			v.Origins = append(v.Origins, origin)
 		}
@@ -217,6 +226,8 @@ func (h *Handler) reconciliationAction(w http.ResponseWriter, r *http.Request, i
 		}
 		if err == nil {
 			switch operation {
+			case "reconciliation/cancel":
+				err = manager.Cancel(r.Context(), p.ID, f.SingleValue("job"))
 			case "reconciliation/start":
 				err = manager.Start(r.Context(), p.ID, token)
 			case "reconciliation/update", "reconciliation/import":

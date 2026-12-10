@@ -28,6 +28,8 @@ const MaxItems = 100000
 const MaxArchiveBytes = 256 << 20
 
 var ErrRemote = errors.New("ListenBrainz request unavailable")
+var ErrNotFound = errors.New("ListenBrainz export no longer exists")
+var ErrFormat = errors.New("ListenBrainz export format is unsupported or invalid")
 var ErrLimit = errors.New("ListenBrainz export exceeds the supported limits")
 
 // Client always uses Authorization headers and rejects credential-bearing redirects.
@@ -86,6 +88,9 @@ func (c Client) request(ctx context.Context, method, path, token string) (*http.
 	if resp.StatusCode != http.StatusOK {
 		resp.Body.Close()
 		cancel()
+		if resp.StatusCode == http.StatusNotFound {
+			return nil, ErrNotFound
+		}
 		return nil, ErrRemote
 	}
 	resp.Body = &cancelBody{ReadCloser: resp.Body, cancel: cancel}
@@ -135,12 +140,17 @@ func (c Client) Account(ctx context.Context, token string) (string, error) {
 // Begin reuses a pending or fresh complete full export before creating another remote job.
 // A timed-out creation is recovered by listing again on the next explicit update.
 func (c Client) Begin(ctx context.Context, token string, now time.Time) (Export, error) {
+	return c.begin(ctx, token, now, 0)
+}
+
+// begin skips the export explicitly abandoned by this local job.
+func (c Client) begin(ctx context.Context, token string, now time.Time, avoid int64) (Export, error) {
 	var exports []Export
 	if err := c.json(ctx, "GET", "/export/list", token, &exports); err != nil {
 		return Export{}, err
 	}
 	for _, e := range exports {
-		if e.ID <= 0 || e.StartTime != nil || e.EndTime != nil {
+		if e.ID <= 0 || e.ID == avoid || e.StartTime != nil || e.EndTime != nil {
 			continue
 		}
 		if e.Status == "waiting" || e.Status == "in_progress" {
@@ -183,7 +193,7 @@ func (c Client) Download(ctx context.Context, token string, id int64, dir string
 	}
 	defer resp.Body.Close()
 	if strings.Split(resp.Header.Get("Content-Type"), ";")[0] != "application/zip" {
-		return nil, ErrRemote
+		return nil, ErrFormat
 	}
 	if err := privateDir(dir); err != nil {
 		return nil, err
@@ -208,7 +218,7 @@ func (c Client) Download(ctx context.Context, token string, id int64, dir string
 func ReadArchive(ctx context.Context, file io.ReaderAt, size int64) ([]ingest.Item, error) {
 	z, err := zip.NewReader(file, size)
 	if err != nil {
-		return nil, ErrRemote
+		return nil, ErrFormat
 	}
 	if len(z.File) > 1000 {
 		return nil, ErrLimit
@@ -228,7 +238,7 @@ func ReadArchive(ctx context.Context, file io.ReaderAt, size int64) ([]ingest.It
 		}
 		rc, err := m.Open()
 		if err != nil {
-			return nil, ErrRemote
+			return nil, ErrFormat
 		}
 		scanner := bufio.NewScanner(io.LimitReader(rc, budget+1))
 		scanner.Buffer(make([]byte, 4096), 1<<20)
@@ -245,7 +255,7 @@ func ReadArchive(ctx context.Context, file io.ReaderAt, size int64) ([]ingest.It
 			var p listenbrainz.LbzSubmitListenPayload
 			if json.Unmarshal(scanner.Bytes(), &p) != nil {
 				rc.Close()
-				return nil, ErrRemote
+				return nil, ErrFormat
 			}
 			snap := ingest.ListenBrainzSnapshot(p.TrackMeta)
 			snap.OriginalTime = p.OriginalListenedAt
@@ -262,8 +272,11 @@ func ReadArchive(ctx context.Context, file io.ReaderAt, size int64) ([]ingest.It
 		}
 		scanErr := scanner.Err()
 		closeErr := rc.Close()
+		if errors.Is(scanErr, bufio.ErrTooLong) {
+			return nil, ErrLimit
+		}
 		if scanErr != nil || closeErr != nil {
-			return nil, fmt.Errorf("%w: unreadable archive member", ErrRemote)
+			return nil, fmt.Errorf("%w: unreadable archive member", ErrFormat)
 		}
 	}
 	return items, nil

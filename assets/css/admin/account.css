@@ -75,6 +75,10 @@ body:not([data-key-copy]) .admin-main button.account-key-copy { display:none; }
 @layer pages {
 /* Reconciliation uses account surfaces; unchecked boxes retain the current theme's background. */
 .admin-main .reconciliation-card { grid-column:1 / -1; }
+/* Keep link actions button-like in every interaction state. */
+.admin-main .reconciliation-card a.admin-button { text-decoration:none; }
+.admin-main .reconciliation-filters > label { min-width:0; }
+.admin-main .reconciliation-filters input, .admin-main .reconciliation-filters select { min-width:0; width:100%; }
 .admin-main .reconciliation-counts {
   display:grid; grid-template-columns:repeat(2,minmax(0,1fr));
   gap:var(--space-4); margin:var(--space-5) 0;
@@ -111,6 +115,10 @@ html[data-theme="pearl"] .admin-main .reconciliation-pick input:checked::before 
   .admin-main .reconciliation-counts { grid-template-columns:repeat(4,minmax(0,1fr)); }
 }
 @media(min-width:64rem) {
+  .admin-main .account-form.reconciliation-filters {
+    display:grid; grid-template-columns:minmax(0,1fr) repeat(2,minmax(0,.8fr)) auto; align-items:end;
+  }
+  .admin-main .reconciliation-filters .account-secondary { margin:0; }
   .admin-main .reconciliation-list li { grid-template-columns:44px minmax(8rem,1fr) minmax(4rem,.4fr) minmax(8rem,.6fr) auto; }
   .admin-main .reconciliation-list li > :nth-child(n+3) { grid-column:auto; }
 }

@@ -432,6 +432,19 @@ INSERT INTO descriptive_metadata(profile_id,artist_id,source_id,kind,value,obser
 			client = "Navidrome"
 		}
 		item := ingest.Item{Ordinal: i, ListenedAt: now.AddDate(0, 0, -i/245).Add(-time.Duration(i%245) * 4 * time.Minute), Snapshot: ingest.Snapshot{Artist: "Fictional reconciliation artist", Title: fmt.Sprintf("Fictional listen %04d", i), Client: client, SkipCacheImage: true, OwnerImport: true}}
+		// Preserve raw declared service and sender in the synthetic real-handler reference.
+		if client == "Spotify" {
+			item.Snapshot.Client = "listenbrainz"
+			item.Snapshot.MusicService = "spotify.com"
+			item.Snapshot.SubmissionClient = "listenbrainz"
+			if i%3 == 0 {
+				item.Snapshot.MediaPlayer = "Spotify"
+				item.Snapshot.SubmissionClient = "Pano Scrobbler"
+			}
+		} else {
+			item.Snapshot.Client = "navidrome"
+			item.Snapshot.SubmissionClient = "navidrome"
+		}
 		job.Entries = append(job.Entries, reconciliation.Entry{Item: item, Key: fmt.Sprintf("fixture-listen-%04d", i), Status: "new"})
 	}
 	initial := make([]ingest.Item, 187)
@@ -464,6 +477,17 @@ INSERT INTO descriptive_metadata(profile_id,artist_id,source_id,kind,value,obser
 	}
 
 	// Cover exclusion, waiting, failure and durable ingestion outcomes without contacting an API.
+	uncertain := job
+	uncertain.Entries = append([]reconciliation.Entry(nil), job.Entries...)
+	uncertain.Entries[187].Receipt = "fictional-uncertain-receipt"
+	if err := reconciliation.WriteJSON(jobFile, uncertain); err != nil {
+		t.Fatal(err)
+	}
+	save("admin/reconciliation-ambiguous", "/account/reconciliation?mode=ambiguous", localizedAdmin, session)
+	save("admin/reconciliation-ambiguous-pt-BR", "/account/reconciliation?mode=ambiguous", portuguese, session)
+	if err := reconciliation.WriteJSON(jobFile, job); err != nil {
+		t.Fatal(err)
+	}
 	excluded := map[string]bool{}
 	for i := 187; i < 190; i++ {
 		excluded[job.Entries[i].Key] = true
@@ -479,9 +503,12 @@ INSERT INTO descriptive_metadata(profile_id,artist_id,source_id,kind,value,obser
 		save("admin/reconciliation-excluded"+locale.suffix, "/account/reconciliation?mode=excluded", locale.handler, session)
 		save("admin/reconciliation-confirmation-excluded"+locale.suffix, "/account/reconciliation?confirm=1", locale.handler, session)
 	}
-	for _, phase := range []string{"waiting", "failed"} {
+	for _, phase := range []string{"waiting", "requesting", "failed"} {
 		state := job
 		state.Phase = phase
+		if phase == "failed" {
+			state.Error = "export_format"
+		}
 		state.Entries = nil
 		if err := reconciliation.WriteJSON(jobFile, state); err != nil {
 			t.Fatal(err)

@@ -1324,5 +1324,14 @@
   "recon.error": "Não foi possível terminar a operação. Suas escolhas salvas foram mantidas. Tente novamente.",
   "recon.changed": "A prévia mudou ou expirou. Reveja a lista antes de importar.",
   "recon.remembered": "Escolhas lembradas nesta conta:",
-  "recon.restore_all": "Restaurar todas as escolhas lembradas"
+  "recon.restore_all": "Restaurar todas as escolhas lembradas",
+  "recon.cancel": "Cancelar esta consulta",
+  "recon.cancel_help": "O cancelamento é local. Você pode consultar de novo; nada é apagado no ListenBrainz.",
+  "recon.ambiguous_help": "Estas escutas não podem ser importadas por esta tela. Elas ficam fora de Importar todos; não há opção de forçar a importação.",
+  "recon.export_missing": "A exportação não existe mais no ListenBrainz.",
+  "recon.export_limit": "A exportação ultrapassa os limites de tamanho ou de quantidade de escutas suportados.",
+  "recon.export_format": "A exportação baixada está malformada ou usa um formato não suportado.",
+  "recon.download_failed": "Não foi possível baixar a exportação. Você pode consultar de novo.",
+  "recon.export_cancelled": "Consulta cancelada localmente. Você pode consultar de novo.",
+  "recon.via": "via"
 }

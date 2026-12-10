@@ -10,13 +10,15 @@ import (
 	"github.com/google/uuid"
 )
 
-// ListenBrainzSnapshot excludes arbitrary extensions, raw headers and URLs.
+// ListenBrainzSnapshot allowlists declared origin evidence and strips credentials from its bounded URL.
 func ListenBrainzSnapshot(meta listenbrainz.LbzTrackMeta) Snapshot {
 	info := meta.AdditionalInfo
 	s := Snapshot{Artist: meta.ArtistName, Title: meta.TrackName, Release: meta.ReleaseName,
 		ArtistNames: info.ArtistNames, DurationMS: int64(info.DurationMs), Client: info.SubmissionClient,
 		ClientVersion: info.SubmissionClientVersion,
-		MediaPlayer:   info.MediaPlayer, SubmissionClient: info.SubmissionClient}
+		MediaPlayer:   info.MediaPlayer, SubmissionClient: info.SubmissionClient,
+		MusicService: info.MusicService, MusicServiceName: info.MusicServiceName,
+		OriginalSubmissionClient: info.OriginalSubmissionClient, OriginURL: SafeOriginURL(info.OriginURL)}
 	// Prefer seconds when both units provide a usable playback time.
 	s.DurationPlayed = listenBrainzPlayedSeconds(info.DurationPlayed, 1)
 	if s.DurationPlayed == nil {

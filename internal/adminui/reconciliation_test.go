@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -57,7 +58,18 @@ func TestReconciliationAccountJourney087(t *testing.T) {
 	f, err := z.Create("listens/2024/01.jsonl")
 	require.NoError(t, err)
 	for i := range 61 {
-		_, err = fmt.Fprintf(f, "{\"listened_at\":%d,\"track_metadata\":{\"artist_name\":\"Fictional artist\",\"track_name\":\"Fictional song %d\",\"additional_info\":{\"submission_client\":\"Spotify\"}}}\n", 1700000000+i, i)
+		info := `{"music_service":"spotify.com","submission_client":"listenbrainz","spotify_id":"fictional-track"}`
+		switch i % 5 {
+		case 1:
+			info = `{"media_player":"sPoTiFy","submission_client":"Pano Scrobbler"}`
+		case 2:
+			info = `{"music_service_name":"SPOTIFY","submission_client":"Web Scrobbler"}`
+		case 3:
+			info = `{"music_service":"SPOTIFY.COM","submission_client":"multi-scrobbler"}`
+		case 4:
+			info = `{"media_player":"Spotify","submission_client":"ListenBrainz Android"}`
+		}
+		_, err = fmt.Fprintf(f, "{\"listened_at\":%d,\"track_metadata\":{\"artist_name\":\"Fictional artist\",\"track_name\":\"Fictional song %d\",\"additional_info\":%s}}\n", 1700000000+i, i, info)
 		require.NoError(t, err)
 	}
 	require.NoError(t, z.Close())
@@ -85,7 +97,9 @@ func TestReconciliationAccountJourney087(t *testing.T) {
 	defer remote.Close()
 	catalog, err := i18n.Load("../../langs")
 	require.NoError(t, err)
-	h, err := adminui.New(s, adminui.Options{Languages: catalog, DisableRateLimit: true, RequireSubmissionToken: true, ReconciliationRoot: t.TempDir(), ReconciliationClient: reconciliation.Client{Base: remote.URL}, Now: func() time.Time { return time.Unix(1800000000, 0) }})
+	privateRoot := t.TempDir()
+	now := time.Unix(1800000000, 0)
+	h, err := adminui.New(s, adminui.Options{Languages: catalog, DisableRateLimit: true, RequireSubmissionToken: true, ReconciliationRoot: privateRoot, ReconciliationClient: reconciliation.Client{Base: remote.URL}, Now: func() time.Time { return now }})
 	require.NoError(t, err)
 	request := func(method, path string, form url.Values, cookie *http.Cookie) *httptest.ResponseRecorder {
 		t.Helper()
@@ -143,6 +157,20 @@ func TestReconciliationAccountJourney087(t *testing.T) {
 	require.Contains(t, page.Body.String(), "61 resultados")
 	require.Contains(t, page.Body.String(), "Página 2 / 2")
 	require.NotContains(t, page.Body.String(), "synthetic-placeholder")
+	// Pagination, filters and confirmation each renew the local review timestamp, with no network.
+	beforeCalls := remoteCalls
+	for _, route := range []string{"/account/reconciliation?page=2", "/account/reconciliation?origin=SPOTIFY.COM", "/account/reconciliation?confirm=1"} {
+		now = now.Add(31 * time.Minute)
+		reviewed := request("GET", route, nil, rootCookie)
+		require.Equal(t, 200, reviewed.Code, reviewed.Body.String())
+		var saved reconciliation.Job
+		require.NoError(t, reconciliation.ReadJSON(filepath.Join(privateRoot, "reconciliation", fmt.Sprint(rootP.ID), "job.json"), &saved))
+		require.Equal(t, now, saved.Updated)
+	}
+	require.Equal(t, beforeCalls, remoteCalls)
+	require.Contains(t, page.Body.String(), "Spotify · via listenbrainz")
+	require.Contains(t, page.Body.String(), "Spotify · via Pano Scrobbler")
+	require.Equal(t, 1, strings.Count(page.Body.String(), `<option value="Spotify"`))
 	// Excluding one visible row persists when the next page/filter is loaded.
 	picks := regexp.MustCompile(`name="pick-\d+" value="([^"]+)"`).FindStringSubmatch(page.Body.String())
 	require.Len(t, picks, 2)
@@ -160,6 +188,23 @@ func TestReconciliationAccountJourney087(t *testing.T) {
 	result := request("GET", "/account/reconciliation", nil, rootCookie)
 	require.Equal(t, 200, result.Code)
 	require.Contains(t, result.Body.String(), "Resultado da importação")
+	// Cancellation is offered and authorized for both stalled preparation phases.
+	manager := reconciliation.Manager{Root: privateRoot, Store: s, Now: func() time.Time { return now }}
+	job, err := manager.Load(ctx, rootP.ID)
+	require.NoError(t, err)
+	for _, phase := range []string{"waiting", "requesting"} {
+		job.Phase = phase
+		require.NoError(t, reconciliation.WriteJSON(filepath.Join(privateRoot, "reconciliation", fmt.Sprint(rootP.ID), "job.json"), job))
+		waiting := request("GET", "/account/reconciliation", nil, rootCookie)
+		require.Contains(t, waiting.Body.String(), "Cancelar esta consulta")
+		beforeCalls = remoteCalls
+		cancel := post("cancel", "/account/reconciliation", url.Values{"job": {job.ID}}, rootCookie)
+		require.Equal(t, 303, cancel.Code, cancel.Body.String())
+		require.Equal(t, beforeCalls, remoteCalls)
+		failed := request("GET", "/account/reconciliation", nil, rootCookie)
+		require.Contains(t, failed.Body.String(), "Consulta cancelada localmente")
+		require.Contains(t, failed.Body.String(), `reconciliation/start`)
+	}
 	// The operated context shares the tab but resolves its target independently of the session owner.
 	operated := request("GET", fmt.Sprintf("/admin/profile/%d/reconciliation", ownerP.ID), nil, rootCookie)
 	require.Equal(t, 200, operated.Code)

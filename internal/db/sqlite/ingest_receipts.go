@@ -28,7 +28,7 @@ const openReceiptScope = "state NOT IN ('invalid','accepted','duplicate')"
 
 type preparedReceipt struct {
 	ingest.Item
-	snapshot, digest, v3Digest, v2Digest, legacyDigest string
+	snapshot, digest, v4Digest, v3Digest, v2Digest, legacyDigest string
 }
 
 // AdmitOccurrence stores the entire occurrence batch before returning its acknowledgement.
@@ -37,6 +37,7 @@ func (s *Sqlite) AdmitOccurrence(ctx context.Context, batch ingest.Batch) ([]ing
 	batchID := uuid.NewString()
 	prepared := make([]preparedReceipt, len(batch.Items))
 	digests := make([]string, len(batch.Items))
+	v4Digests := make([]string, len(batch.Items))
 	v3Digests := make([]string, len(batch.Items))
 	v2Digests := make([]string, len(batch.Items))
 	legacyDigests := make([]string, len(batch.Items))
@@ -53,16 +54,19 @@ func (s *Sqlite) AdmitOccurrence(ctx context.Context, batch ingest.Batch) ([]ing
 			_, digest = digestItem.Encode()
 		}
 		prepared[n] = preparedReceipt{Item: item, snapshot: string(snapshot), digest: digest,
-			v3Digest: digestItem.DigestV3(), v2Digest: digestItem.DigestV2(batch.Source, batch.FileFormat), legacyDigest: item.LegacyDigest(batch.Source, batch.FileFormat)}
+			v4Digest: digestItem.DigestV4(), v3Digest: digestItem.DigestV3(), v2Digest: digestItem.DigestV2(batch.Source, batch.FileFormat), legacyDigest: item.LegacyDigest(batch.Source, batch.FileFormat)}
 		digests[n] = digest
+		v4Digests[n] = prepared[n].v4Digest
 		v3Digests[n] = prepared[n].v3Digest
 		v2Digests[n] = prepared[n].v2Digest
 		legacyDigests[n] = prepared[n].legacyDigest
 	}
-	var batchDigest, v3BatchDigest, v2BatchDigest, legacyBatchDigest string
+	var batchDigest, v4BatchDigest, v3BatchDigest, v2BatchDigest, legacyBatchDigest string
 	if batch.ClientKey != "" {
 		data, _ := json.Marshal(digests)
 		batchDigest = ingest.Digest(data)
+		v4, _ := json.Marshal(v4Digests)
+		v4BatchDigest = ingest.Digest(v4)
 		v3, _ := json.Marshal(v3Digests)
 		v3BatchDigest = ingest.Digest(v3)
 		v2, _ := json.Marshal(v2Digests)
@@ -93,6 +97,8 @@ func (s *Sqlite) AdmitOccurrence(ctx context.Context, batch ingest.Batch) ([]ing
 		switch previousBatchVersion {
 		case ingest.LegacyDigestVersion:
 			comparableBatchDigest = legacyBatchDigest
+		case ingest.DigestVersionV4:
+			comparableBatchDigest = v4BatchDigest
 		case ingest.DigestVersionV3:
 			comparableBatchDigest = v3BatchDigest
 		case ingest.DigestVersionV2:
@@ -129,7 +135,7 @@ func (s *Sqlite) AdmitOccurrence(ctx context.Context, batch ingest.Batch) ([]ing
 				}
 			}
 			result, err := receiveActiveItem(ctx, tx, batch, item, rules, source, batchID, batchDigest,
-				v3BatchDigest, v2BatchDigest, legacyBatchDigest, batchConflict)
+				v4BatchDigest, v3BatchDigest, v2BatchDigest, legacyBatchDigest, batchConflict)
 			if err != nil {
 				return err
 			}
@@ -240,7 +246,7 @@ func replayIngest(r *dedup.Receipt) ingest.Result {
 // receiveActiveItem replays existing keys or inserts a new receipt, which stores its admission
 // result explicitly until it is decided (ISSUE-204). Only a new receipt runs the rules, and a replay
 // keeps the result recorded the first time (ISSUE-193).
-func receiveActiveItem(ctx context.Context, tx *sql.Conn, b ingest.Batch, i preparedReceipt, rules []ingest.Rule, source, batchID, batchDigest, v3BatchDigest, v2BatchDigest, legacyBatchDigest string, batchConflict bool) (ingest.Result, error) {
+func receiveActiveItem(ctx context.Context, tx *sql.Conn, b ingest.Batch, i preparedReceipt, rules []ingest.Rule, source, batchID, batchDigest, v4BatchDigest, v3BatchDigest, v2BatchDigest, legacyBatchDigest string, batchConflict bool) (ingest.Result, error) {
 	previous, err := findKey(ctx, tx, b, i.Item, source)
 	if errors.Is(err, errReceiptKeyConflict) {
 		return ingest.Result{Decision: "review", Pending: true}, nil
@@ -255,12 +261,19 @@ func receiveActiveItem(ctx context.Context, tx *sql.Conn, b ingest.Batch, i prep
 		switch previous.DigestVersion {
 		case ingest.LegacyDigestVersion:
 			digest, comparableBatchDigest = i.legacyDigest, legacyBatchDigest
+		case ingest.DigestVersionV4:
+			digest, comparableBatchDigest = i.v4Digest, v4BatchDigest
 		case ingest.DigestVersionV3:
 			digest, comparableBatchDigest = i.v3Digest, v3BatchDigest
 		case ingest.DigestVersionV2:
 			digest, comparableBatchDigest = i.v2Digest, v2BatchDigest
 		}
-		if previous.Digest != digest || previous.BatchDigest != comparableBatchDigest {
+		// New provenance on a historical retry is retained as immutable evidence, never a new listen.
+		changedOrigin := previous.Snapshot.MusicService != i.Snapshot.MusicService ||
+			previous.Snapshot.MusicServiceName != i.Snapshot.MusicServiceName ||
+			previous.Snapshot.OriginalSubmissionClient != i.Snapshot.OriginalSubmissionClient ||
+			previous.Snapshot.OriginURL != i.Snapshot.OriginURL
+		if previous.Digest != digest || previous.BatchDigest != comparableBatchDigest || changedOrigin {
 			_, err := tx.ExecContext(ctx, `INSERT INTO ingest_observations(id,profile_id,receipt_id,schema_version,snapshot_digest,digest_version,original_snapshot,received_at)
 				VALUES(?,?,?,1,?,?,?,?) ON CONFLICT(profile_id,receipt_id,digest_version,snapshot_digest) DO NOTHING`,
 				uuid.NewString(), b.ProfileID, previous.ID, i.digest, ingest.DigestVersion, i.snapshot, b.ReceivedAt.Unix())

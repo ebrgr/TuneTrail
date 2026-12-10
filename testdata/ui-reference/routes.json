@@ -170,6 +170,16 @@
     "Status": 200
   },
   {
+    "Name": "admin/reconciliation-ambiguous",
+    "Route": "/account/reconciliation?mode=ambiguous",
+    "Status": 200
+  },
+  {
+    "Name": "admin/reconciliation-ambiguous-pt-BR",
+    "Route": "/account/reconciliation?mode=ambiguous",
+    "Status": 200
+  },
+  {
     "Name": "admin/reconciliation-confirmation",
     "Route": "/account/reconciliation?confirm=1",
     "Status": 200
@@ -246,6 +256,16 @@
   },
   {
     "Name": "admin/reconciliation-progress-pt-BR",
+    "Route": "/account/reconciliation",
+    "Status": 200
+  },
+  {
+    "Name": "admin/reconciliation-requesting",
+    "Route": "/account/reconciliation",
+    "Status": 200
+  },
+  {
+    "Name": "admin/reconciliation-requesting-pt-BR",
     "Route": "/account/reconciliation",
     "Status": 200
   },

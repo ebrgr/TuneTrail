@@ -23,7 +23,7 @@ func fixtureZIP(t *testing.T, n int) []byte {
 	f, err := z.Create("listens/2024/01.jsonl")
 	require.NoError(t, err)
 	for i := range n {
-		_, err = fmt.Fprintf(f, "{\"listened_at\":%d,\"track_metadata\":{\"artist_name\":\"Fictional artist\",\"track_name\":\"Fictional song %d\",\"additional_info\":{\"submission_client\":\"Spotify\"}}}\n", 1700000000+i, i)
+		_, err = fmt.Fprintf(f, "{\"listened_at\":%d,\"track_metadata\":{\"artist_name\":\"Fictional artist\",\"track_name\":\"Fictional song %d\",\"additional_info\":{\"music_service\":\"spotify.com\",\"submission_client\":\"listenbrainz\",\"spotify_id\":\"synthetic-track\"}}}\n", 1700000000+i, i)
 		require.NoError(t, err)
 	}
 	f, err = z.Create("user.json")
@@ -77,7 +77,8 @@ func TestExportClient087(t *testing.T) {
 	items, err := c.Download(ctx, "synthetic-only", 42, t.TempDir())
 	require.NoError(t, err)
 	require.Len(t, items, 1646)
-	require.Equal(t, "Spotify", items[0].Snapshot.Client)
+	require.Equal(t, "listenbrainz", items[0].Snapshot.Client)
+	require.Equal(t, "spotify.com", items[0].Snapshot.MusicService)
 	require.Equal(t, 1, created)
 	raw, err := json.Marshal(items)
 	require.NoError(t, err)

@@ -247,8 +247,11 @@ destination and reuses its saved token; it never asks for another credential.
 
 **Consult ListenBrainz** explicitly requests an official full-history export.
 ListenBrainz prepares it asynchronously and may send an email. Use **Update
-status** after at least 30 seconds; the same export is reused. You can leave and
-return, including after a server restart. No request is made merely by opening
+status** after at least 30 seconds; the same export is reused. If preparation
+stalls, **Cancel this consultation**
+abandons the local request and lets you consult again. It deletes nothing on
+ListenBrainz. Missing exports and unusable downloads show a failure reason and
+allow a new consultation. You can leave and return, including after a server restart. No request is made merely by opening
 the tab. Export downloads are limited to 256 MiB compressed and expanded,
 1,000 archive members, 100,000 listens and 1 MiB per JSONL line; each selected
 listen snapshot must also fit the ingestion limit of 10 KiB. Oversized or
@@ -257,8 +260,11 @@ malformed exports are refused rather than partially presented as complete.
 After download, already recorded listens are omitted. Browse all candidates in
 pages of 50, filter by declared origin and UTC dates, or inspect ambiguous and
 invalid rows separately. Origin names are reported by clients, not proof of
-which application submitted a listen. Ambiguous rows stay outside automatic
-import. **Do not import**, for an item or a page selection, remembers a reversible
+which application submitted a listen. The origin prefers the declared service,
+then service name, media player, original submitting client and current submitting
+client. Equivalent labels share a filter; “via” identifies a different current
+sender. Ambiguous rows cannot be imported through this screen and no override
+is offered. **Do not import**, for an item or a page selection, remembers a reversible
 choice for this profile and ListenBrainz account. **Restore** makes it available
 again. The exclusions list also offers **Restore all remembered choices**, including
 choices whose old metadata no longer appears in the latest export. Nothing is deleted from ListenBrainz or from the local history.
@@ -267,8 +273,10 @@ uncertain matches before importing.
 
 **Import all** opens a confirmation with the destination and count. It covers
 all pages and origins of the consulted export, even when the list has a filter;
-remembered exclusions and ambiguous rows stay out. A preview expires after
-30 minutes. If local history changes, review the updated count before confirming.
+remembered exclusions and ambiguous rows stay out. The review timer is renewed
+whenever you view a list page, filter, confirmation or selection. A preview
+expires after 30 minutes without review. If local history changes, review the
+updated count before confirming.
 Admission is checkpointed by batch. If interrupted, use **Resume import**;
 already admitted items are reused. The results distinguish durable receipts
 from listens accepted by the ingestion worker or waiting for review. Update the
@@ -284,3 +292,23 @@ private directory restores exclusions and recovery checkpoints. Deleting a
 profile removes its reconciliation files; empty coordination lock files may
 remain. Treat snapshots and exclusions as private listening history, even
 though they contain no token.
+
+### Origin evidence and portability
+
+ListenBrainz API receipts and file/reconciliation imports retain declared
+`music_service`, `music_service_name` and `original_submission_client` in their
+immutable receipt snapshots, alongside the existing player and sender. Service
+labels are normalized only when read; the recorded client grouping is unchanged.
+`origin_url` is limited to 2,048 bytes, HTTP(S) only; userinfo, query parameters
+and fragments are removed. Oversized or invalid URLs are omitted.
+
+The full SQLite backup preserves this evidence. **The current TuneTrail profile
+JSON/package export and restoration do not preserve these raw origin fields**;
+they retain the existing client/catalog/provenance projection. A historical
+receipt cannot gain missing fields retroactively: a richer keyed retry keeps the
+original snapshot and records an immutable observation without creating a listen
+or opening a conflict. Marking a reviewed receipt as a duplicate keeps its
+snapshot linked to the existing event. Explicitly discarding an unresolved
+receipt deletes its snapshot and observations; the discard audit keeps only
+reasons and actor/time metadata. Keep the full database backup for future origin
+analysis. No chart is included in reconciliation.

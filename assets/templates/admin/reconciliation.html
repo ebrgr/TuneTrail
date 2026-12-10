@@ -35,6 +35,11 @@
         {{template "admin/reconciliation-fields" .}}
         <button>{{tr "recon.update" "Update status"}}</button>
       </form>
+      <form method="post" action="{{$r.Action}}cancel" class="account-form">
+        {{template "admin/reconciliation-fields" .}}
+        <button class="account-secondary">{{tr "recon.cancel" "Cancel this consultation"}}</button>
+      </form>
+      <p>{{tr "recon.cancel_help" "Cancellation is local. You can consult again; nothing is deleted from ListenBrainz."}}</p>
     {{else if or (eq $r.Job.Phase "ready") (eq $r.Job.Phase "complete") (eq $r.Job.Phase "importing")}}
       <dl class="reconciliation-counts">
         <div>
@@ -111,7 +116,11 @@
         "Already recorded listens are omitted. Do not import choices are remembered until restored; they never delete "
         "a ListenBrainz listen."
       )}}</p>
-        <form method="get" action="{{$r.Target}}" class="account-form">
+        {{if eq $r.Mode "ambiguous"}}
+        <p class="account-warning">{{tr "recon.ambiguous_help"
+          "These listens cannot be imported here. They are excluded from Import all; no override is available."}}</p>
+        {{end}}
+        <form method="get" action="{{$r.Target}}" class="account-form reconciliation-filters">
           <input type="hidden" name="mode" value="{{$r.Mode}}">
           <label>{{tr "recon.origin" "Declared origin"}}<select name="origin">
             <option value="">{{tr "recon.all_origins" "All origins"}}</option>
@@ -146,7 +155,7 @@
     <strong>{{.Item.Snapshot.Title}}</strong>
     <span>{{.Item.Snapshot.Artist}} · {{.Item.Snapshot.Release}}</span>
     </div>
-                <span>{{.Item.Snapshot.Client}}</span>
+                <span>{{.Origin}}{{with .Sender}} · {{tr "recon.via" "via"}} {{.}}{{end}}</span>
                 <time datetime="{{.Item.ListenedAt.Format "2006-01-02T15:04:05Z"}}">{{.Item.ListenedAt.Format "2006-01-02 15:04:05"}} UTC</time>
                 {{if eq $r.Mode "excluded"}}
           <button name="restore" value="{{.Key}}" class="account-secondary">{{tr "recon.restore" "Restore"}}</button>
@@ -167,8 +176,18 @@
     {{if and (ne $r.Job.Phase "waiting") (ne $r.Job.Phase "requesting") (ne $r.Job.Phase "importing")}}
       {{if eq $r.Job.Phase "failed"}}
           {{template "admin/message" (msg "error" "" (tr "recon.export_failed" "ListenBrainz could not prepare the export. You may request a new one."))}}
+        {{if eq $r.Job.Error "export_missing"}}<p>{{tr "recon.export_missing" "The export no longer exists on ListenBrainz."}}</p>
+        {{else if eq $r.Job.Error "export_limit"}}
+          <p>{{tr "recon.export_limit" "The export exceeds the supported size or listen count limits."}}</p>
+        {{else if eq $r.Job.Error "export_format"}}
+          <p>{{tr "recon.export_format" "The downloaded export is malformed or uses an unsupported format."}}</p>
+        {{else if eq $r.Job.Error "download_failed"}}
+          <p>{{tr "recon.download_failed" "The export could not be downloaded. You can consult again."}}</p>
+        {{else if eq $r.Job.Error "export_cancelled"}}
+          <p>{{tr "recon.export_cancelled" "Consultation cancelled locally. You can consult again."}}</p>
+        {{end}}
       {{end}}
-      <details {{if eq $r.Job.Phase ""}}open{{end}}>
+      <details {{if or (eq $r.Job.Phase "") (eq $r.Job.Phase "failed")}}open{{end}}>
         <summary>{{tr "recon.new_query" "Consult complete history"}}</summary>
         <p>{{tr "recon.export_help"
       (printf "%s%s"

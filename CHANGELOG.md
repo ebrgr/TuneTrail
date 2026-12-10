@@ -4,6 +4,7 @@
 
 ### Added
 
+- Preserve declared ListenBrainz service and sender evidence in ingestion receipts, with credential-free bounded origin URLs and compatible retries (ISSUE-087).
 - Reconcile ListenBrainz history from account settings with a preview, remembered exclusions and idempotent import using the profile relay token (ISSUE-087).
 
 ## [0.0.179] - 2026-12-10
