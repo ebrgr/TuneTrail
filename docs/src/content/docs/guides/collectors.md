@@ -83,11 +83,6 @@ KOITO_TOKEN=PROFILE_API_KEY
 Add the source settings (`SCROBBLET_SOURCE` and its variables) as described in the
 [Scrobblet documentation](https://github.com/degeens/scrobblet).
 
-The `koito` target drops any path in `KOITO_URL`. If TuneTrail is served under a
-subpath, use `SCROBBLET_TARGETS=listenbrainz` with
-`LISTENBRAINZ_URL=https://your-tunetrail.example/subpath/apis/listenbrainz` and
-`LISTENBRAINZ_TOKEN` instead.
-
 ## Deezer
 
 Deezer is not a TuneTrail source: its official developer API no longer accepts new
