@@ -207,6 +207,9 @@ func bindRoutes(
 		r.Post("/{slug}/manage/{kind}/{id}/{action}", administration.ServeHTTP)
 		r.Handle("/web-assets/*", http.StripPrefix("/web-assets", webui.Assets()))
 		r.Handle("/favicon.svg", webui.LegacyAssets())
+		// ISSUE-076: some clients request these fixed root URLs without reading the document links.
+		r.Handle("/apple-touch-icon.png", webui.PublicAssets())
+		r.Handle("/favicon.ico", webui.PublicAssets())
 		goPageServer(r, pages, administration)
 	}
 

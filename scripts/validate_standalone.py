@@ -75,9 +75,18 @@ def run(binary, root, mode, legacy_env=False):
                 for path in ("/default", "/admin", "/favicon.svg", "/web-assets/ui.css", "/apis/web/v1/profiles", "/public/yuu.jpg", "/public/site.webmanifest"):
                     assert request(origin, path)[0] == 200, path
                 manifest = json.loads(request(origin, '/public/site.webmanifest')[2])
-                assert manifest['start_url'] == '/'
+                # ISSUE-076: no start_url, so a home screen shortcut keeps the saved address.
+                assert 'start_url' not in manifest
+                assert (manifest['scope'], manifest['display']) == ('/', 'browser')
                 for icon in manifest['icons']:
                     assert request(origin, icon['src'])[0] == 200, icon['src']
+                for path, kind in (("/apple-touch-icon.png", "image/png"), ("/favicon.ico", "image/x-icon")):
+                    status, headers, _ = request(origin, path)
+                    assert status == 200 and headers.get("Content-Type") == kind, path
+                for path in ("/", "/default"):
+                    page = request(origin, path)[2]
+                    for link in (b'rel="apple-touch-icon"', b'rel="manifest"'):
+                        assert link in page, (path, link)
                 status, headers, body = request(origin, "/favicon.svg", "HEAD")
                 assert status == 200 and not body and "image/svg+xml" in headers.get("Content-Type", "")
             with sqlite3.connect(directory / "tunetrail.db") as conn:

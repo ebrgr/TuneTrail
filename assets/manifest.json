@@ -365,6 +365,7 @@
   "public/static/public/site.webmanifest": "public/site.webmanifest",
   "public/static/public/web-app-manifest-192x192.png": "public/web-app-manifest-192x192.png",
   "public/static/public/web-app-manifest-512x512.png": "public/web-app-manifest-512x512.png",
+  "public/static/public/web-app-manifest-maskable-512x512.png": "public/web-app-manifest-maskable-512x512.png",
   "public/static/public/yuu.jpg": "public/yuu.jpg",
   "public/static/search.js": "js/search.js",
   "public/static/subsonic-credentials.js": "js/subsonic-credentials.js",

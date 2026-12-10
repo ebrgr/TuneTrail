@@ -12,11 +12,17 @@
       "src": "/public/web-app-manifest-512x512.png",
       "sizes": "512x512",
       "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/public/web-app-manifest-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
       "purpose": "maskable"
     }
   ],
-  "start_url": "/",
+  "scope": "/",
   "theme_color": "#111111",
   "background_color": "#111111",
-  "display": "standalone"
+  "display": "browser"
 }
