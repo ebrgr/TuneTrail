@@ -68,29 +68,28 @@ type LivePage struct {
 	Items                                      []Item
 	Comparison                                 *RankComparison
 	Listens                                    []ListenView
-	// Sessions groups Listens on the unfiltered history page only (ISSUE-095).
-	Sessions         []SessionView
-	Playing          *Item
-	Activity         *ActivityGrid
-	Errors           map[string]bool
-	Pager            Pager
-	Options          db.GetItemsOpts
-	Params           url.Values
-	Periods          []PeriodLink
-	TrackGroups      []TrackGroupLink
-	Years            []int
-	Next             string
-	HistoryMore      bool
-	WeekStart        int
-	Search           string
-	MediaActions     []mediaAction
-	Media            *MediaPage
-	Rewind           *RewindPage
-	MetadataDisabled bool
-	MetadataGraphs   []MetadataGraph
-	MetadataRanking  *MetadataRanking
-	Hours            *HourGraph
-	Fingerprint      *ListeningFingerprint
+	Sessions                                   []SessionView // history page only (ISSUE-095)
+	Playing                                    *Item
+	Activity                                   *ActivityGrid
+	Errors                                     map[string]bool
+	Pager                                      Pager
+	Options                                    db.GetItemsOpts
+	Params                                     url.Values
+	Periods                                    []PeriodLink
+	TrackGroups                                []TrackGroupLink
+	Years                                      []int
+	Next                                       string
+	HistoryMore                                bool
+	WeekStart                                  int
+	Search                                     string
+	MediaActions                               []mediaAction
+	Media                                      *MediaPage
+	Rewind                                     *RewindPage
+	MetadataDisabled                           bool
+	MetadataGraphs                             []MetadataGraph
+	MetadataRanking                            *MetadataRanking
+	Hours                                      *HourGraph
+	Fingerprint                                *ListeningFingerprint
 
 	// PlayingToken identifies the shown playback state for live updates (ISSUE-084).
 	PlayingToken string
