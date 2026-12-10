@@ -56,6 +56,12 @@ func TestInterestBoundariesIncludeFinalSecondAndConserveCounts(t *testing.T) {
 		}
 		assertInterestMembership(t, tc.stamps, result, tc.now)
 	}
+	// A history that starts in the current second has no span: the listens stay in
+	// the final bucket, the only one that includes its end (ISSUE-077).
+	instant, err := buildInterestBuckets(context.Background(), []int64{100, 100, 100}, 16, 100)
+	if err != nil || instant[len(instant)-1].ListenCount != 3 {
+		t.Fatalf("instant history: %v %v", instant, err)
+	}
 	// A wide span must not overflow when scaled by a bucket index.
 	result, err := buildInterestBuckets(context.Background(), []int64{-4_000_000_000, 100}, 16, 100)
 	if err != nil {

@@ -77,17 +77,27 @@ func buildInterest(items []db.InterestBucket, loc *time.Location, id string) (*I
 	return g, nil
 }
 
-// boundedCurve uses horizontal tangents at each point. Each cubic Bézier's
-// control points stay between its endpoint values, preventing overshoot.
+// boundedCurve draws one cubic Bézier per interval between evenly spaced points.
+// Inside a monotone run the tangent is the harmonic mean of the two neighbouring
+// rises (Fritsch–Butland); it is flat at peaks, valleys, plateaus and both ends.
+// A tangent never exceeds twice the smaller rise, so no segment leaves the range
+// of its endpoint values (ISSUE-077).
 func boundedCurve(xs, ys []float64) string {
 	if len(xs) == 0 {
 		return ""
 	}
 	var path strings.Builder
 	fmt.Fprintf(&path, "M%.3f,%.3f", xs[0], ys[0])
+	in := 0.0 // Tangent leaving the current point, as rise per interval.
 	for i := 0; i < len(xs)-1; i++ {
-		step := xs[i+1] - xs[i]
-		fmt.Fprintf(&path, " C%.3f,%.3f %.3f,%.3f %.3f,%.3f", xs[i]+step/3, ys[i], xs[i+1]-step/3, ys[i+1], xs[i+1], ys[i+1])
+		step, rise, out := xs[i+1]-xs[i], ys[i+1]-ys[i], 0.0
+		if i+2 < len(xs) {
+			if next := ys[i+2] - ys[i+1]; rise*next > 0 {
+				out = 2 * rise * next / (rise + next)
+			}
+		}
+		fmt.Fprintf(&path, " C%.3f,%.3f %.3f,%.3f %.3f,%.3f", xs[i]+step/3, ys[i]+in/3, xs[i+1]-step/3, ys[i+1]-out/3, xs[i+1], ys[i+1])
+		in = out
 	}
 	return path.String()
 }
