@@ -243,12 +243,17 @@ disable_cover_art_archive=true
 		walk(root)
 		return v
 	}
+	// The old time document redirects without losing its supported context.
+	code, _, redirected := call("GET", "/admin/settings/time?profile=1", nil, "")
+	if code != 303 || redirected.Get("Location") != "/admin/settings/general?profile=1#settings-time" {
+		t.Fatalf("legacy time redirect: %d %s", code, redirected.Get("Location"))
+	}
 	// The base route and each section are authorized and expose only their own controls.
 	code, basePage, _ := call("GET", "/admin/settings", nil, "")
-	if code != 200 || !strings.Contains(basePage, `name="tab" value="enrichment"`) {
+	if code != 200 || !strings.Contains(basePage, `name="tab" value="general"`) {
 		t.Fatal("base route must open the first section")
 	}
-	groups := map[string]string{"enrichment": "TUNETRAIL_ENRICHMENT_ENABLED", "general": cfg.LOG_LEVEL_ENV, "time": cfg.FORCE_TZ, "musicbrainz": cfg.MUSICBRAINZ_URL_ENV, "images": cfg.LASTFM_API_KEY_ENV, "subsonic": cfg.SUBSONIC_URL_ENV, "network": cfg.RelayAllowHTTPKey}
+	groups := map[string]string{"enrichment": "TUNETRAIL_ENRICHMENT_ENABLED", "general": cfg.LOG_LEVEL_ENV, "musicbrainz": cfg.MUSICBRAINZ_URL_ENV, "images": cfg.LASTFM_API_KEY_ENV, "subsonic": cfg.SUBSONIC_URL_ENV, "network": cfg.RelayAllowHTTPKey}
 	for tab, name := range groups {
 		page := getPage(tab)
 		if !strings.Contains(page, `name="`+name+`"`) || !strings.Contains(page, `name="tab" value="`+tab+`"`) {
@@ -322,7 +327,7 @@ disable_cover_art_archive=true
 		t.Fatalf("stale draft: %d", code)
 	}
 	// A revision obtained on another tab conflicts with the same global revision.
-	staleTime := values(getPage("time"))
+	staleTime := values(getPage("general"))
 	imageFresh := values(getPage("images"))
 	imageFresh.Set(cfg.LASTFM_API_KEY_ENV, "newer-key")
 	code, _, _ = call("POST", "/admin/settings/save", imageFresh, "")
@@ -334,7 +339,7 @@ disable_cover_art_archive=true
 	if code != 409 || !strings.Contains(body, `value="UTC"`) {
 		t.Fatalf("cross-tab conflict: %d", code)
 	}
-	invalid := values(getPage("time"))
+	invalid := values(getPage("general"))
 	invalid.Set(cfg.FORCE_TZ, "Not/A_Timezone")
 	code, body, _ = call("POST", "/admin/settings/save", invalid, "")
 	if code != 400 || !strings.Contains(body, "valid IANA") || !strings.Contains(body, `value="Not/A_Timezone"`) {
@@ -351,7 +356,7 @@ disable_cover_art_archive=true
 		}
 	}
 	// Saving a fresh time form keeps the image setting saved by the other tab.
-	freshTime := values(getPage("time"))
+	freshTime := values(getPage("general"))
 	freshTime.Set(cfg.FORCE_TZ, "UTC")
 	code, _, _ = call("POST", "/admin/settings/save", freshTime, "")
 	if code != 303 || !strings.Contains(getPage("images"), `value="newer-key"`) {
@@ -402,7 +407,7 @@ disable_cover_art_archive=true
 			t.Fatalf("restart login: %d", code)
 		}
 	}
-	if !strings.Contains(getPage("images"), `value="newer-key"`) || !strings.Contains(getPage("time"), `value="UTC"`) || !strings.Contains(getPage("general"), "TUNETRAIL_LOG_LEVEL") {
+	if !strings.Contains(getPage("images"), `value="newer-key"`) || !strings.Contains(getPage("general"), `value="UTC"`) || !strings.Contains(getPage("general"), "TUNETRAIL_LOG_LEVEL") {
 		t.Fatal("saved values or override lost after restart")
 	}
 	public, err := client.Get(base + "/apis/web/v1/config")

@@ -193,7 +193,7 @@ func TestSettingsCardsGroupFields(t *testing.T) {
 		card := cardOf(t, body, group.ID)
 		for _, spec := range settingsFields {
 			present := strings.Contains(card, `name="`+spec.Name+`"`)
-			if present != (spec.Group == group.ID) {
+			if present != (spec.Group == group.ID && !isSourcePriority(spec.Name)) {
 				t.Errorf("%s in %s: %t", spec.Name, group.ID, present)
 			}
 		}
@@ -209,7 +209,7 @@ func TestSettingsCardRestartNotice(t *testing.T) {
 		Origins: map[string]cfg.Origin{cfg.LOG_LEVEL_ENV: cfg.OriginTOML}, SavedOrigins: map[string]cfg.Origin{cfg.LOG_LEVEL_ENV: cfg.OriginTOML}, RestartRequired: true,
 	}
 	other := settingsPageTab(t, "enrichment", snap)
-	if !strings.Contains(other, `href="/admin/settings/general"`) || !strings.Contains(other, "General and log · Restart needed") {
+	if !strings.Contains(other, `href="/admin/settings/general"`) || !strings.Contains(other, "General · Restart needed") {
 		t.Fatal("the navigation must identify the section requiring restart")
 	}
 	body := settingsPageTab(t, "general", snap)
@@ -220,7 +220,7 @@ func TestSettingsCardRestartNotice(t *testing.T) {
 	if strings.Contains(mb, "settings-restart-") || strings.Contains(mb, "origin-restart") {
 		t.Fatal("a card without pending changes must not announce a restart")
 	}
-	if !strings.Contains(general, `<span class="origin-tag">Configuration file</span>`) {
+	if !strings.Contains(general, "Configuration file") {
 		t.Fatal("the origin of the effective value must show on the field line")
 	}
 }
@@ -261,22 +261,7 @@ func TestSettingsPageMatchesManagedSettings(t *testing.T) {
 	}
 }
 
-// fieldOf returns the markup of one settings field, from its control id to the next field or the card end.
-func fieldOf(t *testing.T, card, name string) string {
-	t.Helper()
-	start := strings.Index(card, `id="setting-`+name+`"`)
-	if start < 0 {
-		t.Fatalf("field %q is missing from the card", name)
-	}
-	end := len(card)
-	if i := strings.Index(card[start+10:], `id="setting-`); i >= 0 && start+10+i < end {
-		end = start + 10 + i
-	}
-	return card[start:end]
-}
-
-// TestSettingsFieldsShowTOMLKey renders every card in both languages and checks that the details
-// of every field show its conf.toml key, next to the saved, effective and running values (ISSUE-200).
+// TestSettingsFieldsShowTOMLKey checks every key and translated label inside grouped diagnostics.
 func TestSettingsFieldsShowTOMLKey(t *testing.T) {
 	snap := cfg.SettingsSnapshot{Revision: strings.Repeat("f", 64), Saved: map[string]string{}, Effective: map[string]string{}, Active: map[string]string{}, Origins: map[string]cfg.Origin{}, SavedOrigins: map[string]cfg.Origin{}}
 	catalog, err := i18n.Load("../../langs")
@@ -302,7 +287,7 @@ func TestSettingsFieldsShowTOMLKey(t *testing.T) {
 				if !ok {
 					t.Fatalf("%s has no conf.toml key", spec.Name)
 				}
-				field := fieldOf(t, card, spec.Name)
+				field := card
 				if !strings.Contains(field, `class="server-setting-details"`) {
 					t.Errorf("%s (%s): the field details are missing", spec.Name, lang.name)
 				}

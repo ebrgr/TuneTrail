@@ -721,15 +721,15 @@ html[data-theme="pearl"] .metadata-review-dialog { color-scheme:light; }
 }
 .admin-main .settings-card h2 { font-size:1.25rem; margin:0 0 var(--space-2); }
 /* A field inside a card is a row, not another card: a hairline separates it from the previous one. */
-.admin-main .settings-card .server-setting { margin:var(--space-4) 0 0; padding:var(--space-4) 0 0; background:none; border-radius:0;
+.admin-main .server-settings-form .server-setting { margin:var(--space-4) 0 0; padding:var(--space-4) 0 0; background:none; border-radius:0;
   border-top:1px solid var(--color-bg-tertiary); }
 .admin-main .settings-card h2 + .server-setting,
 .admin-main .settings-card .message + .server-setting { border-top:0; padding-top:0; }
-.admin-main .settings-card .server-setting input,
-.admin-main .settings-card .server-setting select { width:100%; max-width:none; min-height:44px; }
+.admin-main .server-settings-form .server-setting input,
+.admin-main .server-settings-form .server-setting select { width:100%; max-width:none; min-height:44px; }
 /* Native boolean controls keep their label as a full-height touch target. */
 .admin-main .server-setting-checkbox { display:flex; align-items:center; gap:var(--space-3); min-height:44px; }
-.admin-main .settings-card .server-setting input[type="checkbox"] {
+.admin-main .server-settings-form .server-setting input[type="checkbox"] {
   width:20px; height:20px; min-height:20px; flex-shrink:0; accent-color:var(--color-primary);
 }
 /* A field set by the environment cannot be edited: dashed edge, dimmed control, and the Locked tag. */
@@ -768,7 +768,7 @@ html:has(.admin-main .settings-actions) {
 .admin-main .enrichment-source button { min-height:44px; margin-top:var(--space-4); }
 @media (min-width:64rem) {
   .admin-main #settings-enrichment { grid-column:1 / -1; }
-  .admin-main .enrichment-sources { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .admin-main .enrichment-sources { grid-template-columns:minmax(0,1fr); }
   .admin-main .settings-grid { grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; }
 }
 /* ISSUE-127: .account-action and .account-secondary (account.css) give every button its hover and pressed
@@ -777,6 +777,44 @@ html:has(.admin-main .settings-actions) {
 .admin-main button.account-secondary { color:var(--color-fg); margin-top:0; cursor:pointer; }
 .admin-main button.account-action { cursor:pointer; }
 .admin-main .settings-actions, .subsonic-dialog .server-settings-actions { align-items:center; }
+}
+
+/* ISSUE-314: settings alone use the account composition; account pages keep their existing rules. */
+@layer pages {
+.admin-main #settings-general { grid-column:1/-1; padding:0; background:none; border:0; }
+.admin-main #settings-general > h2 { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+.admin-main .settings-general-grid { display:grid; gap:var(--space-4); grid-template-columns:minmax(0,1fr); }
+.admin-main .settings-general-grid .account-card { min-width:0; }
+.admin-main .server-settings-form .server-setting { border:0; margin:0 0 var(--space-4); padding:0; }
+.admin-main .server-settings-form .server-setting p { font-size:.875rem; margin:var(--space-2) 0; overflow-wrap:anywhere; }
+.admin-main .server-settings-form .server-setting label { font-weight:500; }
+.admin-main .server-settings-form .server-setting-checkbox { display:flex; }
+.admin-main .server-settings-form .server-setting-checkbox input { margin:0; }
+.admin-main .server-settings-form .server-setting-origin { margin:var(--space-2) 0; }
+.admin-main .server-settings-form .server-setting-details { background:none; padding:var(--space-3) 0 0;
+  border-top:1px solid var(--color-border); margin:var(--space-3) 0 0; }
+.admin-main .server-settings-form .server-setting-details summary { display:list-item; padding-block:var(--space-3); }
+.admin-main .settings-value { margin:var(--space-3) 0; }
+.admin-main .settings-value h4 { margin:0; }
+.admin-main .settings-value + .settings-value { border-top:1px solid var(--color-border); padding-top:var(--space-3); }
+.admin-main .enrichment-source { padding:var(--space-4) 0 0; border:0; border-top:1px solid var(--color-border); border-radius:0; }
+.admin-main .enrichment-source legend { padding:0; font-size:1.125rem; }
+.admin-main .settings-limits { padding:0; margin:0; background:none; }
+.admin-main .settings-limit-grid { display:grid; gap:var(--space-3); }
+.admin-main .settings-limits .server-setting p { font-size:.875rem; }
+.admin-main .settings-order { margin-top:var(--space-4); }
+.admin-main .settings-actions { position:static; padding:0; background:none; border:0; }
+@media(min-width:64rem) {
+ .admin-main .settings-general-grid { grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; }
+ .admin-main .settings-limit-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
+}
+}
+
+@layer pages {
+@media(min-width:64rem) {
+ .admin-main .metadata-rules { display:grid; gap:var(--space-4); grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; }
+ .admin-main .metadata-rules > :first-child, .admin-main .metadata-rules > #rules-preview { grid-column:1/-1; }
+}
 }
 /* ISSUE-127: the Navidrome credentials dialog. Theme tokens only; the shared dialog, message and
    button looks apply, and the global focus ring is the single focus style. */

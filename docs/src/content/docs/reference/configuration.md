@@ -26,6 +26,14 @@ keeping their values. See the complete old-to-new name table and commands in
 [DEPLOYMENT.md](https://github.com/ebrgr/TuneTrail/blob/main/DEPLOYMENT.md#update-an-existing-deployment-environment).
 An absent or empty `TUNETRAIL_ADMIN_PASSWORD` fails Compose validation.
 
+## Server configuration tabs
+
+Server configuration opens **General**, followed by **MusicBrainz**, **Images**, **Metadata**, **Subsonic**, **Network**, and **Metadata rules**. Time zone settings belong to General; the old `/admin/settings/time` address redirects there. Each settings form saves only its own tab. Limits and diagnostic values expand without JavaScript.
+
+`logging.structured` is a boolean, default `false`. It writes JSON logs when enabled and requires a restart. `TUNETRAIL_ENABLE_STRUCTURED_LOGGING` and its existing `KOITO_ENABLE_STRUCTURED_LOGGING` alias (including `_FILE`) keep precedence over TOML. Environment-controlled controls remain locked.
+
+Metadata execution order uses one native selector with six sequences. It still saves the three `enrichment.*_priority` keys: changing sequence assigns 100, 200 and 300; leaving the order unchanged preserves all existing numbers and ties (ordered by source ID). Disabled sources retain their positions. If any priority comes from the environment, the whole order control is locked; other settings remain editable. Unknown, duplicated or incomplete sequences are rejected without saving. Metadata rules continue to use their existing storage; no TOML rules section is introduced.
+
 ## Metadata enrichment sources
 
 The server configuration card controls identification and metadata enrichment independently of artwork, relay delivery and the ingestion resolver. The global switch disables both enrichment chains without changing the individual choices or deleting metadata. ListenBrainz lookups require the profile's relay to be on. The three current sources are enabled by default; future commercial sources start disabled.
@@ -88,6 +96,7 @@ show_news = true
 
 [logging]
 level = "info"
+structured = false
 
 [musicbrainz]
 url = "https://musicbrainz.org"

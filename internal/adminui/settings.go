@@ -48,14 +48,21 @@ type settingField struct {
 type settingSource struct {
 	ID, Title string
 	Fields    []settingField
+	Limits    []settingField
+	Values    []settingField
 }
 
 // settingCard is one area of the server configuration and tracks pending changes.
 type settingCard struct {
-	ID, Title string
-	Fields    []settingField
-	Sources   []settingSource
-	Pending   bool
+	ID, Title   string
+	Fields      []settingField
+	ExtraFields []settingField
+	Time        []settingField
+	Order       settingField
+	Priorities  []settingField
+	OrderTied   bool
+	Sources     []settingSource
+	Pending     bool
 }
 type settingsView struct {
 	Nav                                                      webassets.Nav
@@ -95,6 +102,7 @@ var settingsFields = []settingSpec{
 	{cfg.LOG_LEVEL_ENV, "Log level", "Controls the detail written to the application log.", "level", "general"},
 	// This ordinary managed boolean deliberately requires a restart.
 	{cfg.SHOW_NEWS_ENV, "Open release notes automatically", "Show new release notes after an update. About TuneTrail remains available when disabled. Restart to apply.", "checkbox", "general"},
+	{cfg.ENABLE_STRUCTURED_LOGGING_ENV, "Structured logging", "Write logs as JSON. Restart to apply.", "checkbox", "general"},
 	{cfg.MUSICBRAINZ_URL_ENV, "MusicBrainz URL", "Base URL of the MusicBrainz server.", "text", "musicbrainz"},
 	{cfg.MUSICBRAINZ_RATE_LIMIT_ENV, "MusicBrainz rate limit", "Requests per second; the official server requires 1.", "number", "musicbrainz"},
 	{cfg.DISABLE_MUSICBRAINZ_ENV, "Disable MusicBrainz", "Disables all uses of MusicBrainz.", "bool", "musicbrainz"},
@@ -103,7 +111,7 @@ var settingsFields = []settingSpec{
 	{cfg.LASTFM_API_KEY_ENV, "Last.fm API key", "Enables Last.fm artwork lookup when set.", "text", "images"},
 	{cfg.SUBSONIC_URL_ENV, "Subsonic URL", "Server used to find artists, albums and artwork.", "text", "subsonic"},
 	{cfg.SUBSONIC_PARAMS_ENV, "Subsonic parameters", "Query parameters used to access the server, such as u, t and s.", "text", "subsonic"},
-	{cfg.FORCE_TZ, "Application time zone", "IANA time zone, for example America/Sao_Paulo. Leave empty for automatic selection.", "text", "time"},
+	{cfg.FORCE_TZ, "Application time zone", "IANA time zone, for example America/Sao_Paulo. Leave empty for automatic selection.", "text", "general"},
 }
 
 // settingGroups shares the configuration read routes with return validation.
@@ -169,7 +177,7 @@ func (h *Handler) writeSettings(r *http.Request, w http.ResponseWriter, id admin
 	v := settingsView{Nav: h.navigation(r, id, profile, "settings"), Locale: i18n.ViewOf(w), User: id.User, Profile: profile, CSRF: token, Submission: ticket, Revision: revision, Notice: notice, Error: message, LocalTimezone: local, RestartRequired: snap.RestartRequired, StateAvailable: len(snap.Revision) == 64}
 	v.Tab = adminweb.SettingsTab(r.URL.Path)
 	if v.Tab == "" {
-		v.Tab = "enrichment"
+		v.Tab = "general"
 	}
 	v.Rules = rules
 	v.MusicBrainzDisabled = snap.Active[cfg.DISABLE_MUSICBRAINZ_ENV] == "true"
@@ -215,7 +223,9 @@ func (h *Handler) writeSettings(r *http.Request, w http.ResponseWriter, id admin
 			}
 		}
 		if spec.Kind == "bool" {
-			field.Options = []settingOption{{"false", adminText(v.Locale, "admin.text.no", "No"), value == "false"}, {"true", adminText(v.Locale, "admin.text.yes", "Yes"), value == "true"}}
+			// Native checkboxes keep settings editable without scripts.
+			field.Kind = "checkbox"
+
 		}
 		if spec.Kind == "level" {
 			for _, level := range []string{"debug", "info", "warn", "error", "fatal"} {
@@ -246,13 +256,38 @@ func (h *Handler) writeSettings(r *http.Request, w http.ResponseWriter, id admin
 	for _, group := range settingGroups {
 		card := settingCard{ID: group.ID, Title: adminText(v.Locale, "admin.settings.card."+group.ID, group.Title), Fields: fieldsByGroup[group.ID]}
 		// Keep the global switch separate and group each provider's controls together.
+		if group.ID == "general" {
+			card.Fields = nil
+			for _, field := range fieldsByGroup[group.ID] {
+				if field.Name == cfg.FORCE_TZ {
+					card.Time = append(card.Time, field)
+				} else {
+					card.Fields = append(card.Fields, field)
+				}
+			}
+		}
+		if group.ID == "images" {
+			card.Fields = fieldsByGroup[group.ID][:2]
+			card.ExtraFields = fieldsByGroup[group.ID][2:]
+		}
 		if group.ID == "enrichment" {
+			card.Order, card.OrderTied = sourceOrderField(snap, draft, v.Locale)
+
 			card.Fields = fieldsByGroup[group.ID][:2]
 			for _, source := range []struct{ id, title string }{{"navidrome", "Navidrome"}, {"musicbrainz", "MusicBrainz"}, {"listenbrainz", "ListenBrainz"}} {
 				block := settingSource{ID: source.id, Title: source.title}
 				for _, field := range fieldsByGroup[group.ID][2:] {
 					if strings.HasPrefix(field.Name, "TUNETRAIL_ENRICHMENT_"+strings.ToUpper(source.id)+"_") {
-						block.Fields = append(block.Fields, field)
+						if !isSourcePriority(field.Name) {
+							block.Values = append(block.Values, field)
+						}
+						if strings.HasSuffix(field.Name, "_PRIORITY") {
+							card.Priorities = append(card.Priorities, field)
+						} else if strings.HasSuffix(field.Name, "_ENABLED") {
+							block.Fields = append(block.Fields, field)
+						} else {
+							block.Limits = append(block.Limits, field)
+						}
 					}
 				}
 				card.Sources = append(card.Sources, block)
@@ -299,6 +334,14 @@ func (h *Handler) settingsPage(w http.ResponseWriter, r *http.Request, id admin.
 			return
 		}
 	}
+	if r.URL.Path == "/admin/settings/time" {
+		target := "/admin/settings/general"
+		if r.URL.RawQuery != "" {
+			target += "?" + r.URL.RawQuery
+		}
+		http.Redirect(w, r, target+"#settings-time", http.StatusSeeOther)
+		return
+	}
 	if h.settings == nil {
 		textError(w, "Configuration is unavailable.", http.StatusServiceUnavailable)
 		return
@@ -343,6 +386,10 @@ func (h *Handler) settingsAction(w http.ResponseWriter, r *http.Request, id admi
 		return
 	}
 	tab := f.SingleValue("tab")
+	legacyTime := tab == "time"
+	if legacyTime {
+		tab = "general"
+	}
 	// ISSUE-270: the rules section has no setting fields; its forms post to their own actions.
 	if tab == "" || tab == "rules" || len(f.Values["tab"]) != 1 || adminweb.SettingsTab("/admin/settings/"+tab) != tab || (strings.HasPrefix(path, "settings/enrichment/test/") && tab != "enrichment") || (path == "settings/subsonic/test" && tab != "subsonic") {
 		h.fail(w, db.ErrInvalidInput)
@@ -354,8 +401,11 @@ func (h *Handler) settingsAction(w http.ResponseWriter, r *http.Request, id admi
 	u.Path = "/admin/settings/" + tab
 	r.URL = &u
 	names := []string{"revision", "tab"}
+	if tab == "enrichment" {
+		names = append(names, "source_order")
+	}
 	for _, spec := range settingsFields {
-		if spec.Group == tab {
+		if spec.Group == tab && (!legacyTime || spec.Name == cfg.FORCE_TZ) && !isSourcePriority(spec.Name) {
 			names = append(names, spec.Name)
 		}
 	}
@@ -370,6 +420,9 @@ func (h *Handler) settingsAction(w http.ResponseWriter, r *http.Request, id admi
 	}
 	revision := revisions[0]
 	draft := make(map[string]string, len(settingsFields))
+	if values := f.Values["source_order"]; len(values) == 1 {
+		draft["source_order"] = values[0]
+	}
 	for _, spec := range settingsFields {
 		if values := f.Values[spec.Name]; len(values) == 1 {
 			draft[spec.Name] = values[0]
@@ -381,7 +434,7 @@ func (h *Handler) settingsAction(w http.ResponseWriter, r *http.Request, id admi
 		return
 	}
 	for _, spec := range settingsFields {
-		if spec.Group != tab {
+		if spec.Group != tab || (legacyTime && spec.Name != cfg.FORCE_TZ) || isSourcePriority(spec.Name) {
 			continue
 		}
 		values, present := f.Values[spec.Name]
@@ -392,11 +445,17 @@ func (h *Handler) settingsAction(w http.ResponseWriter, r *http.Request, id admi
 				return
 			}
 			draft[spec.Name] = current.Effective[spec.Name]
-		} else if spec.Kind == "checkbox" && !present {
+		} else if (spec.Kind == "checkbox" || spec.Kind == "bool") && !present {
 			// Native unchecked checkboxes omit their value; preserve no-script form submission.
 			draft[spec.Name] = "false"
 		} else if !present || len(values) != 1 {
 			h.fail(w, db.ErrInvalidInput)
+			return
+		}
+	}
+	if tab == "enrichment" {
+		if !prepareSourceOrder(f, current, draft) {
+			h.renderSettings(r, w, id, current, draft, revision, "", "Select a valid source order with each source exactly once.", http.StatusBadRequest, nil)
 			return
 		}
 	}
@@ -456,6 +515,9 @@ func (h *Handler) settingsAction(w http.ResponseWriter, r *http.Request, id admi
 	// Avoid rewriting the TOML representation of fields the user did not change.
 	updates := make(map[string]string)
 	for name, value := range draft {
+		if name == "source_order" {
+			continue
+		}
 		if current.Origins[name] != cfg.OriginEnvironment && current.Origins[name] != cfg.OriginFile && current.Saved[name] != value {
 			updates[name] = value
 		}

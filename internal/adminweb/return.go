@@ -15,16 +15,17 @@ var slugPattern = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 
 // ServerSettingsSections is the ordered set of server configuration documents.
 var ServerSettingsSections = [...]struct{ ID, Title string }{
-	{"enrichment", "Metadata sources"}, {"general", "General and log"}, {"time", "Time"},
-	{"musicbrainz", "MusicBrainz"}, {"images", "Images"}, {"subsonic", "Subsonic"}, {"network", "Network and relay"},
+	{"general", "General"}, {"musicbrainz", "MusicBrainz"}, {"images", "Images"},
+	{"enrichment", "Metadata"}, {"subsonic", "Subsonic"}, {"network", "Network"},
 	// ISSUE-270: the server-wide metadata rules have their own forms and no setting fields.
 	{"rules", "Metadata rules"},
 }
 
 // SettingsTab recognizes only configuration read routes, never their action endpoints.
 func SettingsTab(path string) string {
-	if path == "/admin/settings" {
-		return "enrichment"
+	// Keep the old time URL valid while presenting its fields in General.
+	if path == "/admin/settings" || path == "/admin/settings/time" {
+		return "general"
 	}
 	for _, section := range ServerSettingsSections {
 		if path == "/admin/settings/"+section.ID {

@@ -55,6 +55,7 @@ var settingFields = map[string]settingField{
 	"TUNETRAIL_ENRICHMENT_LISTENBRAINZ_RATE":       {"enrichment", "listenbrainz_rate", "int"},
 	"TUNETRAIL_ENRICHMENT_LISTENBRAINZ_TIMEOUT":    {"enrichment", "listenbrainz_timeout", "int"},
 
+	ENABLE_STRUCTURED_LOGGING_ENV: {"logging", "structured", "bool"},
 	LOG_LEVEL_ENV:                 {"logging", "level", "string"},
 	MUSICBRAINZ_URL_ENV:           {"musicbrainz", "url", "string"},
 	MUSICBRAINZ_RATE_LIMIT_ENV:    {"musicbrainz", "rate_limit", "int"},

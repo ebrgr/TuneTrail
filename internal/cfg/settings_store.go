@@ -105,7 +105,7 @@ func managedFromConfig(c *config) map[string]string {
 		tz = c.forceTZ.String()
 	}
 	// Keep the active automatic-opening flag pinned to startup until restart.
-	values := map[string]string{SHOW_NEWS_ENV: strconv.FormatBool(c.showNews), LOG_LEVEL_ENV: level, MUSICBRAINZ_URL_ENV: c.musicBrainzUrl, MUSICBRAINZ_RATE_LIMIT_ENV: strconv.Itoa(c.musicBrainzRateLimit), DISABLE_MUSICBRAINZ_ENV: strconv.FormatBool(c.disableMusicBrainz), DISABLE_DEEZER_ENV: strconv.FormatBool(c.disableDeezer), DISABLE_COVER_ART_ARCHIVE_ENV: strconv.FormatBool(c.disableCAA), LASTFM_API_KEY_ENV: c.lastfmApiKey, SUBSONIC_URL_ENV: c.subsonicUrl, SUBSONIC_PARAMS_ENV: c.subsonicParams, FORCE_TZ: tz, RelayAllowHTTPKey: strconv.FormatBool(c.relayHTTP), RelayAllowPrivateKey: strconv.FormatBool(c.relayPrivate)}
+	values := map[string]string{ENABLE_STRUCTURED_LOGGING_ENV: strconv.FormatBool(c.structuredLogging), SHOW_NEWS_ENV: strconv.FormatBool(c.showNews), LOG_LEVEL_ENV: level, MUSICBRAINZ_URL_ENV: c.musicBrainzUrl, MUSICBRAINZ_RATE_LIMIT_ENV: strconv.Itoa(c.musicBrainzRateLimit), DISABLE_MUSICBRAINZ_ENV: strconv.FormatBool(c.disableMusicBrainz), DISABLE_DEEZER_ENV: strconv.FormatBool(c.disableDeezer), DISABLE_COVER_ART_ARCHIVE_ENV: strconv.FormatBool(c.disableCAA), LASTFM_API_KEY_ENV: c.lastfmApiKey, SUBSONIC_URL_ENV: c.subsonicUrl, SUBSONIC_PARAMS_ENV: c.subsonicParams, FORCE_TZ: tz, RelayAllowHTTPKey: strconv.FormatBool(c.relayHTTP), RelayAllowPrivateKey: strconv.FormatBool(c.relayPrivate)}
 	for k, def := range managedDefaults {
 		if strings.HasPrefix(k, "TUNETRAIL_ENRICHMENT_") {
 			values[k] = def
@@ -391,15 +391,8 @@ func (s *SettingsStore) Save(ctx context.Context, expectedRevision string, updat
 		return SettingsSnapshot{}, ErrSettingsConflict
 	}
 	reader := &envReader{getenv: s.getenv}
-	// Environment-controlled fields cannot be modified through the settings store.
-	for name := range updates {
-		_, origin := reader.get(name)
-		if reader.err != nil {
-			return SettingsSnapshot{}, reader.err
-		}
-		if origin == OriginEnvironment || origin == OriginFile {
-			return SettingsSnapshot{}, ErrSettingsOverridden
-		}
+	if err := checkSettingsOverrides(reader, updates); err != nil {
+		return SettingsSnapshot{}, err
 	}
 	// Validate the candidate so an edit can repair an invalid current override.
 	if len(updates) == 0 {
@@ -522,14 +515,8 @@ func (s *SettingsStore) Save(ctx context.Context, expectedRevision string, updat
 	}
 	// Recheck sources immediately before publication with a fresh environment snapshot.
 	latestSources := &envReader{getenv: s.getenv}
-	for name := range updates {
-		_, origin := latestSources.get(name)
-		if latestSources.err != nil {
-			return SettingsSnapshot{}, latestSources.err
-		}
-		if origin == OriginEnvironment || origin == OriginFile {
-			return SettingsSnapshot{}, ErrSettingsOverridden
-		}
+	if err := checkSettingsOverrides(latestSources, updates); err != nil {
+		return SettingsSnapshot{}, err
 	}
 	if s.rename != nil {
 		err = s.rename(tempPath, s.path)
@@ -578,4 +565,31 @@ func (s *SettingsStore) ActiveEnrichmentEnabled(ctx context.Context) (bool, erro
 	}
 	defer releaseSettingsGate()
 	return s.active["TUNETRAIL_ENRICHMENT_ENABLED"] == "true", nil
+}
+
+// checkSettingsOverrides treats priorities as one control at both publication boundaries.
+func checkSettingsOverrides(reader *envReader, updates map[string]string) error {
+	names := make(map[string]bool, len(updates))
+	for name := range updates {
+		names[name] = true
+	}
+	priorities := []string{"TUNETRAIL_ENRICHMENT_NAVIDROME_PRIORITY", "TUNETRAIL_ENRICHMENT_MUSICBRAINZ_PRIORITY", "TUNETRAIL_ENRICHMENT_LISTENBRAINZ_PRIORITY"}
+	for _, name := range priorities {
+		if names[name] {
+			for _, member := range priorities {
+				names[member] = true
+			}
+			break
+		}
+	}
+	for name := range names {
+		_, origin := reader.get(name)
+		if reader.err != nil {
+			return reader.err
+		}
+		if origin == OriginEnvironment || origin == OriginFile {
+			return ErrSettingsOverridden
+		}
+	}
+	return nil
 }

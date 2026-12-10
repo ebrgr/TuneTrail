@@ -15,7 +15,7 @@
       <script src="/web-assets/theme.js?v=d2e8f104a00769aef3b1392f645eebba05e480f08b12f6624e902680d0fc3c40"></script>
       <link rel="stylesheet" href="/web-assets/ui.css?v=1f4780aabf91f8c26bb0cf16b5dd61d72db96d0a19631de8cd1247ddbc0bfb4a">
       <script defer src="/web-assets/theme-picker.js?v=367a52f916f122851f2fae80ff56f2c4144edd69eb62d8277e72ce7cf1d0e4c2"></script>
-      <link rel="stylesheet" href="/web-assets/admin.css?v=59bfbdec1aaf6f7daa936fde126f36e9f228694a831aca31f01173efa2e0f8f6">
+      <link rel="stylesheet" href="/web-assets/admin.css?v=ac41b00ab6582f49d12a42a3a331432aefec112363b95e219a8668486a829919">
       
       <link rel="stylesheet" href="/web-assets/media-dialog.css?v=65116a51f296648b7fa36e28b68972ddc72ffa82d643ebfe680a804e2caca669">
       <script defer src="/web-assets/admin.js?v=6e661b5ae7cad5e4ab5b0d67082849438a43c53d06acf1e19fa8263be609c4d6"></script>
@@ -695,13 +695,12 @@
           
           
           <nav class="underline-tabs server-settings-tabs" aria-label="Seções da configuração do servidor">
-              <a href="/admin/settings/enrichment" aria-current="page">Fontes de metadados</a>
-              <a href="/admin/settings/general" >Geral e log</a>
-              <a href="/admin/settings/time" >Horário</a>
+              <a href="/admin/settings/general" >Geral</a>
               <a href="/admin/settings/musicbrainz" >MusicBrainz</a>
               <a href="/admin/settings/images" >Imagens</a>
+              <a href="/admin/settings/enrichment" aria-current="page">Metadados</a>
               <a href="/admin/settings/subsonic" >Subsonic</a>
-              <a href="/admin/settings/network" >Rede e relay</a>
+              <a href="/admin/settings/network" >Rede</a>
               <a href="/admin/settings/rules" >Regras de metadados</a>
           </nav>
           
@@ -717,46 +716,47 @@
               
                 
                 <section id="settings-enrichment" class="settings-card" aria-labelledby="settings-enrichment-title">
-                  <h2 id="settings-enrichment-title">Fontes de metadados</h2>
+                  <h2 id="settings-enrichment-title">Metadados</h2>
                   
                   
                   
                   
                     <section class="server-setting">
                       
-                      <label for="setting-TUNETRAIL_ENRICHMENT_ENABLED">Ativar enriquecimento</label>
-                      
-                        <select
-                          id="setting-TUNETRAIL_ENRICHMENT_ENABLED"
-                          name="TUNETRAIL_ENRICHMENT_ENABLED"
-                          aria-describedby="hint-TUNETRAIL_ENRICHMENT_ENABLED"
-                        >
-                          
-                            <option value="false">Não</option>
-                          
-                            <option value="true" selected>Sim</option>
-                          
-                        </select>
-                      
+                        <label class="server-setting-checkbox" for="setting-TUNETRAIL_ENRICHMENT_ENABLED">
+                          <input type="checkbox" id="setting-TUNETRAIL_ENRICHMENT_ENABLED" name="TUNETRAIL_ENRICHMENT_ENABLED" value="true"
+                            checked 
+                            aria-describedby="hint-TUNETRAIL_ENRICHMENT_ENABLED">
+                          Ativar enriquecimento
+                        </label>
                       
                       <p id="hint-TUNETRAIL_ENRICHMENT_ENABLED">Ativa identificação e enriquecimento de metadados.</p>
                       
                       
                       
-                        
-                        <p class="server-setting-origin">
-                          
-                            <span class="origin-label">Origem</span>
-                            <span class="origin-tag">Padrão</span>
-                          
-                          
-                          
-                        </p>
+
+                    </section>
+
+                    <section class="server-setting">
+                      
+                        <label class="server-setting-checkbox" for="setting-TUNETRAIL_ENRICHMENT_HISTORY_ENABLED">
+                          <input type="checkbox" id="setting-TUNETRAIL_ENRICHMENT_HISTORY_ENABLED" name="TUNETRAIL_ENRICHMENT_HISTORY_ENABLED" value="true"
+                            checked 
+                            aria-describedby="hint-TUNETRAIL_ENRICHMENT_HISTORY_ENABLED">
+                          Enriquecer o histórico de reproduções
+                        </label>
+                      
+                      <p id="hint-TUNETRAIL_ENRICHMENT_HISTORY_ENABLED">Começa automaticamente; desative para pausar o enriquecimento do histórico.</p>
                       
                       
-                        <details class="server-setting-details">
-                          <summary>Valores salvo, efetivo e em execução</summary>
-                          <dl class="server-setting-state">
+                      
+
+                    </section>
+
+                  
+  <details class="server-setting-details">
+    <summary>Detalhes da configuração</summary>
+    <div class="settings-value"><h4>Ativar enriquecimento</h4><dl class="server-setting-state">
                             <div>
                               <dt>Chave no conf.toml</dt>
                               <dd><code>enrichment.enabled</code></dd>
@@ -779,46 +779,7 @@
                               <dt>Em execução</dt>
                               <dd>true</dd>
                             </div>
-                          </dl>
-                        </details>
-                      
-                    </section>
-
-                    <section class="server-setting">
-                      
-                      <label for="setting-TUNETRAIL_ENRICHMENT_HISTORY_ENABLED">Enriquecer o histórico de reproduções</label>
-                      
-                        <select
-                          id="setting-TUNETRAIL_ENRICHMENT_HISTORY_ENABLED"
-                          name="TUNETRAIL_ENRICHMENT_HISTORY_ENABLED"
-                          aria-describedby="hint-TUNETRAIL_ENRICHMENT_HISTORY_ENABLED"
-                        >
-                          
-                            <option value="false">Não</option>
-                          
-                            <option value="true" selected>Sim</option>
-                          
-                        </select>
-                      
-                      
-                      <p id="hint-TUNETRAIL_ENRICHMENT_HISTORY_ENABLED">Começa automaticamente; desative para pausar o enriquecimento do histórico.</p>
-                      
-                      
-                      
-                        
-                        <p class="server-setting-origin">
-                          
-                            <span class="origin-label">Origem</span>
-                            <span class="origin-tag">Padrão</span>
-                          
-                          
-                          
-                        </p>
-                      
-                      
-                        <details class="server-setting-details">
-                          <summary>Valores salvo, efetivo e em execução</summary>
-                          <dl class="server-setting-state">
+                          </dl></div><div class="settings-value"><h4>Enriquecer o histórico de reproduções</h4><dl class="server-setting-state">
                             <div>
                               <dt>Chave no conf.toml</dt>
                               <dd><code>enrichment.history_enabled</code></dd>
@@ -841,112 +802,26 @@
                               <dt>Em execução</dt>
                               <dd>true</dd>
                             </div>
-                          </dl>
-                        </details>
-                      
-                    </section>
+                          </dl></div>
+  </details>
 
                   
-                    <p>Os testes usam os endereços salvos no servidor.</p>
-                    <div class="enrichment-sources">
-                      
-                        <fieldset class="enrichment-source" data-source="navidrome">
-                          <legend>Navidrome</legend>
-                          
-                    <section class="server-setting">
-                      
-                      <label for="setting-TUNETRAIL_ENRICHMENT_NAVIDROME_ENABLED">Ativar Navidrome</label>
-                      
-                        <select
-                          id="setting-TUNETRAIL_ENRICHMENT_NAVIDROME_ENABLED"
-                          name="TUNETRAIL_ENRICHMENT_NAVIDROME_ENABLED"
-                          aria-describedby="hint-TUNETRAIL_ENRICHMENT_NAVIDROME_ENABLED"
-                        >
-                          
-                            <option value="false">Não</option>
-                          
-                            <option value="true" selected>Sim</option>
-                          
-                        </select>
-                      
-                      
-                      <p id="hint-TUNETRAIL_ENRICHMENT_NAVIDROME_ENABLED">Ativa esta fonte de enriquecimento.</p>
-                      
-                      
-                      
-                        
-                        <p class="server-setting-origin">
-                          
-                            <span class="origin-label">Origem</span>
-                            <span class="origin-tag">Padrão</span>
-                          
-                          
-                          
-                        </p>
-                      
-                      
-                        <details class="server-setting-details">
-                          <summary>Valores salvo, efetivo e em execução</summary>
-                          <dl class="server-setting-state">
-                            <div>
-                              <dt>Chave no conf.toml</dt>
-                              <dd><code>enrichment.navidrome_enabled</code></dd>
-                            </div>
-                            <div>
-                              <dt>Salvo</dt>
-                              <dd>
-                                true
-                                <small>(Padrão)</small>
-                              </dd>
-                            </div>
-                            <div>
-                              <dt>Efetivo</dt>
-                              <dd>
-                                true
-                                <small>(Padrão)</small>
-                              </dd>
-                            </div>
-                            <div>
-                              <dt>Em execução</dt>
-                              <dd>true</dd>
-                            </div>
-                          </dl>
-                        </details>
-                      
-                    </section>
 
-                    <section class="server-setting">
-                      
-                      <label for="setting-TUNETRAIL_ENRICHMENT_NAVIDROME_PRIORITY">Ordem do Navidrome</label>
-                      
-                        <input
-                          id="setting-TUNETRAIL_ENRICHMENT_NAVIDROME_PRIORITY"
-                          name="TUNETRAIL_ENRICHMENT_NAVIDROME_PRIORITY"
-                          value="100"
-                          inputmode="numeric"
-                          maxlength="4096"
-                          aria-describedby="hint-TUNETRAIL_ENRICHMENT_NAVIDROME_PRIORITY"
-                        >
-                      
-                      
-                      <p id="hint-TUNETRAIL_ENRICHMENT_NAVIDROME_PRIORITY">Valores menores são consultados primeiro.</p>
-                      
-                      
-                      
-                        
-                        <p class="server-setting-origin">
-                          
-                            <span class="origin-label">Origem</span>
-                            <span class="origin-tag">Padrão</span>
-                          
-                          
-                          
-                        </p>
-                      
-                      
-                        <details class="server-setting-details">
-                          <summary>Valores salvo, efetivo e em execução</summary>
-                          <dl class="server-setting-state">
+                  
+                    
+  <div class="server-setting settings-order">
+    <label for="source-order">Ordem de execução</label>
+    <select id="source-order" name="source_order" aria-describedby="source-order-help" >
+      <option value="navidrome,musicbrainz,listenbrainz">Navidrome → MusicBrainz → ListenBrainz</option><option value="navidrome,listenbrainz,musicbrainz">Navidrome → ListenBrainz → MusicBrainz</option><option value="musicbrainz,navidrome,listenbrainz">MusicBrainz → Navidrome → ListenBrainz</option><option value="musicbrainz,listenbrainz,navidrome">MusicBrainz → ListenBrainz → Navidrome</option><option value="listenbrainz,navidrome,musicbrainz">ListenBrainz → Navidrome → MusicBrainz</option><option value="listenbrainz,musicbrainz,navidrome" selected>ListenBrainz → MusicBrainz → Navidrome</option>
+    </select>
+    <p id="source-order-help">Da primeira para a última. Fontes desativadas mantêm sua posição, mas não são consultadas.</p>
+    <p>Prioridades iguais são desempatadas pelo identificador da fonte.</p>
+    
+    
+    
+  <details class="server-setting-details">
+    <summary>Detalhes da configuração</summary>
+    <div class="settings-value"><h4>Ordem do Navidrome</h4><dl class="server-setting-state">
                             <div>
                               <dt>Chave no conf.toml</dt>
                               <dd><code>enrichment.navidrome_priority</code></dd>
@@ -969,290 +844,7 @@
                               <dt>Em execução</dt>
                               <dd>100</dd>
                             </div>
-                          </dl>
-                        </details>
-                      
-                    </section>
-
-                    <section class="server-setting">
-                      
-                      <label for="setting-TUNETRAIL_ENRICHMENT_NAVIDROME_RATE">Limite de requisições do Navidrome</label>
-                      
-                        <input
-                          id="setting-TUNETRAIL_ENRICHMENT_NAVIDROME_RATE"
-                          name="TUNETRAIL_ENRICHMENT_NAVIDROME_RATE"
-                          value="1"
-                          inputmode="numeric"
-                          maxlength="4096"
-                          aria-describedby="hint-TUNETRAIL_ENRICHMENT_NAVIDROME_RATE"
-                        >
-                      
-                      
-                      <p id="hint-TUNETRAIL_ENRICHMENT_NAVIDROME_RATE">Máximo de requisições por segundo. Reinicie para aplicar.</p>
-                      
-                      
-                      
-                        
-                        <p class="server-setting-origin">
-                          
-                            <span class="origin-label">Origem</span>
-                            <span class="origin-tag">Padrão</span>
-                          
-                          
-                          
-                        </p>
-                      
-                      
-                        <details class="server-setting-details">
-                          <summary>Valores salvo, efetivo e em execução</summary>
-                          <dl class="server-setting-state">
-                            <div>
-                              <dt>Chave no conf.toml</dt>
-                              <dd><code>enrichment.navidrome_rate</code></dd>
-                            </div>
-                            <div>
-                              <dt>Salvo</dt>
-                              <dd>
-                                1
-                                <small>(Padrão)</small>
-                              </dd>
-                            </div>
-                            <div>
-                              <dt>Efetivo após reinício</dt>
-                              <dd>
-                                1
-                                <small>(Padrão)</small>
-                              </dd>
-                            </div>
-                            <div>
-                              <dt>Em execução</dt>
-                              <dd>1</dd>
-                            </div>
-                          </dl>
-                        </details>
-                      
-                    </section>
-
-                    <section class="server-setting">
-                      
-                      <label for="setting-TUNETRAIL_ENRICHMENT_NAVIDROME_PER_MINUTE">Navidrome: requisições por minuto</label>
-                      
-                        <input
-                          id="setting-TUNETRAIL_ENRICHMENT_NAVIDROME_PER_MINUTE"
-                          name="TUNETRAIL_ENRICHMENT_NAVIDROME_PER_MINUTE"
-                          value="60"
-                          inputmode="numeric"
-                          maxlength="4096"
-                          aria-describedby="hint-TUNETRAIL_ENRICHMENT_NAVIDROME_PER_MINUTE"
-                        >
-                      
-                      
-                      <p id="hint-TUNETRAIL_ENRICHMENT_NAVIDROME_PER_MINUTE">Máximo de requisições por minuto, dentro do limite do serviço. Reinicie para aplicar.</p>
-                      
-                      
-                      
-                        
-                        <p class="server-setting-origin">
-                          
-                            <span class="origin-label">Origem</span>
-                            <span class="origin-tag">Padrão</span>
-                          
-                          
-                          
-                        </p>
-                      
-                      
-                        <details class="server-setting-details">
-                          <summary>Valores salvo, efetivo e em execução</summary>
-                          <dl class="server-setting-state">
-                            <div>
-                              <dt>Chave no conf.toml</dt>
-                              <dd><code>enrichment.navidrome_per_minute</code></dd>
-                            </div>
-                            <div>
-                              <dt>Salvo</dt>
-                              <dd>
-                                60
-                                <small>(Padrão)</small>
-                              </dd>
-                            </div>
-                            <div>
-                              <dt>Efetivo após reinício</dt>
-                              <dd>
-                                60
-                                <small>(Padrão)</small>
-                              </dd>
-                            </div>
-                            <div>
-                              <dt>Em execução</dt>
-                              <dd>60</dd>
-                            </div>
-                          </dl>
-                        </details>
-                      
-                    </section>
-
-                    <section class="server-setting">
-                      
-                      <label for="setting-TUNETRAIL_ENRICHMENT_NAVIDROME_TIMEOUT">Tempo limite do Navidrome</label>
-                      
-                        <input
-                          id="setting-TUNETRAIL_ENRICHMENT_NAVIDROME_TIMEOUT"
-                          name="TUNETRAIL_ENRICHMENT_NAVIDROME_TIMEOUT"
-                          value="5"
-                          inputmode="numeric"
-                          maxlength="4096"
-                          aria-describedby="hint-TUNETRAIL_ENRICHMENT_NAVIDROME_TIMEOUT"
-                        >
-                      
-                      
-                      <p id="hint-TUNETRAIL_ENRICHMENT_NAVIDROME_TIMEOUT">Tempo limite em segundos. Reinicie para aplicar.</p>
-                      
-                      
-                      
-                        
-                        <p class="server-setting-origin">
-                          
-                            <span class="origin-label">Origem</span>
-                            <span class="origin-tag">Padrão</span>
-                          
-                          
-                          
-                        </p>
-                      
-                      
-                        <details class="server-setting-details">
-                          <summary>Valores salvo, efetivo e em execução</summary>
-                          <dl class="server-setting-state">
-                            <div>
-                              <dt>Chave no conf.toml</dt>
-                              <dd><code>enrichment.navidrome_timeout</code></dd>
-                            </div>
-                            <div>
-                              <dt>Salvo</dt>
-                              <dd>
-                                5
-                                <small>(Padrão)</small>
-                              </dd>
-                            </div>
-                            <div>
-                              <dt>Efetivo após reinício</dt>
-                              <dd>
-                                5
-                                <small>(Padrão)</small>
-                              </dd>
-                            </div>
-                            <div>
-                              <dt>Em execução</dt>
-                              <dd>5</dd>
-                            </div>
-                          </dl>
-                        </details>
-                      
-                    </section>
-
-                          <button type="submit" class="account-secondary" formaction="/admin/settings/enrichment/test/navidrome">Testar Navidrome</button>
-                        </fieldset>
-                      
-                        <fieldset class="enrichment-source" data-source="musicbrainz">
-                          <legend>MusicBrainz</legend>
-                            <p>Usa a conexão configurada na seção MusicBrainz.
-                              <a href="/admin/settings/musicbrainz">MusicBrainz</a>.</p>
-                          
-                    <section class="server-setting">
-                      
-                      <label for="setting-TUNETRAIL_ENRICHMENT_MUSICBRAINZ_ENABLED">Ativar MusicBrainz</label>
-                      
-                        <select
-                          id="setting-TUNETRAIL_ENRICHMENT_MUSICBRAINZ_ENABLED"
-                          name="TUNETRAIL_ENRICHMENT_MUSICBRAINZ_ENABLED"
-                          aria-describedby="hint-TUNETRAIL_ENRICHMENT_MUSICBRAINZ_ENABLED"
-                        >
-                          
-                            <option value="false">Não</option>
-                          
-                            <option value="true" selected>Sim</option>
-                          
-                        </select>
-                      
-                      
-                      <p id="hint-TUNETRAIL_ENRICHMENT_MUSICBRAINZ_ENABLED">Ativa esta fonte de enriquecimento.</p>
-                      
-                      
-                      
-                        
-                        <p class="server-setting-origin">
-                          
-                            <span class="origin-label">Origem</span>
-                            <span class="origin-tag">Padrão</span>
-                          
-                          
-                          
-                        </p>
-                      
-                      
-                        <details class="server-setting-details">
-                          <summary>Valores salvo, efetivo e em execução</summary>
-                          <dl class="server-setting-state">
-                            <div>
-                              <dt>Chave no conf.toml</dt>
-                              <dd><code>enrichment.musicbrainz_enabled</code></dd>
-                            </div>
-                            <div>
-                              <dt>Salvo</dt>
-                              <dd>
-                                true
-                                <small>(Padrão)</small>
-                              </dd>
-                            </div>
-                            <div>
-                              <dt>Efetivo</dt>
-                              <dd>
-                                true
-                                <small>(Padrão)</small>
-                              </dd>
-                            </div>
-                            <div>
-                              <dt>Em execução</dt>
-                              <dd>true</dd>
-                            </div>
-                          </dl>
-                        </details>
-                      
-                    </section>
-
-                    <section class="server-setting">
-                      
-                      <label for="setting-TUNETRAIL_ENRICHMENT_MUSICBRAINZ_PRIORITY">Ordem do MusicBrainz</label>
-                      
-                        <input
-                          id="setting-TUNETRAIL_ENRICHMENT_MUSICBRAINZ_PRIORITY"
-                          name="TUNETRAIL_ENRICHMENT_MUSICBRAINZ_PRIORITY"
-                          value="100"
-                          inputmode="numeric"
-                          maxlength="4096"
-                          aria-describedby="hint-TUNETRAIL_ENRICHMENT_MUSICBRAINZ_PRIORITY"
-                        >
-                      
-                      
-                      <p id="hint-TUNETRAIL_ENRICHMENT_MUSICBRAINZ_PRIORITY">Valores menores são consultados primeiro.</p>
-                      
-                      
-                      
-                        
-                        <p class="server-setting-origin">
-                          
-                            <span class="origin-label">Origem</span>
-                            <span class="origin-tag">Padrão</span>
-                          
-                          
-                          
-                        </p>
-                      
-                      
-                        <details class="server-setting-details">
-                          <summary>Valores salvo, efetivo e em execução</summary>
-                          <dl class="server-setting-state">
+                          </dl></div><div class="settings-value"><h4>Ordem do MusicBrainz</h4><dl class="server-setting-state">
                             <div>
                               <dt>Chave no conf.toml</dt>
                               <dd><code>enrichment.musicbrainz_priority</code></dd>
@@ -1275,288 +867,7 @@
                               <dt>Em execução</dt>
                               <dd>100</dd>
                             </div>
-                          </dl>
-                        </details>
-                      
-                    </section>
-
-                    <section class="server-setting">
-                      
-                      <label for="setting-TUNETRAIL_ENRICHMENT_MUSICBRAINZ_RATE">Limite de requisições do MusicBrainz</label>
-                      
-                        <input
-                          id="setting-TUNETRAIL_ENRICHMENT_MUSICBRAINZ_RATE"
-                          name="TUNETRAIL_ENRICHMENT_MUSICBRAINZ_RATE"
-                          value="1"
-                          inputmode="numeric"
-                          maxlength="4096"
-                          aria-describedby="hint-TUNETRAIL_ENRICHMENT_MUSICBRAINZ_RATE"
-                        >
-                      
-                      
-                      <p id="hint-TUNETRAIL_ENRICHMENT_MUSICBRAINZ_RATE">0 usa musicbrainz.rate_limit; um valor positivo acrescenta um teto dentro desse limite compartilhado. Reinicie para aplicar.</p>
-                      
-                      
-                      
-                        
-                        <p class="server-setting-origin">
-                          
-                            <span class="origin-label">Origem</span>
-                            <span class="origin-tag">Padrão</span>
-                          
-                          
-                          
-                        </p>
-                      
-                      
-                        <details class="server-setting-details">
-                          <summary>Valores salvo, efetivo e em execução</summary>
-                          <dl class="server-setting-state">
-                            <div>
-                              <dt>Chave no conf.toml</dt>
-                              <dd><code>enrichment.musicbrainz_rate</code></dd>
-                            </div>
-                            <div>
-                              <dt>Salvo</dt>
-                              <dd>
-                                1
-                                <small>(Padrão)</small>
-                              </dd>
-                            </div>
-                            <div>
-                              <dt>Efetivo após reinício</dt>
-                              <dd>
-                                1
-                                <small>(Padrão)</small>
-                              </dd>
-                            </div>
-                            <div>
-                              <dt>Em execução</dt>
-                              <dd>1</dd>
-                            </div>
-                          </dl>
-                        </details>
-                      
-                    </section>
-
-                    <section class="server-setting">
-                      
-                      <label for="setting-TUNETRAIL_ENRICHMENT_MUSICBRAINZ_PER_MINUTE">MusicBrainz: requisições por minuto</label>
-                      
-                        <input
-                          id="setting-TUNETRAIL_ENRICHMENT_MUSICBRAINZ_PER_MINUTE"
-                          name="TUNETRAIL_ENRICHMENT_MUSICBRAINZ_PER_MINUTE"
-                          value="60"
-                          inputmode="numeric"
-                          maxlength="4096"
-                          aria-describedby="hint-TUNETRAIL_ENRICHMENT_MUSICBRAINZ_PER_MINUTE"
-                        >
-                      
-                      
-                      <p id="hint-TUNETRAIL_ENRICHMENT_MUSICBRAINZ_PER_MINUTE">Máximo de requisições por minuto, dentro do limite do serviço. Reinicie para aplicar.</p>
-                      
-                      
-                      
-                        
-                        <p class="server-setting-origin">
-                          
-                            <span class="origin-label">Origem</span>
-                            <span class="origin-tag">Padrão</span>
-                          
-                          
-                          
-                        </p>
-                      
-                      
-                        <details class="server-setting-details">
-                          <summary>Valores salvo, efetivo e em execução</summary>
-                          <dl class="server-setting-state">
-                            <div>
-                              <dt>Chave no conf.toml</dt>
-                              <dd><code>enrichment.musicbrainz_per_minute</code></dd>
-                            </div>
-                            <div>
-                              <dt>Salvo</dt>
-                              <dd>
-                                60
-                                <small>(Padrão)</small>
-                              </dd>
-                            </div>
-                            <div>
-                              <dt>Efetivo após reinício</dt>
-                              <dd>
-                                60
-                                <small>(Padrão)</small>
-                              </dd>
-                            </div>
-                            <div>
-                              <dt>Em execução</dt>
-                              <dd>60</dd>
-                            </div>
-                          </dl>
-                        </details>
-                      
-                    </section>
-
-                    <section class="server-setting">
-                      
-                      <label for="setting-TUNETRAIL_ENRICHMENT_MUSICBRAINZ_TIMEOUT">Tempo limite do MusicBrainz</label>
-                      
-                        <input
-                          id="setting-TUNETRAIL_ENRICHMENT_MUSICBRAINZ_TIMEOUT"
-                          name="TUNETRAIL_ENRICHMENT_MUSICBRAINZ_TIMEOUT"
-                          value="5"
-                          inputmode="numeric"
-                          maxlength="4096"
-                          aria-describedby="hint-TUNETRAIL_ENRICHMENT_MUSICBRAINZ_TIMEOUT"
-                        >
-                      
-                      
-                      <p id="hint-TUNETRAIL_ENRICHMENT_MUSICBRAINZ_TIMEOUT">Tempo limite em segundos. Reinicie para aplicar.</p>
-                      
-                      
-                      
-                        
-                        <p class="server-setting-origin">
-                          
-                            <span class="origin-label">Origem</span>
-                            <span class="origin-tag">Padrão</span>
-                          
-                          
-                          
-                        </p>
-                      
-                      
-                        <details class="server-setting-details">
-                          <summary>Valores salvo, efetivo e em execução</summary>
-                          <dl class="server-setting-state">
-                            <div>
-                              <dt>Chave no conf.toml</dt>
-                              <dd><code>enrichment.musicbrainz_timeout</code></dd>
-                            </div>
-                            <div>
-                              <dt>Salvo</dt>
-                              <dd>
-                                5
-                                <small>(Padrão)</small>
-                              </dd>
-                            </div>
-                            <div>
-                              <dt>Efetivo após reinício</dt>
-                              <dd>
-                                5
-                                <small>(Padrão)</small>
-                              </dd>
-                            </div>
-                            <div>
-                              <dt>Em execução</dt>
-                              <dd>5</dd>
-                            </div>
-                          </dl>
-                        </details>
-                      
-                    </section>
-
-                          <button type="submit" class="account-secondary" formaction="/admin/settings/enrichment/test/musicbrainz">Testar MusicBrainz</button>
-                        </fieldset>
-                      
-                        <fieldset class="enrichment-source" data-source="listenbrainz">
-                          <legend>ListenBrainz</legend>
-                          
-                    <section class="server-setting">
-                      
-                      <label for="setting-TUNETRAIL_ENRICHMENT_LISTENBRAINZ_ENABLED">Ativar ListenBrainz</label>
-                      
-                        <select
-                          id="setting-TUNETRAIL_ENRICHMENT_LISTENBRAINZ_ENABLED"
-                          name="TUNETRAIL_ENRICHMENT_LISTENBRAINZ_ENABLED"
-                          aria-describedby="hint-TUNETRAIL_ENRICHMENT_LISTENBRAINZ_ENABLED"
-                        >
-                          
-                            <option value="false">Não</option>
-                          
-                            <option value="true" selected>Sim</option>
-                          
-                        </select>
-                      
-                      
-                      <p id="hint-TUNETRAIL_ENRICHMENT_LISTENBRAINZ_ENABLED">Ativa esta fonte de enriquecimento.</p>
-                      
-                      
-                      
-                        
-                        <p class="server-setting-origin">
-                          
-                            <span class="origin-label">Origem</span>
-                            <span class="origin-tag">Padrão</span>
-                          
-                          
-                          
-                        </p>
-                      
-                      
-                        <details class="server-setting-details">
-                          <summary>Valores salvo, efetivo e em execução</summary>
-                          <dl class="server-setting-state">
-                            <div>
-                              <dt>Chave no conf.toml</dt>
-                              <dd><code>enrichment.listenbrainz_enabled</code></dd>
-                            </div>
-                            <div>
-                              <dt>Salvo</dt>
-                              <dd>
-                                true
-                                <small>(Padrão)</small>
-                              </dd>
-                            </div>
-                            <div>
-                              <dt>Efetivo</dt>
-                              <dd>
-                                true
-                                <small>(Padrão)</small>
-                              </dd>
-                            </div>
-                            <div>
-                              <dt>Em execução</dt>
-                              <dd>true</dd>
-                            </div>
-                          </dl>
-                        </details>
-                      
-                    </section>
-
-                    <section class="server-setting">
-                      
-                      <label for="setting-TUNETRAIL_ENRICHMENT_LISTENBRAINZ_PRIORITY">Ordem do ListenBrainz</label>
-                      
-                        <input
-                          id="setting-TUNETRAIL_ENRICHMENT_LISTENBRAINZ_PRIORITY"
-                          name="TUNETRAIL_ENRICHMENT_LISTENBRAINZ_PRIORITY"
-                          value="100"
-                          inputmode="numeric"
-                          maxlength="4096"
-                          aria-describedby="hint-TUNETRAIL_ENRICHMENT_LISTENBRAINZ_PRIORITY"
-                        >
-                      
-                      
-                      <p id="hint-TUNETRAIL_ENRICHMENT_LISTENBRAINZ_PRIORITY">Valores menores são consultados primeiro.</p>
-                      
-                      
-                      
-                        
-                        <p class="server-setting-origin">
-                          
-                            <span class="origin-label">Origem</span>
-                            <span class="origin-tag">Padrão</span>
-                          
-                          
-                          
-                        </p>
-                      
-                      
-                        <details class="server-setting-details">
-                          <summary>Valores salvo, efetivo e em execução</summary>
-                          <dl class="server-setting-state">
+                          </dl></div><div class="settings-value"><h4>Ordem do ListenBrainz</h4><dl class="server-setting-state">
                             <div>
                               <dt>Chave no conf.toml</dt>
                               <dd><code>enrichment.listenbrainz_priority</code></dd>
@@ -1579,11 +890,413 @@
                               <dt>Em execução</dt>
                               <dd>100</dd>
                             </div>
-                          </dl>
-                        </details>
+                          </dl></div>
+  </details>
+
+  </div>
+
+                    <p>Os testes usam os endereços salvos no servidor.</p>
+                    <div class="enrichment-sources">
                       
+                        <fieldset class="enrichment-source" data-source="navidrome">
+                          <legend>Navidrome</legend>
+                          
+                    <section class="server-setting">
+                      
+                        <label class="server-setting-checkbox" for="setting-TUNETRAIL_ENRICHMENT_NAVIDROME_ENABLED">
+                          <input type="checkbox" id="setting-TUNETRAIL_ENRICHMENT_NAVIDROME_ENABLED" name="TUNETRAIL_ENRICHMENT_NAVIDROME_ENABLED" value="true"
+                            checked 
+                            aria-describedby="hint-TUNETRAIL_ENRICHMENT_NAVIDROME_ENABLED">
+                          Ativar Navidrome
+                        </label>
+                      
+                      <p id="hint-TUNETRAIL_ENRICHMENT_NAVIDROME_ENABLED">Ativa esta fonte de enriquecimento.</p>
+                      
+                      
+                      
+
                     </section>
 
+                          <details class="settings-limits">
+                            <summary>Limites e tempo de resposta</summary>
+                            <div class="settings-limit-grid">
+                          
+                    <section class="server-setting">
+                      
+                      <label for="setting-TUNETRAIL_ENRICHMENT_NAVIDROME_RATE">Limite de requisições do Navidrome</label>
+                      
+                        <input
+                          id="setting-TUNETRAIL_ENRICHMENT_NAVIDROME_RATE"
+                          name="TUNETRAIL_ENRICHMENT_NAVIDROME_RATE"
+                          value="1"
+                          inputmode="numeric"
+                          maxlength="4096"
+                          aria-describedby="hint-TUNETRAIL_ENRICHMENT_NAVIDROME_RATE"
+                        >
+                      
+                      
+                      <p id="hint-TUNETRAIL_ENRICHMENT_NAVIDROME_RATE">Máximo de requisições por segundo. Reinicie para aplicar.</p>
+                      
+                      
+                      
+
+                    </section>
+
+                    <section class="server-setting">
+                      
+                      <label for="setting-TUNETRAIL_ENRICHMENT_NAVIDROME_PER_MINUTE">Navidrome: requisições por minuto</label>
+                      
+                        <input
+                          id="setting-TUNETRAIL_ENRICHMENT_NAVIDROME_PER_MINUTE"
+                          name="TUNETRAIL_ENRICHMENT_NAVIDROME_PER_MINUTE"
+                          value="60"
+                          inputmode="numeric"
+                          maxlength="4096"
+                          aria-describedby="hint-TUNETRAIL_ENRICHMENT_NAVIDROME_PER_MINUTE"
+                        >
+                      
+                      
+                      <p id="hint-TUNETRAIL_ENRICHMENT_NAVIDROME_PER_MINUTE">Máximo de requisições por minuto, dentro do limite do serviço. Reinicie para aplicar.</p>
+                      
+                      
+                      
+
+                    </section>
+
+                    <section class="server-setting">
+                      
+                      <label for="setting-TUNETRAIL_ENRICHMENT_NAVIDROME_TIMEOUT">Tempo limite do Navidrome</label>
+                      
+                        <input
+                          id="setting-TUNETRAIL_ENRICHMENT_NAVIDROME_TIMEOUT"
+                          name="TUNETRAIL_ENRICHMENT_NAVIDROME_TIMEOUT"
+                          value="5"
+                          inputmode="numeric"
+                          maxlength="4096"
+                          aria-describedby="hint-TUNETRAIL_ENRICHMENT_NAVIDROME_TIMEOUT"
+                        >
+                      
+                      
+                      <p id="hint-TUNETRAIL_ENRICHMENT_NAVIDROME_TIMEOUT">Tempo limite em segundos. Reinicie para aplicar.</p>
+                      
+                      
+                      
+
+                    </section>
+</div></details>
+                          
+  <details class="server-setting-details">
+    <summary>Detalhes da configuração</summary>
+    <div class="settings-value"><h4>Ativar Navidrome</h4><dl class="server-setting-state">
+                            <div>
+                              <dt>Chave no conf.toml</dt>
+                              <dd><code>enrichment.navidrome_enabled</code></dd>
+                            </div>
+                            <div>
+                              <dt>Salvo</dt>
+                              <dd>
+                                true
+                                <small>(Padrão)</small>
+                              </dd>
+                            </div>
+                            <div>
+                              <dt>Efetivo</dt>
+                              <dd>
+                                true
+                                <small>(Padrão)</small>
+                              </dd>
+                            </div>
+                            <div>
+                              <dt>Em execução</dt>
+                              <dd>true</dd>
+                            </div>
+                          </dl></div><div class="settings-value"><h4>Limite de requisições do Navidrome</h4><dl class="server-setting-state">
+                            <div>
+                              <dt>Chave no conf.toml</dt>
+                              <dd><code>enrichment.navidrome_rate</code></dd>
+                            </div>
+                            <div>
+                              <dt>Salvo</dt>
+                              <dd>
+                                1
+                                <small>(Padrão)</small>
+                              </dd>
+                            </div>
+                            <div>
+                              <dt>Efetivo após reinício</dt>
+                              <dd>
+                                1
+                                <small>(Padrão)</small>
+                              </dd>
+                            </div>
+                            <div>
+                              <dt>Em execução</dt>
+                              <dd>1</dd>
+                            </div>
+                          </dl></div><div class="settings-value"><h4>Navidrome: requisições por minuto</h4><dl class="server-setting-state">
+                            <div>
+                              <dt>Chave no conf.toml</dt>
+                              <dd><code>enrichment.navidrome_per_minute</code></dd>
+                            </div>
+                            <div>
+                              <dt>Salvo</dt>
+                              <dd>
+                                60
+                                <small>(Padrão)</small>
+                              </dd>
+                            </div>
+                            <div>
+                              <dt>Efetivo após reinício</dt>
+                              <dd>
+                                60
+                                <small>(Padrão)</small>
+                              </dd>
+                            </div>
+                            <div>
+                              <dt>Em execução</dt>
+                              <dd>60</dd>
+                            </div>
+                          </dl></div><div class="settings-value"><h4>Tempo limite do Navidrome</h4><dl class="server-setting-state">
+                            <div>
+                              <dt>Chave no conf.toml</dt>
+                              <dd><code>enrichment.navidrome_timeout</code></dd>
+                            </div>
+                            <div>
+                              <dt>Salvo</dt>
+                              <dd>
+                                5
+                                <small>(Padrão)</small>
+                              </dd>
+                            </div>
+                            <div>
+                              <dt>Efetivo após reinício</dt>
+                              <dd>
+                                5
+                                <small>(Padrão)</small>
+                              </dd>
+                            </div>
+                            <div>
+                              <dt>Em execução</dt>
+                              <dd>5</dd>
+                            </div>
+                          </dl></div>
+  </details>
+
+                          <button type="submit" class="account-secondary" formaction="/admin/settings/enrichment/test/navidrome">Testar Navidrome</button>
+                        </fieldset>
+                      
+                        <fieldset class="enrichment-source" data-source="musicbrainz">
+                          <legend>MusicBrainz</legend>
+                            <p>Usa a conexão configurada na seção MusicBrainz.
+                              <a href="/admin/settings/musicbrainz">MusicBrainz</a>.</p>
+                          
+                    <section class="server-setting">
+                      
+                        <label class="server-setting-checkbox" for="setting-TUNETRAIL_ENRICHMENT_MUSICBRAINZ_ENABLED">
+                          <input type="checkbox" id="setting-TUNETRAIL_ENRICHMENT_MUSICBRAINZ_ENABLED" name="TUNETRAIL_ENRICHMENT_MUSICBRAINZ_ENABLED" value="true"
+                            checked 
+                            aria-describedby="hint-TUNETRAIL_ENRICHMENT_MUSICBRAINZ_ENABLED">
+                          Ativar MusicBrainz
+                        </label>
+                      
+                      <p id="hint-TUNETRAIL_ENRICHMENT_MUSICBRAINZ_ENABLED">Ativa esta fonte de enriquecimento.</p>
+                      
+                      
+                      
+
+                    </section>
+
+                          <details class="settings-limits">
+                            <summary>Limites e tempo de resposta</summary>
+                            <div class="settings-limit-grid">
+                          
+                    <section class="server-setting">
+                      
+                      <label for="setting-TUNETRAIL_ENRICHMENT_MUSICBRAINZ_RATE">Limite de requisições do MusicBrainz</label>
+                      
+                        <input
+                          id="setting-TUNETRAIL_ENRICHMENT_MUSICBRAINZ_RATE"
+                          name="TUNETRAIL_ENRICHMENT_MUSICBRAINZ_RATE"
+                          value="1"
+                          inputmode="numeric"
+                          maxlength="4096"
+                          aria-describedby="hint-TUNETRAIL_ENRICHMENT_MUSICBRAINZ_RATE"
+                        >
+                      
+                      
+                      <p id="hint-TUNETRAIL_ENRICHMENT_MUSICBRAINZ_RATE">0 usa musicbrainz.rate_limit; um valor positivo acrescenta um teto dentro desse limite compartilhado. Reinicie para aplicar.</p>
+                      
+                      
+                      
+
+                    </section>
+
+                    <section class="server-setting">
+                      
+                      <label for="setting-TUNETRAIL_ENRICHMENT_MUSICBRAINZ_PER_MINUTE">MusicBrainz: requisições por minuto</label>
+                      
+                        <input
+                          id="setting-TUNETRAIL_ENRICHMENT_MUSICBRAINZ_PER_MINUTE"
+                          name="TUNETRAIL_ENRICHMENT_MUSICBRAINZ_PER_MINUTE"
+                          value="60"
+                          inputmode="numeric"
+                          maxlength="4096"
+                          aria-describedby="hint-TUNETRAIL_ENRICHMENT_MUSICBRAINZ_PER_MINUTE"
+                        >
+                      
+                      
+                      <p id="hint-TUNETRAIL_ENRICHMENT_MUSICBRAINZ_PER_MINUTE">Máximo de requisições por minuto, dentro do limite do serviço. Reinicie para aplicar.</p>
+                      
+                      
+                      
+
+                    </section>
+
+                    <section class="server-setting">
+                      
+                      <label for="setting-TUNETRAIL_ENRICHMENT_MUSICBRAINZ_TIMEOUT">Tempo limite do MusicBrainz</label>
+                      
+                        <input
+                          id="setting-TUNETRAIL_ENRICHMENT_MUSICBRAINZ_TIMEOUT"
+                          name="TUNETRAIL_ENRICHMENT_MUSICBRAINZ_TIMEOUT"
+                          value="5"
+                          inputmode="numeric"
+                          maxlength="4096"
+                          aria-describedby="hint-TUNETRAIL_ENRICHMENT_MUSICBRAINZ_TIMEOUT"
+                        >
+                      
+                      
+                      <p id="hint-TUNETRAIL_ENRICHMENT_MUSICBRAINZ_TIMEOUT">Tempo limite em segundos. Reinicie para aplicar.</p>
+                      
+                      
+                      
+
+                    </section>
+</div></details>
+                          
+  <details class="server-setting-details">
+    <summary>Detalhes da configuração</summary>
+    <div class="settings-value"><h4>Ativar MusicBrainz</h4><dl class="server-setting-state">
+                            <div>
+                              <dt>Chave no conf.toml</dt>
+                              <dd><code>enrichment.musicbrainz_enabled</code></dd>
+                            </div>
+                            <div>
+                              <dt>Salvo</dt>
+                              <dd>
+                                true
+                                <small>(Padrão)</small>
+                              </dd>
+                            </div>
+                            <div>
+                              <dt>Efetivo</dt>
+                              <dd>
+                                true
+                                <small>(Padrão)</small>
+                              </dd>
+                            </div>
+                            <div>
+                              <dt>Em execução</dt>
+                              <dd>true</dd>
+                            </div>
+                          </dl></div><div class="settings-value"><h4>Limite de requisições do MusicBrainz</h4><dl class="server-setting-state">
+                            <div>
+                              <dt>Chave no conf.toml</dt>
+                              <dd><code>enrichment.musicbrainz_rate</code></dd>
+                            </div>
+                            <div>
+                              <dt>Salvo</dt>
+                              <dd>
+                                1
+                                <small>(Padrão)</small>
+                              </dd>
+                            </div>
+                            <div>
+                              <dt>Efetivo após reinício</dt>
+                              <dd>
+                                1
+                                <small>(Padrão)</small>
+                              </dd>
+                            </div>
+                            <div>
+                              <dt>Em execução</dt>
+                              <dd>1</dd>
+                            </div>
+                          </dl></div><div class="settings-value"><h4>MusicBrainz: requisições por minuto</h4><dl class="server-setting-state">
+                            <div>
+                              <dt>Chave no conf.toml</dt>
+                              <dd><code>enrichment.musicbrainz_per_minute</code></dd>
+                            </div>
+                            <div>
+                              <dt>Salvo</dt>
+                              <dd>
+                                60
+                                <small>(Padrão)</small>
+                              </dd>
+                            </div>
+                            <div>
+                              <dt>Efetivo após reinício</dt>
+                              <dd>
+                                60
+                                <small>(Padrão)</small>
+                              </dd>
+                            </div>
+                            <div>
+                              <dt>Em execução</dt>
+                              <dd>60</dd>
+                            </div>
+                          </dl></div><div class="settings-value"><h4>Tempo limite do MusicBrainz</h4><dl class="server-setting-state">
+                            <div>
+                              <dt>Chave no conf.toml</dt>
+                              <dd><code>enrichment.musicbrainz_timeout</code></dd>
+                            </div>
+                            <div>
+                              <dt>Salvo</dt>
+                              <dd>
+                                5
+                                <small>(Padrão)</small>
+                              </dd>
+                            </div>
+                            <div>
+                              <dt>Efetivo após reinício</dt>
+                              <dd>
+                                5
+                                <small>(Padrão)</small>
+                              </dd>
+                            </div>
+                            <div>
+                              <dt>Em execução</dt>
+                              <dd>5</dd>
+                            </div>
+                          </dl></div>
+  </details>
+
+                          <button type="submit" class="account-secondary" formaction="/admin/settings/enrichment/test/musicbrainz">Testar MusicBrainz</button>
+                        </fieldset>
+                      
+                        <fieldset class="enrichment-source" data-source="listenbrainz">
+                          <legend>ListenBrainz</legend>
+                          
+                    <section class="server-setting">
+                      
+                        <label class="server-setting-checkbox" for="setting-TUNETRAIL_ENRICHMENT_LISTENBRAINZ_ENABLED">
+                          <input type="checkbox" id="setting-TUNETRAIL_ENRICHMENT_LISTENBRAINZ_ENABLED" name="TUNETRAIL_ENRICHMENT_LISTENBRAINZ_ENABLED" value="true"
+                            checked 
+                            aria-describedby="hint-TUNETRAIL_ENRICHMENT_LISTENBRAINZ_ENABLED">
+                          Ativar ListenBrainz
+                        </label>
+                      
+                      <p id="hint-TUNETRAIL_ENRICHMENT_LISTENBRAINZ_ENABLED">Ativa esta fonte de enriquecimento.</p>
+                      
+                      
+                      
+
+                    </section>
+
+                          <details class="settings-limits">
+                            <summary>Limites e tempo de resposta</summary>
+                            <div class="settings-limit-grid">
+                          
                     <section class="server-setting">
                       
                       <label for="setting-TUNETRAIL_ENRICHMENT_LISTENBRAINZ_RATE">Limite de requisições do ListenBrainz</label>
@@ -1602,20 +1315,78 @@
                       
                       
                       
-                        
-                        <p class="server-setting-origin">
-                          
-                            <span class="origin-label">Origem</span>
-                            <span class="origin-tag">Padrão</span>
-                          
-                          
-                          
-                        </p>
+
+                    </section>
+
+                    <section class="server-setting">
+                      
+                      <label for="setting-TUNETRAIL_ENRICHMENT_LISTENBRAINZ_PER_MINUTE">ListenBrainz: requisições por minuto</label>
+                      
+                        <input
+                          id="setting-TUNETRAIL_ENRICHMENT_LISTENBRAINZ_PER_MINUTE"
+                          name="TUNETRAIL_ENRICHMENT_LISTENBRAINZ_PER_MINUTE"
+                          value="60"
+                          inputmode="numeric"
+                          maxlength="4096"
+                          aria-describedby="hint-TUNETRAIL_ENRICHMENT_LISTENBRAINZ_PER_MINUTE"
+                        >
                       
                       
-                        <details class="server-setting-details">
-                          <summary>Valores salvo, efetivo e em execução</summary>
-                          <dl class="server-setting-state">
+                      <p id="hint-TUNETRAIL_ENRICHMENT_LISTENBRAINZ_PER_MINUTE">Máximo de requisições por minuto, dentro do limite do serviço. Reinicie para aplicar.</p>
+                      
+                      
+                      
+
+                    </section>
+
+                    <section class="server-setting">
+                      
+                      <label for="setting-TUNETRAIL_ENRICHMENT_LISTENBRAINZ_TIMEOUT">Tempo limite do ListenBrainz</label>
+                      
+                        <input
+                          id="setting-TUNETRAIL_ENRICHMENT_LISTENBRAINZ_TIMEOUT"
+                          name="TUNETRAIL_ENRICHMENT_LISTENBRAINZ_TIMEOUT"
+                          value="5"
+                          inputmode="numeric"
+                          maxlength="4096"
+                          aria-describedby="hint-TUNETRAIL_ENRICHMENT_LISTENBRAINZ_TIMEOUT"
+                        >
+                      
+                      
+                      <p id="hint-TUNETRAIL_ENRICHMENT_LISTENBRAINZ_TIMEOUT">Tempo limite em segundos. Reinicie para aplicar.</p>
+                      
+                      
+                      
+
+                    </section>
+</div></details>
+                          
+  <details class="server-setting-details">
+    <summary>Detalhes da configuração</summary>
+    <div class="settings-value"><h4>Ativar ListenBrainz</h4><dl class="server-setting-state">
+                            <div>
+                              <dt>Chave no conf.toml</dt>
+                              <dd><code>enrichment.listenbrainz_enabled</code></dd>
+                            </div>
+                            <div>
+                              <dt>Salvo</dt>
+                              <dd>
+                                true
+                                <small>(Padrão)</small>
+                              </dd>
+                            </div>
+                            <div>
+                              <dt>Efetivo</dt>
+                              <dd>
+                                true
+                                <small>(Padrão)</small>
+                              </dd>
+                            </div>
+                            <div>
+                              <dt>Em execução</dt>
+                              <dd>true</dd>
+                            </div>
+                          </dl></div><div class="settings-value"><h4>Limite de requisições do ListenBrainz</h4><dl class="server-setting-state">
                             <div>
                               <dt>Chave no conf.toml</dt>
                               <dd><code>enrichment.listenbrainz_rate</code></dd>
@@ -1638,43 +1409,7 @@
                               <dt>Em execução</dt>
                               <dd>1</dd>
                             </div>
-                          </dl>
-                        </details>
-                      
-                    </section>
-
-                    <section class="server-setting">
-                      
-                      <label for="setting-TUNETRAIL_ENRICHMENT_LISTENBRAINZ_PER_MINUTE">ListenBrainz: requisições por minuto</label>
-                      
-                        <input
-                          id="setting-TUNETRAIL_ENRICHMENT_LISTENBRAINZ_PER_MINUTE"
-                          name="TUNETRAIL_ENRICHMENT_LISTENBRAINZ_PER_MINUTE"
-                          value="60"
-                          inputmode="numeric"
-                          maxlength="4096"
-                          aria-describedby="hint-TUNETRAIL_ENRICHMENT_LISTENBRAINZ_PER_MINUTE"
-                        >
-                      
-                      
-                      <p id="hint-TUNETRAIL_ENRICHMENT_LISTENBRAINZ_PER_MINUTE">Máximo de requisições por minuto, dentro do limite do serviço. Reinicie para aplicar.</p>
-                      
-                      
-                      
-                        
-                        <p class="server-setting-origin">
-                          
-                            <span class="origin-label">Origem</span>
-                            <span class="origin-tag">Padrão</span>
-                          
-                          
-                          
-                        </p>
-                      
-                      
-                        <details class="server-setting-details">
-                          <summary>Valores salvo, efetivo e em execução</summary>
-                          <dl class="server-setting-state">
+                          </dl></div><div class="settings-value"><h4>ListenBrainz: requisições por minuto</h4><dl class="server-setting-state">
                             <div>
                               <dt>Chave no conf.toml</dt>
                               <dd><code>enrichment.listenbrainz_per_minute</code></dd>
@@ -1697,43 +1432,7 @@
                               <dt>Em execução</dt>
                               <dd>60</dd>
                             </div>
-                          </dl>
-                        </details>
-                      
-                    </section>
-
-                    <section class="server-setting">
-                      
-                      <label for="setting-TUNETRAIL_ENRICHMENT_LISTENBRAINZ_TIMEOUT">Tempo limite do ListenBrainz</label>
-                      
-                        <input
-                          id="setting-TUNETRAIL_ENRICHMENT_LISTENBRAINZ_TIMEOUT"
-                          name="TUNETRAIL_ENRICHMENT_LISTENBRAINZ_TIMEOUT"
-                          value="5"
-                          inputmode="numeric"
-                          maxlength="4096"
-                          aria-describedby="hint-TUNETRAIL_ENRICHMENT_LISTENBRAINZ_TIMEOUT"
-                        >
-                      
-                      
-                      <p id="hint-TUNETRAIL_ENRICHMENT_LISTENBRAINZ_TIMEOUT">Tempo limite em segundos. Reinicie para aplicar.</p>
-                      
-                      
-                      
-                        
-                        <p class="server-setting-origin">
-                          
-                            <span class="origin-label">Origem</span>
-                            <span class="origin-tag">Padrão</span>
-                          
-                          
-                          
-                        </p>
-                      
-                      
-                        <details class="server-setting-details">
-                          <summary>Valores salvo, efetivo e em execução</summary>
-                          <dl class="server-setting-state">
+                          </dl></div><div class="settings-value"><h4>Tempo limite do ListenBrainz</h4><dl class="server-setting-state">
                             <div>
                               <dt>Chave no conf.toml</dt>
                               <dd><code>enrichment.listenbrainz_timeout</code></dd>
@@ -1756,10 +1455,8 @@
                               <dt>Em execução</dt>
                               <dd>5</dd>
                             </div>
-                          </dl>
-                        </details>
-                      
-                    </section>
+                          </dl></div>
+  </details>
 
                           <button type="submit" class="account-secondary" formaction="/admin/settings/enrichment/test/listenbrainz">Testar ListenBrainz</button>
                         </fieldset>
@@ -1768,6 +1465,8 @@
                   
                   
                 </section>
+
+                
               
             </div>
             <div class="settings-actions server-settings-actions">

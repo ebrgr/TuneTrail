@@ -11,6 +11,7 @@
       }}</p>
       <p class="account-warning">{{tr "admin.rules.shared_catalog"
         "The catalog is shared: the resulting name enters the catalog that every profile uses."}}</p>
+      <details><summary>{{tr "admin.settings.rules_help" "How rules affect listens"}}</summary>
       <ul>
         <li>{{tr "admin.rules.about_order" "Rules run from top to bottom, each on the result of the previous one."}}</li>
         <li>{{tr "admin.rules.about_literal" "Text is compared exactly, including capital letters and spaces, except in regular expression rules."}}</li>
@@ -19,6 +20,7 @@
           "Identifiers such as MBID and ISRC never change. If a correction would lose an identification, the catalog uses the received text."}}</li>
         <li>{{tr "admin.rules.about_relay" "The relay forwards the text received from the player."}}</li>
       </ul>
+      </details>
     </section>
     <section id="rules-list" class="account-card" aria-labelledby="rules-list-title">
       <h2 id="rules-list-title">{{tr "admin.rules.list_title" "Rules in the order they run"}}</h2>

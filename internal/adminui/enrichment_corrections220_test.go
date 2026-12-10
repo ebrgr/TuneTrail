@@ -74,7 +74,8 @@ func renderedSettings220(t *testing.T, body string) (url.Values, string, map[str
 			if n.Data == "input" || n.Data == "select" {
 				name := attrs["name"]
 				_, disabled := attrs["disabled"]
-				if name != "" && !disabled {
+				_, checked := attrs["checked"]
+				if name != "" && !disabled && (attrs["type"] != "checkbox" || checked) {
 					value := attrs["value"]
 					if n.Data == "select" {
 						for opt := n.FirstChild; opt != nil; opt = opt.NextSibling {
@@ -157,7 +158,7 @@ func TestConnectionResultCanBeSavedWithoutChangingCredentials(t *testing.T) {
 	}
 }
 
-// TestConnectionResultPreservesAllDraftFieldsAndRevision keeps stale-form conflict protection.
+// TestConnectionResultPreservesAllDraftFieldsAndRevision keeps stale-form conflict protection and the composite order.
 func TestConnectionResultPreservesAllDraftFieldsAndRevision(t *testing.T) {
 	db, err := sqlite.NewInMemory()
 	if err != nil {
@@ -166,7 +167,7 @@ func TestConnectionResultPreservesAllDraftFieldsAndRevision(t *testing.T) {
 	defer db.Close(context.Background())
 	snap, form := fixture220("http://127.0.0.1:1234")
 	form.Values.Set("revision", strings.Repeat("b", 64))
-	form.Values.Set("TUNETRAIL_ENRICHMENT_NAVIDROME_PRIORITY", "321")
+	form.Values.Set("source_order", "musicbrainz,listenbrainz,navidrome")
 	saved := false
 	h, err := New(db, Options{Settings: savedSettings220{snap, &saved}, DisableRateLimit: true, EnrichmentTest: func(context.Context, string) error { return nil }})
 	if err != nil {
@@ -176,11 +177,14 @@ func TestConnectionResultPreservesAllDraftFieldsAndRevision(t *testing.T) {
 	w := httptest.NewRecorder()
 	h.settingsAction(w, httptest.NewRequest("POST", "/admin/settings/enrichment/test/musicbrainz", nil), id, form, "settings/enrichment/test/musicbrainz")
 	values, _, _ := renderedSettings220(t, w.Body.String())
+	if values.Get("source_order") != form.Values.Get("source_order") {
+		t.Fatal("source order draft was lost")
+	}
 	if values.Get("revision") != form.Values.Get("revision") {
 		t.Error("draft revision was not preserved")
 	}
 	for _, spec := range settingsFields {
-		if spec.Group == "enrichment" && values.Get(spec.Name) != form.Values.Get(spec.Name) {
+		if spec.Group == "enrichment" && !isSourcePriority(spec.Name) && values.Get(spec.Name) != form.Values.Get(spec.Name) {
 			t.Errorf("draft %s was not preserved", spec.Name)
 		}
 	}
@@ -211,10 +215,10 @@ func TestEnrichmentFieldsAreGroupedBySource(t *testing.T) {
 	_, _, blocks := renderedSettings220(t, body)
 	for _, source := range []string{"navidrome", "musicbrainz", "listenbrainz"} {
 		items := blocks[source]
-		if len(items) != 6 {
+		if len(items) != 5 {
 			t.Fatalf("%s has %d controls", source, len(items))
 		}
-		for _, key := range []string{"ENABLED", "PRIORITY", "RATE", "PER_MINUTE", "TIMEOUT"} {
+		for _, key := range []string{"ENABLED", "RATE", "PER_MINUTE", "TIMEOUT"} {
 			want := "TUNETRAIL_ENRICHMENT_" + strings.ToUpper(source) + "_" + key
 			found := false
 			for _, item := range items {

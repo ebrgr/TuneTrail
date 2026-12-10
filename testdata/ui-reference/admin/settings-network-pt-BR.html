@@ -15,7 +15,7 @@
       <script src="/web-assets/theme.js?v=d2e8f104a00769aef3b1392f645eebba05e480f08b12f6624e902680d0fc3c40"></script>
       <link rel="stylesheet" href="/web-assets/ui.css?v=1f4780aabf91f8c26bb0cf16b5dd61d72db96d0a19631de8cd1247ddbc0bfb4a">
       <script defer src="/web-assets/theme-picker.js?v=367a52f916f122851f2fae80ff56f2c4144edd69eb62d8277e72ce7cf1d0e4c2"></script>
-      <link rel="stylesheet" href="/web-assets/admin.css?v=59bfbdec1aaf6f7daa936fde126f36e9f228694a831aca31f01173efa2e0f8f6">
+      <link rel="stylesheet" href="/web-assets/admin.css?v=ac41b00ab6582f49d12a42a3a331432aefec112363b95e219a8668486a829919">
       
       <link rel="stylesheet" href="/web-assets/media-dialog.css?v=65116a51f296648b7fa36e28b68972ddc72ffa82d643ebfe680a804e2caca669">
       <script defer src="/web-assets/admin.js?v=6e661b5ae7cad5e4ab5b0d67082849438a43c53d06acf1e19fa8263be609c4d6"></script>
@@ -695,13 +695,12 @@
           
           
           <nav class="underline-tabs server-settings-tabs" aria-label="Seções da configuração do servidor">
-              <a href="/admin/settings/enrichment" >Fontes de metadados</a>
-              <a href="/admin/settings/general" >Geral e log</a>
-              <a href="/admin/settings/time" >Horário</a>
+              <a href="/admin/settings/general" >Geral</a>
               <a href="/admin/settings/musicbrainz" >MusicBrainz</a>
               <a href="/admin/settings/images" >Imagens</a>
+              <a href="/admin/settings/enrichment" >Metadados</a>
               <a href="/admin/settings/subsonic" >Subsonic</a>
-              <a href="/admin/settings/network" aria-current="page">Rede e relay</a>
+              <a href="/admin/settings/network" aria-current="page">Rede</a>
               <a href="/admin/settings/rules" >Regras de metadados</a>
           </nav>
           
@@ -717,51 +716,49 @@
               
                 
                 <section id="settings-network" class="settings-card" aria-labelledby="settings-network-title">
-                  <h2 id="settings-network-title">Rede e relay</h2>
-                  
+                  <h2 id="settings-network-title">Rede</h2>
                   
                     <p>HTTPS público é sempre permitido. As duas opções abaixo valem para todos os perfis. Endereços de metadados de nuvem continuam bloqueados.</p>
-                    <p>O relay ListenBrainz é configurado para cada perfil de reprodução. <a href="/admin">Gerenciar perfis e relay</a>.</p>
+                  
                   
                   
                   
                     <section class="server-setting">
                       
-                      <label for="setting-RELAY_ALLOW_HTTP">Permitir relay por HTTP</label>
-                      
-                        <select
-                          id="setting-RELAY_ALLOW_HTTP"
-                          name="RELAY_ALLOW_HTTP"
-                          aria-describedby="hint-RELAY_ALLOW_HTTP"
-                        >
-                          
-                            <option value="" selected>Inválido: </option>
-                          
-                            <option value="false">Não</option>
-                          
-                            <option value="true">Sim</option>
-                          
-                        </select>
-                      
+                        <label class="server-setting-checkbox" for="setting-RELAY_ALLOW_HTTP">
+                          <input type="checkbox" id="setting-RELAY_ALLOW_HTTP" name="RELAY_ALLOW_HTTP" value="true"
+                             
+                            aria-describedby="hint-RELAY_ALLOW_HTTP">
+                          Permitir relay por HTTP
+                        </label>
                       
                       <p id="hint-RELAY_ALLOW_HTTP">Permite que todos os perfis enviem o relay por HTTP, sem criptografia. Reinicie para aplicar.</p>
                       
                       
                       
-                        
-                        <p class="server-setting-origin">
-                          
-                            <span class="origin-label">Origem</span>
-                            <span class="origin-tag">Padrão</span>
-                          
-                          
-                          
-                        </p>
+
+                    </section>
+
+                    <section class="server-setting">
+                      
+                        <label class="server-setting-checkbox" for="setting-RELAY_ALLOW_PRIVATE_NETWORK">
+                          <input type="checkbox" id="setting-RELAY_ALLOW_PRIVATE_NETWORK" name="RELAY_ALLOW_PRIVATE_NETWORK" value="true"
+                             
+                            aria-describedby="hint-RELAY_ALLOW_PRIVATE_NETWORK">
+                          Permitir relay em redes privadas
+                        </label>
+                      
+                      <p id="hint-RELAY_ALLOW_PRIVATE_NETWORK">Permite que qualquer dono de perfil use um relay neste servidor ou na rede local, via GET /validate-token e POST /submit-listens. Endereços de metadados de nuvem continuam bloqueados. Reinicie para aplicar.</p>
                       
                       
-                        <details class="server-setting-details">
-                          <summary>Valores salvo, efetivo e em execução</summary>
-                          <dl class="server-setting-state">
+                      
+
+                    </section>
+
+                  
+  <details class="server-setting-details">
+    <summary>Detalhes da configuração</summary>
+    <div class="settings-value"><h4>Permitir relay por HTTP</h4><dl class="server-setting-state">
                             <div>
                               <dt>Chave no conf.toml</dt>
                               <dd><code>relay.allow_http</code></dd>
@@ -784,48 +781,7 @@
                               <dt>Em execução</dt>
                               <dd>Não definido</dd>
                             </div>
-                          </dl>
-                        </details>
-                      
-                    </section>
-
-                    <section class="server-setting">
-                      
-                      <label for="setting-RELAY_ALLOW_PRIVATE_NETWORK">Permitir relay em redes privadas</label>
-                      
-                        <select
-                          id="setting-RELAY_ALLOW_PRIVATE_NETWORK"
-                          name="RELAY_ALLOW_PRIVATE_NETWORK"
-                          aria-describedby="hint-RELAY_ALLOW_PRIVATE_NETWORK"
-                        >
-                          
-                            <option value="" selected>Inválido: </option>
-                          
-                            <option value="false">Não</option>
-                          
-                            <option value="true">Sim</option>
-                          
-                        </select>
-                      
-                      
-                      <p id="hint-RELAY_ALLOW_PRIVATE_NETWORK">Permite que qualquer dono de perfil use um relay neste servidor ou na rede local, via GET /validate-token e POST /submit-listens. Endereços de metadados de nuvem continuam bloqueados. Reinicie para aplicar.</p>
-                      
-                      
-                      
-                        
-                        <p class="server-setting-origin">
-                          
-                            <span class="origin-label">Origem</span>
-                            <span class="origin-tag">Padrão</span>
-                          
-                          
-                          
-                        </p>
-                      
-                      
-                        <details class="server-setting-details">
-                          <summary>Valores salvo, efetivo e em execução</summary>
-                          <dl class="server-setting-state">
+                          </dl></div><div class="settings-value"><h4>Permitir relay em redes privadas</h4><dl class="server-setting-state">
                             <div>
                               <dt>Chave no conf.toml</dt>
                               <dd><code>relay.allow_private_network</code></dd>
@@ -848,14 +804,21 @@
                               <dt>Em execução</dt>
                               <dd>Não definido</dd>
                             </div>
-                          </dl>
-                        </details>
-                      
-                    </section>
+                          </dl></div>
+  </details>
+
+                  
 
                   
                   
                 </section>
+
+                
+                <div class="account-card"><h2>Destino e credenciais</h2>
+                  <p>O relay ListenBrainz é configurado para cada perfil de reprodução.</p>
+                  <a href="/admin">Gerenciar perfis e relay</a>
+                </div>
+                
               
             </div>
             <div class="settings-actions server-settings-actions">

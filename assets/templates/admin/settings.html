@@ -50,23 +50,11 @@
                 {{/* ISSUE-127: one card per area; the restart notice and the fields belong to the card. */}}
                 <section id="settings-{{.ID}}" class="settings-card" aria-labelledby="settings-{{.ID}}-title">
                   <h2 id="settings-{{.ID}}-title">{{.Title}}</h2>
-                  {{if eq .ID "time"}}
-                    <p>{{trn
-                      "admin.process_zone"
-                      "Process time zone: {{.Zone}}. An empty application time zone uses the request or process time zone."
-                      "Zone"
-                      $.LocalTimezone
-                    }}</p>
-                  {{end}}
                   {{if eq .ID "network"}}
                     <p>{{tr
                       "admin.relay.precedence"
                       "Public HTTPS is always allowed. The two options below apply to every profile. Cloud metadata addresses stay blocked."
                     }}</p>
-                    <p>{{tr
-                      "admin.text.listenbrainz_relay_is_configured_for_each_listening_profile"
-                      "ListenBrainz relay is configured for each listening profile."
-                    }} <a href="/admin">{{tr "admin.text.manage_profiles_and_relay" "Manage profiles and relay"}}</a>.</p>
                   {{end}}
                   {{if .Pending}}
                     {{template "admin/message" (msg "warning" (printf "settings-restart-%s" .ID) (tr
@@ -74,8 +62,24 @@
                       "This card has changes that only take effect after a restart."
                     ))}}
                   {{end}}
+                  {{if eq .ID "general"}}
+                  <div class="settings-general-grid">
+                    <div class="account-card"><h2>{{tr "admin.settings.preferences" "Server preferences"}}</h2>
+                    {{range .Fields}}{{template "admin/settings-field" .}}{{end}}
+                    {{template "admin/settings-details" .Fields}}</div>
+                    <div class="account-card" id="settings-time"><h2>{{tr "admin.settings.card.time" "Time"}}</h2>
+                    {{range .Time}}{{template "admin/settings-field" .}}{{end}}
+                    <p>{{trn "admin.process_zone" "Process time zone: {{.Zone}}. An empty application time zone uses the request or process time zone."
+                      "Zone" $.LocalTimezone}}</p>
+                    {{template "admin/settings-details" .Time}}</div>
+                  </div>
+                  {{else}}
                   {{range .Fields}}{{template "admin/settings-field" .}}{{end}}
+                  {{template "admin/settings-details" .Fields}}
+                  {{end}}
+
                   {{if eq .ID "enrichment"}}
+                    {{template "admin/settings-order" .}}
                     <p>{{tr "admin.enrichment.test_help" "Connection tests use the saved server addresses."}}</p>
                     <div class="enrichment-sources">
                       {{range .Sources}}
@@ -89,6 +93,11 @@
                             {{- end}}
                           {{- end}}
                           {{range .Fields}}{{template "admin/settings-field" .}}{{end}}
+                          <details class="settings-limits">
+                            <summary>{{tr "admin.settings.limits" "Limits and response time"}}</summary>
+                            <div class="settings-limit-grid">
+                          {{range .Limits}}{{template "admin/settings-field" .}}{{end}}</div></details>
+                          {{template "admin/settings-details" .Values}}
                           <button type="submit" class="account-secondary" formaction="/admin/settings/enrichment/test/{{.ID}}">
                             {{- if eq .ID "navidrome"}}{{tr "admin.enrichment.test_navidrome" "Test Navidrome"}}
                             {{- else if eq .ID "musicbrainz"}}{{tr "admin.enrichment.test_musicbrainz" "Test MusicBrainz"}}
@@ -104,6 +113,31 @@
                     }}</p>
                   {{end}}
                 </section>
+
+                {{if eq .ID "images"}}
+                <div class="account-card"><h2>Last.fm</h2>
+                  {{range .ExtraFields}}{{template "admin/settings-field" .}}{{end}}
+                  {{template "admin/settings-details" .ExtraFields}}
+                </div>
+                {{else if eq .ID "musicbrainz"}}
+                <div class="account-card"><h2>{{tr "admin.settings.source_use" "Use as a source"}}</h2>
+                  <p>{{tr "admin.settings.source_use_help" "Activation, execution order and source limits are configured in Metadata."}}</p>
+                  <a href="/admin/settings/enrichment">{{tr "admin.settings.metadata_link" "Configure metadata sources"}}</a>
+                </div>
+                {{else if eq .ID "subsonic"}}
+                <div class="account-card"><h2>{{tr "admin.settings.credentials" "Access parameters"}}</h2>
+                  <p>{{tr "admin.settings.credentials_help"
+                    "Treat these parameters as a password. Prefer a dedicated account without administrator rights."}}</p>
+                  <p>{{tr "admin.settings.credentials_manual"
+                    "Enter parameters manually, or use the optional browser generator. Testing never saves the draft."}}</p>
+                </div>
+                {{else if eq .ID "network"}}
+                <div class="account-card"><h2>{{tr "admin.settings.destination" "Destination and credentials"}}</h2>
+                  <p>{{tr "admin.text.listenbrainz_relay_is_configured_for_each_listening_profile"
+                    "ListenBrainz relay is configured for each listening profile."}}</p>
+                  <a href="/admin">{{tr "admin.text.manage_profiles_and_relay" "Manage profiles and relay"}}</a>
+                </div>
+                {{end}}
               {{end}}{{end}}
             </div>
             <div class="settings-actions server-settings-actions">
@@ -215,7 +249,7 @@
                           "To edit this field, remove the environment override and restart TuneTrail."
                         }}</p>
                       {{end}}
-                      {{if or .StateAvailable .Overridden}}
+                      {{if or .Pending .Overridden}}
                         {{/* The origin of the effective value stays on one line; the three values are one tap away. */}}
                         <p class="server-setting-origin">
                           {{if .StateAvailable}}
@@ -226,10 +260,12 @@
                           {{if .Pending}}<span class="origin-tag origin-restart">{{tr "admin.settings.restart_tag" "Restart needed"}}</span>{{end}}
                         </p>
                       {{end}}
-                      {{if .StateAvailable}}
-                        <details class="server-setting-details">
-                          <summary>{{tr "admin.settings.values" "Saved, effective and running values"}}</summary>
-                          <dl class="server-setting-state">
+
+                    </section>
+{{end}}
+
+{{/* Grouped diagnostics retain every key and all three values without repeating controls. */}}
+{{define "admin/settings-values"}}<div class="settings-value"><h4>{{.Label}}</h4><dl class="server-setting-state">
                             <div>
                               <dt>{{tr "admin.settings.conf_key" "conf.toml key"}}</dt>
                               <dd><code>{{.TOMLKey}}</code></dd>
@@ -253,8 +289,32 @@
                               <dt>{{tr "admin.text.running" "Running"}}</dt>
                               <dd>{{.Active}}</dd>
                             </div>
-                          </dl>
-                        </details>
-                      {{end}}
-                    </section>
+                          </dl></div>{{end}}
+
+{{define "admin/settings-details"}}
+  <details class="server-setting-details">
+    <summary>{{tr "admin.settings.details" "Configuration details"}}</summary>
+    {{range .}}{{if .StateAvailable}}{{template "admin/settings-values" .}}{{end}}{{end}}
+  </details>
+{{end}}
+
+{{define "admin/settings-order"}}
+  <div class="server-setting settings-order">
+    <label for="source-order">{{.Order.Label}}</label>
+    <select id="source-order" name="source_order" aria-describedby="source-order-help" {{if .Order.Overridden}}disabled{{end}}>
+      {{range .Order.Options}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}
+    </select>
+    <p id="source-order-help">{{.Order.Description}}</p>
+    {{if .OrderTied}}<p>{{tr "admin.settings.order_tied"
+      "Equal priorities are ordered by source identifier."}}</p>{{end}}
+    {{if .Order.Overridden}}<p class="server-setting-override">{{tr "admin.settings.order_locked"
+      "The entire order is locked because a priority is set by environment. Remove the override and restart to edit."}}</p>{{end}}
+    {{range .Priorities}}{{if .Overridden}}
+      <p class="server-setting-override"><code>{{.OverrideVariable}}</code>
+        {{if .Deprecated}} · {{tr "admin.env_deprecated" "DEPRECATED"}} ·
+        {{tr "admin.env_rename" "Rename it to"}} <code>{{.CurrentVariable}}</code>{{end}}
+      </p>
+    {{end}}{{end}}
+    {{template "admin/settings-details" .Priorities}}
+  </div>
 {{end}}

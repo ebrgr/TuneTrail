@@ -8,6 +8,7 @@ show_news = true
 
 [logging]
 level = "info"
+structured = false
 
 [musicbrainz]
 url = "https://musicbrainz.org"

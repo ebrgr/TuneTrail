@@ -225,16 +225,6 @@
     "Status": 200
   },
   {
-    "Name": "admin/settings-time",
-    "Route": "/admin/settings/time",
-    "Status": 200
-  },
-  {
-    "Name": "admin/settings-time-pt-BR",
-    "Route": "/admin/settings/time",
-    "Status": 200
-  },
-  {
     "Name": "admin/sign-out",
     "Route": "/admin/sign-out",
     "Status": 200

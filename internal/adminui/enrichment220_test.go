@@ -34,7 +34,7 @@ func (s failedSync220) SyncEnrichmentProviderSettings(context.Context, []cfg.Enr
 	return errors.New("fixture failure")
 }
 
-// fixture220 supplies a complete form, including all managed fields.
+// fixture220 supplies the active tab form with one composite source-order control.
 func fixture220(endpoint string) (cfg.SettingsSnapshot, *adminweb.PreparedForm) {
 	snap := cfg.SettingsSnapshot{Revision: strings.Repeat("a", 64), Saved: map[string]string{}, Effective: map[string]string{}, Active: map[string]string{}, Origins: map[string]cfg.Origin{}, SavedOrigins: map[string]cfg.Origin{}}
 	v := url.Values{"revision": {snap.Revision}, "tab": {"enrichment"}}
@@ -49,12 +49,14 @@ func fixture220(endpoint string) (cfg.SettingsSnapshot, *adminweb.PreparedForm) 
 		snap.Saved[spec.Name] = value
 		snap.Effective[spec.Name] = value
 		if spec.Group == "enrichment" {
-			v.Set(spec.Name, value)
+			if !isSourcePriority(spec.Name) {
+				v.Set(spec.Name, value)
+			}
 		}
 	}
 	snap.Saved[cfg.MUSICBRAINZ_URL_ENV] = endpoint
 	snap.Effective[cfg.MUSICBRAINZ_URL_ENV] = endpoint
-	v.Set("TUNETRAIL_ENRICHMENT_NAVIDROME_PRIORITY", "321")
+	v.Set("source_order", "navidrome,musicbrainz,listenbrainz")
 	return snap, &adminweb.PreparedForm{Values: v, Files: map[string]adminweb.Upload{}}
 }
 
@@ -80,7 +82,7 @@ func TestEnrichmentConnectionUsesConfiguredEndpoint(t *testing.T) {
 	if w.Code != 200 || hits != 1 || saved {
 		t.Fatalf("status=%d hits=%d saved=%t", w.Code, hits, saved)
 	}
-	if !strings.Contains(w.Body.String(), "321") {
+	if !strings.Contains(w.Body.String(), `value="navidrome,musicbrainz,listenbrainz" selected`) {
 		t.Fatal("the submitted draft must be preserved")
 	}
 }
@@ -115,7 +117,7 @@ func TestEnrichmentCardContainsEachSettingAndConnectionAction(t *testing.T) {
 		if spec.Group != "enrichment" {
 			continue
 		}
-		if !strings.Contains(card, `name="`+spec.Name+`"`) {
+		if !isSourcePriority(spec.Name) && !strings.Contains(card, `name="`+spec.Name+`"`) {
 			t.Errorf("missing %s", spec.Name)
 		}
 		if _, ok := cfg.TOMLKey(spec.Name); !ok {
@@ -164,7 +166,7 @@ func TestEnrichmentConnectionTargetsStayServerControlled(t *testing.T) {
 		if tc.source == "navidrome" && params != "u=fixture&t=token&s=salt" {
 			t.Fatal("request supplied credentials were used")
 		}
-		if !strings.Contains(w.Body.String(), "321") {
+		if !strings.Contains(w.Body.String(), `value="navidrome,musicbrainz,listenbrainz" selected`) {
 			t.Fatal("submitted draft was lost")
 		}
 	}

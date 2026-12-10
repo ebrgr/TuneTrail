@@ -31,6 +31,7 @@ func requestOf(w http.ResponseWriter) *http.Request {
 
 // adminMessages contains only fixed diagnostics owned by the server.
 var adminMessages = map[string]string{
+	"Select a valid source order with each source exactly once.": "admin.settings.order_invalid",
 	"Sign in to continue.": "admin.message.sign_in_to_continue",
 	msgRuleInvalid:         "admin.rules.error_invalid",
 	msgRuleLimit:           "admin.rules.error_limit",

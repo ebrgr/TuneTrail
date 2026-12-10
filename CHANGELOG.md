@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Simplify server configuration into seven tabs with General first, a single source-order selector, collapsible limits and details, and restart-based structured logging via `logging.structured` (ISSUE-314).
+
 ## [0.0.174] - 2026-12-10
 
 ### Fixed

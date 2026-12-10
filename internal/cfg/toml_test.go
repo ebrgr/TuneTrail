@@ -15,6 +15,7 @@ func TestTOMLPrecedence(t *testing.T) {
 # Keep this comment for future editing.
 [logging]
 level = "debug"
+structured = false
 [musicbrainz]
 url = "http://localhost:9999/mbz/"
 rate_limit = 4
@@ -290,6 +291,7 @@ func TestEveryManagedSettingHasATOMLKey(t *testing.T) {
 show_news = true
 [logging]
 level = "debug"
+structured = false
 [musicbrainz]
 url = "https://mb.example"
 rate_limit = 2
