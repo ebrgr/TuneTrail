@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.0.174] - 2026-12-10
+
 ### Fixed
 
 - Saving the home page or a profile to the home screen on iPhone or Android now uses the TuneTrail icon, and the shortcut opens the saved address (ISSUE-076).
