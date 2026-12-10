@@ -196,7 +196,6 @@
   <main class="share-layout">
     <header class="share-header">
       <h1>{{$share.Title}}</h1>
-      <a href="{{$share.BackURL}}">{{tr "card.back" "Back to the Rewind"}}</a>
     </header>
     <nav class="share-options" aria-label="{{tr "card.format" "Image format"}}">
       {{range $share.Formats}}
@@ -207,15 +206,16 @@
         {{end}}
       {{end}}
     </nav>
-    <p class="share-privacy">
-      {{if $share.ShowName}}
-        {{tr "card.name_shown" "The profile name is on the images and leaves TuneTrail with them."}}
-        <a href="{{$share.NameURL}}">{{tr "card.hide_name" "Hide profile name"}}</a>
-      {{else}}
-        {{tr "card.name_hidden" "The profile name is not on the images."}}
-        <a href="{{$share.NameURL}}">{{tr "card.show_name" "Show profile name"}}</a>
+    <form method="get" action="{{$share.Action}}" class="share-name-form" data-share-name-form>
+      {{range $name, $values := $share.Fields}}
+        <input type="hidden" name="{{$name}}" value="{{index $values 0}}">
       {{end}}
-    </p>
+      <label><input type="checkbox" name="name" value="1" {{if $share.ShowName}}checked{{end}}>
+        {{- tr "card.show_name" " Show profile name"}}</label>
+      <noscript>
+        <button type="submit" class="large-button">{{tr "ui.apply" "Apply"}}</button>
+      </noscript>
+    </form>
     <div class="share-cards">
       {{range $share.Cards}}
         <section class="share-card">

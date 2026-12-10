@@ -91,6 +91,16 @@ func TestSharePage099(t *testing.T) {
 			t.Fatal(config, err)
 		}
 	}
+	// The name is a checkbox of a GET form that keeps the selection.
+	named := pageRequest(h, "/alpha/rewind/share?year=2026&month=5&tz=UTC&format=stories&name=1").Body.String()
+	for _, want := range []string{`name="name" value="1" checked`, `name="year" value="2026"`, `name="month" value="5"`, `name="format" value="stories"`} {
+		if !strings.Contains(named, want) {
+			t.Errorf("missing %q", want)
+		}
+	}
+	if strings.Contains(monthly, " checked") || strings.Contains(monthly, `type="hidden" name="name"`) {
+		t.Error("the name must be unchecked by default")
+	}
 	// A yearly selection shows only the annual model.
 	yearly := pageRequest(h, "/alpha/rewind/share?year=2026&tz=UTC&format=stories&theme=pearl").Body.String()
 	images = links(shareImage, yearly)
@@ -225,7 +235,7 @@ func TestShareLocalized099(t *testing.T) {
 		return w
 	}
 	body := request("/alpha/rewind/share?year=2026&month=5&tz=UTC").Body.String()
-	for _, text := range []string{"Compartilhar", "Baixar PNG", "Mais ouvidos no mês", "Retrospectiva anual", "O nome do perfil não aparece"} {
+	for _, text := range []string{"Compartilhar", "Baixar PNG", "Mais ouvidos no mês", "Retrospectiva anual", "Mostrar o nome do perfil"} {
 		if !strings.Contains(body, text) {
 			t.Errorf("missing %q", text)
 		}

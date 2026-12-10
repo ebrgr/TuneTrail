@@ -41,6 +41,8 @@
     url.searchParams.set('theme', document.documentElement.dataset.theme);
     link.href = url;
   });
+  const shareForm = document.querySelector('[data-share-name-form]');
+  shareForm?.querySelector('input[name=name]')?.addEventListener('change', () => shareForm.requestSubmit());
   // Each activation owns its requests; suspended documents must not retain authority.
   let active = null;
 

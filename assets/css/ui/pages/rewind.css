@@ -65,9 +65,9 @@
 .rewind-share:hover, .share-download:hover { background:var(--color-bg-tertiary); }
 .share-layout { width:min(95%,62rem); margin:40px auto; }
 .share-header h1 { margin:0 0 var(--space-2); }
-.share-header a, .share-privacy a { text-decoration:underline; text-underline-offset:3px; }
 .share-options { display:flex; flex-wrap:wrap; gap:var(--space-2); margin:var(--space-5) 0 var(--space-3); }
-.share-privacy { font-size:14px; color:var(--color-fg-secondary); margin-bottom:var(--space-5); }
+.share-name-form { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-3); margin-bottom:var(--space-5); font-size:14px; }
+.share-name-form label { display:inline-flex; align-items:center; gap:var(--space-2); }
 .share-cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr)); gap:var(--space-5); align-items:start; }
 .share-card { min-width:0; }
 .share-card h2 { font-size:16px; font-weight:500; margin-bottom:var(--space-3); }

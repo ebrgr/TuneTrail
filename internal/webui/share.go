@@ -30,10 +30,11 @@ const minCardPlays = 5
 var errTooFewPlays = errors.New("not enough plays for a card")
 
 type SharePage struct {
-	Title, BackURL, NameURL string
-	ShowName                bool
-	Formats                 []RewindChoice
-	Cards                   []ShareCard
+	Title, Action string
+	Fields        url.Values // the selection kept when the name checkbox is submitted
+	ShowName      bool
+	Formats       []RewindChoice
+	Cards         []ShareCard
 }
 
 // ShareCard is one preview; both URLs are empty when the period has too little history.
@@ -160,7 +161,7 @@ func (h *Pages) serveShare(w http.ResponseWriter, r *http.Request, p LivePage) {
 	if c.showName {
 		query.Set("name", "1")
 	}
-	page := &SharePage{Title: translated(p.Locale, "card.share", "Share"), BackURL: queryURL(base, selection.Query), ShowName: c.showName}
+	page := &SharePage{Title: translated(p.Locale, "card.share", "Share"), Action: base + "/share", Fields: cloneQuery(query), ShowName: c.showName}
 	for _, format := range []struct {
 		value      card.Format
 		key, label string
@@ -172,13 +173,7 @@ func (h *Pages) serveShare(w http.ResponseWriter, r *http.Request, p LivePage) {
 		}
 		page.Formats = append(page.Formats, RewindChoice{Label: translated(p.Locale, format.key, format.label), URL: queryURL(base+"/share", q), Current: c.format == format.value})
 	}
-	toggle := cloneQuery(query)
-	if c.showName {
-		toggle.Del("name")
-	} else {
-		toggle.Set("name", "1")
-	}
-	page.NameURL = queryURL(base+"/share", toggle)
+	page.Fields.Del("name")
 
 	models := []struct {
 		kind       card.Kind
