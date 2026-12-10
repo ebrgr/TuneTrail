@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.0.173] - 2026-12-10
+
 ### Changed
 
 - The Interest over time chart on artist, album and track pages draws continuous rises and falls as smooth curves instead of a series of steps, still without going past the plotted values (ISSUE-077).
