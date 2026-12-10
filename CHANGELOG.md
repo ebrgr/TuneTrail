@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.0.171] - 2026-12-09
+
 ### Added
 
 - "Now Playing" on the home and on artist, album and track pages updates by itself while the tab is visible, without reloading the page (ISSUE-084).
