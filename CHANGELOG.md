@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.0.176] - 2026-12-10
+
 ### Added
 
 - Added a guide to sending plays with external collectors such as multi-scrobbler and Scrobblet, and what to use for Deezer and TIDAL (ISSUE-085).
