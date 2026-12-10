@@ -44,6 +44,7 @@ export default defineConfig({
             { label: "Metadata rules", slug: "guides/metadata-rules" },
             { label: "Setting up the Scrobbler", slug: "guides/scrobbler" },
             { label: "Setting up Pano Scrobbler", slug: "guides/pano-scrobbler" },
+            { label: "External collectors, Deezer and TIDAL", slug: "guides/collectors" },
             { label: "Editing Data", slug: "guides/editing" },
           ],
         },
