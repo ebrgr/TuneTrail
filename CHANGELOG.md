@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.0.172] - 2026-12-09
+
 ### Added
 
 - The rewind has a Share link to download image cards of the month (Top 5, most played) and of the year, in feed and stories sizes, with the profile name hidden unless you ask for it (ISSUE-099).
