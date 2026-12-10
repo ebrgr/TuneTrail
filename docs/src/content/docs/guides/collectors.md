@@ -4,8 +4,9 @@ description: Send plays from Scrobblet, multi-scrobbler and other collectors to 
 ---
 
 A collector watches a player or a streaming account and sends each play to
-TuneTrail through the ListenBrainz API. TuneTrail has no built-in connection to
-Spotify, Deezer or TIDAL.
+TuneTrail through the ListenBrainz API. TuneTrail has no built-in collector for
+plays from Spotify, Deezer or TIDAL. To bring in Spotify history files, see
+[Importing Data](/guides/importing).
 
 Every setup needs the API key of one profile (**My account → API keys**). The key
 decides which history receives the plays. See [Setting up the Scrobbler](/guides/scrobbler).
@@ -81,6 +82,11 @@ KOITO_TOKEN=PROFILE_API_KEY
 
 Add the source settings (`SCROBBLET_SOURCE` and its variables) as described in the
 [Scrobblet documentation](https://github.com/degeens/scrobblet).
+
+The `koito` target drops any path in `KOITO_URL`. If TuneTrail is served under a
+subpath, use `SCROBBLET_TARGETS=listenbrainz` with
+`LISTENBRAINZ_URL=https://your-tunetrail.example/subpath/apis/listenbrainz` and
+`LISTENBRAINZ_TOKEN` instead.
 
 ## Deezer
 

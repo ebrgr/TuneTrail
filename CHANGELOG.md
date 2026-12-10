@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- Added a guide to sending plays with external collectors such as multi-scrobbler and Scrobblet, and what to use for Deezer and TIDAL (ISSUE-085).
+
 ## [0.0.175] - 2026-12-10
 
 - Simplify server configuration into seven tabs with General first, a single source-order selector, collapsible limits and details, and restart-based structured logging via `logging.structured` (ISSUE-314).
