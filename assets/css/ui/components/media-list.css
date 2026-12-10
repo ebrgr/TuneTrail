@@ -206,6 +206,18 @@
   border-radius:var(--border-radius); white-space:normal; box-shadow:0 4px 16px #0003; font-size:var(--step--1);
 }
 .listen-actions summary:focus-visible,.listen-actions a:focus-visible { outline:2px solid currentColor; outline-offset:2px; }
+/* ISSUE-095: session headers. The extra class outranks the cell rules for the cover column. */
+.listens .listen-session th {
+  width:auto; padding:var(--space-6) 0 var(--space-2); text-align:left; font-weight:400;
+  border-bottom:1px solid var(--color-bg-tertiary);
+}
+.listens tbody:first-of-type .listen-session th { padding-top:0; }
+.listen-session-head {
+  display:flex; flex-wrap:wrap; justify-content:space-between; gap:0 var(--space-3);
+  color:var(--color-fg-secondary); font-size:var(--step--1); text-transform:uppercase;
+}
+.listen-session-facts,.listen-session-note { color:var(--color-fg-tertiary); }
+.listen-session-note { display:block; font-size:12px; }
 .now-dot {
   display: inline-block;
   width: 6px;

@@ -1257,5 +1257,19 @@
   "date.weekday.Thursday": "Quinta-feira",
   "date.weekday.Friday": "Sexta-feira",
   "date.weekday.Saturday": "Sábado",
-  "date.weekday.Sunday": "Domingo"
+  "date.weekday.Sunday": "Domingo",
+  "quantity.session_tracks": {
+    "one": "{{.Count}} faixa",
+    "other": "{{.Count}} faixas"
+  },
+  "quantity.session_days": {
+    "one": "(+{{.Count}} dia)",
+    "other": "(+{{.Count}} dias)"
+  },
+  "session.today": "Hoje",
+  "session.no_date": "Sem data",
+  "session.at_least": "{{.Count}}+ faixas",
+  "session.on_next_page": "Continua na próxima página · os totais contam a sessão inteira",
+  "session.on_previous_page": "Continua na página anterior · os totais contam a sessão inteira",
+  "session.outside_view": "Inclui escutas fora deste período · os totais contam a sessão inteira"
 }

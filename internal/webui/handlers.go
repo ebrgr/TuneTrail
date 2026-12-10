@@ -254,6 +254,11 @@ func (h *Pages) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if err == nil {
 			p.Listens = h.listens(slug, result.Items, p.Options.Timeframe.Timezone, p.Locale)
 			p.Pager = pageInfo(result.CurrentPage, result.TotalCount, result.HasNextPage)
+			// ISSUE-095: a filtered list holds only part of the history, so a pause
+			// between its rows says nothing about sessions.
+			if o := p.Options; o.ArtistID == 0 && o.AlbumID == 0 && o.TrackID == 0 && o.EventID == "" {
+				p.Sessions = h.loadSessions(ctx, p, result.Items)
+			}
 		}
 	default:
 		h.fail(w, r, p, 404)

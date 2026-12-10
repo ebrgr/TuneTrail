@@ -1257,5 +1257,19 @@
   "date.weekday.Thursday": "Thursday",
   "date.weekday.Friday": "Friday",
   "date.weekday.Saturday": "Saturday",
-  "date.weekday.Sunday": "Sunday"
+  "date.weekday.Sunday": "Sunday",
+  "quantity.session_tracks": {
+    "one": "{{.Count}} track",
+    "other": "{{.Count}} tracks"
+  },
+  "quantity.session_days": {
+    "one": "(+{{.Count}} day)",
+    "other": "(+{{.Count}} days)"
+  },
+  "session.today": "Today",
+  "session.no_date": "No date",
+  "session.at_least": "{{.Count}}+ tracks",
+  "session.on_next_page": "Continues on the next page · totals count the whole session",
+  "session.on_previous_page": "Continues on the previous page · totals count the whole session",
+  "session.outside_view": "Includes listens outside this period · totals count the whole session"
 }

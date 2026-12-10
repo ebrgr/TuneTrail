@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- The unfiltered listening history now groups listens into sessions, split by pauses of more than 30 minutes, with the time span, track count and duration (ISSUE-095).
+
 ## [0.0.176] - 2026-12-10
 
 ### Added

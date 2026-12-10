@@ -423,28 +423,7 @@
   </ol>
 {{end}}
 
-{{define "partial/listens"}}
-  {{if or .Listens (and .Playing (ne .Section "home"))}}
-    <table class="listens">
-      {{/* ISSUE-249: the hidden header cells cannot size a fixed table, so the columns do. */}}
-      <colgroup>
-        <col class="listen-col-cover">
-        <col>
-        <col class="listen-col-time">
-      </colgroup>
-      {{/* Visually hidden column headers keep the compact table a real data table. */}}
-      <thead>
-        <tr>
-          <th class="sr-only" scope="col">{{tr "ui.cover" "Cover"}}</th>
-          <th class="sr-only" scope="col">{{tr "ui.track" "Track"}}</th>
-          <th class="sr-only" scope="col">{{tr "ui.when" "When"}}</th>
-        </tr>
-      </thead>
-      {{if and .PlayingToken (ne .Section "home")}}
-        {{template "partial/now-playing-row" .}}
-      {{end}}
-      <tbody>
-        {{range .Listens}}
+{{define "partial/listen-row"}}
           <tr data-track-id="{{.Item.ID}}" data-unix="{{.Unix}}">
             <td><a href="{{.Item.URL}}"><img src="{{.Item.Image.Small}}" width="32" height="32" alt="{{.Item.Title}}" data-cover></a></td>
             <td class="listen-description">
@@ -465,8 +444,51 @@
               {{end}}
             </td>
           </tr>
-        {{end}}
-      </tbody>
+{{end}}
+
+{{define "partial/listens"}}
+  {{if or .Listens (and .Playing (ne .Section "home"))}}
+    <table class="listens">
+      {{/* ISSUE-249: the hidden header cells cannot size a fixed table, so the columns do. */}}
+      <colgroup>
+        <col class="listen-col-cover">
+        <col>
+        <col class="listen-col-time">
+      </colgroup>
+      {{/* Visually hidden column headers keep the compact table a real data table. */}}
+      <thead>
+        <tr>
+          <th class="sr-only" scope="col">{{tr "ui.cover" "Cover"}}</th>
+          <th class="sr-only" scope="col">{{tr "ui.track" "Track"}}</th>
+          <th class="sr-only" scope="col">{{tr "ui.when" "When"}}</th>
+        </tr>
+      </thead>
+      {{if and .PlayingToken (ne .Section "home")}}
+        {{template "partial/now-playing-row" .}}
+      {{end}}
+      {{/* ISSUE-095: the unfiltered history is split into one body per listening session. */}}
+      {{range .Sessions}}
+        <tbody>
+          <tr class="listen-session">
+            <th colspan="3" scope="colgroup">
+              <div class="listen-session-head">
+                <span>{{.Label}}</span>
+                {{with .Facts}}<span class="listen-session-facts">{{.}}</span>{{end}}
+              </div>
+              {{range .Notes}}<span class="listen-session-note">{{.}}</span>{{end}}
+            </th>
+          </tr>
+          {{range .Listens}}
+            {{template "partial/listen-row" .}}
+          {{end}}
+        </tbody>
+      {{else}}
+        <tbody>
+          {{range .Listens}}
+            {{template "partial/listen-row" .}}
+          {{end}}
+        </tbody>
+      {{end}}
     </table>
   {{else}}
     {{/* ISSUE-084: an empty history still needs a place for the live row. */}}
