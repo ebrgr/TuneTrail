@@ -246,15 +246,8 @@ func loadConfig(getenv func(string) string, version string) (*config, error) {
 	cfg.relayPrivate = parseBool(getenv(RelayAllowPrivateKey))
 	cfg.disableRateLimit = parseBool(getenv(DISABLE_RATE_LIMIT_ENV))
 
-	// Keep the default false and reject malformed structured logging overrides.
-	structured := getenv(ENABLE_STRUCTURED_LOGGING_ENV)
-	if structured == "" {
-		structured = managedDefaults[ENABLE_STRUCTURED_LOGGING_ENV]
-	}
-	if structured != "true" && structured != "false" {
-		return nil, fmt.Errorf("%s must be true or false", ENABLE_STRUCTURED_LOGGING_ENV)
-	}
-	cfg.structuredLogging = parseBool(structured)
+	// Preserve legacy environment parsing: only case-insensitive "true" enables JSON logs.
+	cfg.structuredLogging = parseBool(getenv(ENABLE_STRUCTURED_LOGGING_ENV))
 	cfg.fetchImageDuringImport = parseBool(getenv(FETCH_IMAGES_DURING_IMPORT_ENV))
 
 	cfg.disableDeezer = parseBool(getenv(DISABLE_DEEZER_ENV))

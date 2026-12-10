@@ -140,6 +140,10 @@ func (r *envReader) get(key string) (string, Origin) {
 	if notice != "" {
 		r.notices = append(r.notices, notice)
 	}
+	// Normalize this legacy environment switch before strict TOML validation and UI snapshots.
+	if key == ENABLE_STRUCTURED_LOGGING_ENV && result.origin != OriginDefault {
+		result.value = strconv.FormatBool(parseBool(result.value))
+	}
 	r.cache[key] = result
 	return result.value, result.origin
 }

@@ -9,6 +9,68 @@ import (
 	"testing"
 )
 
+// TestStructuredEnvironmentCompatibility314 preserves permissive startup values with and without TOML.
+func TestStructuredEnvironmentCompatibility314(t *testing.T) {
+	for _, value := range []string{"true", "TRUE", "True", "tRuE", "false", "FALSE", "1", "yes", ""} {
+		t.Run(value, func(t *testing.T) {
+			want := strings.EqualFold(value, "true")
+			loaded, err := loadConfig(func(key string) string {
+				if key == ENABLE_STRUCTURED_LOGGING_ENV {
+					return value
+				}
+				return ""
+			}, "test")
+			if err != nil || loaded.structuredLogging != want {
+				t.Fatalf("legacy startup: want %t, error %v", want, err)
+			}
+			if value == "" {
+				return
+			} // An empty direct variable is absent, not an override of TOML.
+			for _, present := range []bool{false, true} {
+				for _, source := range []string{"TUNETRAIL_ENABLE_STRUCTURED_LOGGING", ENABLE_STRUCTURED_LOGGING_ENV, ENABLE_STRUCTURED_LOGGING_ENV + "_FILE"} {
+					dir := t.TempDir()
+					if present {
+						if err := os.WriteFile(filepath.Join(dir, "conf.toml"), []byte("schema_version=1\n[logging]\nstructured=true\n"), 0600); err != nil {
+							t.Fatal(err)
+						}
+					}
+					env := map[string]string{CONFIG_DIR_ENV: dir, source: value}
+					if strings.HasSuffix(source, "_FILE") {
+						file := filepath.Join(dir, "switch")
+						if err := os.WriteFile(file, []byte(value+"\n"), 0600); err != nil {
+							t.Fatal(err)
+						}
+						env[source] = file
+					}
+					reader := &envReader{getenv: func(key string) string { return env[key] }}
+					_, effective, err := prepareTOML(reader)
+					if err != nil {
+						t.Fatalf("source %s, TOML %t: %v", source, present, err)
+					}
+					loaded, err = loadConfig(func(key string) string {
+						if v, ok := effective[key]; ok {
+							return v
+						}
+						v, _ := reader.get(key)
+						return v
+					}, "test")
+					if err != nil || loaded.structuredLogging != want {
+						t.Fatalf("source %s, TOML %t: want %t, error %v", source, present, want, err)
+					}
+					store := newSettingsStore(filepath.Join(dir, "conf.toml"), reader.getenv, managedFromConfig(loaded))
+					state, err := store.Read(context.Background())
+					if err != nil {
+						t.Fatal(err)
+					}
+					if parseBool(state.Effective[ENABLE_STRUCTURED_LOGGING_ENV]) != want || state.Origins[ENABLE_STRUCTURED_LOGGING_ENV] == OriginDefault {
+						t.Fatal("snapshot lost normalized override")
+					}
+				}
+			}
+		})
+	}
+}
+
 // TestStructuredLogging314 covers default, TOML/environment precedence and restart-only persistence.
 func TestStructuredLogging314(t *testing.T) {
 	for _, tc := range []struct {
