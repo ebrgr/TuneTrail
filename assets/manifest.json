@@ -1,4 +1,5 @@
 {
+  "admin/templates/reconciliation.html": "templates/admin/reconciliation.html",
   "admin/templates/account-tabs.html": "templates/admin/account-tabs.html",
   "admin/templates/account.html": "templates/admin/account.html",
   "admin/templates/accounts-list.html": "templates/admin/accounts-list.html",

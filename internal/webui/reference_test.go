@@ -26,7 +26,9 @@ import (
 	"github.com/ebrgr/TuneTrail/internal/db/sqlite"
 	"github.com/ebrgr/TuneTrail/internal/enrichment"
 	"github.com/ebrgr/TuneTrail/internal/i18n"
+	"github.com/ebrgr/TuneTrail/internal/ingest"
 	"github.com/ebrgr/TuneTrail/internal/models"
+	"github.com/ebrgr/TuneTrail/internal/reconciliation"
 	"github.com/ebrgr/TuneTrail/internal/version"
 )
 
@@ -162,7 +164,8 @@ INSERT INTO descriptive_metadata(profile_id,artist_id,source_id,kind,value,obser
 			t.Error(err)
 		}
 	})
-	admin, err := adminui.New(s, adminui.Options{DisableRateLimit: true, Settings: referenceSettings{}, Now: func() time.Time { return now }})
+	reconciliationRoot := t.TempDir()
+	admin, err := adminui.New(s, adminui.Options{ReconciliationRoot: reconciliationRoot, DisableRateLimit: true, Settings: referenceSettings{}, Now: func() time.Time { return now }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -354,7 +357,7 @@ INSERT INTO descriptive_metadata(profile_id,artist_id,source_id,kind,value,obser
 	}
 	save("admin/ingest-health", "/admin/health?profile=1", admin, session)
 	save("admin/settings-enrichment", "/admin/settings/enrichment", admin, session)
-	localizedAdmin, err := adminui.New(s, adminui.Options{Languages: catalog, DisableRateLimit: true, Settings: referenceSettings{}, Now: func() time.Time { return now }})
+	localizedAdmin, err := adminui.New(s, adminui.Options{ReconciliationRoot: reconciliationRoot, Languages: catalog, DisableRateLimit: true, Settings: referenceSettings{}, Now: func() time.Time { return now }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -370,7 +373,7 @@ INSERT INTO descriptive_metadata(profile_id,artist_id,source_id,kind,value,obser
 		handler http.Handler
 	}{{"", localizedAdmin}, {"-pt-BR", portuguese}} {
 		// ISSUE-270: the rules left the account tabs; they are exported with the server sections below.
-		for _, tab := range []string{"account", "keys", "history", "relay"} {
+		for _, tab := range []string{"account", "keys", "history", "relay", "reconciliation"} {
 			save("admin/account-"+tab+locale.suffix, webassets.AccountTabURL(true, 1, tab), locale.handler, session)
 			save("admin/operated-"+tab+locale.suffix, webassets.AccountTabURL(false, 1, tab), locale.handler, session)
 		}
@@ -414,6 +417,119 @@ INSERT INTO descriptive_metadata(profile_id,artist_id,source_id,kind,value,obser
 		t.Fatal(err)
 	}
 	save("public/rewind-cutoff", "/alpha/rewind?year=1971&month=1&tz=Etc%2FGMT-14", live, nil)
+	// ISSUE-087: export the real reconciliation handler with fictional volume and no network client.
+	rootProfile, err := s.GetListeningProfileByID(t.Context(), 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetProfileRelay(t.Context(), rootProfile.ID, reconciliation.APIBase, "fictional-reconciliation-token"); err != nil {
+		t.Fatal(err)
+	}
+	job := reconciliation.Job{Version: 1, Profile: rootProfile.ID, ID: "fictional-reconciliation", Account: "fictional-listenbrainz", Phase: "ready", Updated: now, Digest: ingest.Digest([]byte("fictional reconciliation"))}
+	for i := range 1646 {
+		client := "Spotify"
+		if i > 0 && i < 187 || i >= 1626 {
+			client = "Navidrome"
+		}
+		item := ingest.Item{Ordinal: i, ListenedAt: now.AddDate(0, 0, -i/245).Add(-time.Duration(i%245) * 4 * time.Minute), Snapshot: ingest.Snapshot{Artist: "Fictional reconciliation artist", Title: fmt.Sprintf("Fictional listen %04d", i), Client: client, SkipCacheImage: true, OwnerImport: true}}
+		job.Entries = append(job.Entries, reconciliation.Entry{Item: item, Key: fmt.Sprintf("fixture-listen-%04d", i), Status: "new"})
+	}
+	initial := make([]ingest.Item, 187)
+	for i := range initial {
+		initial[i] = job.Entries[i].Item
+	}
+	if _, err := s.AdmitOccurrence(t.Context(), ingest.Batch{ProfileID: rootProfile.ID, Source: "file", Operation: "import", FileFormat: "listenbrainz", FileDigest: ingest.Digest([]byte("fictional previous import")), ReceivedAt: now, Items: initial}); err != nil {
+		t.Fatal(err)
+	}
+	for range len(initial) + 10 {
+		found, err := s.ResolveNextIngest(t.Context(), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !found {
+			break
+		}
+	}
+	jobFile := filepath.Join(reconciliationRoot, "reconciliation", "4", "job.json")
+	if err := reconciliation.WriteJSON(jobFile, job); err != nil {
+		t.Fatal(err)
+	}
+	for _, locale := range []struct {
+		suffix  string
+		handler http.Handler
+	}{{"", localizedAdmin}, {"-pt-BR", portuguese}} {
+		for name, route := range map[string]string{"list": "/account/reconciliation", "page-30": "/account/reconciliation?page=30", "confirmation": "/account/reconciliation?confirm=1", "filtered": "/account/reconciliation?origin=Navidrome"} {
+			save("admin/reconciliation-"+name+locale.suffix, route, locale.handler, session)
+		}
+	}
+
+	// Cover exclusion, waiting, failure and durable ingestion outcomes without contacting an API.
+	excluded := map[string]bool{}
+	for i := 187; i < 190; i++ {
+		excluded[job.Entries[i].Key] = true
+	}
+	choiceFile := filepath.Join(reconciliationRoot, "reconciliation", "4", "excluded-"+ingest.Digest([]byte(job.Account))+".json")
+	if err := reconciliation.WriteJSON(choiceFile, reconciliation.Choices{Version: 1, Keys: excluded}); err != nil {
+		t.Fatal(err)
+	}
+	for _, locale := range []struct {
+		suffix  string
+		handler http.Handler
+	}{{"", localizedAdmin}, {"-pt-BR", portuguese}} {
+		save("admin/reconciliation-excluded"+locale.suffix, "/account/reconciliation?mode=excluded", locale.handler, session)
+		save("admin/reconciliation-confirmation-excluded"+locale.suffix, "/account/reconciliation?confirm=1", locale.handler, session)
+	}
+	for _, phase := range []string{"waiting", "failed"} {
+		state := job
+		state.Phase = phase
+		state.Entries = nil
+		if err := reconciliation.WriteJSON(jobFile, state); err != nil {
+			t.Fatal(err)
+		}
+		save("admin/reconciliation-"+phase, "/account/reconciliation", localizedAdmin, session)
+		save("admin/reconciliation-"+phase+"-pt-BR", "/account/reconciliation", portuguese, session)
+	}
+	job.Phase = "importing"
+	job.Total = 1456
+	for start := 190; start < len(job.Entries); start += 200 {
+		end := min(start+200, len(job.Entries))
+		items := make([]ingest.Item, end-start)
+		for n := range items {
+			items[n] = job.Entries[start+n].Item
+		}
+		admitted, err := s.AdmitOccurrence(t.Context(), ingest.Batch{ProfileID: rootProfile.ID, Source: "file", Operation: "import", FileFormat: "listenbrainz", FileDigest: job.Digest, ReceivedAt: now, Reconcile: true, Items: items})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for n, r := range admitted {
+			job.Entries[start+n].Receipt = r.ReceiptID
+			job.Entries[start+n].Status = "received"
+		}
+		job.Done += len(admitted)
+		if start == 190 {
+			if err := reconciliation.WriteJSON(jobFile, job); err != nil {
+				t.Fatal(err)
+			}
+			save("admin/reconciliation-progress", "/account/reconciliation", localizedAdmin, session)
+			save("admin/reconciliation-progress-pt-BR", "/account/reconciliation", portuguese, session)
+		}
+	}
+	for range 1500 {
+		found, err := s.ResolveNextIngest(t.Context(), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !found {
+			break
+		}
+	}
+	job.Phase = "complete"
+	if err := reconciliation.WriteJSON(jobFile, job); err != nil {
+		t.Fatal(err)
+	}
+	save("admin/reconciliation-result", "/account/reconciliation", localizedAdmin, session)
+	save("admin/reconciliation-result-pt-BR", "/account/reconciliation", portuguese, session)
+
 	flagDigests := map[string]string{}
 	if err := fs.WalkDir(files, "static", func(p string, d fs.DirEntry, e error) error {
 		if e != nil {

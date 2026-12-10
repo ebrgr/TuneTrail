@@ -109,10 +109,11 @@ func OwnProfile(actor *models.User, profiles []models.ListeningProfile) *models.
 // Tabs of the shared account shell (ISSUE-126). One set serves the signed-in user's own
 // account ("self") and a root operating another account ("context").
 const (
-	TabAccount = "account"
-	TabKeys    = "keys"
-	TabHistory = "history"
-	TabRelay   = "relay"
+	TabAccount        = "account"
+	TabKeys           = "keys"
+	TabHistory        = "history"
+	TabRelay          = "relay"
+	TabReconciliation = "reconciliation"
 )
 
 // ISSUE-270: the metadata rules moved from the account tabs to the server configuration. The old tab
@@ -128,6 +129,7 @@ var accountTabOrder = []struct{ Tab, Label, Fallback string }{
 	{TabKeys, "account.tab.keys", "API keys"},
 	{TabHistory, "account.tab.history", "History"},
 	{TabRelay, "account.tab.relay", "Relay"},
+	{TabReconciliation, "account.tab.reconciliation", "ListenBrainz reconciliation"},
 }
 
 // AccountTabURL returns the address of a tab. In self mode the target is the session's own
@@ -140,6 +142,8 @@ func AccountTabURL(self bool, profileID int32, tab string) string {
 		return AccountDestination + "/" + tab
 	}
 	switch tab {
+	case TabReconciliation:
+		return fmt.Sprintf("/admin/profile/%d/reconciliation", profileID)
 	case TabKeys:
 		return fmt.Sprintf("/admin?section=keys&profile=%d", profileID)
 	case TabHistory:
@@ -185,7 +189,7 @@ const LegacyProfilePath = AccountDestination + "/profile"
 func IsAccountPath(p string) bool {
 	switch p {
 	case AccountDestination, LegacyProfilePath, AccountDestination + "/" + TabKeys,
-		AccountDestination + "/" + TabHistory, AccountDestination + "/" + TabRelay, LegacyRulesPath:
+		AccountDestination + "/" + TabHistory, AccountDestination + "/" + TabRelay, AccountDestination + "/" + TabReconciliation, LegacyRulesPath:
 		return true
 	}
 	return false

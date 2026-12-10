@@ -30,6 +30,8 @@ const MaxItemBytes = 10 << 10
 // Snapshot only carries fields explicitly selected by an adapter.
 
 type Snapshot struct {
+	// Reconciliation keeps historical ambiguity checks strict through asynchronous resolution.
+	Reconciliation    bool           `json:"reconciliation,omitempty"`
 	TruncatedFields   int            `json:"truncated_fields,omitempty"`
 	IgnoredAliasLimit int            `json:"ignored_alias_limit,omitempty"`
 	NativeAliases     *NativeAliases `json:"native_aliases,omitempty"`
@@ -130,6 +132,9 @@ type Item struct {
 }
 
 type Batch struct {
+	// Reconcile rechecks historical candidates under the admission writer lock.
+	Reconcile bool
+
 	APIKeyID               int64 // Internal credential ID, zero for unattributed receipts.
 	ProfileID              int32
 	Source, Operation      string

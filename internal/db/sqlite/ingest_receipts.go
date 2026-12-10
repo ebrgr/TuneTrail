@@ -41,6 +41,10 @@ func (s *Sqlite) AdmitOccurrence(ctx context.Context, batch ingest.Batch) ([]ing
 	v2Digests := make([]string, len(batch.Items))
 	legacyDigests := make([]string, len(batch.Items))
 	for n, item := range batch.Items {
+		// The server-owned adapter flag survives the gap between admission and resolution.
+		if batch.Reconcile {
+			item.Snapshot.Reconciliation = true
+		}
 		snapshot, digest := item.Encode()
 		digestItem := item
 		if batch.FileDigest != "" && item.Snapshot.MBIDSource == batch.FileFormat {
@@ -105,7 +109,25 @@ func (s *Sqlite) AdmitOccurrence(ctx context.Context, batch ingest.Batch) ([]ing
 				return err
 			}
 		}
+		// Reconciliation never trusts a stale browser preview across concurrent admissions.
+		used := map[string]bool{}
 		for _, item := range prepared {
+			if batch.Reconcile {
+				previous, err := findKey(ctx, tx, batch, item.Item, source)
+				if err != nil {
+					return err
+				}
+				if previous == nil {
+					decision, err := reconciliationDecision(ctx, tx, batch.ProfileID, item.Item, batch.FileDigest, used)
+					if err != nil {
+						return err
+					}
+					if decision != "new" {
+						results = append(results, ingest.Result{Decision: decision, Replay: decision == "existing", Pending: decision == "ambiguous"})
+						continue
+					}
+				}
+			}
 			result, err := receiveActiveItem(ctx, tx, batch, item, rules, source, batchID, batchDigest,
 				v3BatchDigest, v2BatchDigest, legacyBatchDigest, batchConflict)
 			if err != nil {

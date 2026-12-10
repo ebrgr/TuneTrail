@@ -21,6 +21,9 @@ func IsPage(path string) bool {
 		return true
 	}
 	p := strings.Split(strings.Trim(path, "/"), "/")
+	if reconciliationContextPath(path) {
+		return true
+	}
 	if len(p) == 4 && p[0] == "admin" && p[1] == "profile" && (p[3] == "export" || p[3] == "delete-review") {
 		return true
 	}
@@ -65,7 +68,7 @@ func IsAction(path string) bool {
 		}
 		if len(p) == 5 {
 			switch p[3] + "/" + p[4] {
-			case "keys/create", "relay/save", "relay/test", "relay/disable", "relay/remove":
+			case "keys/create", "relay/save", "relay/test", "relay/disable", "relay/remove", "reconciliation/start", "reconciliation/update", "reconciliation/import", "reconciliation/selection":
 				return true
 			}
 		}
@@ -96,4 +99,14 @@ func isHealthAction(path string) bool {
 		return true
 	}
 	return false
+}
+
+// reconciliationContextPath recognizes the account tab of an administrator-operated profile.
+func reconciliationContextPath(path string) bool {
+	p := strings.Split(strings.Trim(path, "/"), "/")
+	if len(p) != 4 || p[0] != "admin" || p[1] != "profile" || p[3] != "reconciliation" {
+		return false
+	}
+	_, err := parseID(p[2])
+	return err == nil
 }

@@ -31,9 +31,13 @@ func ListenAddr() string {
 	return net.JoinHostPort(unbracketHost(globalConfig.bindAddr), strconv.Itoa(globalConfig.listenPort))
 }
 
+// ConfigDir is empty before configuration loads, so optional private-state cleanup is safe in embedded stores.
 func ConfigDir() string {
 	lock.RLock()
 	defer lock.RUnlock()
+	if globalConfig == nil {
+		return ""
+	}
 	return globalConfig.configDir
 }
 

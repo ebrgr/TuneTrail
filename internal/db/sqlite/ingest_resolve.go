@@ -89,7 +89,8 @@ func (s *Sqlite) resolveIngestClaim(ctx context.Context, receipt claimedReceipt,
 	if receipt.source == ingest.ShadowSourceFile {
 		// File declarations can bind catalog IDs without promoting them to verified proof.
 		release := uuidFromSnapshot(receipt.snapshot.ReleaseMBID, receipt.snapshot.MappedReleaseMBID)
-		proof := occurrenceProof{fileDeclared: true}
+		// Keep the source adapter's strict ambiguity policy after durable admission.
+		proof := occurrenceProof{fileDeclared: true, strictReconciliation: receipt.snapshot.Reconciliation}
 		if release != uuid.Nil {
 			proof.release = release.String()
 		}

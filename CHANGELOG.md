@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- Reconcile ListenBrainz history from account settings with a preview, remembered exclusions and idempotent import using the profile relay token (ISSUE-087).
+
 ## [0.0.179] - 2026-12-10
 
 ### Fixed

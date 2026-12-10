@@ -106,8 +106,8 @@ func (h *Handler) accountTab(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, target, http.StatusSeeOther)
 		return
 	}
-	// Account tabs take no query.
-	if len(r.URL.Query()) != 0 {
+	// Only reconciliation filters and the scoped relay return accept account query parameters.
+	if len(r.URL.Query()) != 0 && tab != webassets.TabReconciliation && !(tab == webassets.TabRelay && r.URL.Query().Get("return") == "reconciliation" && len(r.URL.Query()) == 1 && len(r.URL.Query()["return"]) == 1) {
 		h.fail(w, db.ErrInvalidInput)
 		return
 	}
@@ -156,9 +156,12 @@ func (h *Handler) renderProfileTab(w http.ResponseWriter, r *http.Request, id ad
 		// Only the session's own account sees the default-password warning (ISSUE-275).
 		DefaultPassword: self && admin.DefaultPasswordInUse(id.User.ID)}
 	switch tab {
+	case webassets.TabReconciliation:
+		v.Reconciliation, err = h.reconciliationView(r, profile, self)
 	case webassets.TabKeys:
 		v.Keys, err = admin.Keys(r.Context(), h.store, id.User, profile.ID, profile.Slug)
 	case webassets.TabRelay:
+		v.ReconciliationReturn = st.ReconciliationReturn || r.URL.Query().Get("return") == "reconciliation"
 		// The token is visible on this tab (ISSUE-268): no cache, shared or private, may keep the page.
 		w.Header().Set("Cache-Control", "private, no-store")
 		v.RelayURL, v.RelayToken, err = admin.Relay(r.Context(), h.store, id.User, profile.ID, profile.Slug)

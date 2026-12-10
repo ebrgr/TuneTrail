@@ -16,8 +16,9 @@ import (
 // accountState carries the card-level feedback of the account document (ISSUE-125).
 // Card is the section that owns Error/Notice; Field names the input an error refers to.
 type accountState struct {
-	Card, Field   string
-	Error, Notice string
+	ReconciliationReturn bool
+	Card, Field          string
+	Error, Notice        string
 	// IdentityDraft shows the typed identity instead of the saved one after a refused save (ISSUE-269).
 	IdentityDraft, RequireLogin bool
 	Username, Name              string

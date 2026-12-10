@@ -29,6 +29,8 @@
       {{end}}
     {{else if eq .Tab "keys"}}
       {{template "admin/card-profile-keys" .}}
+    {{else if eq .Tab "reconciliation"}}
+      {{template "admin/reconciliation" .}}
     {{else if eq .Tab "history"}}
       {{template "admin/card-profile-import" .}}
       {{template "admin/card-profile-export" .}}
@@ -300,6 +302,8 @@
         {{- if .ServerAdmin}} {{tr (printf "admin.relay.reason_%s" .RelayState.Diagnostic.Code) "Check the relay configuration and try again."}}{{end}}</p>
     {{end}}
     <form method="post" class="account-form" action="/admin/profile/{{.Profile.ID}}/relay/save" data-enhance>
+      {{if .ReconciliationReturn}}<input type="hidden" name="reconcile_return" value="1">
+      <p>{{tr "recon.relay_return" "Saving turns the relay on and returns to ListenBrainz reconciliation."}}</p>{{end}}
       <input type="hidden" name="csrf_token" value="{{.CSRF}}">
       <input type="hidden" name="submission_token" value="{{.Submission}}">
       <input type="hidden" name="profile_slug" value="{{.Profile.Slug}}">

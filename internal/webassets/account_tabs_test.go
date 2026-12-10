@@ -7,7 +7,7 @@ import "testing"
 // left the account tabs for the server configuration (ISSUE-270).
 func TestAccountTabs126(t *testing.T) {
 	self := AccountTabs(true, 7, TabKeys)
-	want := []string{"/account", "/account/keys", "/account/history", "/account/relay"}
+	want := []string{"/account", "/account/keys", "/account/history", "/account/relay", "/account/reconciliation"}
 	if len(self) != len(want) {
 		t.Fatalf("got %d tabs, want %d", len(self), len(want))
 	}
@@ -21,7 +21,7 @@ func TestAccountTabs126(t *testing.T) {
 	}
 	context := AccountTabs(false, 7, TabAccount)
 	wantContext := []string{"/admin?profile=7", "/admin?section=keys&profile=7",
-		"/admin?section=import&profile=7", "/admin?section=relay&profile=7"}
+		"/admin?section=import&profile=7", "/admin?section=relay&profile=7", "/admin/profile/7/reconciliation"}
 	for i, tab := range context {
 		if tab.URL != wantContext[i] {
 			t.Errorf("context tab %d = %q, want %q", i, tab.URL, wantContext[i])

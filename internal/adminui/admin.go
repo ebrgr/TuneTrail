@@ -26,6 +26,7 @@ import (
 	"github.com/ebrgr/TuneTrail/internal/logger"
 	"github.com/ebrgr/TuneTrail/internal/mbz"
 	"github.com/ebrgr/TuneTrail/internal/models"
+	"github.com/ebrgr/TuneTrail/internal/reconciliation"
 	"github.com/ebrgr/TuneTrail/internal/relay"
 	"github.com/ebrgr/TuneTrail/internal/version"
 	"github.com/ebrgr/TuneTrail/internal/webassets"
@@ -56,6 +57,9 @@ type SettingsStore interface {
 	Save(context.Context, string, map[string]string) (cfg.SettingsSnapshot, error)
 }
 type Options struct {
+	// Reconciliation overrides are used only by synthetic HTTP tests and fixtures.
+	ReconciliationClient   reconciliation.Client
+	ReconciliationRoot     string
 	Now                    func() time.Time
 	Languages              *i18n.Catalog
 	Settings               SettingsStore
@@ -92,28 +96,32 @@ type notice struct {
 
 // Handler serves administration in Go mode with session and form protection.
 type Handler struct {
-	now               func() time.Time
-	languages         *i18n.Catalog
-	settings          SettingsStore
-	subsonicTest      func(context.Context, string, string) error
-	enrichmentTest    func(context.Context, string) error
-	requireSubmission bool
-	submissions       map[uuid.UUID]submissionTicket
-	store             Store
-	csrf              *adminweb.CSRF
-	tempDir           string
-	relayClient       relay.Client
-	musicBrainz       mbz.MusicBrainzCaller
-	tmpl              *template.Template
-	entry             http.Handler
-	login             http.Handler
-	settingsApplyMu   sync.Mutex
-	mu                sync.Mutex
-	logRing           *logger.Ring
-	notices           map[uuid.UUID]notice
-	catalogPlans      map[uuid.UUID]pendingCatalogPlan
+	reconciliationClient reconciliation.Client
+	reconciliationRoot   string
+	now                  func() time.Time
+	languages            *i18n.Catalog
+	settings             SettingsStore
+	subsonicTest         func(context.Context, string, string) error
+	enrichmentTest       func(context.Context, string) error
+	requireSubmission    bool
+	submissions          map[uuid.UUID]submissionTicket
+	store                Store
+	csrf                 *adminweb.CSRF
+	tempDir              string
+	relayClient          relay.Client
+	musicBrainz          mbz.MusicBrainzCaller
+	tmpl                 *template.Template
+	entry                http.Handler
+	login                http.Handler
+	settingsApplyMu      sync.Mutex
+	mu                   sync.Mutex
+	logRing              *logger.Ring
+	notices              map[uuid.UUID]notice
+	catalogPlans         map[uuid.UUID]pendingCatalogPlan
 }
 type view struct {
+	Reconciliation                      *reconciliationPage
+	ReconciliationReturn                bool
 	Nav                                 webassets.Nav
 	Locale                              *i18n.View
 	User                                *models.User
@@ -211,7 +219,7 @@ func New(store Store, opts Options) (*Handler, error) {
 	if opts.Logs == nil {
 		opts.Logs = logger.Recent()
 	}
-	h := &Handler{logRing: opts.Logs, now: opts.Now, languages: opts.Languages, settings: opts.Settings, subsonicTest: opts.SubsonicTest, enrichmentTest: opts.EnrichmentTest, requireSubmission: opts.RequireSubmissionToken, submissions: map[uuid.UUID]submissionTicket{}, store: store, csrf: csrf, tempDir: opts.TempDir, relayClient: opts.RelayClient, musicBrainz: opts.MusicBrainz, tmpl: tmpl, notices: map[uuid.UUID]notice{}, catalogPlans: map[uuid.UUID]pendingCatalogPlan{}}
+	h := &Handler{reconciliationClient: opts.ReconciliationClient, reconciliationRoot: opts.ReconciliationRoot, logRing: opts.Logs, now: opts.Now, languages: opts.Languages, settings: opts.Settings, subsonicTest: opts.SubsonicTest, enrichmentTest: opts.EnrichmentTest, requireSubmission: opts.RequireSubmissionToken, submissions: map[uuid.UUID]submissionTicket{}, store: store, csrf: csrf, tempDir: opts.TempDir, relayClient: opts.RelayClient, musicBrainz: opts.MusicBrainz, tmpl: tmpl, notices: map[uuid.UUID]notice{}, catalogPlans: map[uuid.UUID]pendingCatalogPlan{}}
 	h.login = http.HandlerFunc(h.postLogin)
 	if opts.LoginMiddleware != nil {
 		h.login = opts.LoginMiddleware(h.login)
@@ -339,6 +347,11 @@ func (h *Handler) dispatch(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		h.settingsPage(w, r, identity)
+		return
+	}
+	// Reconciliation has a profile-scoped account context without legacy query ambiguity.
+	if reconciliationContextPath(r.URL.Path) {
+		h.reconciliationContext(w, r)
 		return
 	}
 	// ISSUE-126: the tabs of the session's own profile; IsRoute already restricted the path.
@@ -672,6 +685,10 @@ func (h *Handler) page(w http.ResponseWriter, r *http.Request, id admin.Identity
 		return
 	}
 	for k, v := range q {
+		// The operated relay preserves a fixed internal return to its reconciliation tab.
+		if k == "return" && len(v) == 1 && v[0] == "reconciliation" && q.Get("section") == "relay" {
+			continue
+		}
 		if len(v) != 1 || (k != "profile" && k != "section" && k != "next") {
 			h.fail(w, db.ErrInvalidInput)
 			return

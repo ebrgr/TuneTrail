@@ -203,6 +203,8 @@ func foldTitle(ctx context.Context, tx *sql.Conn, snapshot ingest.Snapshot, proo
 // receipt goes to review when the profile reviews, and otherwise keeps the exact result.
 func foldOccurrence(ctx context.Context, tx *sql.Conn, snapshot ingest.Snapshot, proof occurrenceProof, exact occurrenceIdentity) (occurrenceIdentity, error) {
 	review, err := ingestReviewEnabled(ctx, tx, proof.profile)
+	// Reconciliation treats case-fold ambiguity conservatively without changing the profile policy.
+	review = review || proof.strictReconciliation
 	if err != nil {
 		return exact, err
 	}

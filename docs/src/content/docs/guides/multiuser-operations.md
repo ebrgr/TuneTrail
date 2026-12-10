@@ -133,7 +133,9 @@ To restore a complete backup, restore the directory to a new location and
 point the matching application version at it. To restore an automatic SQLite
 backup, copy it into a clean data directory as `koito.db` for schema 2 or as
 `tunetrail.db` for a canonical TuneTrail backup. Restore the matching
-configuration and images from the full directory backup. Use only recovery
+configuration and images from the full directory backup. Include the private
+`reconciliation/` directory from that same stopped-service snapshot: SQLite-only
+backups do not preserve ListenBrainz exclusions or reconciliation checkpoints. Use only recovery
 files that belong to that snapshot. Keep the backup and its copies readable
 only by the operator or service account.
 

@@ -44,7 +44,13 @@ func (h *Handler) action(w http.ResponseWriter, r *http.Request, identity admin.
 	if path == "settings/save" || path == "settings/subsonic/test" || strings.HasPrefix(path, "settings/enrichment/test/") {
 		max = 64 << 10
 	}
-	f, err := h.csrf.ParseSessionForm(w, r, identity, adminweb.FormLimits{MaxBytes: max, TempDir: h.tempDir})
+	// Selection forms carry one bounded page of uniquely named checkboxes.
+	maxFields := 32
+	if strings.Contains(path, "/reconciliation/") {
+		maxFields = 128
+		max = 32 << 10
+	}
+	f, err := h.csrf.ParseSessionForm(w, r, identity, adminweb.FormLimits{MaxBytes: max, MaxFields: maxFields, TempDir: h.tempDir})
 	if err != nil {
 		h.fail(w, err)
 		return
@@ -132,6 +138,10 @@ func (h *Handler) action(w http.ResponseWriter, r *http.Request, identity admin.
 	target := webassets.AccountTabURL(self, id, operationTab(operation))
 	card := operationCard(operation)
 	w.Header().Add("Vary", "X-TuneTrail-Partial")
+	if strings.HasPrefix(operation, "reconciliation/") {
+		h.reconciliationAction(w, r, identity, f, profile, self, operation)
+		return
+	}
 	switch operation {
 	case "account-token":
 		if !fields(f, "profile_slug") {

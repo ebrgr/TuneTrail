@@ -11,10 +11,12 @@ import (
 	"unicode/utf8"
 
 	"github.com/ebrgr/TuneTrail/imagecache"
+	"github.com/ebrgr/TuneTrail/internal/cfg"
 	"github.com/ebrgr/TuneTrail/internal/db"
 	"github.com/ebrgr/TuneTrail/internal/listening"
 	"github.com/ebrgr/TuneTrail/internal/memkv"
 	"github.com/ebrgr/TuneTrail/internal/models"
+	"github.com/ebrgr/TuneTrail/internal/reconciliation"
 	"github.com/ebrgr/TuneTrail/internal/utils"
 	"github.com/google/uuid"
 	"golang.org/x/text/unicode/norm"
@@ -315,7 +317,10 @@ func DeleteProfile(ctx context.Context, store interface {
 		return db.ErrInvalidInput
 	}
 	// Check the confirmed identity and session under the same write lock as the deletion.
-	err = store.DeleteListeningProfileAsRoot(ctx, user.SessionID, id, slug, name, count)
+	// Private reconciliation choices are removed under the same cross-process lock as imports.
+	err = reconciliation.RemoveProfile(ctx, cfg.ConfigDir(), id, func() error {
+		return store.DeleteListeningProfileAsRoot(ctx, user.SessionID, id, slug, name, count)
+	})
 	if errors.Is(err, db.ErrNotFound) {
 		_, check := store.GetListeningProfileByID(ctx, id)
 		if check == nil {

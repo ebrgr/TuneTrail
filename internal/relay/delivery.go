@@ -16,6 +16,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/ebrgr/TuneTrail/internal/lbtraffic"
 	"github.com/ebrgr/TuneTrail/internal/retry"
 )
 
@@ -173,11 +174,16 @@ func (d *Deliverer) request(ctx context.Context, method, endpoint, token string,
 	if req.URL.Scheme == "http" {
 		client = d.http
 	}
+	// Share the official API budget with historical reconciliation.
+	if err := lbtraffic.Wait(ctx, endpoint); err != nil {
+		return nil, Transient, Diagnostic{}
+	}
 	resp, err := client.Do(req)
 	if err != nil {
 		class := deliveryErrorClass(err)
 		return nil, class, transportDiagnostic(endpoint, class, err)
 	}
+	lbtraffic.Observe(endpoint, resp.Header, resp.StatusCode)
 	return resp, "", Diagnostic{}
 }
 

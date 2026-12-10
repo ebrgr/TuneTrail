@@ -235,3 +235,52 @@ Create a ListenBrainz export file using [the export tool on the ListenBrainz web
 folder for the destination profile (`import/<profile-id>/`) in your config directory. Once you restart TuneTrail, your ListenBrainz activity will immediately start being imported.
 
 TuneTrail relies on file names to find files to import. If the files aren't being imported automatically, make sure they contain `listenbrainz` in the file name.
+
+## Reconcile ListenBrainz history
+
+Open **My account → ListenBrainz reconciliation** (after Relay). Administrators
+can use the same tab while operating another account. If the token is missing,
+**Fill in token** opens that profile's Relay page and saving returns here.
+Saving the token turns on the relay, just as a normal relay save does.
+Reconciliation accepts only the official `https://api.listenbrainz.org/1`
+destination and reuses its saved token; it never asks for another credential.
+
+**Consult ListenBrainz** explicitly requests an official full-history export.
+ListenBrainz prepares it asynchronously and may send an email. Use **Update
+status** after at least 30 seconds; the same export is reused. You can leave and
+return, including after a server restart. No request is made merely by opening
+the tab. Export downloads are limited to 256 MiB compressed and expanded,
+1,000 archive members, 100,000 listens and 1 MiB per JSONL line; each selected
+listen snapshot must also fit the ingestion limit of 10 KiB. Oversized or
+malformed exports are refused rather than partially presented as complete.
+
+After download, already recorded listens are omitted. Browse all candidates in
+pages of 50, filter by declared origin and UTC dates, or inspect ambiguous and
+invalid rows separately. Origin names are reported by clients, not proof of
+which application submitted a listen. Ambiguous rows stay outside automatic
+import. **Do not import**, for an item or a page selection, remembers a reversible
+choice for this profile and ListenBrainz account. **Restore** makes it available
+again. The exclusions list also offers **Restore all remembered choices**, including
+choices whose old metadata no longer appears in the latest export. Nothing is deleted from ListenBrainz or from the local history.
+Metadata changes upstream can make an excluded listen appear different; review
+uncertain matches before importing.
+
+**Import all** opens a confirmation with the destination and count. It covers
+all pages and origins of the consulted export, even when the list has a filter;
+remembered exclusions and ambiguous rows stay out. A preview expires after
+30 minutes. If local history changes, review the updated count before confirming.
+Admission is checkpointed by batch. If interrupted, use **Resume import**;
+already admitted items are reused. The results distinguish durable receipts
+from listens accepted by the ingestion worker or waiting for review. Update the
+page to see final outcomes. Historical imports are not forwarded to the relay.
+
+Reconciliation jobs and exclusions live in the private `reconciliation/`
+directory under the configuration directory. Account names are not used as
+filenames and the relay token is never copied there. Keep that directory in a
+**full configuration-directory backup made with TuneTrail stopped**, together
+with the matching database, configuration and images. A SQLite-only backup or
+profile JSON export does not preserve these choices. Restoring the matching
+private directory restores exclusions and recovery checkpoints. Deleting a
+profile removes its reconciliation files; empty coordination lock files may
+remain. Treat snapshots and exclusions as private listening history, even
+though they contain no token.

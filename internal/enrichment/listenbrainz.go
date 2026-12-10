@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"github.com/ebrgr/TuneTrail/internal/ingest"
+	"github.com/ebrgr/TuneTrail/internal/lbtraffic"
 	"github.com/ebrgr/TuneTrail/internal/retry"
 	"io"
 	"net/http"
@@ -65,6 +66,8 @@ type cachedListenBrainzMatch struct {
 
 // ListenBrainz performs bounded lookups against the official service.
 type ListenBrainz struct {
+	// Native production traffic shares the relay/reconciliation budget; custom transports are test seams.
+	shared    bool
 	endpoint  string
 	userAgent string
 	client    *http.Client
@@ -78,10 +81,11 @@ type ListenBrainz struct {
 
 // NewListenBrainz fixes the credential destination, disables redirects and bypasses proxies.
 func NewListenBrainz(userAgent string, transport http.RoundTripper) *ListenBrainz {
+	shared := transport == nil
 	if transport == nil {
 		transport = relay.PublicHTTPSTransport()
 	}
-	return &ListenBrainz{
+	return &ListenBrainz{shared: shared,
 		endpoint: ListenBrainzBase + "/metadata/lookup/", userAgent: userAgent,
 		client: &http.Client{Timeout: 5 * time.Second, Transport: transport,
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
@@ -166,11 +170,20 @@ func (c *ListenBrainz) fetch(ctx context.Context, token string, key listenBrainz
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("User-Agent", c.userAgent)
 	c.next = c.now().Add(c.interval)
+	// Share the official origin budget in addition to the provider-specific cache and cooldown.
+	if c.shared {
+		if err := lbtraffic.Wait(ctx, c.endpoint); err != nil {
+			return cachedListenBrainzMatch{}, false
+		}
+	}
 	resp, err := c.client.Do(req)
 	if err != nil {
 		return cachedListenBrainzMatch{}, false
 	}
 	defer resp.Body.Close()
+	if c.shared {
+		lbtraffic.Observe(c.endpoint, resp.Header, resp.StatusCode)
+	}
 	if resp.StatusCode == http.StatusTooManyRequests || resp.Header.Get("X-RateLimit-Remaining") == "0" {
 		c.cooldown = lookupCooldown(resp.Header, c.now())
 	}

@@ -11,6 +11,7 @@ import (
 	"github.com/ebrgr/TuneTrail/internal/i18n"
 	"github.com/ebrgr/TuneTrail/internal/models"
 	"github.com/ebrgr/TuneTrail/internal/relay"
+	"github.com/ebrgr/TuneTrail/internal/webassets"
 )
 
 // relayAction runs one button of the relay card (ISSUE-268). Testing and refused saves answer with the
@@ -18,13 +19,13 @@ import (
 // It reports whether the response was written; otherwise the shared tail handles err.
 func (h *Handler) relayAction(w http.ResponseWriter, r *http.Request, identity admin.Identity, f *adminweb.PreparedForm,
 	profile *models.ListeningProfile, operation string, self bool) (bool, error) {
-	if !fields(f, "profile_slug", "url", "token") {
+	if !fields(f, "profile_slug", "url", "token", "reconcile_return") {
 		return false, db.ErrInvalidInput
 	}
 	ctx, id, slug := r.Context(), profile.ID, f.SingleValue("profile_slug")
 	raw, token := f.SingleValue("url"), f.SingleValue("token")
 	locale := i18n.ViewOf(w)
-	state := accountState{Card: "profile-relay", RelayDraft: true, RelayURL: raw, RelayToken: token}
+	state := accountState{ReconciliationReturn: f.SingleValue("reconcile_return") == "1", Card: "profile-relay", RelayDraft: true, RelayURL: raw, RelayToken: token}
 	status := http.StatusOK
 	var err error
 	switch operation {
@@ -34,6 +35,10 @@ func (h *Handler) relayAction(w http.ResponseWriter, r *http.Request, identity a
 		return false, admin.RemoveRelay(ctx, h.store, identity.User, id, slug)
 	case "relay/save":
 		err = admin.SaveRelay(ctx, h.store, identity.User, id, slug, raw, token)
+		if err == nil && state.ReconciliationReturn {
+			http.Redirect(w, r, webassets.AccountTabURL(self, id, webassets.TabReconciliation), 303)
+			return true, nil
+		}
 		if !errors.Is(err, db.ErrInvalidInput) {
 			return false, err
 		}

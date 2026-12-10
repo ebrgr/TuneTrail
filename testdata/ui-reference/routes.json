@@ -35,6 +35,16 @@
     "Status": 200
   },
   {
+    "Name": "admin/account-reconciliation",
+    "Route": "/account/reconciliation",
+    "Status": 200
+  },
+  {
+    "Name": "admin/account-reconciliation-pt-BR",
+    "Route": "/account/reconciliation",
+    "Status": 200
+  },
+  {
     "Name": "admin/account-relay",
     "Route": "/account/relay",
     "Status": 200
@@ -135,6 +145,16 @@
     "Status": 200
   },
   {
+    "Name": "admin/operated-reconciliation",
+    "Route": "/admin/profile/1/reconciliation",
+    "Status": 200
+  },
+  {
+    "Name": "admin/operated-reconciliation-pt-BR",
+    "Route": "/admin/profile/1/reconciliation",
+    "Status": 200
+  },
+  {
     "Name": "admin/operated-relay",
     "Route": "/admin?section=relay\u0026profile=1",
     "Status": 200
@@ -147,6 +167,106 @@
   {
     "Name": "admin/profiles",
     "Route": "/admin?profile=1",
+    "Status": 200
+  },
+  {
+    "Name": "admin/reconciliation-confirmation",
+    "Route": "/account/reconciliation?confirm=1",
+    "Status": 200
+  },
+  {
+    "Name": "admin/reconciliation-confirmation-excluded",
+    "Route": "/account/reconciliation?confirm=1",
+    "Status": 200
+  },
+  {
+    "Name": "admin/reconciliation-confirmation-excluded-pt-BR",
+    "Route": "/account/reconciliation?confirm=1",
+    "Status": 200
+  },
+  {
+    "Name": "admin/reconciliation-confirmation-pt-BR",
+    "Route": "/account/reconciliation?confirm=1",
+    "Status": 200
+  },
+  {
+    "Name": "admin/reconciliation-excluded",
+    "Route": "/account/reconciliation?mode=excluded",
+    "Status": 200
+  },
+  {
+    "Name": "admin/reconciliation-excluded-pt-BR",
+    "Route": "/account/reconciliation?mode=excluded",
+    "Status": 200
+  },
+  {
+    "Name": "admin/reconciliation-failed",
+    "Route": "/account/reconciliation",
+    "Status": 200
+  },
+  {
+    "Name": "admin/reconciliation-failed-pt-BR",
+    "Route": "/account/reconciliation",
+    "Status": 200
+  },
+  {
+    "Name": "admin/reconciliation-filtered",
+    "Route": "/account/reconciliation?origin=Navidrome",
+    "Status": 200
+  },
+  {
+    "Name": "admin/reconciliation-filtered-pt-BR",
+    "Route": "/account/reconciliation?origin=Navidrome",
+    "Status": 200
+  },
+  {
+    "Name": "admin/reconciliation-list",
+    "Route": "/account/reconciliation",
+    "Status": 200
+  },
+  {
+    "Name": "admin/reconciliation-list-pt-BR",
+    "Route": "/account/reconciliation",
+    "Status": 200
+  },
+  {
+    "Name": "admin/reconciliation-page-30",
+    "Route": "/account/reconciliation?page=30",
+    "Status": 200
+  },
+  {
+    "Name": "admin/reconciliation-page-30-pt-BR",
+    "Route": "/account/reconciliation?page=30",
+    "Status": 200
+  },
+  {
+    "Name": "admin/reconciliation-progress",
+    "Route": "/account/reconciliation",
+    "Status": 200
+  },
+  {
+    "Name": "admin/reconciliation-progress-pt-BR",
+    "Route": "/account/reconciliation",
+    "Status": 200
+  },
+  {
+    "Name": "admin/reconciliation-result",
+    "Route": "/account/reconciliation",
+    "Status": 200
+  },
+  {
+    "Name": "admin/reconciliation-result-pt-BR",
+    "Route": "/account/reconciliation",
+    "Status": 200
+  },
+  {
+    "Name": "admin/reconciliation-waiting",
+    "Route": "/account/reconciliation",
+    "Status": 200
+  },
+  {
+    "Name": "admin/reconciliation-waiting-pt-BR",
+    "Route": "/account/reconciliation",
     "Status": 200
   },
   {

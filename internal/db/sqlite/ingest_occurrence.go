@@ -51,6 +51,7 @@ func (c *occurrenceReleaseCache) occurrenceReleaseLookup(ctx context.Context, id
 }
 
 type occurrenceProof struct {
+	strictReconciliation              bool
 	profile                           int32
 	aliasSource                       string
 	fileDeclared                      bool
@@ -284,6 +285,8 @@ func (s *Sqlite) finishOccurrence(ctx context.Context, r claimedReceipt, proof o
 	return s.withIngestWriter(ctx, func(tx *sql.Conn) error {
 		var precision, admissionReason string
 		review, err := ingestReviewEnabled(ctx, tx, r.profile)
+		// Historical reconciliation never auto-accepts a newly ambiguous candidate.
+		review = review || r.snapshot.Reconciliation
 		if err != nil {
 			return err
 		}

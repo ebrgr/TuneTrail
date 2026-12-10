@@ -71,3 +71,51 @@ body:not([data-key-copy]) .admin-main button.account-key-copy { display:none; }
   .admin-main .account-rows { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
 }
+
+@layer pages {
+/* Reconciliation uses account surfaces; unchecked boxes retain the current theme's background. */
+.admin-main .reconciliation-card { grid-column:1 / -1; }
+.admin-main .reconciliation-counts {
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:var(--space-4); margin:var(--space-5) 0;
+}
+.admin-main .reconciliation-counts dt { color:var(--color-fg-secondary); }
+.admin-main .reconciliation-counts dd { margin:0; font-size:2rem; }
+.admin-main form.reconciliation-selection { display:block; }
+.admin-main .reconciliation-fields { border:0; min-width:0; width:100%; padding:0; margin:0; }
+.admin-main .reconciliation-card progress {
+  display:block; width:100%; accent-color:var(--color-primary); margin-block:var(--space-3);
+}
+.admin-main .reconciliation-list { list-style:none; padding:0; }
+.admin-main .reconciliation-list li {
+  display:grid; grid-template-columns:44px minmax(0,1fr); gap:var(--space-3);
+  align-items:center; padding:var(--space-3) 0; border-bottom:1px solid var(--color-bg-tertiary);
+}
+.admin-main .reconciliation-list li > :nth-child(n+3) { grid-column:2; justify-self:start; }
+.admin-main .reconciliation-list li > * { min-width:0; max-width:100%; overflow-wrap:anywhere; }
+.admin-main .reconciliation-list li > div > span { display:block; color:var(--color-fg-secondary); }
+.admin-main .reconciliation-list time { overflow-wrap:anywhere; font-size:.875rem; }
+.admin-main .reconciliation-list .account-secondary { margin:0; }
+.admin-main label.reconciliation-pick { min-height:44px; width:44px; display:grid; place-items:center; }
+.admin-main .reconciliation-pick input {
+  appearance:none; background:var(--color-bg); border:2px solid var(--color-fg-secondary);
+  border-radius:3px; width:20px; height:20px; display:grid; place-content:center;
+}
+.admin-main .reconciliation-pick input:checked { background:var(--color-primary); border-color:var(--color-primary); }
+.admin-main .reconciliation-pick input:checked::before {
+  content:""; width:10px; height:6px; border-left:2px solid var(--color-bg); border-bottom:2px solid var(--color-bg);
+  transform:rotate(-45deg); margin-top:-3px;
+}
+html[data-theme="pearl"] .admin-main .reconciliation-pick input:checked::before { border-color:var(--color-fg); }
+@media(min-width:40rem) {
+  .admin-main .reconciliation-counts { grid-template-columns:repeat(4,minmax(0,1fr)); }
+}
+@media(min-width:64rem) {
+  .admin-main .reconciliation-list li { grid-template-columns:44px minmax(8rem,1fr) minmax(4rem,.4fr) minmax(8rem,.6fr) auto; }
+  .admin-main .reconciliation-list li > :nth-child(n+3) { grid-column:auto; }
+}
+@media(forced-colors:active) {
+  .admin-main .reconciliation-pick input { appearance:auto; }
+  .admin-main .reconciliation-pick input::before { content:none; }
+}
+}
