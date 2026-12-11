@@ -98,7 +98,8 @@ func TestReconciliationAccountJourney087(t *testing.T) {
 	catalog, err := i18n.Load("../../langs")
 	require.NoError(t, err)
 	privateRoot := t.TempDir()
-	now := time.Unix(1800000000, 0)
+	// UTC matches what JSON reads back in any host time zone (ISSUE-322).
+	now := time.Unix(1800000000, 0).UTC()
 	h, err := adminui.New(s, adminui.Options{Languages: catalog, DisableRateLimit: true, RequireSubmissionToken: true, ReconciliationRoot: privateRoot, ReconciliationClient: reconciliation.Client{Base: remote.URL}, Now: func() time.Time { return now }})
 	require.NoError(t, err)
 	request := func(method, path string, form url.Values, cookie *http.Cookie) *httptest.ResponseRecorder {

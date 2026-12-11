@@ -44,7 +44,8 @@ func TestReviewTimestamp087(t *testing.T) {
 		fmt.Fprint(w, `{"valid":true,"user_name":"fictional"}`)
 	}))
 	defer remote.Close()
-	now := time.Unix(1800000000, 0)
+	// UTC matches what JSON reads back in any host time zone (ISSUE-322).
+	now := time.Unix(1800000000, 0).UTC()
 	observed := &observedStore087{Store: s}
 	m := Manager{Root: t.TempDir(), Client: Client{Base: remote.URL}, Store: observed, Now: func() time.Time { return now }}
 	j := Job{Version: 1, Profile: 1, ID: "fictional-job", Account: "fictional", Phase: "ready", Digest: ingest.Digest([]byte("unchanged")), Updated: now, Entries: []Entry{{Key: "stable:1", Item: ingest.Item{ListenedAt: time.Unix(1700000000, 0), Snapshot: ingest.Snapshot{Artist: "Fictional artist", Title: "Fictional track"}}}}}
@@ -115,7 +116,8 @@ func TestExportRecovery087(t *testing.T) {
 			defer s.Close(ctx)
 			testfixtures.Profile(t, s, 1, "fictional", "Fictional", 0)
 			created := 0
-			now := time.Unix(1800000000, 0)
+			// UTC matches what JSON reads back in any host time zone (ISSUE-322).
+			now := time.Unix(1800000000, 0).UTC()
 			remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				require.Empty(t, r.URL.RawQuery)
 				switch r.URL.Path {
@@ -268,7 +270,8 @@ func TestLegacyManifestOrigins087(t *testing.T) {
 		}
 	}))
 	defer remote.Close()
-	now := time.Unix(1800000000, 0)
+	// UTC matches what JSON reads back in any host time zone (ISSUE-322).
+	now := time.Unix(1800000000, 0).UTC()
 	m := Manager{Root: t.TempDir(), Client: Client{Base: remote.URL}, Store: s, Now: func() time.Time { return now }}
 	require.NoError(t, m.Start(ctx, 1, "synthetic"))
 	old, err := m.Load(ctx, 1)
