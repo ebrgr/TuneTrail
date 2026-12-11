@@ -176,7 +176,10 @@ curl --fail http://127.0.0.1:4110/apis/web/v1/health
 docker compose --env-file deploy/.env -f deploy/compose.yaml stop
 ```
 
-The image includes a healthcheck. Compose gives the application up to 30 seconds
+The image includes a healthcheck, `tunetrail healthcheck`, which follows
+`TUNETRAIL_BIND_ADDR` and `TUNETRAIL_LISTEN_PORT` (including their `_FILE` and
+`KOITO_*` forms). If you change the port, change the published container port to
+match. Compose gives the application up to 30 seconds
 to shut down gracefully. `stop` and `down` preserve the host data directory.
 
 ### Physical database backups
@@ -239,7 +242,7 @@ docker build -t tunetrail:local .
 .dockerignore excludes local databases, credentials, caches, and development
 dependencies. The application is built with Go 1.26 and CGO disabled; it does
 not require libvips at build or runtime. The runtime retains CA certificates,
-timezone data and curl for the healthcheck.
+timezone data and curl.
 
 For local development and validation, see [DEVELOPMENT.md](DEVELOPMENT.md).
 
@@ -249,7 +252,7 @@ Current source: **TuneTrail 0.0.178**. A matching image must be published before
 
 Install the executable together with the `assets/` and `langs/` directories from the same release. A binary alone no longer contains the web interface. Without an override, web assets are loaded from `assets/` beside the real executable, following executable symlinks. `TUNETRAIL_WEB_DIR` selects another asset root explicitly; an invalid override fails startup. This is the asset root, not its templates subdirectory.
 
-The server validates and loads a single immutable in-memory generation at startup. Restart after changing templates, CSS, JavaScript or palettes. There is no automatic reload or fallback to embedded files. Deploy matching binary+assets as a complete release in a trusted directory, separate from writable database/import/cache storage. Disk edits after startup do not modify the running generation. Root ownership and read-only modes are set on assets in the image; running the entire container as UID65532 remains the coordinated work of ISSUE-102.
+The server validates and loads a single immutable in-memory generation at startup. Restart after changing templates, CSS, JavaScript or palettes. There is no automatic reload or fallback to embedded files. Deploy matching binary+assets as a complete release in a trusted directory, separate from writable database/import/cache storage. Disk edits after startup do not modify the running generation. Root ownership and read-only modes are set on assets in the image; the container process itself still runs as root.
 
 The image already copies assets into its final stage, including non-served license files. Only allowlisted static file types are exposed, with no directory listings or source-template/license routes. Static MIME types are explicit and responses use nosniff. Modification times remain absent; static assets use content-derived ETags and versioned URLs as described below.
 

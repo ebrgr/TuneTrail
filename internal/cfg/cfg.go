@@ -213,10 +213,7 @@ func loadConfig(getenv func(string) string, version string) (*config, error) {
 
 	cfg.bindAddr = getenv(BIND_ADDR_ENV)
 	var err error
-	cfg.listenPort, err = strconv.Atoi(getenv(LISTEN_PORT_ENV))
-	if err != nil {
-		cfg.listenPort = defaultListenPort
-	}
+	cfg.listenPort = parseListenPort(getenv(LISTEN_PORT_ENV))
 	cfg.musicBrainzRateLimit, err = strconv.Atoi(getenv(MUSICBRAINZ_RATE_LIMIT_ENV))
 	if err != nil {
 		cfg.musicBrainzRateLimit = 1

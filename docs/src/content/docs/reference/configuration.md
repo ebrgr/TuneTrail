@@ -264,7 +264,7 @@ at startup and changes nothing. Remove the variable and use the profile’s
 ##### TUNETRAIL_LISTEN_PORT
 
 - Default: `4110`
-- Description: The port TuneTrail will listen on.
+- Description: The port TuneTrail will listen on. The container healthcheck follows it; publish the same container port.
 
 ##### TUNETRAIL_ENABLE_STRUCTURED_LOGGING
 

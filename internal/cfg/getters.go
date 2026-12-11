@@ -4,7 +4,6 @@ import (
 	"net"
 	"regexp"
 	"strconv"
-	"strings"
 	"time"
 )
 
@@ -29,12 +28,7 @@ func UserAgent() string {
 func ListenAddr() string {
 	lock.RLock()
 	defer lock.RUnlock()
-	// JoinHostPort brackets IPv6 literals (Koito #74); accept an already bracketed value.
-	host := globalConfig.bindAddr
-	if strings.HasPrefix(host, "[") && strings.HasSuffix(host, "]") {
-		host = host[1 : len(host)-1]
-	}
-	return net.JoinHostPort(host, strconv.Itoa(globalConfig.listenPort))
+	return net.JoinHostPort(unbracketHost(globalConfig.bindAddr), strconv.Itoa(globalConfig.listenPort))
 }
 
 func ConfigDir() string {

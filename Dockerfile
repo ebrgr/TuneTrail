@@ -38,6 +38,8 @@ LABEL org.opencontainers.image.title="TuneTrail" \
 # Defaults are /etc/tunetrail, all interfaces and port 4110.
 ENV TUNETRAIL_LANGS_DIR=/app/langs TUNETRAIL_WEB_DIR=/app/assets
 EXPOSE 4110
+# The probe is the server binary itself, so it follows the configured bind
+# address and port (ISSUE-320).
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
-    CMD curl --fail --silent http://127.0.0.1:4110/apis/web/v1/health || exit 1
+    CMD ["/app/tunetrail", "healthcheck"]
 ENTRYPOINT ["./tunetrail"]
