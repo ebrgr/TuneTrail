@@ -1367,8 +1367,8 @@
   "admin.health.quality_examples": "Latest examples",
   "admin.health.quality_claimed": "claimed",
   "admin.health.quality_duplicates": {
-    "one": "{{.Count}} submission repeated a listen that already existed (same track and time) and was kept as a duplicate.",
-    "other": "{{.Count}} submissions repeated a listen that already existed (same track and time) and were kept as duplicates."
+    "one": "{{.Count}} submission repeated a listen that already existed (same track and time) and was not counted again.",
+    "other": "{{.Count}} submissions repeated a listen that already existed (same track and time) and were not counted again."
   },
   "admin.health.quality_no_duplicates": "No repeated submissions.",
   "admin.health.quality_by_source": "By source",

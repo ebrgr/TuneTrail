@@ -103,7 +103,7 @@
     {{- end}}
     {{- if .Health.Quality.DuplicateReceipts}}
       <p>{{trnp "admin.health.quality_duplicates"
-        "{{.Count}} submissions repeated a listen that already existed (same track and time) and were kept as duplicates."
+        "{{.Count}} submissions repeated a listen that already existed (same track and time) and were not counted again."
         .Health.Quality.DuplicateReceipts}}</p>
       {{- if .Health.Quality.DuplicateBySource}}
         <details>

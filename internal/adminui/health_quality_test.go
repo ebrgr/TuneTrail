@@ -119,7 +119,7 @@ func TestHealthQuality097(t *testing.T) {
 	require.Contains(t, body, "Of these, 1 has no duration at all and counts as zero in time totals.")
 	require.Contains(t, body, "1 listen arrived without a time from the source; the moment it arrived was used.")
 	require.Contains(t, body, "1 listen claims a time more than one day after it arrived — possibly a clock ahead or a wrong date.")
-	require.Contains(t, body, "1 submission repeated a listen that already existed (same track and time) and was kept as a duplicate.")
+	require.Contains(t, body, "1 submission repeated a listen that already existed (same track and time) and was not counted again.")
 	require.Contains(t, body, "1 source has sent nothing for 7 days or more — this can just mean no music was played.")
 	require.Contains(t, body, "The longest stretch with no listens is 20 days — long breaks are usually just time away from music, not a fault.")
 	require.Contains(t, body, "quiet-client")
@@ -146,7 +146,7 @@ func TestHealthQuality097(t *testing.T) {
 	require.Contains(t, ptPage.Body.String(), "Desta, 1 não tem duração alguma e conta como zero nos totais de tempo.")
 	require.Contains(t, ptPage.Body.String(), "1 escuta chegou sem horário da fonte; foi usado o momento em que chegou.")
 	require.Contains(t, ptPage.Body.String(), "1 escuta informa um horário mais de um dia depois de ter chegado — pode ser relógio adiantado ou data errada.")
-	require.Contains(t, ptPage.Body.String(), "1 envio repetiu uma escuta que já existia (mesma faixa e horário) e ficou como duplicata.")
+	require.Contains(t, ptPage.Body.String(), "1 envio repetiu uma escuta que já existia (mesma faixa e horário) e não foi contado de novo.")
 	require.Contains(t, ptPage.Body.String(), "1 fonte não envia nada há 7 dias ou mais — pode ser apenas um período sem ouvir.")
 	require.Contains(t, ptPage.Body.String(), "A maior lacuna sem escutas é de 20 dias — pausas longas costumam ser só um período sem ouvir, não uma falha.")
 }

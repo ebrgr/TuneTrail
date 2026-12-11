@@ -63,12 +63,17 @@ const (
 		WHERE e.profile_id=? AND e.source_type<>? AND e.state='duplicate'
 		ORDER BY e.received_at DESC,e.receipt_id DESC LIMIT ?`
 
-	qualityStaleCountSQL = `SELECT COUNT(*) FROM ingest_source_summary x WHERE x.profile_id=? AND x.received_at<=?`
+	// Only sources that send on their own can go quiet: file imports are one-off and the
+	// enrichment history is internal. Count and list share the filter (ISSUE-097).
+	qualityStaleCountSQL = `SELECT COUNT(*)
+		FROM ingest_source_summary x
+		JOIN integrations i ON i.profile_id=x.profile_id AND i.id=x.source_instance_id
+		WHERE x.profile_id=? AND x.received_at<=? AND i.source_type NOT IN ('file','enrichment-history')`
 
 	qualityStaleListSQL = `SELECT coalesce(nullif(i.display_name,''),x.source_instance_id),x.source,x.client,x.received_at
 		FROM ingest_source_summary x
 		JOIN integrations i ON i.profile_id=x.profile_id AND i.id=x.source_instance_id
-		WHERE x.profile_id=? AND x.received_at<=?
+		WHERE x.profile_id=? AND x.received_at<=? AND i.source_type NOT IN ('file','enrichment-history')
 		ORDER BY x.received_at ASC LIMIT ?`
 
 	// qualityGapScanSQL feeds the streaming largest-gap pass in qualityGaps.

@@ -1367,8 +1367,8 @@
   "admin.health.quality_examples": "Exemplos mais recentes",
   "admin.health.quality_claimed": "informado",
   "admin.health.quality_duplicates": {
-    "one": "{{.Count}} envio repetiu uma escuta que já existia (mesma faixa e horário) e ficou como duplicata.",
-    "other": "{{.Count}} envios repetiram uma escuta que já existia (mesma faixa e horário) e ficaram como duplicatas."
+    "one": "{{.Count}} envio repetiu uma escuta que já existia (mesma faixa e horário) e não foi contado de novo.",
+    "other": "{{.Count}} envios repetiram uma escuta que já existia (mesma faixa e horário) e não foram contados de novo."
   },
   "admin.health.quality_no_duplicates": "Nenhum envio repetido.",
   "admin.health.quality_by_source": "Por fonte",

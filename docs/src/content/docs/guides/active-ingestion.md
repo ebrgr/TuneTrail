@@ -148,8 +148,8 @@ open it, always signed in, even when the profile is public.
   number explained on the page: listens without a measured play time (the
   track length is the estimate), listens with no duration at all, receipts
   that arrived without a source time or claim a time more than one day in
-  the future, submissions kept as duplicates of an existing listen, sources
-  quiet for seven days or more, and the longest stretch without listens.
+  the future, repeated submissions that were not counted again, sources
+  that send on their own and have been quiet for seven days or more, and the longest stretch without listens.
   These are plain facts, not alarms: one quiet day is not a fault, and long
   breaks are usually just time away from music.
 - **Sources and last submission** lists the latest submission for each

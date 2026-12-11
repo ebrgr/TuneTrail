@@ -147,6 +147,10 @@ func TestIngestQualityGaps(t *testing.T) {
 	qualityReceipt(t, s, "quiet-old", 1, "quiet:1", "listenbrainz", "second", now-13*86400, 1700000000, "quiet-old-client")
 	qualityReceipt(t, s, "quiet-new", 1, "quiet:1", "listenbrainz", "second", now-10*86400, 1700000100, "quiet-new-client")
 	qualityReceipt(t, s, "active-receipt", 1, "quality:1", "listenbrainz", "second", now, 1700000200, "active-client")
+	// A one-off file import and the internal enrichment history are never "quiet sources".
+	execSQL(t, s, `INSERT INTO integrations(id,profile_id,source_type,created_at) VALUES('file:1',1,'file',0),('history:1',1,'enrichment-history',0)`)
+	qualityReceipt(t, s, "old-file", 1, "file:1", "file", "second", now-30*86400, 1700000300, "file-client")
+	qualityReceipt(t, s, "old-history", 1, "history:1", "enrichment-history", "second", now-30*86400, 1700000400, "history-client")
 	// Profile 1 history: the largest dated stretch is 20 days.
 	execSQL(t, s, `INSERT INTO listens(profile_id,track_id,listened_at,event_id,origin) VALUES
 		(1,1,1700000000,'gap-start','listenbrainz_api'),
