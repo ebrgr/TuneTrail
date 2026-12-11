@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.0.180] - 2026-12-10
+
 ### Added
 
 - Import selected ListenBrainz listens with resumable background processing, automatic progress without JavaScript, completion/finalization controls and fresh history reads; recognize existing legacy listens across artist credit separators (ISSUE-087).
