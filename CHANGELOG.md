@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- The ingestion health page now shows a per-profile history quality report: listens without a measured or catalog duration, suspicious receipt times, repeated submissions and ingestion gaps, each explained in plain language (ISSUE-097).
+
 ## [0.0.182] - 2026-12-10
 
 ### Fixed

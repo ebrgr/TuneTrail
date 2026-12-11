@@ -1343,5 +1343,45 @@
   "recon.selected_scope": "Só as escutas selecionadas serão importadas. As demais continuam disponíveis nesta consulta.",
   "recon.import_selected": "Importar selecionadas",
   "recon.select_page": "Selecionar todas desta página",
-  "recon.read_again": "Ler novamente do ListenBrainz"
+  "recon.read_again": "Ler novamente do ListenBrainz",
+  "admin.health.quality": "Qualidade do histórico",
+  "admin.health.quality_intro": "Contagens simples do histórico deste perfil, cada uma explicada abaixo. Um dia sem música não é uma falha.",
+  "admin.health.quality_total": "Escutas",
+  "admin.health.quality_missing_played": {
+    "one": "{{.Count}} escuta não tem tempo de reprodução medido; a duração da faixa é usada como estimativa.",
+    "other": "{{.Count}} escutas não têm tempo de reprodução medido; a duração da faixa é usada como estimativa."
+  },
+  "admin.health.quality_missing_all": {
+    "one": "Desta, {{.Count}} não tem duração alguma e conta como zero nos totais de tempo.",
+    "other": "Destas, {{.Count}} não têm duração alguma e contam como zero nos totais de tempo."
+  },
+  "admin.health.quality_no_missing": "Todas as escutas têm tempo de reprodução medido.",
+  "admin.health.quality_estimated": {
+    "one": "{{.Count}} escuta chegou sem horário da fonte; foi usado o momento em que chegou.",
+    "other": "{{.Count}} escutas chegaram sem horário da fonte; foi usado o momento em que chegaram."
+  },
+  "admin.health.quality_future": {
+    "one": "{{.Count}} escuta informa um horário mais de um dia depois de ter chegado — pode ser relógio adiantado ou data errada.",
+    "other": "{{.Count}} escutas informam um horário mais de um dia depois de terem chegado — pode ser relógio adiantado ou data errada."
+  },
+  "admin.health.quality_examples": "Exemplos mais recentes",
+  "admin.health.quality_claimed": "informado",
+  "admin.health.quality_duplicates": {
+    "one": "{{.Count}} envio repetiu uma escuta que já existia (mesma faixa e horário) e ficou como duplicata.",
+    "other": "{{.Count}} envios repetiram uma escuta que já existia (mesma faixa e horário) e ficaram como duplicatas."
+  },
+  "admin.health.quality_no_duplicates": "Nenhum envio repetido.",
+  "admin.health.quality_by_source": "Por fonte",
+  "admin.health.quality_stale": {
+    "one": "{{.Count}} fonte não envia nada há 7 dias ou mais — pode ser apenas um período sem ouvir.",
+    "other": "{{.Count}} fontes não enviam nada há 7 dias ou mais — pode ser apenas um período sem ouvir."
+  },
+  "admin.health.quality_stale_list": "Fontes sem envios recentes",
+  "admin.health.quality_last_sent": "último envio",
+  "admin.health.quality_no_stale": "Todas as fontes enviaram algo nos últimos 7 dias.",
+  "admin.health.quality_gap": {
+    "one": "A maior lacuna sem escutas é de {{.Days}} dia — pausas longas costumam ser só um período sem ouvir, não uma falha.",
+    "other": "A maior lacuna sem escutas é de {{.Days}} dias — pausas longas costumam ser só um período sem ouvir, não uma falha."
+  },
+  "admin.health.quality_no_gap": "Nenhuma lacuna sem escutas maior que uma semana."
 }

@@ -77,6 +77,13 @@ func (s *Sqlite) IngestHealth(ctx context.Context, profile int32, pages ...int) 
 		}
 		err = s.healthReviews(ctx, profile, page, &health)
 	}
+	if err != nil {
+		return health, err
+	}
+	// The quality indicators are plain profile-scoped counts (ISSUE-097).
+	if err := s.ingestQuality(ctx, profile, &health.Quality); err != nil {
+		return health, err
+	}
 	return health, err
 }
 

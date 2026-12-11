@@ -40,6 +40,55 @@ type IngestHealth struct {
 	ReviewAvailable, ReviewEnabled          bool
 	ReviewSame, ReviewDifferent             IngestReviewBatch
 	SourcePrevious, SourceNext              int
+	Quality                                 IngestQuality
+}
+
+// IngestQuality groups the conservative, read-only quality indicators of the health page.
+// Every number is a plain count explained on the screen; nothing here triggers an alarm.
+type IngestQuality struct {
+	// TotalListens counts every listen of the profile.
+	TotalListens int64
+	// MissingPlayed counts listens without a measured play time: the catalog track length is the estimate.
+	MissingPlayed int64
+	// MissingAll counts listens without any duration, measured or catalog: they add zero to time totals.
+	MissingAll int64
+	// EstimatedTimes counts receipts that arrived without a source timestamp.
+	EstimatedTimes int64
+	// FutureTimes counts receipts claiming a time more than one day after they were received.
+	FutureTimes int64
+	// DuplicateReceipts counts receipts decided as duplicates of an existing listen.
+	DuplicateReceipts int64
+	// DuplicateBySource breaks the duplicate total down by source, largest first (bounded).
+	DuplicateBySource []IngestQualityGroup
+	// StaleSources counts sources with no submission for seven days or more.
+	StaleSources int64
+	// StaleSourceList lists the quiet sources, oldest first (bounded).
+	StaleSourceList []IngestStaleSource
+	// LargestGapDays is the longest stretch between consecutive dated listens, only when a week or more.
+	LargestGapDays int64
+	// SuspiciousExamples lists the latest suspicious-time receipts (bounded).
+	SuspiciousExamples []IngestQualityExample
+	// DuplicateExamples lists the latest duplicate receipts (bounded).
+	DuplicateExamples []IngestQualityExample
+}
+
+// IngestQualityGroup is one bounded source bucket of the duplicate total.
+type IngestQualityGroup struct {
+	Source string
+	Count  int64
+}
+
+// IngestStaleSource lists a source without submissions for the conservative quiet window.
+type IngestStaleSource struct {
+	Integration, Source, Client string
+	Received                    time.Time
+}
+
+// IngestQualityExample is a bounded display row for suspicious times and duplicate receipts.
+type IngestQualityExample struct {
+	Source               string
+	ListenedAt, Received time.Time
+	Precision            string
 }
 
 // IngestFailure is the credential-free projection of a parked receipt.

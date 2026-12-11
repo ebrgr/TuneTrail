@@ -31,6 +31,9 @@
     <a href="#health-receipts"{{if .InboxMetadataIssues}} data-tone="warning"{{end}}>
       {{icon "TriangleAlert"}} <span>{{tr "admin.health.metadata_issues" "Missing or incomplete metadata"}}: {{.InboxMetadataIssues}}</span>
     </a>
+    <a href="#health-quality"{{if .Health.Quality.FutureTimes}} data-tone="warning"{{end}}>
+      {{icon "History"}} <span>{{tr "admin.health.quality" "History quality"}}</span>
+    </a>
     <a href="#health-enrichment">{{icon "Music2"}} <span>{{tr "admin.enrichment.progress" "Listening history enrichment"}}</span></a>
     <a href="#health-absences"{{if .Absences.Count}} data-tone="warning"{{end}}>
       {{icon "Music2"}} <span>{{tr "admin.health.absence_nav" "No identity or metadata answers"}}: {{.Absences.Count}}</span>
@@ -57,6 +60,84 @@
   {{- end}}
   <div class="ingestion-health-grid">
   <div class="ingestion-health-column">
+  <section class="card ingestion-diagnostics" aria-labelledby="health-quality">
+    <h3 id="health-quality">{{tr "admin.health.quality" "History quality"}}</h3>
+    <p>{{tr "admin.health.quality_intro" "Plain counts of this profile's history, each explained below. One quiet day is not a fault."}}</p>
+    <dl class="ingestion-quality-metrics">
+      <dt>{{tr "admin.health.quality_total" "Listens"}}</dt><dd>{{.Health.Quality.TotalListens}}</dd>
+    </dl>
+    {{- if .Health.Quality.MissingPlayed}}
+      <p>{{trnp "admin.health.quality_missing_played"
+        "{{.Count}} listens have no measured play time; the track length is used as an estimate."
+        .Health.Quality.MissingPlayed}}</p>
+      {{- if .Health.Quality.MissingAll}}
+        <p>{{trnp "admin.health.quality_missing_all"
+          "Of these, {{.Count}} have no duration at all and count as zero in time totals."
+          .Health.Quality.MissingAll}}</p>
+      {{- end}}
+    {{- else}}
+      <p>{{tr "admin.health.quality_no_missing" "All listens have a measured play time."}}</p>
+    {{- end}}
+    {{- if .Health.Quality.EstimatedTimes}}
+      <p>{{trnp "admin.health.quality_estimated"
+        "{{.Count}} listens arrived without a time from the source; the moment they arrived was used."
+        .Health.Quality.EstimatedTimes}}</p>
+    {{- end}}
+    {{- if .Health.Quality.FutureTimes}}
+      <p>{{trnp "admin.health.quality_future"
+        "{{.Count}} listens claim a time more than one day after they arrived — possibly a clock ahead or a wrong date."
+        .Health.Quality.FutureTimes}}</p>
+    {{- end}}
+    {{- if .Health.Quality.SuspiciousExamples}}
+      <details>
+        <summary>{{tr "admin.health.quality_examples" "Latest examples"}}</summary>
+        <ul>
+          {{- range .Health.Quality.SuspiciousExamples}}
+            <li>{{.Source}}{{if not .ListenedAt.IsZero}} ·
+              {{tr "admin.health.quality_claimed" "claimed"}} {{template "admin/health-time" .ListenedAt}}{{end}} ·
+              {{tr "admin.health.received" "Received"}} {{template "admin/health-time" .Received}}{{if .Precision}} ·
+              {{template "admin/health-code" .Precision}}{{end}}</li>
+          {{- end}}
+        </ul>
+      </details>
+    {{- end}}
+    {{- if .Health.Quality.DuplicateReceipts}}
+      <p>{{trnp "admin.health.quality_duplicates"
+        "{{.Count}} submissions repeated a listen that already existed (same track and time) and were kept as duplicates."
+        .Health.Quality.DuplicateReceipts}}</p>
+      {{- if .Health.Quality.DuplicateBySource}}
+        <details>
+          <summary>{{tr "admin.health.quality_by_source" "By source"}}</summary>
+          <ul>{{- range .Health.Quality.DuplicateBySource}}<li>{{.Source}}: {{.Count}}</li>{{- end}}</ul>
+        </details>
+      {{- end}}
+    {{- else}}
+      <p>{{tr "admin.health.quality_no_duplicates" "No repeated submissions."}}</p>
+    {{- end}}
+    {{- if .Health.Quality.StaleSources}}
+      <p>{{trnp "admin.health.quality_stale"
+        "{{.Count}} sources have sent nothing for 7 days or more — this can just mean no music was played."
+        .Health.Quality.StaleSources}}</p>
+      <details>
+        <summary>{{tr "admin.health.quality_stale_list" "Quiet sources"}}</summary>
+        <ul>
+          {{- range .Health.Quality.StaleSourceList}}
+            <li>{{.Integration}} · {{.Source}}{{if .Client}} · {{.Client}}{{end}} ·
+              {{tr "admin.health.quality_last_sent" "last sent"}} {{template "admin/health-time" .Received}}</li>
+          {{- end}}
+        </ul>
+      </details>
+    {{- else}}
+      <p>{{tr "admin.health.quality_no_stale" "All sources sent something in the last 7 days."}}</p>
+    {{- end}}
+    {{- if .Health.Quality.LargestGapDays}}
+      <p>{{trnp "admin.health.quality_gap"
+        "The longest stretch with no listens is {{.Days}} days — long breaks are usually just time away from music, not a fault."
+        .Health.Quality.LargestGapDays "Days" .Health.Quality.LargestGapDays}}</p>
+    {{- else}}
+      <p>{{tr "admin.health.quality_no_gap" "No stretch without listens longer than a week."}}</p>
+    {{- end}}
+  </section>
   <h2>{{icon "Inbox"}} {{tr "admin.health.inbox" "Inbox"}}</h2>
   {{template "admin/health-inbox" .}}
   <section class="card ingestion-diagnostics" aria-labelledby="health-review">

@@ -108,4 +108,37 @@ func TestIngestHealthQueryPlans(t *testing.T) {
 	})
 	require.Equal(t, 250, health.ReviewCount)
 	require.Len(t, health.Reviews, reviewPageSize)
+
+	// Quality indicators (ISSUE-097): one-pass aggregates, bounded lists and the largest-gap scan.
+	staleCutoff := time.Now().Add(-qualityStaleAfter).Unix()
+	explain("quality durations", qualityDurationsSQL, 1)
+	explain("quality receipt counts", qualityReceiptCountsSQL, qualitySecondsPerDay, 1, qualityExcludedSource)
+	explain("quality times examples", qualityTimesExamplesSQL, 1, qualityExcludedSource, qualitySecondsPerDay, qualityExampleLimit)
+	explain("quality duplicates groups", qualityDuplicatesGroupsSQL, 1, qualityExcludedSource, qualityGroupLimit)
+	explain("quality stale count", qualityStaleCountSQL, 1, staleCutoff)
+	explain("quality stale list", qualityStaleListSQL, 1, staleCutoff, qualityGroupLimit)
+	explain("quality largest gap", qualityGapScanSQL, 1, db.DatedListenStart)
+	var quality db.IngestQuality
+	measure("quality durations", func() error {
+		quality = db.IngestQuality{}
+		return s.qualityDurations(t.Context(), 1, &quality)
+	})
+	measure("quality receipt counts", func() error {
+		quality = db.IngestQuality{}
+		return s.qualityReceiptCounts(t.Context(), 1, &quality)
+	})
+	measure("quality gaps", func() error {
+		quality = db.IngestQuality{}
+		return s.qualityGaps(t.Context(), 1, &quality)
+	})
+	measure("quality indicators", func() error {
+		quality = db.IngestQuality{}
+		return s.ingestQuality(t.Context(), 1, &quality)
+	})
+	require.EqualValues(t, 250000, quality.TotalListens)
+	require.EqualValues(t, 250000, quality.MissingPlayed)
+	require.Zero(t, quality.MissingAll)
+	staleCount := scalar(t, s, `SELECT count(*) FROM ingest_source_summary WHERE profile_id=1 AND received_at<=?`, staleCutoff)
+	require.EqualValues(t, staleCount, quality.StaleSources)
+	require.Len(t, quality.StaleSourceList, min(staleCount, qualityGroupLimit))
 }

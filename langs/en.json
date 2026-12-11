@@ -1343,5 +1343,45 @@
   "recon.selected_scope": "Only the selected listens will be imported. The others remain available in this consultation.",
   "recon.import_selected": "Import selected",
   "recon.select_page": "Select all on this page",
-  "recon.read_again": "Read again from ListenBrainz"
+  "recon.read_again": "Read again from ListenBrainz",
+  "admin.health.quality": "History quality",
+  "admin.health.quality_intro": "Plain counts of this profile's history, each explained below. One quiet day is not a fault.",
+  "admin.health.quality_total": "Listens",
+  "admin.health.quality_missing_played": {
+    "one": "{{.Count}} listen has no measured play time; the track length is used as an estimate.",
+    "other": "{{.Count}} listens have no measured play time; the track length is used as an estimate."
+  },
+  "admin.health.quality_missing_all": {
+    "one": "Of these, {{.Count}} has no duration at all and counts as zero in time totals.",
+    "other": "Of these, {{.Count}} have no duration at all and count as zero in time totals."
+  },
+  "admin.health.quality_no_missing": "All listens have a measured play time.",
+  "admin.health.quality_estimated": {
+    "one": "{{.Count}} listen arrived without a time from the source; the moment it arrived was used.",
+    "other": "{{.Count}} listens arrived without a time from the source; the moment they arrived was used."
+  },
+  "admin.health.quality_future": {
+    "one": "{{.Count}} listen claims a time more than one day after it arrived — possibly a clock ahead or a wrong date.",
+    "other": "{{.Count}} listens claim a time more than one day after they arrived — possibly a clock ahead or a wrong date."
+  },
+  "admin.health.quality_examples": "Latest examples",
+  "admin.health.quality_claimed": "claimed",
+  "admin.health.quality_duplicates": {
+    "one": "{{.Count}} submission repeated a listen that already existed (same track and time) and was kept as a duplicate.",
+    "other": "{{.Count}} submissions repeated a listen that already existed (same track and time) and were kept as duplicates."
+  },
+  "admin.health.quality_no_duplicates": "No repeated submissions.",
+  "admin.health.quality_by_source": "By source",
+  "admin.health.quality_stale": {
+    "one": "{{.Count}} source has sent nothing for 7 days or more — this can just mean no music was played.",
+    "other": "{{.Count}} sources have sent nothing for 7 days or more — this can just mean no music was played."
+  },
+  "admin.health.quality_stale_list": "Quiet sources",
+  "admin.health.quality_last_sent": "last sent",
+  "admin.health.quality_no_stale": "All sources sent something in the last 7 days.",
+  "admin.health.quality_gap": {
+    "one": "The longest stretch with no listens is {{.Days}} day — long breaks are usually just time away from music, not a fault.",
+    "other": "The longest stretch with no listens is {{.Days}} days — long breaks are usually just time away from music, not a fault."
+  },
+  "admin.health.quality_no_gap": "No stretch without listens longer than a week."
 }

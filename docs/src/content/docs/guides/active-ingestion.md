@@ -144,6 +144,14 @@ open it, always signed in, even when the profile is public.
 
 - **Pending reviews** shows submissions awaiting a duplicate decision and
   lets you turn review on or off for the active profile.
+- **History quality** counts what the history can tell about itself, each
+  number explained on the page: listens without a measured play time (the
+  track length is the estimate), listens with no duration at all, receipts
+  that arrived without a source time or claim a time more than one day in
+  the future, submissions kept as duplicates of an existing listen, sources
+  quiet for seven days or more, and the longest stretch without listens.
+  These are plain facts, not alarms: one quiet day is not a fault, and long
+  breaks are usually just time away from music.
 - **Sources and last submission** lists the latest submission for each
   integration, source format and declared client, with the received time, time
   precision, and current relay delivery state. Use the next page to see older

@@ -785,6 +785,10 @@
       <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-triangle-alert" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"></path><path d="M12 9v4"></path><path d="M12 17h.01"></path></svg>
  <span>Metadados faltantes ou incompletos: 2</span>
     </a>
+    <a href="#health-quality">
+      <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-history" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path><path d="M12 7v5l4 2"></path></svg>
+ <span>Qualidade do histórico</span>
+    </a>
     <a href="#health-enrichment"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-music2 lucide-music-2" aria-hidden="true"><circle cx="8" cy="18" r="4"></circle><path d="M12 18V2l7 4"></path></svg>
  <span>Enriquecimento do histórico</span></a>
     <a href="#health-absences">
@@ -807,6 +811,28 @@
   
   <div class="ingestion-health-grid">
   <div class="ingestion-health-column">
+  <section class="card ingestion-diagnostics" aria-labelledby="health-quality">
+    <h3 id="health-quality">Qualidade do histórico</h3>
+    <p>Contagens simples do histórico deste perfil, cada uma explicada abaixo. Um dia sem música não é uma falha.</p>
+    <dl class="ingestion-quality-metrics">
+      <dt>Escutas</dt><dd>12</dd>
+    </dl>
+      <p>12 escutas não têm tempo de reprodução medido; a duração da faixa é usada como estimativa.</p>
+      <p>Nenhum envio repetido.</p>
+      <p>3 fontes não enviam nada há 7 dias ou mais — pode ser apenas um período sem ouvir.</p>
+      <details>
+        <summary>Fontes sem envios recentes</summary>
+        <ul>
+            <li>Fictional player · listenbrainz · Fictional client ·
+              último envio <time datetime="2024-05-01T12:01:00Z">2024-05-01 12:01:00 UTC</time></li>
+            <li>Fictional player · listenbrainz ·
+              último envio <time datetime="2024-05-01T12:02:00Z">2024-05-01 12:02:00 UTC</time></li>
+            <li>Fictional player · listenbrainz · Fictional player ·
+              último envio <time datetime="2024-06-01T11:35:00Z">2024-06-01 11:35:00 UTC</time></li>
+        </ul>
+      </details>
+      <p>Nenhuma lacuna sem escutas maior que uma semana.</p>
+  </section>
   <h2><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-inbox" aria-hidden="true"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"></polyline><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"></path></svg>
  Inbox</h2>
   
