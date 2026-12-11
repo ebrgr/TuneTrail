@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.0.179] - 2026-12-10
+
 ### Fixed
 
 - The container no longer shows as unhealthy when `TUNETRAIL_LISTEN_PORT` or `TUNETRAIL_BIND_ADDR` changes where the server listens (ISSUE-320).
