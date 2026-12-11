@@ -131,10 +131,11 @@ func TestMetadataRulesAdminFlow270(t *testing.T) {
 	require.Equal(t, 200, empty.Code)
 	require.Contains(t, empty.Body.String(), "No recent listen matches these rules.")
 
-	// Health offers the rules to administrators only, on any profile.
+	// Rules remain a server section; the health center no longer repeats profile navigation.
 	health := taskRequest139(a, "GET", fmt.Sprintf("/admin/health?profile=%d", p.ID), a.cookie, nil, nil)
 	require.Equal(t, 200, health.Code)
-	require.Contains(t, health.Body.String(), `href="/admin/settings/rules"`)
+	require.NotContains(t, health.Body.String(), `href="/admin/settings/rules"`)
+	require.Contains(t, health.Body.String(), `class="underline-tabs health-tabs"`)
 	ownHealth := taskRequest139(a, "GET", fmt.Sprintf("/admin/health?profile=%d", p.ID), owner, nil, nil)
 	require.NotContains(t, ownHealth.Body.String(), "settings/rules")
 

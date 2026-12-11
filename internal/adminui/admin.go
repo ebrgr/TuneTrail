@@ -194,7 +194,7 @@ func New(store Store, opts Options) (*Handler, error) {
 	if err != nil {
 		return nil, err
 	}
-	tmpl, err := template.New("admin").Funcs(adminFuncs(nil)).Funcs(template.FuncMap{"absenceList": absenceList, "msg": newMessage, "heading": newHeading, "asset": asset, "head": webassets.HeadFunc, "defaultTheme": func() string { return opts.DefaultTheme }, "initials": webassets.Initials, "strval": func(p *string) string {
+	tmpl, err := template.New("admin").Funcs(adminFuncs(nil)).Funcs(template.FuncMap{"absenceList": absenceList, "healthReceiptReview": healthReceiptReview, "msg": newMessage, "heading": newHeading, "asset": asset, "head": webassets.HeadFunc, "defaultTheme": func() string { return opts.DefaultTheme }, "initials": webassets.Initials, "strval": func(p *string) string {
 		if p == nil {
 			return ""
 		}

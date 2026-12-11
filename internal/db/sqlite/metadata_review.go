@@ -20,6 +20,32 @@ type enrichmentReasonKey struct {
 	source, instance string
 }
 
+// MetadataReceiptReview authorizes the receipt before resolving a heard entity; unresolved
+// receipts expose only bounded display fields and never gain manual editing privileges.
+func (s *Sqlite) MetadataReceiptReview(ctx context.Context, profile int32, receipt string) (db.MetadataReview, error) {
+	var review db.MetadataReview
+	var occurrence int64
+	err := s.db.QueryRowContext(ctx, `SELECT
+		coalesce((SELECT l.track_id FROM listens l WHERE l.profile_id=e.profile_id AND l.track_id=e.occurrence_id LIMIT 1),0),
+		coalesce(CASE WHEN json_valid(original_snapshot) THEN
+			CASE WHEN json_type(original_snapshot,'$.title')='text' THEN substr(json_extract(original_snapshot,'$.title'),1,240) END END,''),
+		coalesce(CASE WHEN json_valid(original_snapshot) THEN
+			CASE WHEN json_type(original_snapshot,'$.artist')='text' THEN substr(json_extract(original_snapshot,'$.artist'),1,240) END END,'')
+		FROM ingest_events e WHERE e.profile_id=? AND e.receipt_id=? AND e.source_type<>'enrichment-history'`, profile, receipt).
+		Scan(&occurrence, &review.Title, &review.Artist)
+	if errors.Is(err, sql.ErrNoRows) {
+		return review, db.ErrNotFound
+	}
+	if err != nil {
+		return review, fmt.Errorf("read metadata receipt: %w", err)
+	}
+	if occurrence != 0 {
+		return s.MetadataReview(ctx, profile, db.EnrichmentAbsenceRef{Kind: db.EnrichmentAbsenceTrack, ID: occurrence})
+	}
+	review.Title, review.Artist = inboxOriginText(review.Title), inboxOriginText(review.Artist)
+	return review, nil
+}
+
 // reviewEntities resolves only entities supported by the selected profile's own listens.
 func reviewEntities(ctx context.Context, q interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row

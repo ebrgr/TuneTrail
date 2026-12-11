@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- The health center now groups history quality, reviews, metadata and deliveries into four tabs, with metadata review available from receipt and review lists (ISSUE-324).
+
 ## [0.0.185] - 2026-12-11
 
 - No user-visible changes (ISSUE-323).

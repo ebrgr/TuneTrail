@@ -143,7 +143,7 @@ func TestIngestHealthReprocess(t *testing.T) {
 	csrf := regexp.MustCompile(`name="csrf_token" value="([^"]+)"`)
 	ownerPage := owner.request("GET", "/admin/health?profile=2", "", "", true)
 	require.Equal(t, http.StatusOK, ownerPage.Code)
-	require.Contains(t, ownerPage.Body.String(), `href="#health-failures" data-tone="error"`)
+	require.Contains(t, ownerPage.Body.String(), `href="/admin/health?profile=2&amp;tab=reviews#health-failures" data-tone="error"`)
 	require.Contains(t, ownerPage.Body.String(), "<span>Permanent failures: 1</span>")
 	require.Contains(t, ownerPage.Body.String(), second)
 	require.NotContains(t, ownerPage.Body.String(), first)
@@ -258,10 +258,10 @@ func TestIngestHealthReviewActions(t *testing.T) {
 		w := app.request("GET", fmt.Sprintf("/admin/health?profile=%d", profile), "", "", true)
 		html := w.Body.String()
 		require.Equal(t, http.StatusOK, w.Code, html)
-		require.Contains(t, html, `href="#health-review" data-tone="warning"`)
+		require.Contains(t, html, fmt.Sprintf(`href="/admin/health?profile=%d&amp;tab=reviews#health-review" data-tone="warning"`, profile))
 		require.Contains(t, html, "<span>Pending reviews: 1</span>")
-		require.Equal(t, 1, strings.Count(html, `href="#health-review"`))
-		require.Contains(t, html, `<a href="#health-discard">Discard</a>`)
+		require.Equal(t, 1, strings.Count(html, fmt.Sprintf(`href="/admin/health?profile=%d&amp;tab=reviews#health-review"`, profile)))
+		require.Regexp(t, `tab=deliveries#health-discard">\s*Discard</a>`, html)
 		for _, want := range []string{"Accept all as duplicates", "Keep all as separate listens", "View evidence", "Accept as duplicate", "Keep as a separate listen", receipts[profile]} {
 			require.Contains(t, html, want)
 		}
@@ -337,17 +337,21 @@ func TestIngestHealthReviewActions(t *testing.T) {
 
 func TestIngestHealthInboxKeyFilter(t *testing.T) {
 	a := newProfileTestApp(t)
-	// The empty profile shows four neutral links and decorative heading icons.
+	// Empty badges retain their owning document tab and the receipt/relay section anchors.
 	empty := a.request("GET", "/admin/health?profile=1", "", "", true)
 	require.Equal(t, http.StatusOK, empty.Code)
 	for anchor, label := range map[string]string{
 		"review": "Pending reviews", "failures": "Permanent failures",
 		"receipts": "Missing or incomplete metadata", "relay": "Pending Outbox deliveries",
 	} {
-		require.Regexp(t, `(?s)<a href="#health-`+anchor+`">\s*<svg .*?</svg>\s+<span>`+label+`: 0</span>\s*</a>`, empty.Body.String())
+		tab := "reviews"
+		if anchor == "receipts" || anchor == "relay" {
+			tab = "deliveries"
+		}
+		require.Regexp(t, `(?s)<a href="/admin/health\?profile=1&amp;tab=`+tab+`#health-`+anchor+`">\s*<svg .*?</svg>\s+<span>`+label+`: 0</span>\s*</a>`, empty.Body.String())
 	}
-	require.Regexp(t, `<h2><svg [^>]*class="lucide lucide-inbox" aria-hidden="true">.*?</svg>\s+Inbox</h2>`, empty.Body.String())
-	require.Regexp(t, `<h2><svg [^>]*class="lucide lucide-send" aria-hidden="true">.*?</svg>\s+Outbox</h2>`, empty.Body.String())
+	require.Contains(t, empty.Body.String(), `id="health-receipts"`)
+	require.Contains(t, empty.Body.String(), `id="health-relay"`)
 
 	require.NoError(t, a.store.Exec(`INSERT INTO api_keys(id,key,profile_id,created_at,label)
 		VALUES(1841,'INBOX_SECRET_A',1,0,'Inbox player A'),(1842,'INBOX_SECRET_B',1,0,'Inbox player B')`))
@@ -368,7 +372,7 @@ func TestIngestHealthInboxKeyFilter(t *testing.T) {
 	page := a.request("GET", "/admin/health?profile=1&days=7&key=1841", "", "", true)
 	require.Equal(t, http.StatusOK, page.Code)
 	body := page.Body.String()
-	require.Contains(t, body, `href="#health-receipts" data-tone="warning"`)
+	require.Contains(t, body, `href="/admin/health?profile=1&amp;tab=deliveries#health-receipts" data-tone="warning"`)
 	require.Contains(t, body, "<span>Missing or incomplete metadata: 1</span>")
 	unfiltered := a.request("GET", "/admin/health?profile=1&days=7", "", "", true)
 	require.Equal(t, http.StatusOK, unfiltered.Code)

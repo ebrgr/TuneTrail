@@ -69,14 +69,18 @@ func (h *Handler) healthPage(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, err)
 		return
 	}
-	// REVIEW reads use the same session and explicit profile authorization as Health.
-	if raw := r.URL.Query().Get("metadata_review"); raw != "" {
-		item, err := metadataReviewRef(raw)
-		if err != nil {
-			h.fail(w, err)
-			return
+	// Both entry points retain profile authorization; unresolved receipts are read-only.
+	if raw, receipt := r.URL.Query().Get("metadata_review"), r.URL.Query().Get("metadata_receipt"); raw != "" || receipt != "" {
+		var review db.MetadataReview
+		if receipt != "" {
+			review, err = h.store.MetadataReceiptReview(r.Context(), profile.ID, receipt)
+		} else {
+			var item db.EnrichmentAbsenceRef
+			item, err = metadataReviewRef(raw)
+			if err == nil {
+				review, err = h.store.MetadataReview(r.Context(), profile.ID, item)
+			}
 		}
-		review, err := h.store.MetadataReview(r.Context(), profile.ID, item)
 		if err != nil {
 			h.failForSession(w, r, identity, err)
 			return
@@ -199,6 +203,7 @@ func (h *Handler) healthPage(w http.ResponseWriter, r *http.Request) {
 		serverLogs = &logCounts{Errors: errorCount, Warnings: warningCount}
 	}
 	h.render(w, http.StatusOK, view{
+		Tab:        healthTab(r),
 		ServerLogs: serverLogs,
 		Nav:        h.navigation(r, identity, profile, "health"), Health: &health, Absences: &absences, Enrichment: &progress,
 		Profile: profile, Profiles: profiles, User: identity.User, CSRF: token,
@@ -369,7 +374,48 @@ func (h *Handler) mutateHealth(w http.ResponseWriter, r *http.Request, identity 
 		h.failForSession(w, r, identity, err)
 		return
 	}
-	http.Redirect(w, r, fmt.Sprintf("/admin/health?profile=%d#%s", profile, anchor), http.StatusSeeOther)
+	// Mutations return to the document tab that owns the affected section.
+	http.Redirect(w, r, fmt.Sprintf("/admin/health?profile=%d&tab=%s#%s", profile, healthAnchorTab(anchor), anchor), http.StatusSeeOther)
+}
+
+// healthReceiptReview carries the authorized profile into the shared native GET button.
+func healthReceiptReview(receipt string, root view) any {
+	return struct {
+		Receipt string
+		Root    view
+	}{receipt, root}
+}
+
+// healthTab selects a document tab and keeps old pagination/filter URLs useful.
+func healthTab(r *http.Request) string {
+	switch tab := r.URL.Query().Get("tab"); tab {
+	case "quality", "reviews", "metadata", "deliveries":
+		return tab
+	}
+	for _, key := range []string{"discard_receipt", "discard_page", "source_page", "key", "client", "days"} {
+		if r.URL.Query().Has(key) {
+			return "deliveries"
+		}
+	}
+	if r.URL.Query().Has("absence_page") {
+		return "metadata"
+	}
+	if r.URL.Query().Has("review_page") {
+		return "reviews"
+	}
+	return "quality"
+}
+
+// healthAnchorTab maps mutation destinations to their stable document tab.
+func healthAnchorTab(anchor string) string {
+	switch anchor {
+	case "health-absences", "health-enrichment":
+		return "metadata"
+	case "health-discard", "health-receipts", "health-relay", "health-sources":
+		return "deliveries"
+	default:
+		return "reviews"
+	}
 }
 
 // failHealthDiscard gives linked receipts the same guidance as the confirmation.

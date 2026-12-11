@@ -20,6 +20,7 @@ type IngestHealthStore interface {
 	DiscardIngestPending(context.Context, int32, int32, string, string) error
 	ListenProvenance(context.Context, int32, int32, int64, ...string) ([]ListenProvenance, error)
 	MetadataReview(context.Context, int32, EnrichmentAbsenceRef) (MetadataReview, error)
+	MetadataReceiptReview(context.Context, int32, string) (MetadataReview, error)
 	SaveManualMetadata(context.Context, int32, EnrichmentAbsenceRef, []MetadataReviewField) error
 	EnrichmentAbsences(context.Context, int32, int) (EnrichmentAbsencePage, error)
 	ReconsultEnrichmentAbsences(context.Context, int32, []EnrichmentAbsenceRef) error
@@ -159,6 +160,8 @@ type IngestInboxGroup struct {
 
 // IngestInboxExample is the safe display projection of a receipt snapshot.
 type IngestInboxExample struct {
+	// Receipt supports a profile-authorized review even before a listen is identified.
+	Receipt               string
 	Title, Artist, Client string
 	At                    time.Time
 }

@@ -143,7 +143,7 @@ func (s *Sqlite) IngestInbox(ctx context.Context, profile int32, key *int64, sin
 	return groups, tx.Commit()
 }
 
-// inboxExample projects only bounded display fields from one profile-owned receipt.
+// inboxExample projects bounded display fields and the review address of a profile-owned receipt.
 func inboxExample(ctx context.Context, tx *sql.Tx, profile int32, group db.IngestInboxGroup, metadata int, since, through int64) (*db.IngestInboxExample, error) {
 	var sample db.IngestInboxExample
 	var seconds int64
@@ -154,11 +154,11 @@ func inboxExample(ctx context.Context, tx *sql.Tx, profile int32, group db.Inges
 		coalesce(CASE WHEN json_valid(original_snapshot) THEN
 			CASE WHEN json_type(original_snapshot,'$.artist')='text' THEN substr(json_extract(original_snapshot,'$.artist'),1,240) END
 		END,''),
-		received_at,health_client FROM ingest_events INDEXED BY idx_ingest_inbox_example
+		received_at,health_client,receipt_id FROM ingest_events INDEXED BY idx_ingest_inbox_example
 		WHERE source_type<>'enrichment-history' AND profile_id=? AND inbox_key=? AND health_client=? AND inbox_metadata=?
 		  AND inbox_metadata IN (1,2) AND received_at BETWEEN ? AND ?
 		ORDER BY received_at DESC,receipt_id DESC LIMIT 1`, profile, group.Key, group.Client, metadata, since, through).
-		Scan(&sample.Title, &sample.Artist, &seconds, &sample.Client)
+		Scan(&sample.Title, &sample.Artist, &seconds, &sample.Client, &sample.Receipt)
 	sample.Client = inboxOriginText(sample.Client)
 	sample.At = time.Unix(seconds, 0).UTC()
 	return &sample, err

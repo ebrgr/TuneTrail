@@ -2,17 +2,9 @@
 {{define "admin/ingest-health"}}
  {{if .MetadataReview}}{{template "admin/metadata-review" .}}{{else}}
   <div class="ingestion-health">
-  {{/* Keep profile navigation on the shared document tabs without scripting. */}}
-  <nav class="underline-tabs" aria-label="{{tr "admin.text.profile_administration" "Profile administration"}}">
-    {{/* ISSUE-126: the own profile lives at /account/profile; the navigation model chooses the address. */}}
-    {{with .Nav.ProfileSettings}}<a href="{{.URL}}">{{tr "nav.profile_settings" "Profile settings"}}</a>{{end}}
-    <a href="/admin/health?profile={{.Profile.ID}}" aria-current="page">{{tr "admin.health.nav" "Health"}}</a>
-    {{- /* ISSUE-270: the rules are server configuration, offered to administrators on every profile. */ -}}
-    {{if eq (print .User.Role) "admin"}}
-    <a href="/admin/settings/rules">{{tr "account.tab.rules" "Rules"}}</a>{{end}}
-  </nav>
   {{if .Profiles}}
-    <form method="get" action="/admin/health">
+    <form class="health-profile" method="get" action="/admin/health">
+      <input type="hidden" name="tab" value="{{.Tab}}">
       <label>{{tr "admin.text.profile" "Profile"}}
         <select name="profile">
           {{range .Profiles}}<option value="{{.ID}}" {{if eq .ID $.Profile.ID}}selected{{end}}>{{.DisplayName}}</option>{{end}}
@@ -22,46 +14,37 @@
     </form>
   {{end}}
   <nav class="ingestion-health-badges" aria-label="{{tr "admin.health.open_items" "Open items"}}">
-    <a href="#health-review"{{if .Health.ReviewCount}} data-tone="warning"{{end}}>
+    <a href="/admin/health?profile={{.Profile.ID}}&amp;tab=reviews#health-review"{{if .Health.ReviewCount}} data-tone="warning"{{end}}>
       {{icon "ListChecks"}} <span>{{tr "admin.health.review_queue" "Pending reviews"}}: {{.Health.ReviewCount}}</span>
     </a>
-    <a href="#health-failures"{{if .Health.FailureCount}} data-tone="error"{{end}}>
+    <a href="/admin/health?profile={{.Profile.ID}}&amp;tab=reviews#health-failures"{{if .Health.FailureCount}} data-tone="error"{{end}}>
       {{icon "CircleAlert"}} <span>{{tr "admin.health.failures" "Permanent failures"}}: {{.Health.FailureCount}}</span>
     </a>
-    <a href="#health-receipts"{{if .InboxMetadataIssues}} data-tone="warning"{{end}}>
+    <a href="/admin/health?profile={{.Profile.ID}}&amp;tab=deliveries#health-receipts"{{if .InboxMetadataIssues}} data-tone="warning"{{end}}>
       {{icon "TriangleAlert"}} <span>{{tr "admin.health.metadata_issues" "Missing or incomplete metadata"}}: {{.InboxMetadataIssues}}</span>
     </a>
-    <a href="#health-quality"{{if .Health.Quality.FutureTimes}} data-tone="warning"{{end}}>
-      {{icon "History"}} <span>{{tr "admin.health.quality" "History quality"}}</span>
-    </a>
-    <a href="#health-enrichment">{{icon "Music2"}} <span>{{tr "admin.enrichment.progress" "Listening history enrichment"}}</span></a>
-    <a href="#health-absences"{{if .Absences.Count}} data-tone="warning"{{end}}>
+    <a href="/admin/health?profile={{.Profile.ID}}&amp;tab=metadata#health-absences"{{if .Absences.Count}} data-tone="warning"{{end}}>
       {{icon "Music2"}} <span>{{tr "admin.health.absence_nav" "No identity or metadata answers"}}: {{.Absences.Count}}</span>
     </a>
-    <a href="#health-relay"{{if .Health.Open}} data-tone="warning"{{end}}>
+    <a href="/admin/health?profile={{.Profile.ID}}&amp;tab=deliveries#health-relay"{{if .Health.Open}} data-tone="warning"{{end}}>
       {{icon "RefreshCw"}} <span>{{tr "admin.health.relay_pending" "Pending Outbox deliveries"}}: {{.Health.Open}}</span>
     </a>
-    {{- with .ServerLogs}}
-    <a href="/admin/logs?level=warn"{{if .Errors}} data-tone="error"{{else if .Warnings}} data-tone="warning"{{end}}
-      title="{{tr "admin.health.logs_note" "Counts only the lines still kept in memory."}}">
-      {{icon "ListChecks"}} <span>
-        {{- trn "admin.health.logs" "Server logs, last hour: {{.Errors}} errors, {{.Warnings}} warnings"
-          "Errors" .Errors "Warnings" .Warnings -}}
-      </span>
-    </a>
-    {{- end}}
+
   </nav>
-  <nav class="admin-sections" aria-label="{{tr "admin.health.discard" "Discard"}}">
-    <a href="#health-discard">{{tr "admin.health.discard" "Discard"}}</a>
+  {{/* ISSUE-324: document links work without scripting; legacy section fragments reveal their panel. */}}
+  <nav class="underline-tabs health-tabs" aria-label="{{tr "admin.health.sections" "Health sections"}}">
+    <a data-health-tab="quality" href="/admin/health?profile={{.Profile.ID}}&amp;tab=quality"
+      {{if eq .Tab "quality"}}aria-current="page"{{end}}>{{tr "admin.health.quality" "History quality"}}</a>
+    <a data-health-tab="reviews" href="/admin/health?profile={{.Profile.ID}}&amp;tab=reviews"
+      {{if eq .Tab "reviews"}}aria-current="page"{{end}}>{{tr "admin.health.tab_reviews" "Reviews"}}</a>
+    <a data-health-tab="metadata" href="/admin/health?profile={{.Profile.ID}}&amp;tab=metadata"
+      {{if eq .Tab "metadata"}}aria-current="page"{{end}}>{{tr "admin.health.tab_metadata" "Metadata"}}</a>
+    <a data-health-tab="deliveries" href="/admin/health?profile={{.Profile.ID}}&amp;tab=deliveries"
+      {{if eq .Tab "deliveries"}}aria-current="page"{{end}}>{{tr "admin.health.tab_deliveries" "Deliveries"}}</a>
   </nav>
-  {{/* Undated listens remain in history and totals; the line only appears when there are any. */}}
-  {{- if .Health.UndatedListenCount}}
-  <p>{{tr "admin.health.undated" "Listens without a reliable date (before 1971-01-01 UTC)"}}: {{.Health.UndatedListenCount}}</p>
-  {{- end}}
-  <div class="ingestion-health-grid">
-  <div class="ingestion-health-column">
-  <section class="card ingestion-diagnostics" aria-labelledby="health-quality">
-    <h3 id="health-quality">{{tr "admin.health.quality" "History quality"}}</h3>
+  <div class="health-panel account-grid" data-health-panel="quality" data-active="{{eq .Tab "quality"}}">
+  <section class="account-card ingestion-diagnostics" aria-labelledby="health-quality">
+    <h2 id="health-quality">{{tr "admin.health.quality_duration" "Listens and duration"}}</h2>
     <p>{{tr "admin.health.quality_intro" "Plain counts of this profile's history, each explained below. One quiet day is not a fault."}}</p>
     <dl class="ingestion-quality-metrics">
       <dt>{{tr "admin.health.quality_total" "Listens"}}</dt><dd>{{.Health.Quality.TotalListens}}</dd>
@@ -78,6 +61,16 @@
     {{- else}}
       <p>{{tr "admin.health.quality_no_missing" "All listens have a measured play time."}}</p>
     {{- end}}
+  </section>
+  <section class="account-card ingestion-diagnostics" aria-labelledby="health-quality-times">
+    <h2 id="health-quality-times">{{tr "admin.health.quality_dates" "Dates and times"}}</h2>
+    {{/* Undated listens remain part of this profile's history and totals. */}}
+    {{if .Health.UndatedListenCount}}
+      <p>{{tr "admin.health.undated" "Listens without a reliable date (before 1971-01-01 UTC)"}}: {{.Health.UndatedListenCount}}</p>
+    {{end}}
+    {{if not (or .Health.Quality.EstimatedTimes .Health.Quality.FutureTimes)}}
+      <p>{{tr "admin.health.quality_dates_ok" "No estimated or future times recorded."}}</p>
+    {{end}}
     {{- if .Health.Quality.EstimatedTimes}}
       <p>{{trnp "admin.health.quality_estimated"
         "{{.Count}} listens arrived without a time from the source; the moment they arrived was used."
@@ -101,6 +94,9 @@
         </ul>
       </details>
     {{- end}}
+  </section>
+  <section class="account-card ingestion-diagnostics" aria-labelledby="health-quality-duplicates">
+    <h2 id="health-quality-duplicates">{{tr "admin.health.quality_repeats" "Repeated submissions"}}</h2>
     {{- if .Health.Quality.DuplicateReceipts}}
       <p>{{trnp "admin.health.quality_duplicates"
         "{{.Count}} submissions repeated a listen that already existed (same track and time) and were not counted again."
@@ -114,6 +110,9 @@
     {{- else}}
       <p>{{tr "admin.health.quality_no_duplicates" "No repeated submissions."}}</p>
     {{- end}}
+  </section>
+  <section class="account-card ingestion-diagnostics" aria-labelledby="health-quality-gaps">
+    <h2 id="health-quality-gaps">{{tr "admin.health.quality_gaps" "Gaps and quiet sources"}}</h2>
     {{- if .Health.Quality.StaleSources}}
       <p>{{trnp "admin.health.quality_stale"
         "{{.Count}} sources have sent nothing for 7 days or more — this can just mean no music was played."
@@ -138,10 +137,10 @@
       <p>{{tr "admin.health.quality_no_gap" "No stretch without listens longer than a week."}}</p>
     {{- end}}
   </section>
-  <h2>{{icon "Inbox"}} {{tr "admin.health.inbox" "Inbox"}}</h2>
-  {{template "admin/health-inbox" .}}
-  <section class="card ingestion-diagnostics" aria-labelledby="health-review">
-    <h3 id="health-review">{{tr "admin.health.review_queue" "Pending reviews"}}</h3>
+  </div>
+  <div class="health-panel account-grid" data-health-panel="reviews" data-active="{{eq .Tab "reviews"}}">
+  <section class="account-card ingestion-diagnostics" aria-labelledby="health-review">
+    <h2 id="health-review">{{tr "admin.health.review_queue" "Pending reviews"}}</h2>
     {{- if .Health.ReviewAvailable}}
       <form class="ingestion-review-setting" method="post" action="/admin/health/review-setting?profile={{.Profile.ID}}">
         <input type="hidden" name="csrf_token" value="{{.CSRF}}">
@@ -194,6 +193,7 @@
           <dt>{{tr "admin.health.reason" "Reason code"}}</dt><dd>{{template "admin/health-code" .Reason}}</dd>
           <dt>{{tr "admin.health.rule" "Rule version"}}</dt><dd>{{template "admin/health-code" .Rule}}</dd>
         </dl>
+        {{template "admin/health-receipt-review" (healthReceiptReview .Receipt $)}}
         {{- if .Candidates}}
           <form class="ingestion-reprocess" method="post" action="/admin/health/review?profile={{$.Profile.ID}}">
             <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
@@ -225,7 +225,9 @@
           </p>
         {{- end}}
         <nav class="admin-sections ingestion-discard-link">
-          <a href="/admin/health?profile={{$.Profile.ID}}&amp;discard_receipt={{.Receipt}}#health-discard">{{tr "admin.health.discard" "Discard"}}</a>
+          <a
+            href="/admin/health?profile={{$.Profile.ID}}&amp;discard_receipt={{.Receipt}}&amp;tab=deliveries#health-discard">
+  {{tr "admin.health.discard" "Discard"}}</a>
         </nav>
       </details>
     {{- else}}
@@ -234,12 +236,12 @@
     {{- if or .Health.ReviewPrevious .Health.ReviewNext}}
       <nav class="admin-sections" aria-label="{{tr "admin.health.review_queue" "Pending reviews"}}">
         {{- if .Health.ReviewPrevious}}
-          <a href="/admin/health?profile={{.Profile.ID}}&amp;review_page={{.Health.ReviewPrevious}}#health-review">
+          <a href="/admin/health?profile={{.Profile.ID}}&amp;review_page={{.Health.ReviewPrevious}}&amp;tab=reviews#health-review">
             {{tr "admin.health.review_previous" "Previous page"}}
           </a>
         {{- end}}
         {{- if .Health.ReviewNext}}
-          <a href="/admin/health?profile={{.Profile.ID}}&amp;review_page={{.Health.ReviewNext}}#health-review">
+          <a href="/admin/health?profile={{.Profile.ID}}&amp;review_page={{.Health.ReviewNext}}&amp;tab=reviews#health-review">
             {{tr "admin.health.review_next" "Next page"}}
           </a>
         {{- end}}
@@ -247,8 +249,8 @@
     {{- end}}
   </section>
 
-  <section class="card ingestion-diagnostics" aria-labelledby="health-failures">
-    <h3 id="health-failures">{{tr "admin.health.failures" "Permanent failures"}} <span>({{.Health.FailureCount}})</span></h3>
+  <section class="account-card ingestion-diagnostics" aria-labelledby="health-failures">
+    <h2 id="health-failures">{{tr "admin.health.failures" "Permanent failures"}} <span>({{.Health.FailureCount}})</span></h2>
     {{- if .Health.FailureCount}}
       <form class="ingestion-reprocess" method="post" action="/admin/health/reprocess-all?profile={{.Profile.ID}}">
         <input type="hidden" name="csrf_token" value="{{.CSRF}}">
@@ -264,92 +266,24 @@
           <dt>{{tr "admin.health.reason" "Reason code"}}</dt><dd><samp>{{.Reason}}</samp></dd>
           <dt>{{tr "admin.health.attempts" "Attempts"}}</dt><dd>{{.Attempts}}</dd>
         </dl>
+        {{template "admin/health-receipt-review" (healthReceiptReview .Receipt $)}}
         <form class="ingestion-reprocess" method="post" action="/admin/health/reprocess?profile={{$.Profile.ID}}">
           <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
           <input type="hidden" name="receipt" value="{{.Receipt}}">
           <button type="submit">{{tr "admin.health.reprocess" "Reprocess"}}</button>
         </form>
         <nav class="admin-sections ingestion-discard-link">
-          <a href="/admin/health?profile={{$.Profile.ID}}&amp;discard_receipt={{.Receipt}}#health-discard">{{tr "admin.health.discard" "Discard"}}</a>
+          <a
+            href="/admin/health?profile={{$.Profile.ID}}&amp;discard_receipt={{.Receipt}}&amp;tab=deliveries#health-discard">
+  {{tr "admin.health.discard" "Discard"}}</a>
         </nav>
       </details>
     {{- else}}
       <p>{{tr "admin.health.no_failures" "No permanent failures."}}</p>
     {{- end}}
   </section>
-    {{- if .Enrichment}}
-  <section class="card ingestion-diagnostics" aria-labelledby="health-enrichment">
-    <h3 id="health-enrichment">{{tr "admin.enrichment.progress" "Listening history enrichment"}}</h3>
-    <p>{{tr "admin.enrichment.automatic"
-      "History is enriched automatically, after new listens. Counts refer to distinct tracks in this profile. Reload to update."}}</p>
-    {{if .Enrichment.Paused}}<p>{{tr "admin.enrichment.paused" "Historical enrichment is paused."}}</p>{{end}}
-    <dl class="ingestion-enrichment-metrics">
-      <dt>{{tr "admin.enrichment.completed" "Completed"}}</dt><dd>{{.Enrichment.Completed}} / {{.Enrichment.Total}}</dd>
-      <dt>{{tr "admin.enrichment.pending" "Pending"}}</dt><dd>{{.Enrichment.Pending}}</dd>
-      <dt>{{tr "admin.enrichment.working" "Processing"}}</dt><dd>{{.Enrichment.Working}}</dd>
-      <dt>{{tr "admin.enrichment.waiting" "Waiting for provider limit"}}</dt><dd>{{.Enrichment.Waiting}}</dd>
-      <dt>{{tr "admin.enrichment.failed" "Failed; awaiting retry"}}</dt><dd>{{.Enrichment.Failed}}</dd>
-    </dl>
-    <ul>
-    {{range .Enrichment.Providers}}<li>{{.Name}} —
-      {{if not .Enabled}}{{tr "admin.enrichment.disabled" "Disabled"}}
-      {{else if not .Available}}{{tr "admin.enrichment.unavailable" "Unavailable"}}
-      {{else if .Waiting}}{{tr "admin.enrichment.waiting" "Waiting for provider limit"}}
-      {{else}}{{tr "admin.enrichment.available" "Available"}}{{end}};
-      {{tr "admin.enrichment.failures" "Failures"}}: {{.Failed}}</li>{{end}}
-    </ul>
-    {{if eq .User.Role "admin"}}<p><a href="/admin/settings/enrichment">{{tr "admin.enrichment.manage_history"
-      "Pause or resume in Metadata sources"}}</a></p>{{end}}
-  </section>
-    {{- end}}
-  <section class="card ingestion-diagnostics" aria-labelledby="health-absences">
-    <h3 id="health-absences">{{tr "admin.health.absence_title" "No identity or metadata answers"}} <span>({{.Absences.Count}})</span></h3>
-    {{template "admin/absence-list" (absenceList .Absences.Items .)}}
-    <details>
-      <summary>{{tr "admin.health.partial" "Found in part"}} ({{.Absences.PartialCount}})</summary>
-      {{template "admin/absence-list" (absenceList .Absences.Partial .)}}
-    </details>
-    <details>
-      <summary>{{tr "admin.health.provider_failures" "Provider failures, awaiting retry"}} ({{.Absences.FailureCount}})</summary>
-      {{template "admin/absence-list" (absenceList .Absences.Failures .)}}
-    </details>
-    {{if .Absences.More}}
- <a href="/admin/health?profile={{.Profile.ID}}&amp;absence_page={{.Absences.Next}}#health-absences">
- {{tr "admin.health.review_next" "Next page"}}</a>{{end}}
-    {{if gt .Absences.Page 1}}<a href="/admin/health?profile={{.Profile.ID}}#health-absences">{{tr "admin.health.discard_first" "First page"}}</a>{{end}}
-  </section>
-  {{- template "admin/health-discard" .}}
-  <section class="card ingestion-diagnostics" aria-labelledby="health-sources">
-    <h3 id="health-sources">{{tr "admin.health.sources" "Sources and last submission"}}</h3>
-    {{- range .Health.Sources}}
-      <details>
-        <summary>{{.Integration}} · {{.Source}}{{if .Client}} · {{.Client}}{{end}}</summary>
-        <dl>
-          <dt>{{tr "admin.health.received" "Received"}}</dt><dd>{{template "admin/health-time" .Received}}</dd>
-          <dt>{{tr "admin.health.precision" "Time precision"}}</dt><dd>{{template "admin/health-code" .Precision}}</dd>
-          <dt>{{tr "admin.health.delivery" "Relay delivery"}}</dt><dd>{{template "admin/health-delivery" .Delivery}}</dd>
-        </dl>
-      </details>
-    {{- else}}
-      <p>{{tr "admin.health.no_sources" "No submissions recorded."}}</p>
-    {{- end}}
-    {{- if or .Health.SourcePrevious .Health.SourceNext}}
-      <nav class="admin-sections" aria-label="{{tr "admin.health.sources" "Sources and last submission"}}">
-        {{- if .Health.SourcePrevious}}
-          <a href="/admin/health?profile={{.Profile.ID}}&amp;source_page={{.Health.SourcePrevious}}#health-sources">
-            {{tr "admin.health.review_previous" "Previous page"}}
-          </a>
-        {{- end}}
-        {{- if .Health.SourceNext}}
-          <a href="/admin/health?profile={{.Profile.ID}}&amp;source_page={{.Health.SourceNext}}#health-sources">
-            {{tr "admin.health.review_next" "Next page"}}
-          </a>
-        {{- end}}
-      </nav>
-    {{- end}}
-  </section>
-  <section class="card ingestion-diagnostics" aria-labelledby="health-decisions">
-    <h3 id="health-decisions">{{tr "admin.health.decisions" "Recent deduplication decisions"}}</h3>
+  <section class="account-card ingestion-diagnostics" aria-labelledby="health-decisions">
+    <h2 id="health-decisions">{{tr "admin.health.decisions" "Recent deduplication decisions"}}</h2>
     {{- range .Health.Decisions}}
       <details>
         <summary>
@@ -373,10 +307,82 @@
     {{- end}}
   </section>
   </div>
-  <div class="ingestion-health-column">
-  <h2>{{icon "Send"}} {{tr "admin.health.outbox" "Outbox"}}</h2>
-  <section class="card ingestion-diagnostics" aria-labelledby="health-relay">
-    <h3 id="health-relay">{{tr "admin.health.relay" "Relay queue and failures"}}</h3>
+  <div class="health-panel account-grid" data-health-panel="metadata" data-active="{{eq .Tab "metadata"}}">
+    {{- if .Enrichment}}
+  <section class="account-card ingestion-diagnostics" aria-labelledby="health-enrichment">
+    <h2 id="health-enrichment">{{tr "admin.enrichment.progress" "Listening history enrichment"}}</h2>
+    <p>{{tr "admin.enrichment.automatic"
+      "History is enriched automatically, after new listens. Counts refer to distinct tracks in this profile. Reload to update."}}</p>
+    {{if .Enrichment.Paused}}<p>{{tr "admin.enrichment.paused" "Historical enrichment is paused."}}</p>{{end}}
+    <dl class="ingestion-enrichment-metrics">
+      <dt>{{tr "admin.enrichment.completed" "Completed"}}</dt><dd>{{.Enrichment.Completed}} / {{.Enrichment.Total}}</dd>
+      <dt>{{tr "admin.enrichment.pending" "Pending"}}</dt><dd>{{.Enrichment.Pending}}</dd>
+      <dt>{{tr "admin.enrichment.working" "Processing"}}</dt><dd>{{.Enrichment.Working}}</dd>
+      <dt>{{tr "admin.enrichment.waiting" "Waiting for provider limit"}}</dt><dd>{{.Enrichment.Waiting}}</dd>
+      <dt>{{tr "admin.enrichment.failed" "Failed; awaiting retry"}}</dt><dd>{{.Enrichment.Failed}}</dd>
+    </dl>
+    <ul>
+    {{range .Enrichment.Providers}}<li>{{.Name}} —
+      {{if not .Enabled}}{{tr "admin.enrichment.disabled" "Disabled"}}
+      {{else if not .Available}}{{tr "admin.enrichment.unavailable" "Unavailable"}}
+      {{else if .Waiting}}{{tr "admin.enrichment.waiting" "Waiting for provider limit"}}
+      {{else}}{{tr "admin.enrichment.available" "Available"}}{{end}};
+      {{tr "admin.enrichment.failures" "Failures"}}: {{.Failed}}</li>{{end}}
+    </ul>
+    {{if eq .User.Role "admin"}}<p><a href="/admin/settings/enrichment">{{tr "admin.enrichment.manage_history"
+      "Pause or resume in Metadata sources"}}</a></p>{{end}}
+  </section>
+    {{- end}}
+  <section class="account-card ingestion-diagnostics" aria-labelledby="health-absences">
+    <h2 id="health-absences">{{tr "admin.health.absence_title" "No identity or metadata answers"}} <span>({{.Absences.Count}})</span></h2>
+    {{template "admin/absence-list" (absenceList .Absences.Items .)}}
+    <details>
+      <summary>{{tr "admin.health.partial" "Found in part"}} ({{.Absences.PartialCount}})</summary>
+      {{template "admin/absence-list" (absenceList .Absences.Partial .)}}
+    </details>
+    <details>
+      <summary>{{tr "admin.health.provider_failures" "Provider failures, awaiting retry"}} ({{.Absences.FailureCount}})</summary>
+      {{template "admin/absence-list" (absenceList .Absences.Failures .)}}
+    </details>
+    {{if .Absences.More}}
+ <a href="/admin/health?profile={{.Profile.ID}}&amp;absence_page={{.Absences.Next}}&amp;tab=metadata#health-absences">
+ {{tr "admin.health.review_next" "Next page"}}</a>{{end}}
+    {{if gt .Absences.Page 1}}<a
+      href="/admin/health?profile={{.Profile.ID}}&amp;tab=metadata#health-absences">{{tr "admin.health.discard_first" "First page"}}</a>{{end}}
+  </section>
+  </div>
+  <div class="health-panel account-grid" data-health-panel="deliveries" data-active="{{eq .Tab "deliveries"}}">
+  <section class="account-card ingestion-diagnostics" aria-labelledby="health-sources">
+    <h2 id="health-sources">{{tr "admin.health.sources" "Sources and last submission"}}</h2>
+    {{- range .Health.Sources}}
+      <details>
+        <summary>{{.Integration}} · {{.Source}}{{if .Client}} · {{.Client}}{{end}}</summary>
+        <dl>
+          <dt>{{tr "admin.health.received" "Received"}}</dt><dd>{{template "admin/health-time" .Received}}</dd>
+          <dt>{{tr "admin.health.precision" "Time precision"}}</dt><dd>{{template "admin/health-code" .Precision}}</dd>
+          <dt>{{tr "admin.health.delivery" "Relay delivery"}}</dt><dd>{{template "admin/health-delivery" .Delivery}}</dd>
+        </dl>
+      </details>
+    {{- else}}
+      <p>{{tr "admin.health.no_sources" "No submissions recorded."}}</p>
+    {{- end}}
+    {{- if or .Health.SourcePrevious .Health.SourceNext}}
+      <nav class="admin-sections" aria-label="{{tr "admin.health.sources" "Sources and last submission"}}">
+        {{- if .Health.SourcePrevious}}
+          <a href="/admin/health?profile={{.Profile.ID}}&amp;source_page={{.Health.SourcePrevious}}&amp;tab=deliveries#health-sources">
+            {{tr "admin.health.review_previous" "Previous page"}}
+          </a>
+        {{- end}}
+        {{- if .Health.SourceNext}}
+          <a href="/admin/health?profile={{.Profile.ID}}&amp;source_page={{.Health.SourceNext}}&amp;tab=deliveries#health-sources">
+            {{tr "admin.health.review_next" "Next page"}}
+          </a>
+        {{- end}}
+      </nav>
+    {{- end}}
+  </section>
+  <section class="account-card ingestion-diagnostics" aria-labelledby="health-relay">
+    <h2 id="health-relay">{{tr "admin.health.relay" "Relay queue and failures"}}</h2>
     {{if .Health.RelayTracked}}
       <p>{{trn "admin.health.open" "Queued deliveries: {{.Count}}" "Count" .Health.Open}}</p>
       {{if .Health.Pause}}<p>{{tr "admin.health.paused" "Destination paused"}} · <samp>{{.Health.Pause}}</samp></p>{{end}}
@@ -404,11 +410,24 @@
       <p>{{tr "admin.health.relay_untracked" "Relay deliveries are not tracked for this database."}}</p>
     {{end}}
   </section>
-  </div>
+  {{template "admin/health-inbox" .}}
+  {{template "admin/health-discard" .}}
+  {{with .ServerLogs}}
+  <p class="health-server-logs">
+    <a href="/admin/logs?level=warn"{{if .Errors}} data-tone="error"{{else if .Warnings}} data-tone="warning"{{end}}
+      title="{{tr "admin.health.logs_note" "Counts only the lines still kept in memory."}}">
+      {{icon "ListChecks"}} <span>
+        {{- trn "admin.health.logs" "Server logs, last hour: {{.Errors}} errors, {{.Warnings}} warnings"
+          "Errors" .Errors "Warnings" .Warnings -}}
+      </span>
+    </a>
+  </p>
+  {{end}}
   </div>
   </div>
 {{end}}
 {{end}}
+
 {{define "admin/health-time"}}<time datetime="{{.Format "2006-01-02T15:04:05Z07:00"}}">{{.Format "2006-01-02 15:04:05 MST"}}</time>{{end}}
 {{define "admin/health-unknown"}}{{tr "admin.listen.unknown_client" "Not recorded"}}{{end}}
 {{define "admin/health-code"}}{{if .}}<samp>{{.}}</samp>{{else}}{{template "admin/health-unknown"}}{{end}}{{end}}
@@ -430,10 +449,11 @@
 {{end}}
 
 {{define "admin/health-inbox"}}
-<section class="card ingestion-diagnostics" aria-labelledby="health-receipts">
-  <h3 id="health-receipts">{{tr "admin.health.receipts" "Receipts by key and client"}}</h3>
+<section class="account-card ingestion-diagnostics" aria-labelledby="health-receipts">
+  <h2 id="health-receipts">{{tr "admin.health.receipts" "Receipts by key and client"}}</h2>
   <form method="get" action="/admin/health#health-receipts">
     <input type="hidden" name="profile" value="{{.Profile.ID}}">
+    <input type="hidden" name="tab" value="deliveries">
     <label>{{tr "admin.health.api_key" "API key"}}
       <select name="key">
         <option value="">{{tr "admin.health.all_keys" "All sources"}}</option>
@@ -482,15 +502,41 @@
         <dt>{{tr "admin.health.invalid" "Invalid"}}</dt><dd>{{.Invalid}}</dd>
         <dt>{{tr "admin.health.pending" "Pending"}}</dt><dd>{{.Pending}}</dd>
         <dt>{{tr "admin.health.metadata_missing" "Missing metadata"}}</dt>
-        <dd>{{.Missing}}{{with index .Examples 0}}{{template "admin/health-inbox-example" .}}{{end}}</dd>
+        <dd>{{.Missing}}
+          {{with index .Examples 0}}
+            <div class="health-receipt-example">
+              {{template "admin/health-inbox-example" .}}
+              {{template "admin/health-receipt-review" (healthReceiptReview .Receipt $)}}
+            </div>
+          {{end}}
+        </dd>
         <dt>{{tr "admin.health.metadata_incomplete" "Incomplete metadata"}}</dt>
-        <dd>{{.Incomplete}}{{with index .Examples 1}}{{template "admin/health-inbox-example" .}}{{end}}</dd>
+        <dd>{{.Incomplete}}
+          {{with index .Examples 1}}
+            <div class="health-receipt-example">
+              {{template "admin/health-inbox-example" .}}
+              {{template "admin/health-receipt-review" (healthReceiptReview .Receipt $)}}
+            </div>
+          {{end}}
+        </dd>
       </dl>
     </details>
   {{else}}
     <p>{{tr "admin.health.no_receipts" "No receipts in this window."}}</p>
   {{end}}
 </section>
+{{end}}
+
+{{/* One native GET per receipt; enhancement may turn it into the existing metadata dialog. */}}
+{{define "admin/health-receipt-review"}}
+  <form class="health-metadata-open" method="get" action="/admin/health">
+    <input type="hidden" name="profile" value="{{.Root.Profile.ID}}">
+    <input type="hidden" name="tab" value="metadata">
+    <button type="submit" name="metadata_receipt" value="{{.Receipt}}" class="metadata-review-open account-action"
+      data-metadata-review data-review-url="/admin/health?profile={{.Root.Profile.ID}}&amp;tab=metadata&amp;metadata_receipt={{.Receipt}}">
+      {{tr "admin.health.review_metadata" "Review metadata"}}
+    </button>
+  </form>
 {{end}}
 
 {{define "admin/health-inbox-example"}}
@@ -502,8 +548,8 @@
 {{end}}
 
 {{define "admin/health-discard"}}
-  <section class="card ingestion-diagnostics" aria-labelledby="health-discard">
-    <h3 id="health-discard">{{tr "admin.health.discard_queue" "Discard receipts without a listen"}}</h3>
+  <section class="account-card ingestion-diagnostics" aria-labelledby="health-discard">
+    <h2 id="health-discard">{{tr "admin.health.discard_queue" "Discard receipts without a listen"}}</h2>
     {{- if .Discard.Batch.Count}}
       <details>
         <summary>{{tr "admin.health.discard_batch" "Discard all eligible receipts"}} ({{.Discard.Batch.Count}})</summary>
@@ -542,10 +588,12 @@
     {{- if or .DiscardTarget .Discard.More (gt .Discard.Page 1)}}
       <nav class="admin-sections" aria-labelledby="health-discard">
         {{- if or .DiscardTarget (gt .Discard.Page 1)}}
-          <a href="/admin/health?profile={{.Profile.ID}}#health-discard">{{tr "admin.health.discard_first" "First page"}}</a>
+          <a href="/admin/health?profile={{.Profile.ID}}&amp;tab=deliveries#health-discard">{{tr "admin.health.discard_first" "First page"}}</a>
         {{- end}}
         {{- if .Discard.More}}
-          <a href="/admin/health?profile={{.Profile.ID}}&amp;discard_page={{.Discard.Next}}#health-discard">{{tr "admin.health.review_next" "Next page"}}</a>
+          <a
+            href="/admin/health?profile={{.Profile.ID}}&amp;discard_page={{.Discard.Next}}&amp;tab=deliveries#health-discard">
+  {{tr "admin.health.review_next" "Next page"}}</a>
         {{- end}}
       </nav>
     {{- end}}
@@ -603,13 +651,16 @@
  {{else}}{{tr "admin.health.source_not_consulted" "not consulted"}}{{end}}
  {{if .Reason}} · {{template "admin/metadata-reason" .Reason}}{{end}}</span>{{end}}</span>
   <button type="submit" class="admin-button account-action metadata-review-open" form="metadata-open-{{.Kind}}-{{.ID}}"
-  data-metadata-review data-review-url="/admin/health?profile={{$.Root.Profile.ID}}&amp;metadata_review={{.Kind}}:{{.ID}}">REVIEW</button>
+    data-metadata-review data-review-url="/admin/health?profile={{$.Root.Profile.ID}}&amp;tab=metadata&amp;metadata_review={{.Kind}}:{{.ID}}">
+    {{tr "admin.health.review_metadata" "Review metadata"}}
+  </button>
  </div>
  {{end}}
  <button type="submit">{{tr "admin.health.absence_reconsult" "Reconsult selected"}}</button>
  </form>
  {{range .Items}}<form id="metadata-open-{{.Kind}}-{{.ID}}" method="get" action="/admin/health" hidden>
  <input type="hidden" name="profile" value="{{$.Root.Profile.ID}}">
+ <input type="hidden" name="tab" value="metadata">
  <input type="hidden" name="metadata_review" value="{{.Kind}}:{{.ID}}">
  </form>{{end}}
  {{else}}<p>{{tr "admin.health.absence_empty" "No items with empty identity or metadata answers."}}</p>{{end}}
@@ -620,9 +671,20 @@
  <button type="submit" form="metadata-cancel" class="close-dialog" data-metadata-close
   aria-label="{{tr "ui.close_dialog" "Close dialog"}}">×</button>
  <header class="metadata-review-heading">
- <h2 id="metadata-review-title">{{.MetadataReview.Title}}</h2>
+ <h2 id="metadata-review-title">{{if .MetadataReview.Title}}{{.MetadataReview.Title}}{{else}}{{tr "admin.health.review_metadata" "Review metadata"}}{{end}}</h2>
  {{if .MetadataReview.Artist}}<p>{{.MetadataReview.Artist}}</p>{{end}}
  </header>
+ {{if not .MetadataReview.Item.ID}}
+ <dl class="metadata-review-summary">
+ <div> <dt>{{tr "media.track" "Track"}}</dt>
+   <dd>{{if .MetadataReview.Title}}{{.MetadataReview.Title}}{{else}}{{template "admin/health-unknown"}}{{end}}</dd> </div>
+ <div> <dt>{{tr "media.artist" "Artist"}}</dt>
+   <dd>{{if .MetadataReview.Artist}}{{.MetadataReview.Artist}}{{else}}{{template "admin/health-unknown"}}{{end}}</dd> </div>
+ </dl>
+ <p class="message">
+  {{tr "admin.health.metadata_unidentified" "This receipt has no identified listen in this profile. Metadata can be edited after identification."}}
+ </p>
+ {{else}}
  <dl class="metadata-review-summary">
  {{range .MetadataReview.Summary}}
  <div><dt>{{template "admin/metadata-field" .Kind}}</dt>
@@ -655,8 +717,12 @@
  <button type="submit" class="account-action admin-button">{{tr "admin.text.save" "Save"}}</button>
  </footer>
  </form>
+ {{end}}
+ <a class="account-secondary"
+   href="/admin/health?profile={{.Profile.ID}}&amp;tab=metadata#health-absences">{{tr "admin.health.back_metadata" "Back to metadata"}}</a>
  <form id="metadata-cancel" method="get" action="/admin/health#health-absences" hidden>
  <input type="hidden" name="profile" value="{{.Profile.ID}}">
+ <input type="hidden" name="tab" value="metadata">
  </form>
 </section>
 {{end}}

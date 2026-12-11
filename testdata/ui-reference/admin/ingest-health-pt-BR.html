@@ -19,7 +19,7 @@
       <script src="/web-assets/theme.js?v=d2e8f104a00769aef3b1392f645eebba05e480f08b12f6624e902680d0fc3c40"></script>
       <link rel="stylesheet" href="/web-assets/ui.css?v=eb190225759b565e57c7075b0e838100fb2841823176cef68d35948f0e4d7f17">
       <script defer src="/web-assets/theme-picker.js?v=367a52f916f122851f2fae80ff56f2c4144edd69eb62d8277e72ce7cf1d0e4c2"></script>
-      <link rel="stylesheet" href="/web-assets/admin.css?v=4e41a6d89e451ac45b099fb0621debe3928bf48fab770c25f49f618980552151">
+      <link rel="stylesheet" href="/web-assets/admin.css?v=087bc4ff79653a38ac4db68734b427546bc7188001a0f45c671aeb6e024821a1">
       
       <link rel="stylesheet" href="/web-assets/media-dialog.css?v=65116a51f296648b7fa36e28b68972ddc72ffa82d643ebfe680a804e2caca669">
       <script defer src="/web-assets/admin.js?v=6e661b5ae7cad5e4ab5b0d67082849438a43c53d06acf1e19fa8263be609c4d6"></script>
@@ -756,14 +756,8 @@
  
   <div class="ingestion-health">
   
-  <nav class="underline-tabs" aria-label="Administração do perfil">
-    
-    <a href="/admin?profile=1">Configurar perfil</a>
-    <a href="/admin/health?profile=1" aria-current="page">Saúde</a>
-    <a href="/admin/settings/rules">Regras</a>
-  </nav>
-  
-    <form method="get" action="/admin/health">
+    <form class="health-profile" method="get" action="/admin/health">
+      <input type="hidden" name="tab" value="quality">
       <label>Perfil
         <select name="profile">
           <option value="2" >Beta</option><option value="3" >Empty</option><option value="1" selected>Fictional Alpha</option><option value="4" >reference-admin</option>
@@ -773,52 +767,62 @@
     </form>
   
   <nav class="ingestion-health-badges" aria-label="Pendências em aberto">
-    <a href="#health-review" data-tone="warning">
+    <a href="/admin/health?profile=1&amp;tab=reviews#health-review" data-tone="warning">
       <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-list-checks" aria-hidden="true"><path d="m3 17 2 2 4-4"></path><path d="m3 7 2 2 4-4"></path><path d="M13 6h8"></path><path d="M13 12h8"></path><path d="M13 18h8"></path></svg>
  <span>Pendências de revisão: 1</span>
     </a>
-    <a href="#health-failures" data-tone="error">
+    <a href="/admin/health?profile=1&amp;tab=reviews#health-failures" data-tone="error">
       <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-circle-alert" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="12" x2="12" y1="8" y2="12"></line><line x1="12" x2="12.01" y1="16" y2="16"></line></svg>
  <span>Falhas permanentes: 1</span>
     </a>
-    <a href="#health-receipts" data-tone="warning">
+    <a href="/admin/health?profile=1&amp;tab=deliveries#health-receipts" data-tone="warning">
       <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-triangle-alert" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"></path><path d="M12 9v4"></path><path d="M12 17h.01"></path></svg>
  <span>Metadados faltantes ou incompletos: 2</span>
     </a>
-    <a href="#health-quality">
-      <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-history" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path><path d="M12 7v5l4 2"></path></svg>
- <span>Qualidade do histórico</span>
-    </a>
-    <a href="#health-enrichment"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-music2 lucide-music-2" aria-hidden="true"><circle cx="8" cy="18" r="4"></circle><path d="M12 18V2l7 4"></path></svg>
- <span>Enriquecimento do histórico</span></a>
-    <a href="#health-absences">
+    <a href="/admin/health?profile=1&amp;tab=metadata#health-absences">
       <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-music2 lucide-music-2" aria-hidden="true"><circle cx="8" cy="18" r="4"></circle><path d="M12 18V2l7 4"></path></svg>
  <span>Respostas sem identificação ou metadados: 0</span>
     </a>
-    <a href="#health-relay">
+    <a href="/admin/health?profile=1&amp;tab=deliveries#health-relay">
       <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-refresh-cw" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"></path><path d="M21 3v5h-5"></path><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"></path><path d="M8 16H3v5"></path></svg>
  <span>Entregas pendentes no Outbox: 0</span>
     </a>
-    <a href="/admin/logs?level=warn"
-      title="Conta apenas as linhas ainda guardadas em memória.">
-      <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-list-checks" aria-hidden="true"><path d="m3 17 2 2 4-4"></path><path d="m3 7 2 2 4-4"></path><path d="M13 6h8"></path><path d="M13 12h8"></path><path d="M13 18h8"></path></svg>
- <span>Logs do servidor, última hora: 0 erros, 0 avisos</span>
-    </a>
-  </nav>
-  <nav class="admin-sections" aria-label="Descartar">
-    <a href="#health-discard">Descartar</a>
+
   </nav>
   
-  <div class="ingestion-health-grid">
-  <div class="ingestion-health-column">
-  <section class="card ingestion-diagnostics" aria-labelledby="health-quality">
-    <h3 id="health-quality">Qualidade do histórico</h3>
+  <nav class="underline-tabs health-tabs" aria-label="Seções da central de saúde">
+    <a data-health-tab="quality" href="/admin/health?profile=1&amp;tab=quality"
+      aria-current="page">Qualidade do histórico</a>
+    <a data-health-tab="reviews" href="/admin/health?profile=1&amp;tab=reviews"
+      >Revisões</a>
+    <a data-health-tab="metadata" href="/admin/health?profile=1&amp;tab=metadata"
+      >Metadados</a>
+    <a data-health-tab="deliveries" href="/admin/health?profile=1&amp;tab=deliveries"
+      >Entregas</a>
+  </nav>
+  <div class="health-panel account-grid" data-health-panel="quality" data-active="true">
+  <section class="account-card ingestion-diagnostics" aria-labelledby="health-quality">
+    <h2 id="health-quality">Escutas e duração</h2>
     <p>Contagens simples do histórico deste perfil, cada uma explicada abaixo. Um dia sem música não é uma falha.</p>
     <dl class="ingestion-quality-metrics">
       <dt>Escutas</dt><dd>12</dd>
     </dl>
       <p>12 escutas não têm tempo de reprodução medido; a duração da faixa é usada como estimativa.</p>
+  </section>
+  <section class="account-card ingestion-diagnostics" aria-labelledby="health-quality-times">
+    <h2 id="health-quality-times">Datas e horários</h2>
+    
+    
+    
+      <p>Nenhum horário estimado ou no futuro registrado.</p>
+    
+  </section>
+  <section class="account-card ingestion-diagnostics" aria-labelledby="health-quality-duplicates">
+    <h2 id="health-quality-duplicates">Envios repetidos</h2>
       <p>Nenhum envio repetido.</p>
+  </section>
+  <section class="account-card ingestion-diagnostics" aria-labelledby="health-quality-gaps">
+    <h2 id="health-quality-gaps">Intervalos e fontes silenciosas</h2>
       <p>3 fontes não enviam nada há 7 dias ou mais — pode ser apenas um período sem ouvir.</p>
       <details>
         <summary>Fontes sem envios recentes</summary>
@@ -833,13 +837,258 @@
       </details>
       <p>Nenhuma lacuna sem escutas maior que uma semana.</p>
   </section>
-  <h2><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-inbox" aria-hidden="true"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"></polyline><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"></path></svg>
- Inbox</h2>
+  </div>
+  <div class="health-panel account-grid" data-health-panel="reviews" data-active="false">
+  <section class="account-card ingestion-diagnostics" aria-labelledby="health-review">
+    <h2 id="health-review">Pendências de revisão</h2>
+      <form class="ingestion-review-setting" method="post" action="/admin/health/review-setting?profile=1">
+        <input type="hidden" name="csrf_token" value="REFERENCE_TOKEN">
+          <input type="hidden" name="enabled" value="0">
+          <button type="submit">Desativar revisão de duplicatas</button>
+      </form>
+      <form class="ingestion-review-setting" method="post" action="/admin/health/review-batch?profile=1">
+        <input type="hidden" name="csrf_token" value="REFERENCE_TOKEN">
+        <input type="hidden" name="decision" value="same">
+        <input type="hidden" name="digest" value="7148d256a3601193fac44d2709615101e6bda5e538c7e7f655b43d82aabf488d">
+        <button type="submit">
+          Aceitar todas como duplicata (1)
+        </button>
+      </form>
+      <form class="ingestion-review-setting" method="post" action="/admin/health/review-batch?profile=1">
+        <input type="hidden" name="csrf_token" value="REFERENCE_TOKEN">
+        <input type="hidden" name="decision" value="different">
+        <input type="hidden" name="digest" value="289431d816dec2cd1237acec9ebd5dd6c38205f74ba9444992017c8fdff3d66e">
+        <button type="submit">
+          Manter todas separadas (1)
+        </button>
+      </form>
+      <p>As ações em massa processam até 25 recibos elegíveis por vez.</p>
+      <details>
+        <summary>
+          Ver evidência · Alpha Track
+          · <time datetime="2024-05-01T12:02:00Z">2024-05-01 12:02:00 UTC</time>
+        </summary>
+        <dl>
+          <dt>Recibo</dt><dd><samp>f0000000-0000-4000-8000-000000000181</samp></dd>
+          <dt>Origem</dt><dd>listenbrainz</dd>
+            <dt>Horário da reprodução recebida</dt>
+            <dd><time datetime="2024-05-01T12:00:00Z">2024-05-01 12:00:00 UTC</time></dd>
+          <dt>Precisão do horário</dt><dd><samp>second</samp></dd>
+          <dt>Código do motivo</dt><dd><samp>legacy_identity_collision</samp></dd>
+          <dt>Versão da regra</dt><dd><samp>active-v1</samp></dd>
+        </dl>
+        
+  <form class="health-metadata-open" method="get" action="/admin/health">
+    <input type="hidden" name="profile" value="1">
+    <input type="hidden" name="tab" value="metadata">
+    <button type="submit" name="metadata_receipt" value="f0000000-0000-4000-8000-000000000181" class="metadata-review-open account-action"
+      data-metadata-review data-review-url="/admin/health?profile=1&amp;tab=metadata&amp;metadata_receipt=f0000000-0000-4000-8000-000000000181">
+      Revisar metadados
+    </button>
+  </form>
+
+          <form class="ingestion-reprocess" method="post" action="/admin/health/review?profile=1">
+            <input type="hidden" name="csrf_token" value="REFERENCE_TOKEN">
+            <input type="hidden" name="receipt" value="f0000000-0000-4000-8000-000000000181">
+            <input type="hidden" name="version" value="1">
+            <input type="hidden" name="decision" value="same">
+            <label>Reprodução existente
+              <select name="candidate" required>
+                <option value="">Escolha uma reprodução existente</option>
+                  <option value="fixture-1">Alpha Track · 2024-05-01 12:00:00 UTC · fixture-1</option>
+              </select>
+            </label>
+            <button type="submit">Aceitar como duplicata</button>
+          </form>
+          <form class="ingestion-reprocess" method="post" action="/admin/health/review?profile=1">
+            <input type="hidden" name="csrf_token" value="REFERENCE_TOKEN">
+            <input type="hidden" name="receipt" value="f0000000-0000-4000-8000-000000000181">
+            <input type="hidden" name="version" value="1">
+            <input type="hidden" name="decision" value="different">
+            <button type="submit">Manter como reprodução separada</button>
+          </form>
+        <nav class="admin-sections ingestion-discard-link">
+          <a
+            href="/admin/health?profile=1&amp;discard_receipt=f0000000-0000-4000-8000-000000000181&amp;tab=deliveries#health-discard">
+  Descartar</a>
+        </nav>
+      </details>
+  </section>
+
+  <section class="account-card ingestion-diagnostics" aria-labelledby="health-failures">
+    <h2 id="health-failures">Falhas permanentes <span>(1)</span></h2>
+      <form class="ingestion-reprocess" method="post" action="/admin/health/reprocess-all?profile=1">
+        <input type="hidden" name="csrf_token" value="REFERENCE_TOKEN">
+        <input type="hidden" name="profile" value="1">
+        <button type="submit">Reprocessar todos</button>
+      </form>
+      <details>
+        <summary>listenbrainz · <time datetime="2024-05-01T12:15:00Z">2024-05-01 12:15:00 UTC</time></summary>
+        <dl>
+          <dt>Recibo</dt><dd><samp>f0000000-0000-4000-8000-000000000173</samp></dd>
+          <dt>Código do motivo</dt><dd><samp>retry_exhausted</samp></dd>
+          <dt>Tentativas</dt><dd>5</dd>
+        </dl>
+        
+  <form class="health-metadata-open" method="get" action="/admin/health">
+    <input type="hidden" name="profile" value="1">
+    <input type="hidden" name="tab" value="metadata">
+    <button type="submit" name="metadata_receipt" value="f0000000-0000-4000-8000-000000000173" class="metadata-review-open account-action"
+      data-metadata-review data-review-url="/admin/health?profile=1&amp;tab=metadata&amp;metadata_receipt=f0000000-0000-4000-8000-000000000173">
+      Revisar metadados
+    </button>
+  </form>
+
+        <form class="ingestion-reprocess" method="post" action="/admin/health/reprocess?profile=1">
+          <input type="hidden" name="csrf_token" value="REFERENCE_TOKEN">
+          <input type="hidden" name="receipt" value="f0000000-0000-4000-8000-000000000173">
+          <button type="submit">Reprocessar</button>
+        </form>
+        <nav class="admin-sections ingestion-discard-link">
+          <a
+            href="/admin/health?profile=1&amp;discard_receipt=f0000000-0000-4000-8000-000000000173&amp;tab=deliveries#health-discard">
+  Descartar</a>
+        </nav>
+      </details>
+  </section>
+  <section class="account-card ingestion-diagnostics" aria-labelledby="health-decisions">
+    <h2 id="health-decisions">Decisões recentes de deduplicação</h2>
+      <details>
+        <summary>
+          <time datetime="2024-05-01T12:02:00Z">2024-05-01 12:02:00 UTC</time> · <samp>review</samp> · <samp>legacy_identity_collision</samp>
+        </summary>
+        <dl>
+          <dt>Versão da regra</dt><dd><samp>active-v1</samp></dd>
+          <dt>Precisão do horário</dt><dd><samp>second</samp></dd><dt>Candidatos registrados</dt><dd>1</dd>
+        </dl>
+      </details>
+      <details>
+        <summary>
+          <time datetime="2024-05-01T12:01:00Z">2024-05-01 12:01:00 UTC</time> · <samp>different</samp> · <samp>no_candidate</samp>
+        </summary>
+        <dl>
+          <dt>Versão da regra</dt><dd><samp>active-v1</samp></dd>
+          <dt>Precisão do horário</dt><dd><samp>second</samp></dd>
+        </dl>
+      </details>
+      <details>
+        <summary>
+          <time datetime="2024-05-01T12:00:00Z">2024-05-01 12:00:00 UTC</time> · <samp>review</samp> · <samp>ambiguous_time_candidate</samp>
+        </summary>
+        <dl>
+          <dt>Versão da regra</dt><dd><samp>occurrence-v1</samp></dd>
+          <dt>Precisão do horário</dt><dd><samp>second</samp></dd><dt>Diferença de horário (segundos)</dt><dd>3</dd><dt>ID da gravação coincide</dt>
+            <dd>Sim</dd>
+        </dl>
+      </details>
+  </section>
+  </div>
+  <div class="health-panel account-grid" data-health-panel="metadata" data-active="false">
+  <section class="account-card ingestion-diagnostics" aria-labelledby="health-enrichment">
+    <h2 id="health-enrichment">Enriquecimento do histórico</h2>
+    <p>O histórico é enriquecido automaticamente, depois das reproduções novas. As contagens são de faixas distintas neste perfil. Recarregue para atualizar.</p>
+    
+    <dl class="ingestion-enrichment-metrics">
+      <dt>Feitas</dt><dd>0 / 7</dd>
+      <dt>Pendentes</dt><dd>6</dd>
+      <dt>Em processamento</dt><dd>0</dd>
+      <dt>Aguardando limite do provedor</dt><dd>0</dd>
+      <dt>Falhas; aguardando nova tentativa</dt><dd>1</dd>
+    </dl>
+    <ul>
+    <li>Navidrome —
+      Indisponível
+      ;
+      Falhas: 0</li><li>MusicBrainz —
+      Indisponível
+      ;
+      Falhas: 1</li><li>ListenBrainz —
+      Indisponível
+      ;
+      Falhas: 0</li>
+    </ul>
+    <p><a href="/admin/settings/enrichment">Pausar ou retomar em Fontes de metadados</a></p>
+  </section>
+  <section class="account-card ingestion-diagnostics" aria-labelledby="health-absences">
+    <h2 id="health-absences">Respostas sem identificação ou metadados <span>(0)</span></h2>
+    
+ <p>Nenhum item com resposta vazia de identificação ou metadados.</p>
+
+    <details>
+      <summary>Encontrados em parte (0)</summary>
+      
+ <p>Nenhum item com resposta vazia de identificação ou metadados.</p>
+
+    </details>
+    <details>
+      <summary>Falhas das fontes, aguardando nova tentativa (0)</summary>
+      
+ <p>Nenhum item com resposta vazia de identificação ou metadados.</p>
+
+    </details>
+    
+    
+  </section>
+  </div>
+  <div class="health-panel account-grid" data-health-panel="deliveries" data-active="false">
+  <section class="account-card ingestion-diagnostics" aria-labelledby="health-sources">
+    <h2 id="health-sources">Fontes e último envio</h2>
+      <details>
+        <summary>Fictional player · listenbrainz · Fictional player</summary>
+        <dl>
+          <dt>Recebido em</dt><dd><time datetime="2024-06-01T11:35:00Z">2024-06-01 11:35:00 UTC</time></dd>
+          <dt>Precisão do horário</dt><dd><samp>second</samp></dd>
+          <dt>Entrega pelo relay</dt><dd>Fora da fila</dd>
+        </dl>
+      </details>
+      <details>
+        <summary>Fictional player · listenbrainz</summary>
+        <dl>
+          <dt>Recebido em</dt><dd><time datetime="2024-05-01T12:02:00Z">2024-05-01 12:02:00 UTC</time></dd>
+          <dt>Precisão do horário</dt><dd><samp>second</samp></dd>
+          <dt>Entrega pelo relay</dt><dd>Fora da fila</dd>
+        </dl>
+      </details>
+      <details>
+        <summary>Fictional player · listenbrainz · Fictional client</summary>
+        <dl>
+          <dt>Recebido em</dt><dd><time datetime="2024-05-01T12:01:00Z">2024-05-01 12:01:00 UTC</time></dd>
+          <dt>Precisão do horário</dt><dd><samp>second</samp></dd>
+          <dt>Entrega pelo relay</dt><dd><samp>failed</samp></dd>
+        </dl>
+      </details>
+  </section>
+  <section class="account-card ingestion-diagnostics" aria-labelledby="health-relay">
+    <h2 id="health-relay">Fila e falhas do relay</h2>
+    
+      <p>Entregas na fila: 0</p>
+      
+      
+        <div class="graph-values">
+          <div class="graph-table-scroll" role="region" aria-labelledby="health-relay" tabindex="0">
+            <table>
+              <thead><tr>
+                <th scope="col">Entrega pelo relay</th>
+                <th scope="col">Tentativas</th>
+                <th scope="col">Código do motivo</th>
+              </tr></thead>
+              <tbody>
+                
+                  <tr><td><samp>failed</samp></td><td>3</td><td><samp>item_rejected</samp></td></tr>
+                
+              </tbody>
+            </table>
+          </div>
+        </div>
+      
+    
+  </section>
   
-<section class="card ingestion-diagnostics" aria-labelledby="health-receipts">
-  <h3 id="health-receipts">Recebimentos por chave e cliente</h3>
+<section class="account-card ingestion-diagnostics" aria-labelledby="health-receipts">
+  <h2 id="health-receipts">Recebimentos por chave e cliente</h2>
   <form method="get" action="/admin/health#health-receipts">
     <input type="hidden" name="profile" value="1">
+    <input type="hidden" name="tab" value="deliveries">
     <label>Chave de API
       <select name="key">
         <option value="">Todas as origens</option>
@@ -890,12 +1139,30 @@
         <dt>Pendentes</dt><dd>1</dd>
         <dt>Metadados faltantes</dt>
         <dd>1
+          
+            <div class="health-receipt-example">
+              
   <div>Morning radio ·
     Não registrado</div>
   <div><time datetime="2024-06-01T11:30:00Z">2024-06-01 11:30:00 UTC</time> · Fictional player</div>
-</dd>
+
+              
+  <form class="health-metadata-open" method="get" action="/admin/health">
+    <input type="hidden" name="profile" value="1">
+    <input type="hidden" name="tab" value="metadata">
+    <button type="submit" name="metadata_receipt" value="inbox-missing" class="metadata-review-open account-action"
+      data-metadata-review data-review-url="/admin/health?profile=1&amp;tab=metadata&amp;metadata_receipt=inbox-missing">
+      Revisar metadados
+    </button>
+  </form>
+
+            </div>
+          
+        </dd>
         <dt>Metadados incompletos</dt>
-        <dd>0</dd>
+        <dd>0
+          
+        </dd>
       </dl>
     </details>
   
@@ -920,153 +1187,39 @@
         <dt>Inválidos</dt><dd>0</dd>
         <dt>Pendentes</dt><dd>1</dd>
         <dt>Metadados faltantes</dt>
-        <dd>0</dd>
+        <dd>0
+          
+        </dd>
         <dt>Metadados incompletos</dt>
         <dd>1
+          
+            <div class="health-receipt-example">
+              
   <div>Evening song ·
     Example artist</div>
   <div><time datetime="2024-06-01T11:35:00Z">2024-06-01 11:35:00 UTC</time> · Fictional player</div>
-</dd>
+
+              
+  <form class="health-metadata-open" method="get" action="/admin/health">
+    <input type="hidden" name="profile" value="1">
+    <input type="hidden" name="tab" value="metadata">
+    <button type="submit" name="metadata_receipt" value="inbox-incomplete" class="metadata-review-open account-action"
+      data-metadata-review data-review-url="/admin/health?profile=1&amp;tab=metadata&amp;metadata_receipt=inbox-incomplete">
+      Revisar metadados
+    </button>
+  </form>
+
+            </div>
+          
+        </dd>
       </dl>
     </details>
   
 </section>
 
-  <section class="card ingestion-diagnostics" aria-labelledby="health-review">
-    <h3 id="health-review">Pendências de revisão</h3>
-      <form class="ingestion-review-setting" method="post" action="/admin/health/review-setting?profile=1">
-        <input type="hidden" name="csrf_token" value="REFERENCE_TOKEN">
-          <input type="hidden" name="enabled" value="0">
-          <button type="submit">Desativar revisão de duplicatas</button>
-      </form>
-      <form class="ingestion-review-setting" method="post" action="/admin/health/review-batch?profile=1">
-        <input type="hidden" name="csrf_token" value="REFERENCE_TOKEN">
-        <input type="hidden" name="decision" value="same">
-        <input type="hidden" name="digest" value="7148d256a3601193fac44d2709615101e6bda5e538c7e7f655b43d82aabf488d">
-        <button type="submit">
-          Aceitar todas como duplicata (1)
-        </button>
-      </form>
-      <form class="ingestion-review-setting" method="post" action="/admin/health/review-batch?profile=1">
-        <input type="hidden" name="csrf_token" value="REFERENCE_TOKEN">
-        <input type="hidden" name="decision" value="different">
-        <input type="hidden" name="digest" value="289431d816dec2cd1237acec9ebd5dd6c38205f74ba9444992017c8fdff3d66e">
-        <button type="submit">
-          Manter todas separadas (1)
-        </button>
-      </form>
-      <p>As ações em massa processam até 25 recibos elegíveis por vez.</p>
-      <details>
-        <summary>
-          Ver evidência · Alpha Track
-          · <time datetime="2024-05-01T12:02:00Z">2024-05-01 12:02:00 UTC</time>
-        </summary>
-        <dl>
-          <dt>Recibo</dt><dd><samp>f0000000-0000-4000-8000-000000000181</samp></dd>
-          <dt>Origem</dt><dd>listenbrainz</dd>
-            <dt>Horário da reprodução recebida</dt>
-            <dd><time datetime="2024-05-01T12:00:00Z">2024-05-01 12:00:00 UTC</time></dd>
-          <dt>Precisão do horário</dt><dd><samp>second</samp></dd>
-          <dt>Código do motivo</dt><dd><samp>legacy_identity_collision</samp></dd>
-          <dt>Versão da regra</dt><dd><samp>active-v1</samp></dd>
-        </dl>
-          <form class="ingestion-reprocess" method="post" action="/admin/health/review?profile=1">
-            <input type="hidden" name="csrf_token" value="REFERENCE_TOKEN">
-            <input type="hidden" name="receipt" value="f0000000-0000-4000-8000-000000000181">
-            <input type="hidden" name="version" value="1">
-            <input type="hidden" name="decision" value="same">
-            <label>Reprodução existente
-              <select name="candidate" required>
-                <option value="">Escolha uma reprodução existente</option>
-                  <option value="fixture-1">Alpha Track · 2024-05-01 12:00:00 UTC · fixture-1</option>
-              </select>
-            </label>
-            <button type="submit">Aceitar como duplicata</button>
-          </form>
-          <form class="ingestion-reprocess" method="post" action="/admin/health/review?profile=1">
-            <input type="hidden" name="csrf_token" value="REFERENCE_TOKEN">
-            <input type="hidden" name="receipt" value="f0000000-0000-4000-8000-000000000181">
-            <input type="hidden" name="version" value="1">
-            <input type="hidden" name="decision" value="different">
-            <button type="submit">Manter como reprodução separada</button>
-          </form>
-        <nav class="admin-sections ingestion-discard-link">
-          <a href="/admin/health?profile=1&amp;discard_receipt=f0000000-0000-4000-8000-000000000181#health-discard">Descartar</a>
-        </nav>
-      </details>
-  </section>
-
-  <section class="card ingestion-diagnostics" aria-labelledby="health-failures">
-    <h3 id="health-failures">Falhas permanentes <span>(1)</span></h3>
-      <form class="ingestion-reprocess" method="post" action="/admin/health/reprocess-all?profile=1">
-        <input type="hidden" name="csrf_token" value="REFERENCE_TOKEN">
-        <input type="hidden" name="profile" value="1">
-        <button type="submit">Reprocessar todos</button>
-      </form>
-      <details>
-        <summary>listenbrainz · <time datetime="2024-05-01T12:15:00Z">2024-05-01 12:15:00 UTC</time></summary>
-        <dl>
-          <dt>Recibo</dt><dd><samp>f0000000-0000-4000-8000-000000000173</samp></dd>
-          <dt>Código do motivo</dt><dd><samp>retry_exhausted</samp></dd>
-          <dt>Tentativas</dt><dd>5</dd>
-        </dl>
-        <form class="ingestion-reprocess" method="post" action="/admin/health/reprocess?profile=1">
-          <input type="hidden" name="csrf_token" value="REFERENCE_TOKEN">
-          <input type="hidden" name="receipt" value="f0000000-0000-4000-8000-000000000173">
-          <button type="submit">Reprocessar</button>
-        </form>
-        <nav class="admin-sections ingestion-discard-link">
-          <a href="/admin/health?profile=1&amp;discard_receipt=f0000000-0000-4000-8000-000000000173#health-discard">Descartar</a>
-        </nav>
-      </details>
-  </section>
-  <section class="card ingestion-diagnostics" aria-labelledby="health-enrichment">
-    <h3 id="health-enrichment">Enriquecimento do histórico</h3>
-    <p>O histórico é enriquecido automaticamente, depois das reproduções novas. As contagens são de faixas distintas neste perfil. Recarregue para atualizar.</p>
-    
-    <dl class="ingestion-enrichment-metrics">
-      <dt>Feitas</dt><dd>0 / 7</dd>
-      <dt>Pendentes</dt><dd>6</dd>
-      <dt>Em processamento</dt><dd>0</dd>
-      <dt>Aguardando limite do provedor</dt><dd>0</dd>
-      <dt>Falhas; aguardando nova tentativa</dt><dd>1</dd>
-    </dl>
-    <ul>
-    <li>Navidrome —
-      Indisponível
-      ;
-      Falhas: 0</li><li>MusicBrainz —
-      Indisponível
-      ;
-      Falhas: 1</li><li>ListenBrainz —
-      Indisponível
-      ;
-      Falhas: 0</li>
-    </ul>
-    <p><a href="/admin/settings/enrichment">Pausar ou retomar em Fontes de metadados</a></p>
-  </section>
-  <section class="card ingestion-diagnostics" aria-labelledby="health-absences">
-    <h3 id="health-absences">Respostas sem identificação ou metadados <span>(0)</span></h3>
-    
- <p>Nenhum item com resposta vazia de identificação ou metadados.</p>
-
-    <details>
-      <summary>Encontrados em parte (0)</summary>
-      
- <p>Nenhum item com resposta vazia de identificação ou metadados.</p>
-
-    </details>
-    <details>
-      <summary>Falhas das fontes, aguardando nova tentativa (0)</summary>
-      
- <p>Nenhum item com resposta vazia de identificação ou metadados.</p>
-
-    </details>
-    
-    
-  </section>
-  <section class="card ingestion-diagnostics" aria-labelledby="health-discard">
-    <h3 id="health-discard">Descartar recibos sem reprodução</h3>
+  
+  <section class="account-card ingestion-diagnostics" aria-labelledby="health-discard">
+    <h2 id="health-discard">Descartar recibos sem reprodução</h2>
       <details>
         <summary>Descartar todos os recibos elegíveis (5)</summary>
         <form class="ingestion-reprocess" method="post" action="/admin/health/discard?profile=1">
@@ -1168,94 +1321,15 @@
         </form>
       </details>
   </section>
-  <section class="card ingestion-diagnostics" aria-labelledby="health-sources">
-    <h3 id="health-sources">Fontes e último envio</h3>
-      <details>
-        <summary>Fictional player · listenbrainz · Fictional player</summary>
-        <dl>
-          <dt>Recebido em</dt><dd><time datetime="2024-06-01T11:35:00Z">2024-06-01 11:35:00 UTC</time></dd>
-          <dt>Precisão do horário</dt><dd><samp>second</samp></dd>
-          <dt>Entrega pelo relay</dt><dd>Fora da fila</dd>
-        </dl>
-      </details>
-      <details>
-        <summary>Fictional player · listenbrainz</summary>
-        <dl>
-          <dt>Recebido em</dt><dd><time datetime="2024-05-01T12:02:00Z">2024-05-01 12:02:00 UTC</time></dd>
-          <dt>Precisão do horário</dt><dd><samp>second</samp></dd>
-          <dt>Entrega pelo relay</dt><dd>Fora da fila</dd>
-        </dl>
-      </details>
-      <details>
-        <summary>Fictional player · listenbrainz · Fictional client</summary>
-        <dl>
-          <dt>Recebido em</dt><dd><time datetime="2024-05-01T12:01:00Z">2024-05-01 12:01:00 UTC</time></dd>
-          <dt>Precisão do horário</dt><dd><samp>second</samp></dd>
-          <dt>Entrega pelo relay</dt><dd><samp>failed</samp></dd>
-        </dl>
-      </details>
-  </section>
-  <section class="card ingestion-diagnostics" aria-labelledby="health-decisions">
-    <h3 id="health-decisions">Decisões recentes de deduplicação</h3>
-      <details>
-        <summary>
-          <time datetime="2024-05-01T12:02:00Z">2024-05-01 12:02:00 UTC</time> · <samp>review</samp> · <samp>legacy_identity_collision</samp>
-        </summary>
-        <dl>
-          <dt>Versão da regra</dt><dd><samp>active-v1</samp></dd>
-          <dt>Precisão do horário</dt><dd><samp>second</samp></dd><dt>Candidatos registrados</dt><dd>1</dd>
-        </dl>
-      </details>
-      <details>
-        <summary>
-          <time datetime="2024-05-01T12:01:00Z">2024-05-01 12:01:00 UTC</time> · <samp>different</samp> · <samp>no_candidate</samp>
-        </summary>
-        <dl>
-          <dt>Versão da regra</dt><dd><samp>active-v1</samp></dd>
-          <dt>Precisão do horário</dt><dd><samp>second</samp></dd>
-        </dl>
-      </details>
-      <details>
-        <summary>
-          <time datetime="2024-05-01T12:00:00Z">2024-05-01 12:00:00 UTC</time> · <samp>review</samp> · <samp>ambiguous_time_candidate</samp>
-        </summary>
-        <dl>
-          <dt>Versão da regra</dt><dd><samp>occurrence-v1</samp></dd>
-          <dt>Precisão do horário</dt><dd><samp>second</samp></dd><dt>Diferença de horário (segundos)</dt><dd>3</dd><dt>ID da gravação coincide</dt>
-            <dd>Sim</dd>
-        </dl>
-      </details>
-  </section>
-  </div>
-  <div class="ingestion-health-column">
-  <h2><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-send" aria-hidden="true"><path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"></path><path d="m21.854 2.147-10.94 10.939"></path></svg>
- Outbox</h2>
-  <section class="card ingestion-diagnostics" aria-labelledby="health-relay">
-    <h3 id="health-relay">Fila e falhas do relay</h3>
-    
-      <p>Entregas na fila: 0</p>
-      
-      
-        <div class="graph-values">
-          <div class="graph-table-scroll" role="region" aria-labelledby="health-relay" tabindex="0">
-            <table>
-              <thead><tr>
-                <th scope="col">Entrega pelo relay</th>
-                <th scope="col">Tentativas</th>
-                <th scope="col">Código do motivo</th>
-              </tr></thead>
-              <tbody>
-                
-                  <tr><td><samp>failed</samp></td><td>3</td><td><samp>item_rejected</samp></td></tr>
-                
-              </tbody>
-            </table>
-          </div>
-        </div>
-      
-    
-  </section>
-  </div>
+  
+  <p class="health-server-logs">
+    <a href="/admin/logs?level=warn"
+      title="Conta apenas as linhas ainda guardadas em memória.">
+      <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-list-checks" aria-hidden="true"><path d="m3 17 2 2 4-4"></path><path d="m3 7 2 2 4-4"></path><path d="M13 6h8"></path><path d="M13 12h8"></path><path d="M13 18h8"></path></svg>
+ <span>Logs do servidor, última hora: 0 erros, 0 avisos</span>
+    </a>
+  </p>
+  
   </div>
   </div>
 

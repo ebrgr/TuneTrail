@@ -517,108 +517,62 @@ html[data-theme="pearl"] .admin-main .reconciliation-pick input:checked::before 
   .admin-main .review-facts dt { flex:0 0 14rem; font-size:inherit; }
 }
 }
-/* ISSUE-083: ingestion health follows the media task dialog (uppercase section titles, filled rows,
-   outlined buttons) and uses theme tokens only, so every theme keeps the same contrast. */
+/* ISSUE-324: health shares account cards and document tabs with server settings. */
 @layer pages {
-.admin-main .ingestion-health { --task-border:color-mix(in srgb,var(--color-fg) 60%,var(--color-bg)); }
-.admin-main .ingestion-health :is(a,button:not(.metadata-review-open),select,summary,[tabindex]):not(:where(.underline-tabs a)):focus-visible {
-  outline:2px solid var(--color-fg); outline-offset:2px;
-}
-.admin-main .ingestion-health .admin-sections { gap:var(--space-2); padding:var(--space-2) 0 var(--space-4); }
-.admin-main :where(.ingestion-health) .admin-sections a {
-  display:inline-flex; align-items:center; gap:var(--space-2); min-height:44px; padding:10px 16px;
-  border:1px solid var(--task-border); border-radius:var(--radius-md);
-  background:var(--color-bg); color:var(--color-fg); text-decoration:none;
-  transition:background-color .1s,color .1s,border-color .1s;
-}
-.admin-main :where(.ingestion-health) .admin-sections a:where([aria-current=page]) { background:var(--color-bg-tertiary); }
-.admin-main .ingestion-health-badges { display:flex; flex-wrap:wrap; gap:var(--space-2); }
+.health-tabs {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));}
+.health-tabs a {padding-inline:var(--space-2);}
+.admin-main .ingestion-health form {gap:var(--space-2);}
+.admin-main .health-profile {margin:0 0 var(--space-5);max-width:32rem;}
+.admin-main .ingestion-health-badges {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-2);margin-bottom:var(--space-5);}
 .admin-main .ingestion-health-badges a {
-  --badge-tone:var(--color-fg-secondary);
-  display:inline-flex; align-items:center; gap:var(--space-2); min-height:44px;
-  padding:4px 12px; border:1px solid var(--badge-tone); border-radius:var(--radius-md);
-  background:color-mix(in srgb,var(--badge-tone) 12%,var(--color-bg));
-  color:var(--color-fg); font-size:.875rem; text-decoration:none;
-}
-.admin-main .ingestion-health-badges a[data-tone="warning"] { --badge-tone:var(--color-warning); }
-.admin-main .ingestion-health-badges a[data-tone="error"] { --badge-tone:var(--color-error); }
-.admin-main .ingestion-health-badges a:hover { text-decoration:underline; }
-.admin-main .ingestion-health-badges svg { width:18px; height:18px; flex-shrink:0; }
-.admin-main .ingestion-health-column > h2 svg { width:1.25em; height:1.25em; flex-shrink:0; }
-.admin-main .ingestion-health form { flex-direction:row; flex-wrap:wrap; align-items:end; gap:var(--space-2); margin:0 0 var(--space-5); }
-.admin-main .ingestion-health label { display:flex; flex-direction:column; gap:6px; flex:1 1 11.25rem; width:auto; min-width:0; }
-.admin-main .ingestion-health select {
-  width:100%; min-width:0; min-height:44px; padding:10px 12px;
-  border:1px solid var(--task-border); border-radius:6px; background-color:var(--color-bg); color:var(--color-fg);
-}
-.admin-main .ingestion-health button {
-  min-height:44px; padding:10px 16px; border:1px solid var(--task-border); border-radius:var(--radius-md);
-  background:var(--color-bg); color:var(--color-fg); font-weight:400; white-space:normal;
-  transition:background-color .1s,color .1s,border-color .1s;
-}
-/* Keep the Inbox first in the reading order at all viewport widths. */
-.admin-main .ingestion-health-grid {
-  display:grid; grid-template-columns:minmax(0,1fr); align-items:start; gap:var(--space-5);
-}
-.admin-main .ingestion-health-column { display:grid; min-width:0; gap:var(--space-5); }
-.admin-main .ingestion-health-column > h2 { display:flex; align-items:center; gap:var(--space-2); margin:0; }
-.admin-main .ingestion-health .card { min-width:0; padding:var(--space-5); margin:0; overflow-wrap:anywhere;
-  border:1px solid var(--color-bg-tertiary); border-radius:var(--radius-md); }
-.admin-main .ingestion-health .ingestion-reprocess { margin:0; padding:0 12px var(--space-3); }
-.admin-main .ingestion-health .ingestion-discard-link { padding-inline:12px; }
-.admin-main .ingestion-health .ingestion-discard-warning { flex-basis:100%; margin:0; }
-.admin-main .ingestion-health .ingestion-discard-check {
-  flex-direction:row; flex-basis:100%; align-items:center; min-height:44px;
-}
-.admin-main .ingestion-health .ingestion-discard-check input { flex:none; }
-.admin-main .ingestion-health .ingestion-review-setting { margin:0 0 var(--space-3); }
-.admin-main .ingestion-health .ingestion-review-unavailable { margin:0; padding:0 12px var(--space-3); }
-.admin-main .ingestion-health .ingestion-absence-row { display:flex; flex-direction:column; gap:var(--space-2); padding:0 12px var(--space-3); }
-.admin-main .ingestion-health .ingestion-absence-item {
-  flex-direction:row; flex-wrap:wrap; align-items:baseline; gap:6px var(--space-2);
-  flex-basis:auto; margin:0;
-}
-.admin-main .ingestion-health .ingestion-absence-item input { flex:none; margin-top:4px; }
-.admin-main .ingestion-health .ingestion-absence-kind {
-  font-size:.875rem; color:var(--color-fg-secondary); text-transform:uppercase;
-}
-.admin-main .ingestion-health .ingestion-absence-sources { display:flex; flex-wrap:wrap; gap:var(--space-2); }
-.admin-main .ingestion-health .ingestion-absence-source {
-  --badge-tone:var(--color-fg-secondary);
-  padding:2px 8px; border:1px solid var(--badge-tone); border-radius:var(--radius-md);
-  background:color-mix(in srgb,var(--badge-tone) 12%,var(--color-bg));
-  color:var(--color-fg); font-size:.875rem;
-}
-.admin-main .ingestion-health .ingestion-absence-source[data-tone="marked"] { --badge-tone:var(--color-warning); }
-.admin-main .ingestion-health .ingestion-absence-source[data-tone="available"] { --badge-tone:var(--color-success); }
-.admin-main .ingestion-health .card > h3 {
-  margin:0 0 var(--space-3); font-size:18px; font-weight:400; text-transform:uppercase; color:var(--color-fg-secondary);
-}
-.admin-main .ingestion-health .card > p { margin:var(--space-3) 0; }
-.admin-main .ingestion-health details,.admin-main details.ingestion-diagnostics > details { margin:8px 0; }
-.admin-main .ingestion-health details { background:var(--color-bg); border-radius:6px; overflow:hidden; }
-.admin-main .ingestion-health summary {
-  display:list-item; list-style-position:inside; min-height:44px; padding:10px 12px; line-height:24px;
-  font-weight:400; overflow-wrap:anywhere; transition:background-color .1s;
-}
-.admin-main .ingestion-health details dl,.admin-main details.ingestion-diagnostics dl,
-.admin-main .ingestion-enrichment-metrics {
-  display:grid; grid-template-columns:minmax(0,1fr); gap:2px; margin:0; padding:var(--space-2) 12px var(--space-3);
-}
-.admin-main .ingestion-health dt,.admin-main details.ingestion-diagnostics dt { color:var(--color-fg-secondary); }
-.admin-main .ingestion-health dd,.admin-main details.ingestion-diagnostics dd { margin:0 0 var(--space-2); }
-.admin-main .ingestion-health .graph-values { margin:var(--space-3) 0 0; }
-.admin-main .ingestion-health form button { width:100%; }
+  display:inline-flex;align-items:center;gap:var(--space-2);min-height:44px;padding:var(--space-2) var(--space-3);
+  border:1px solid var(--color-border);border-radius:var(--radius-md);color:var(--color-fg-secondary);text-decoration:none;}
+.admin-main .ingestion-health-badges a[data-tone="warning"] {border-left:3px solid var(--color-warning);}
+.admin-main .ingestion-health-badges a[data-tone="error"] {border-left:3px solid var(--color-error);}
+.ingestion-health-badges svg {width:18px;height:18px;flex-shrink:0;}
+.admin-main .health-server-logs {grid-column:1/-1;}
+.health-server-logs a {display:inline-flex;align-items:center;gap:var(--space-2);min-height:44px;}
+.health-server-logs svg {width:18px;height:18px;flex-shrink:0;}
+.admin-main .ingestion-diagnostics {min-width:0;overflow-wrap:anywhere;}
+.admin-main .ingestion-diagnostics > h2 {
+  font-family:'League Spartan',sans-serif;font-size:1.25rem;text-transform:none;font-weight:600;margin:0 0 var(--space-2);padding:0;border:0;
+  color:var(--color-fg);}
+.admin-main .ingestion-diagnostics details {margin:var(--space-3) 0;padding:0;background:none;}
+.admin-main .ingestion-diagnostics summary {min-height:44px;padding:var(--space-3) 0;cursor:pointer;}
+.admin-main .ingestion-diagnostics dl {display:grid;grid-template-columns:minmax(0,1fr);gap:var(--space-1);margin:var(--space-3) 0;}
+.admin-main .ingestion-diagnostics dt {color:var(--color-fg-secondary);}
+.admin-main .ingestion-diagnostics dd {margin:0 0 var(--space-2);min-width:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums;}
+.admin-main .ingestion-diagnostics dd:has(.health-receipt-example) {grid-column:1/-1;}
+.admin-main .ingestion-diagnostics .ingestion-quality-metrics {display:block;}
+.admin-main .ingestion-quality-metrics dd {font-size:2rem;}
+.admin-main .ingestion-reprocess {margin:var(--space-3) 0;}
+.admin-main .ingestion-absence-row {display:grid;gap:var(--space-2);width:100%;padding:var(--space-3) 0;border-top:1px solid var(--color-border);}
+.admin-main .ingestion-absence-item {flex-direction:row;align-items:baseline;min-height:44px;}
+.admin-main .ingestion-absence-item input {flex:none;}
+.admin-main .ingestion-absence-sources {display:flex;flex-wrap:wrap;gap:var(--space-2);color:var(--color-fg-secondary);font-size:.875rem;}
+.admin-main .ingestion-absence-source {padding:var(--space-1) var(--space-2);border:1px solid var(--color-border);border-radius:var(--radius-sm);}
+.admin-main .ingestion-absence-row .metadata-review-open {justify-self:start;}
+.admin-main .ingestion-discard-check {flex-direction:row;align-items:center;min-height:44px;}
+.admin-main .ingestion-discard-warning {flex-basis:100%;}
+.admin-main [aria-labelledby="health-discard"] {border-style:dashed;}
+/* All sections stay in the document so legacy fragment-only links still reveal the owning tab. */
+.health-panel[data-active="false"] {display:none;}
+.ingestion-health:has(.health-panel :target) .health-panel {display:none;}
+.ingestion-health:has(.health-panel :target) .health-panel:has(:target) {display:grid;}
+.ingestion-health:has(.health-panel :target) .health-tabs a {border-bottom-color:transparent;color:var(--color-fg-secondary);font-weight:400;}
+.ingestion-health:has([data-health-panel="quality"] :target) .health-tabs [data-health-tab="quality"] {
+  border-bottom-color:var(--color-primary);color:var(--color-fg);font-weight:600;}
+.ingestion-health:has([data-health-panel="reviews"] :target) .health-tabs [data-health-tab="reviews"] {
+  border-bottom-color:var(--color-primary);color:var(--color-fg);font-weight:600;}
+.ingestion-health:has([data-health-panel="metadata"] :target) .health-tabs [data-health-tab="metadata"] {
+  border-bottom-color:var(--color-primary);color:var(--color-fg);font-weight:600;}
+.ingestion-health:has([data-health-panel="deliveries"] :target) .health-tabs [data-health-tab="deliveries"] {
+  border-bottom-color:var(--color-primary);color:var(--color-fg);font-weight:600;}
 @media(min-width:40rem) {
-  .admin-main .ingestion-health details dl,.admin-main details.ingestion-diagnostics dl,
-.admin-main .ingestion-enrichment-metrics {
-    grid-template-columns:minmax(0,max-content) minmax(0,1fr); gap:6px var(--space-4);
-  }
-  .admin-main .ingestion-health dd,.admin-main details.ingestion-diagnostics dd { margin:0; }
-  .admin-main .ingestion-health form button { width:auto; }
-}
-@media(min-width:64rem) {
-  .admin-main .ingestion-health-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+ .health-tabs {display:flex;}
+ .admin-main .ingestion-health-badges {display:flex;flex-wrap:wrap;}
+ .admin-main .ingestion-diagnostics dl {grid-template-columns:minmax(0,1fr) auto;gap:var(--space-3);}
+ .admin-main .ingestion-diagnostics dd {margin-bottom:0;}
 }
 }
 
