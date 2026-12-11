@@ -48,7 +48,8 @@ func TestReviewTimestamp087(t *testing.T) {
 	now := time.Unix(1800000000, 0).UTC()
 	observed := &observedStore087{Store: s}
 	m := Manager{Root: t.TempDir(), Client: Client{Base: remote.URL}, Store: observed, Now: func() time.Time { return now }}
-	j := Job{Version: 1, Profile: 1, ID: "fictional-job", Account: "fictional", Phase: "ready", Digest: ingest.Digest([]byte("unchanged")), Updated: now, Entries: []Entry{{Key: "stable:1", Item: ingest.Item{ListenedAt: time.Unix(1700000000, 0), Snapshot: ingest.Snapshot{Artist: "Fictional artist", Title: "Fictional track"}}}}}
+	// ListenedAt is UTC so it equals what the JSON round trip returns on a UTC runner (ISSUE-323).
+	j := Job{Version: 1, Profile: 1, ID: "fictional-job", Account: "fictional", Phase: "ready", Digest: ingest.Digest([]byte("unchanged")), Updated: now, Entries: []Entry{{Key: "stable:1", Item: ingest.Item{ListenedAt: time.Unix(1700000000, 0).UTC(), Snapshot: ingest.Snapshot{Artist: "Fictional artist", Title: "Fictional track"}}}}}
 	path := filepath.Join(m.Root, "reconciliation", "1", "job.json")
 	require.NoError(t, WriteJSON(path, j))
 	now = now.Add(31 * time.Minute)
