@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Slugless history and statistics reads now use the player API key to select its profile, allowing multi-scrobbler’s `koito` client to work with multiple or private profiles (ISSUE-317).
+
 ## [0.0.181] - 2026-12-10
 
 ### Added

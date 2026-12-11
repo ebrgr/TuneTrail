@@ -19,23 +19,40 @@ that requires sign-in.
 
 ## multi-scrobbler
 
-multi-scrobbler can send to TuneTrail through its `koito` client or its
-`listenbrainz` client. Which one works depends on the server.
+The ISSUE-085 results below describe TuneTrail 0.0.172, before decision-025:
 
-| Server | `koito` | `listenbrainz` | `listenbrainz` with `refreshEnabled: false` |
-| --- | --- | --- | --- |
-| One public profile | Plays recorded | Refused at start | Refused at start |
-| Two profiles | Fails to start (409) | Starts, records nothing (404) | Plays recorded |
-| One profile with sign-in | Fails to start (404) | Not tested | Plays recorded |
+| Server | `koito` | `listenbrainz` with `refreshEnabled: false` |
+| --- | --- | --- |
+| One public profile | Plays recorded | Refused at start |
+| Two profiles | Fails to start (409) | Plays recorded |
+| One profile with sign-in | Fails to start (404) | Plays recorded |
 
-The `koito` client reads the history through two addresses that do not name a
-profile, so TuneTrail cannot tell which one it means when there are several. A
-working `koito` setup therefore stops working after a second profile is added, at
-the latest on the next start of multi-scrobbler.
+ISSUE-317 changes the two slugless Koito history reads (`/apis/web/v1/stats`
+and `/apis/web/v1/listens`) to select the profile belonging to the player key.
+This supports public and private profiles regardless of the number of profiles.
+Use `koito.json` with the server root URL for all of these setups. Replace the
+previous `listenbrainz.json` workaround and remove `refreshEnabled: false`.
+The key can read its own history, but it grants no access to other profiles or
+management routes. Invalid and revoked credentials are denied even with a valid
+session cookie.
 
-With `refreshEnabled: false`, multi-scrobbler does not compare new plays with the
-history already in TuneTrail. TuneTrail still checks for duplicates when a play
-arrives, and sending the same play twice kept a single entry in the test.
+The ISSUE-317 tests used the same multi-scrobbler commit against the v0.0.179
+base plus the issue change, with history refresh enabled:
+
+| Server | `koito` | Final history after existing + new + repeated new play |
+| --- | --- | --- |
+| One public profile | Starts and preloads history | 2 listens |
+| One private profile | Starts and preloads history | 2 listens |
+| Two private profiles | Starts and preloads selected history | Selected: 2; other: 1 |
+
+Each profile started with one fictional listen. The client skipped that existing
+listen, submitted the new one once, and the source detected the repeated new
+play as a duplicate.
+
+The repeatable collector test and duplicate comparisons for ISSUE-317 are in
+`backlog/evidencias/issue-317/`; all data is fictional. The ListenBrainz namespace
+is unchanged by ISSUE-317, and these Koito reads do not establish ListenBrainz
+API parity.
 
 ## Scrobblet
 

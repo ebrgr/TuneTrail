@@ -16,19 +16,16 @@ Examples below use `https://your-tunetrail.example`.
 ## multi-scrobbler
 
 Tested with multi-scrobbler commit `9838aef` (after 0.21.6) running from source.
-Which client type works depends on the server:
+Use the `koito` client for one or several profiles, including profiles that
+require sign-in. Its API key selects the profile for both submissions and history
+reads.
 
-| Your server | Client type | Extra setting |
-| --- | --- | --- |
-| One profile, readable without sign-in | `koito` | none |
-| Two or more profiles | `listenbrainz` | `refreshEnabled: false` |
-| One profile that requires sign-in | `listenbrainz` | `refreshEnabled: false` |
-
-`koito.json`, for one public profile:
+`koito.json`:
 
 ```json
 [
   {
+    "id": "tunetrail",
     "name": "tunetrail",
     "configureAs": "client",
     "data": {
@@ -40,32 +37,12 @@ Which client type works depends on the server:
 ]
 ```
 
-`listenbrainz.json`, for the other two cases:
-
-```json
-[
-  {
-    "name": "tunetrail",
-    "configureAs": "client",
-    "data": {
-      "url": "https://your-tunetrail.example/apis/listenbrainz",
-      "token": "PROFILE_API_KEY",
-      "username": "PROFILE_URL_NAME"
-    },
-    "options": { "refreshEnabled": false }
-  }
-]
-```
-
-Things to know:
-
-- Adding a second profile, or requiring sign-in, breaks a working `koito` client,
-  at the latest on its next start. Switch it to the `listenbrainz` setup.
-- The `listenbrainz` type is refused with "looks like a Koito instance" when the
-  server has a single public profile. Use `koito` there.
-- With `refreshEnabled: false`, multi-scrobbler does not compare new plays with
-  the history already stored in TuneTrail. TuneTrail still applies its own
-  duplicate check when a play arrives.
+If you previously used `listenbrainz.json` with `refreshEnabled: false`, replace
+that client with `koito.json` above and use the server root URL. Remove the old
+client configuration to avoid running both. The `koito` client compares incoming
+plays with the profile's stored history; TuneTrail also checks duplicates when
+plays arrive. A revoked or invalid key cannot fall back to a signed-in session or
+public history.
 
 ## Scrobblet
 

@@ -68,6 +68,7 @@ func bindRoutes(
 			r.Get("/", handlers.GetProfileHandler())
 			r.With(middleware.RequireExport(db)).Get("/export", handlers.ExportHandler(db))
 			bindProfileReads(r.With(middleware.RequireListening(db)), db)
+			bindProfileHistoryReads(r.With(middleware.RequireListening(db)), db)
 			r.Group(func(r chi.Router) {
 				r.Use(middleware.RequireManagement(db, admin.ManageProfile))
 				r.Patch("/", handlers.UpdateProfileHandler(db))
@@ -98,6 +99,8 @@ func bindRoutes(
 			r.Use(middleware.ProfileScope(db))
 			bindProfileReads(r.With(middleware.RequireListening(db)), db)
 		})
+		// Only these two slugless reads accept player keys (decision-025).
+		bindProfileHistoryReads(r.With(middleware.PlayerHistoryRead(db)), db)
 
 		r.Post("/logout", handlers.LogoutHandler(db))
 		r.With(loginLimit).Post("/login", handlers.LoginHandler(db))
@@ -267,7 +270,7 @@ func publicServer(r chi.Router, path string, handler http.Handler) {
 }
 
 func bindProfileReads(r chi.Router, db dbstore.DB) {
-
+	// History reads are bound separately to keep player access narrowly scoped.
 	r.Get("/artist/{id}", handlers.GetArtistHandler(db))                  // done
 	r.Get("/artist/{id}/aliases", handlers.GetArtistAliasesHandler(db))   // done
 	r.Get("/artist/{id}/interest", handlers.GetArtistInterestHandler(db)) // done
@@ -286,11 +289,15 @@ func bindProfileReads(r chi.Router, db dbstore.DB) {
 	r.Get("/top/albums", handlers.GetTopAlbumsHandler(db))
 	r.Get("/top/artists", handlers.GetTopArtistsHandler(db))
 
-	r.Get("/listens", handlers.GetListensHandler(db))
 	r.Get("/listen-activity", handlers.GetListenActivityHandler(db))
 	r.Get("/first-activity", handlers.FirstActivityHandler(db))
 	r.Get("/now-playing", handlers.NowPlayingHandler(db))
-	r.Get("/stats", handlers.StatsHandler(db))
 	r.Get("/search", handlers.SearchHandler(db))
 	r.Get("/summary", handlers.SummaryHandler(db))
+}
+
+// bindProfileHistoryReads shares handlers without broadening player-key permissions.
+func bindProfileHistoryReads(r chi.Router, db dbstore.DB) {
+	r.Get("/stats", handlers.StatsHandler(db))
+	r.Get("/listens", handlers.GetListensHandler(db))
 }
