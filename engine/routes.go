@@ -6,6 +6,7 @@ import (
 	"github.com/ebrgr/TuneTrail/internal/admin"
 	"github.com/ebrgr/TuneTrail/internal/adminui"
 	"github.com/ebrgr/TuneTrail/internal/adminweb"
+	"github.com/ebrgr/TuneTrail/internal/catalog"
 	"github.com/ebrgr/TuneTrail/internal/i18n"
 	"github.com/ebrgr/TuneTrail/internal/webui"
 	"net/http"
@@ -30,6 +31,7 @@ func bindRoutes(
 	ready *atomic.Bool,
 	db dbstore.DB,
 	mbz mbz.MusicBrainzCaller,
+	imageFetcher *catalog.ImageFetcher,
 	streams ...context.Context, // ISSUE-084: ends live streams on shutdown.
 ) {
 	if !(len(cfg.AllowedOrigins()) == 0) && !(cfg.AllowedOrigins()[0] == "") {
@@ -199,7 +201,7 @@ func bindRoutes(
 		if err != nil {
 			panic(fmt.Errorf("initialize Go administration: %w", err))
 		}
-		pages, err = webui.NewHandler(db, webui.Options{EnrichmentEnabled: settingsStore.ActiveEnrichmentEnabled, Languages: catalog, DefaultTheme: cfg.DefaultTheme(), ForcedTimezone: cfg.ForceTZ() != nil, Sessions: db, StreamsDone: streamsDone(streams)})
+		pages, err = webui.NewHandler(db, webui.Options{EnrichmentEnabled: settingsStore.ActiveEnrichmentEnabled, Languages: catalog, DefaultTheme: cfg.DefaultTheme(), ForcedTimezone: cfg.ForceTZ() != nil, Sessions: db, StreamsDone: streamsDone(streams), RequestImage: imageFetcher.Request})
 		if err != nil {
 			panic(fmt.Errorf("initialize Go pages: %w", err))
 		}

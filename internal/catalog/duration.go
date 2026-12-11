@@ -19,6 +19,7 @@ func BackfillTrackDurationsFromMusicBrainz(
 	l.Info().Msg("BackfillTrackDurationsFromMusicBrainz: Starting backfill of track durations from MusicBrainz")
 
 	var from int32 = 0
+	attempted := 0
 
 	for {
 		l.Debug().Int32("ID", from).Msg("Fetching tracks to backfill from ID")
@@ -43,6 +44,13 @@ func BackfillTrackDurationsFromMusicBrainz(
 			if track.MbzID == nil || *track.MbzID == uuid.Nil {
 				continue
 			}
+			if attempted >= startupBackfillLimit {
+				l.Info().
+					Int("limit", startupBackfillLimit).
+					Msg("BackfillTrackDurationsFromMusicBrainz: Stopped at the startup limit; remaining tracks wait for the next start")
+				return nil
+			}
+			attempted++
 
 			l.Debug().
 				Str("title", track.Title).

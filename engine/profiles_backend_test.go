@@ -60,7 +60,7 @@ func newProfileTestApp(t *testing.T) *profileTestApp {
 	router := chi.NewRouter()
 	var ready atomic.Bool
 	ready.Store(true)
-	bindRoutes(router, &ready, s, &mbz.MbzErrorCaller{})
+	bindRoutes(router, &ready, s, &mbz.MbzErrorCaller{}, nil)
 	return &profileTestApp{s, router, session.ID.String()}
 }
 func (a *profileTestApp) request(method, url, body, key string, admin bool) *httptest.ResponseRecorder {

@@ -42,6 +42,8 @@ type Options struct {
 	Now            func() time.Time
 	// StreamsDone ends live streams when the server shuts down (ISSUE-084).
 	StreamsDone <-chan struct{}
+	// RequestImage asks for a background lookup of a missing artist or album image (ISSUE-307).
+	RequestImage func(kind string, id int32)
 	// Heartbeat and StreamLifetime default to 25s and 5 minutes.
 	Heartbeat, StreamLifetime time.Duration
 }

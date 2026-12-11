@@ -47,6 +47,7 @@ const (
 	FETCH_IMAGES_DURING_IMPORT_ENV = "KOITO_FETCH_IMAGES_DURING_IMPORT"
 	ARTIST_SEPARATORS_ENV          = "KOITO_ARTIST_SEPARATORS_REGEX"
 	FORCE_TZ                       = "KOITO_FORCE_TZ"
+	BACKFILL_MEDIA_ON_STARTUP_ENV  = "KOITO_BACKFILL_MEDIA_ON_STARTUP"
 )
 
 type config struct {
@@ -84,6 +85,7 @@ type config struct {
 	importAfter            time.Time
 	artistSeparators       []*regexp.Regexp
 	forceTZ                *time.Location
+	backfillMedia          bool
 	notices                []string
 }
 
@@ -274,6 +276,16 @@ func loadConfig(getenv func(string) string, version string) (*config, error) {
 		cfg.defaultPw = "changeme"
 	} else {
 		cfg.defaultPw = getenv(DEFAULT_PASSWORD_ENV)
+	}
+
+	// The startup image and duration backfills stay on unless the operator turns them off (ISSUE-307).
+	switch value := getenv(BACKFILL_MEDIA_ON_STARTUP_ENV); strings.ToLower(value) {
+	case "", "true":
+		cfg.backfillMedia = true
+	case "false":
+		cfg.backfillMedia = false
+	default:
+		return nil, fmt.Errorf("%s must be true or false", CurrentName(BACKFILL_MEDIA_ON_STARTUP_ENV))
 	}
 
 	cfg.defaultTheme = getenv(DEFAULT_THEME_ENV)

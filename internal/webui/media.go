@@ -12,6 +12,7 @@ import (
 
 	"github.com/ebrgr/TuneTrail/imagecache"
 	"github.com/ebrgr/TuneTrail/internal/db"
+	"github.com/ebrgr/TuneTrail/internal/imageurl"
 	"github.com/ebrgr/TuneTrail/internal/listening"
 	"github.com/ebrgr/TuneTrail/internal/logger"
 	"github.com/ebrgr/TuneTrail/internal/models"
@@ -55,6 +56,10 @@ func (h *Pages) serveMedia(w http.ResponseWriter, r *http.Request, p LivePage, p
 		logger.FromContext(r.Context()).Err(err).Msgf("HTML media %s/%d failed", parts[1], id)
 		h.fail(w, r, p, status)
 		return
+	}
+	// A page without its image asks for one in the background; the next load shows it (ISSUE-307).
+	if h.options.RequestImage != nil && parts[1] != "track" && imageurl.ID(p.Media.Item.Image) == uuid.Nil {
+		h.options.RequestImage(parts[1], int32(id))
 	}
 	// Selected listens return to the media page, preserving its effective display zone.
 	returnURL := *r.URL

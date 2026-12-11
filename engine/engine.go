@@ -243,7 +243,9 @@ func Run(
 	// Shutdown does not cancel active requests, so live streams get their own signal (ISSUE-084).
 	streamCtx, stopStreams := context.WithCancel(ctx)
 	defer stopStreams()
-	bindRoutes(mux, &ready, store, mbzC, streamCtx)
+	// Pages without an image ask this fetcher; it stays idle until the startup import is settled.
+	imageFetcher := catalog.NewImageFetcher(store, importer.PackageRestoreActive)
+	bindRoutes(mux, &ready, store, mbzC, imageFetcher, streamCtx)
 
 	httpServer := &http.Server{
 		Addr:    cfg.ListenAddr(),
@@ -292,6 +294,11 @@ func Run(
 			l.Warn().Msg("Engine: Missing image search skipped until the image package finishes loading or is removed")
 			return
 		}
+		imageFetcher.Start(logger.NewContext(l))
+		if !cfg.BackfillMediaOnStartup() {
+			l.Info().Msg("Engine: Startup image backfill is disabled")
+			return
+		}
 		l.Info().Msg("Engine: Attempting to fetch missing artist images")
 		go catalog.FetchMissingArtistImages(ctx, store)
 		l.Info().Msg("Engine: Attempting to fetch missing album images")
@@ -302,8 +309,12 @@ func Run(
 	go catalog.PruneOrphanedImages(logger.NewContext(l), store)
 	l.Info().Msg("Engine: Checking image cache migration status")
 	go catalog.MigrateImageCache(logger.NewContext(l), store)
-	l.Info().Msg("Engine: Running duration backfill task")
-	go catalog.BackfillTrackDurationsFromMusicBrainz(ctx, store, mbzC)
+	if cfg.BackfillMediaOnStartup() {
+		l.Info().Msg("Engine: Running duration backfill task")
+		go catalog.BackfillTrackDurationsFromMusicBrainz(ctx, store, mbzC)
+	} else {
+		l.Info().Msg("Engine: Startup duration backfill is disabled")
+	}
 
 	l.Info().Msg("Engine: Initialization finished")
 	quit := make(chan os.Signal, 1)
@@ -336,7 +347,7 @@ func Run(
 	for _, worker := range []struct {
 		name string
 		done <-chan struct{}
-	}{{"relay delivery", relayDone}, {"receipt recovery", ingestDone}, {"enrichment", enrichmentDone}, {"reconciliation", reconciliationDone}} {
+	}{{"relay delivery", relayDone}, {"receipt recovery", ingestDone}, {"enrichment", enrichmentDone}, {"reconciliation", reconciliationDone}, {"image lookup", imageFetcher.Shutdown()}} {
 		select {
 		case <-worker.done:
 		case <-workerCtx.Done():

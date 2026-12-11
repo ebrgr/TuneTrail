@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Added
+
+- Opening the page of an artist or album without an image now looks it up in the background; it shows on the next load (ISSUE-307).
+- Added `TUNETRAIL_BACKFILL_MEDIA_ON_STARTUP`; set it to `false` to skip the startup search for missing images and durations (ISSUE-307).
+
+### Changed
+
+- Each start now looks up at most 100 missing artist images, 100 album images and 100 track durations instead of the whole library (ISSUE-307).
+
 ## [0.0.180] - 2026-12-10
 
 ### Added

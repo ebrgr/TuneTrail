@@ -211,3 +211,10 @@ func ShowNews() bool {
 	defer lock.RUnlock()
 	return globalConfig == nil || globalConfig.showNews
 }
+
+// BackfillMediaOnStartup reports whether startup looks for missing images and durations (ISSUE-307).
+func BackfillMediaOnStartup() bool {
+	lock.RLock()
+	defer lock.RUnlock()
+	return globalConfig.backfillMedia
+}

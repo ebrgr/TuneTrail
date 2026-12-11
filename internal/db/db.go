@@ -30,6 +30,8 @@ type ArtistStore interface {
 	CountNewArtists(ctx context.Context, timeframe Timeframe) (int64, error)
 	NewArtistDiscovery(ctx context.Context, timeframe Timeframe) (Discovery, error)
 	ArtistsWithoutImages(ctx context.Context, from int32) ([]*models.Artist, error)
+	// SetArtistImageIfMissing keeps any image saved while an automatic lookup was running.
+	SetArtistImageIfMissing(ctx context.Context, id int32, image uuid.UUID, source string) (bool, error)
 }
 
 type AlbumStore interface {
@@ -50,6 +52,8 @@ type AlbumStore interface {
 	CountNewAlbums(ctx context.Context, timeframe Timeframe) (int64, error)
 	NewAlbumDiscovery(ctx context.Context, timeframe Timeframe) (Discovery, error)
 	AlbumsWithoutImages(ctx context.Context, from int32) ([]*models.Album, error)
+	// SetAlbumImageIfMissing keeps any image saved while an automatic lookup was running.
+	SetAlbumImageIfMissing(ctx context.Context, id int32, image uuid.UUID, source string) (bool, error)
 }
 
 type TrackStore interface {

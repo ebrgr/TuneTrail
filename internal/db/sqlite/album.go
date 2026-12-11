@@ -758,3 +758,18 @@ func (s *Sqlite) UpdateTrackAlbumArtwork(ctx context.Context, trackID, albumID i
 	}
 	return nil
 }
+
+// SetAlbumImageIfMissing stores an automatically found image only while there is none, so a
+// slower lookup never replaces an upload or a restored cover (ISSUE-307).
+func (s *Sqlite) SetAlbumImageIfMissing(ctx context.Context, id int32, image uuid.UUID, source string) (bool, error) {
+	if id <= 0 || image == uuid.Nil || source == "" {
+		return false, db.ErrInvalidInput
+	}
+	result, err := s.db.ExecContext(ctx,
+		`UPDATE releases SET image = ?, image_source = ? WHERE id = ? AND image IS NULL`, image.String(), source, id)
+	if err != nil {
+		return false, fmt.Errorf("SetAlbumImageIfMissing: %w", err)
+	}
+	rows, err := result.RowsAffected()
+	return rows > 0, err
+}

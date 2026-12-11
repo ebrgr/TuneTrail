@@ -16,6 +16,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/ebrgr/TuneTrail/imagecache"
@@ -243,8 +244,17 @@ func unusableImage(err error) bool {
 		func(target error) bool { return errors.Is(err, target) })
 }
 
+// packageRestores counts the package imports in progress.
+var packageRestores atomic.Int32
+
+// PackageRestoreActive reports that a package import may still bring original covers, so automatic
+// lookups should not get there first (ISSUE-307).
+func PackageRestoreActive() bool { return packageRestores.Load() > 0 }
+
 // importPackage restores the history first, then the covers of the items it cites.
 func importPackage(ctx context.Context, store importStore, profileID int32, file *os.File) (int, int, error) {
+	packageRestores.Add(1)
+	defer packageRestores.Add(-1)
 	content, err := openPackage(file)
 	if err != nil {
 		return 0, 0, err

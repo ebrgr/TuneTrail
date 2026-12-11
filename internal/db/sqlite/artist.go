@@ -733,3 +733,18 @@ func mergeArtistsIn(ctx context.Context, tx *sql.Tx, fromId, toId int32, replace
 	}
 	return nil
 }
+
+// SetArtistImageIfMissing stores an automatically found image only while there is none, so a
+// slower lookup never replaces an upload or a restored cover (ISSUE-307).
+func (s *Sqlite) SetArtistImageIfMissing(ctx context.Context, id int32, image uuid.UUID, source string) (bool, error) {
+	if id <= 0 || image == uuid.Nil || source == "" {
+		return false, db.ErrInvalidInput
+	}
+	result, err := s.db.ExecContext(ctx,
+		`UPDATE artists SET image = ?, image_source = ? WHERE id = ? AND image IS NULL`, image.String(), source, id)
+	if err != nil {
+		return false, fmt.Errorf("SetArtistImageIfMissing: %w", err)
+	}
+	rows, err := result.RowsAffected()
+	return rows > 0, err
+}

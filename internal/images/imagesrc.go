@@ -146,7 +146,8 @@ func GetAlbumImage(ctx context.Context, opts AlbumImageOpts) (string, error) {
 			}
 		}
 	}
-	if imgsrc.lastfmEnabled {
+	// A release without credited artists has no name to ask Last.fm with (ISSUE-307).
+	if imgsrc.lastfmEnabled && len(opts.Artists) > 0 {
 		img, err := imgsrc.lastfmC.GetAlbumImage(ctx, opts.ReleaseMbzID, opts.Artists[0], opts.Album)
 		if err != nil {
 			l.Debug().Err(err).Msg("GetAlbumImage: Could not find artist image from Subsonic")

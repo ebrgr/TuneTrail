@@ -123,8 +123,8 @@ func TestLegacyOnlyKeysHaveNoAlias(t *testing.T) {
 			t.Fatalf("%s accepted the TUNETRAIL_ name", key)
 		}
 	}
-	if len(aliasedKeys) != 25 {
-		t.Fatalf("%d aliased keys, want 25", len(aliasedKeys))
+	if len(aliasedKeys) != 26 {
+		t.Fatalf("%d aliased keys, want 26", len(aliasedKeys))
 	}
 }
 

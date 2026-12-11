@@ -84,7 +84,7 @@ func TestNowPlayingStream084(t *testing.T) {
 	defer stop()
 	router := chi.NewRouter()
 	var ready atomic.Bool
-	bindRoutes(router, &ready, a.store, &mbz.MbzErrorCaller{}, streams)
+	bindRoutes(router, &ready, a.store, &mbz.MbzErrorCaller{}, nil, streams)
 	server := httptest.NewServer(router)
 	defer server.Close()
 	server.Config.RegisterOnShutdown(stop)

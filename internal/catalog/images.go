@@ -12,6 +12,7 @@ import (
 	"github.com/ebrgr/TuneTrail/internal/db"
 	"github.com/ebrgr/TuneTrail/internal/images"
 	"github.com/ebrgr/TuneTrail/internal/logger"
+	"github.com/ebrgr/TuneTrail/internal/models"
 	"github.com/ebrgr/TuneTrail/internal/utils"
 	"github.com/google/uuid"
 )
@@ -67,11 +68,29 @@ func PruneOrphanedImages(ctx context.Context, store db.ImageStore) error {
 	return nil
 }
 
+// The provider lookups are variables so tests can replace the network with fakes (ISSUE-307).
+var (
+	lookupArtistImage = images.GetArtistImage
+	lookupAlbumImage  = images.GetAlbumImage
+)
+
+// startupBackfillLimit bounds how many items of each kind one startup looks up. Without a record
+// of failed attempts, an unbounded pass repeats every failure on every start (ISSUE-307).
+const startupBackfillLimit = 100
+
+// logBackfillCut records that a startup backfill stopped at the limit with items still pending.
+func logBackfillCut(ctx context.Context, task string) {
+	logger.FromContext(ctx).Info().
+		Int("limit", startupBackfillLimit).
+		Msgf("%s: Stopped at the startup limit; remaining items wait for the next start or, for images, for their page to be opened", task)
+}
+
 func FetchMissingArtistImages(ctx context.Context, store db.ArtistStore) error {
 	l := logger.FromContext(ctx)
 	l.Info().Msg("FetchMissingArtistImages: Starting backfill of missing artist images")
 
 	var from int32 = 0
+	attempted := 0
 
 	for {
 		l.Debug().Int32("ID", from).Msg("Fetching artist images to backfill from ID")
@@ -90,52 +109,67 @@ func FetchMissingArtistImages(ctx context.Context, store db.ArtistStore) error {
 		}
 
 		for _, artist := range artists {
+			// Checked before the next item, so the cut is logged only when something is left out.
+			if attempted >= startupBackfillLimit {
+				logBackfillCut(ctx, "FetchMissingArtistImages")
+				return nil
+			}
+			attempted++
 			from = artist.ID
-
-			l.Debug().
-				Str("title", artist.Name).
-				Msg("FetchMissingArtistImages: Attempting to fetch missing artist image")
-
-			var aliases []string
-			if aliasrow, err := store.GetAllArtistAliases(ctx, artist.ID); err == nil {
-				aliases = utils.FlattenAliases(aliasrow)
-			} else {
-				aliases = []string{artist.Name}
-			}
-
-			var imgid uuid.UUID
-			imgUrl, imgErr := images.GetArtistImage(ctx, images.ArtistImageOpts{
-				Aliases: aliases,
-			})
-			if imgErr == nil && imgUrl != "" {
-				imgid = uuid.New()
-				err = store.UpdateArtist(ctx, db.UpdateArtistOpts{
-					ID:       artist.ID,
-					Image:    imgid,
-					ImageSrc: imgUrl,
-				})
-				if err != nil {
-					l.Err(err).
-						Str("title", artist.Name).
-						Msg("FetchMissingArtistImages: Failed to update artist with image in database")
-					continue
-				}
-				l.Info().
-					Str("name", artist.Name).
-					Msg("FetchMissingArtistImages: Successfully fetched missing artist image")
-			} else {
-				l.Err(err).
-					Str("name", artist.Name).
-					Msg("FetchMissingArtistImages: Failed to fetch artist image")
-			}
+			fetchArtistImage(ctx, store, artist, nil)
 		}
 	}
 }
+
+// fetchArtistImage looks one artist photo up and stores it. It reports whether the providers
+// returned one; hold, when set, discards a result that must not be saved anymore.
+func fetchArtistImage(ctx context.Context, store db.ArtistStore, artist *models.Artist, hold func() bool) bool {
+	l := logger.FromContext(ctx)
+	l.Debug().
+		Str("title", artist.Name).
+		Msg("FetchMissingArtistImages: Attempting to fetch missing artist image")
+
+	var aliases []string
+	if aliasrow, err := store.GetAllArtistAliases(ctx, artist.ID); err == nil {
+		aliases = utils.FlattenAliases(aliasrow)
+	}
+	if len(aliases) == 0 {
+		aliases = []string{artist.Name}
+	}
+
+	imgUrl, imgErr := lookupArtistImage(ctx, images.ArtistImageOpts{
+		Aliases: aliases,
+	})
+	if imgErr != nil || imgUrl == "" {
+		l.Err(imgErr).
+			Str("name", artist.Name).
+			Msg("FetchMissingArtistImages: Failed to fetch artist image")
+		return false
+	}
+	if hold != nil && hold() {
+		return false
+	}
+	saved, err := store.SetArtistImageIfMissing(ctx, artist.ID, uuid.New(), imgUrl)
+	if err != nil {
+		l.Err(err).
+			Str("title", artist.Name).
+			Msg("FetchMissingArtistImages: Failed to update artist with image in database")
+		return false
+	}
+	if saved {
+		l.Info().
+			Str("name", artist.Name).
+			Msg("FetchMissingArtistImages: Successfully fetched missing artist image")
+	}
+	return true
+}
+
 func FetchMissingAlbumImages(ctx context.Context, store db.AlbumStore) error {
 	l := logger.FromContext(ctx)
 	l.Info().Msg("FetchMissingAlbumImages: Starting backfill of missing album images")
 
 	var from int32 = 0
+	attempted := 0
 
 	for {
 		l.Debug().Int32("ID", from).Msg("Fetching album images to backfill from ID")
@@ -154,41 +188,51 @@ func FetchMissingAlbumImages(ctx context.Context, store db.AlbumStore) error {
 		}
 
 		for _, album := range albums {
-			from = album.ID
-
-			l.Debug().
-				Str("title", album.Title).
-				Msg("FetchMissingAlbumImages: Attempting to fetch missing album image")
-
-			var imgid uuid.UUID
-			imgUrl, imgErr := images.GetAlbumImage(ctx, images.AlbumImageOpts{
-				Artists:      utils.FlattenSimpleArtistNames(album.Artists),
-				Album:        album.Title,
-				ReleaseMbzID: album.MbzID,
-			})
-			if imgErr == nil && imgUrl != "" {
-				imgid = uuid.New()
-				err = store.UpdateAlbum(ctx, db.UpdateAlbumOpts{
-					ID:       album.ID,
-					Image:    imgid,
-					ImageSrc: imgUrl,
-				})
-				if err != nil {
-					l.Err(err).
-						Str("title", album.Title).
-						Msg("FetchMissingAlbumImages: Failed to update album with image in database")
-					continue
-				}
-				l.Info().
-					Str("name", album.Title).
-					Msg("FetchMissingAlbumImages: Successfully fetched missing album image")
-			} else {
-				l.Err(err).
-					Str("name", album.Title).
-					Msg("FetchMissingAlbumImages: Failed to fetch album image")
+			if attempted >= startupBackfillLimit {
+				logBackfillCut(ctx, "FetchMissingAlbumImages")
+				return nil
 			}
+			attempted++
+			from = album.ID
+			fetchAlbumImage(ctx, store, album, nil)
 		}
 	}
+}
+
+// fetchAlbumImage is the album counterpart of fetchArtistImage.
+func fetchAlbumImage(ctx context.Context, store db.AlbumStore, album *models.Album, hold func() bool) bool {
+	l := logger.FromContext(ctx)
+	l.Debug().
+		Str("title", album.Title).
+		Msg("FetchMissingAlbumImages: Attempting to fetch missing album image")
+
+	imgUrl, imgErr := lookupAlbumImage(ctx, images.AlbumImageOpts{
+		Artists:      utils.FlattenSimpleArtistNames(album.Artists),
+		Album:        album.Title,
+		ReleaseMbzID: album.MbzID,
+	})
+	if imgErr != nil || imgUrl == "" {
+		l.Err(imgErr).
+			Str("name", album.Title).
+			Msg("FetchMissingAlbumImages: Failed to fetch album image")
+		return false
+	}
+	if hold != nil && hold() {
+		return false
+	}
+	saved, err := store.SetAlbumImageIfMissing(ctx, album.ID, uuid.New(), imgUrl)
+	if err != nil {
+		l.Err(err).
+			Str("title", album.Title).
+			Msg("FetchMissingAlbumImages: Failed to update album with image in database")
+		return false
+	}
+	if saved {
+		l.Info().
+			Str("name", album.Title).
+			Msg("FetchMissingAlbumImages: Successfully fetched missing album image")
+	}
+	return true
 }
 
 func MigrateImageCache(ctx context.Context, store db.ImageStore) error {
