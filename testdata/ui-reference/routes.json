@@ -230,6 +230,16 @@
     "Status": 200
   },
   {
+    "Name": "admin/reconciliation-finished",
+    "Route": "/account/reconciliation",
+    "Status": 200
+  },
+  {
+    "Name": "admin/reconciliation-finished-pt-BR",
+    "Route": "/account/reconciliation",
+    "Status": 200
+  },
+  {
     "Name": "admin/reconciliation-list",
     "Route": "/account/reconciliation",
     "Status": 200
@@ -247,6 +257,16 @@
   {
     "Name": "admin/reconciliation-page-30-pt-BR",
     "Route": "/account/reconciliation?page=30",
+    "Status": 200
+  },
+  {
+    "Name": "admin/reconciliation-partial-result",
+    "Route": "/account/reconciliation",
+    "Status": 200
+  },
+  {
+    "Name": "admin/reconciliation-partial-result-pt-BR",
+    "Route": "/account/reconciliation",
     "Status": 200
   },
   {
@@ -277,6 +297,26 @@
   {
     "Name": "admin/reconciliation-result-pt-BR",
     "Route": "/account/reconciliation",
+    "Status": 200
+  },
+  {
+    "Name": "admin/reconciliation-selected-confirmation",
+    "Route": "/account/reconciliation",
+    "Status": 200
+  },
+  {
+    "Name": "admin/reconciliation-selected-confirmation-pt-BR",
+    "Route": "/account/reconciliation",
+    "Status": 200
+  },
+  {
+    "Name": "admin/reconciliation-selected-page",
+    "Route": "/account/reconciliation?select=page",
+    "Status": 200
+  },
+  {
+    "Name": "admin/reconciliation-selected-page-pt-BR",
+    "Route": "/account/reconciliation?select=page",
     "Status": 200
   },
   {

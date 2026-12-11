@@ -1333,5 +1333,15 @@
   "recon.export_format": "The downloaded export is malformed or uses an unsupported format.",
   "recon.download_failed": "The export could not be downloaded. You can consult again.",
   "recon.export_cancelled": "Consultation cancelled locally. You can consult again.",
-  "recon.via": "via"
+  "recon.via": "via",
+  "recon.completed": "Import completed: %d listens",
+  "recon.finish": "Finish import",
+  "recon.finish_help": "This closes the consultation without deleting listens or remembered exclusions.",
+  "recon.background": "Importing in the background. This page refreshes automatically.",
+  "recon.enrichment_help": "Metadata enrichment continues separately in the background and does not block the import.",
+  "recon.confirm_selected": "Import selected listens?",
+  "recon.selected_scope": "Only the selected listens will be imported. The others remain available in this consultation.",
+  "recon.import_selected": "Import selected",
+  "recon.select_page": "Select all on this page",
+  "recon.read_again": "Read again from ListenBrainz"
 }

@@ -61,9 +61,27 @@
       </dl>
       {{if or (eq $r.Job.Phase "complete") (eq $r.Job.Phase "importing")}}
         <h3>{{tr "recon.progress" "Import results"}}</h3>
+        {{if eq $r.Job.Phase "complete"}}
+          {{template "admin/message" (msg "success" "" (printf (tr "recon.completed" "Import completed: %d listens") $r.Job.Imported))}}
+          <div class="account-actions">
+          <form method="post" action="{{$r.Action}}finish" class="account-form">
+            {{template "admin/reconciliation-fields" .}}
+            <button class="account-secondary">{{tr "recon.finish" "Finish import"}}</button>
+          </form>
+          <form method="post" action="{{$r.Action}}fresh" class="account-form">
+            {{template "admin/reconciliation-fields" .}}
+            <button class="account-secondary">{{tr "recon.read_again" "Read again from ListenBrainz"}}</button>
+          </form>
+          </div>
+          <p>{{tr "recon.finish_help" "This closes the consultation without deleting listens or remembered exclusions."}}</p>
+        {{else}}
+          {{template "admin/message" (msg "warning" "" (tr "recon.background"
+            "Importing in the background. This page refreshes automatically."))}}
+        {{end}}
+        <p>{{tr "recon.enrichment_help" "Metadata enrichment continues separately in the background and does not block the import."}}</p>
         {{if gt $r.Job.Total 0}}
-          <progress max="{{$r.Job.Total}}" value="{{$r.Job.Done}}">{{$r.Job.Done}} / {{$r.Job.Total}}</progress>
-    <p>{{$r.Job.Done}} / {{$r.Job.Total}}</p>{{end}}
+          <progress max="{{$r.Job.Total}}" value="{{$r.Job.Finished}}">{{$r.Job.Finished}} / {{$r.Job.Total}}</progress>
+    <p>{{$r.Job.Finished}} / {{$r.Job.Total}}</p>{{end}}
         <dl class="review-facts">
           <div>
     <dt>{{tr "recon.accepted" "Imported"}}</dt>
@@ -78,30 +96,37 @@
     <dd>{{$r.Processed}}</dd>
     </div>
         </dl>
-        {{template "admin/message" (msg "warning" "" (tr "recon.received_help"
+        {{if gt $r.Pending 0}}{{template "admin/message" (msg "warning" "" (tr "recon.received_help"
       (printf "%s%s"
         "Received listens may still be awaiting processing or review. Update this page to see their final outcome; "
         "received does not mean imported."
-      )))}}
+      )))}}{{end}}
         <a class="account-secondary" href="{{$r.Target}}">{{tr "recon.update" "Update status"}}</a>
-        {{if eq $r.Job.Phase "importing"}}<form method="post" action="{{$r.Action}}import" class="account-form">
-          {{template "admin/reconciliation-fields" .}}
-          <button>{{tr "recon.resume" "Resume import"}}</button>
-        </form>{{end}}
+
       {{end}}
       {{if $r.Confirm}}
-        <h3>{{tr "recon.confirm_title" "Import all?"}}</h3>
+        <h3>{{if $r.SelectedConfirm}}{{tr "recon.confirm_selected" "Import selected listens?"}}
+        {{else}}{{tr "recon.confirm_title" "Import all?"}}{{end}}</h3>
         <p>
-    <strong>{{$r.Eligible}}</strong> {{tr "recon.confirm_count" "listens will be imported into this profile."}}</p>
-        <p class="account-warning">{{tr "recon.all_scope"
+    <strong>{{$r.ImportCount}}</strong> {{tr "recon.confirm_count" "listens will be imported into this profile."}}</p>
+        {{if $r.SelectedConfirm}}
+        <p class="account-warning">{{tr "recon.selected_scope"
+          "Only the selected listens will be imported. The others remain available in this consultation."}}</p>
+        <ul>{{range $r.Selection}}<li>{{.Item.Snapshot.Title}} · {{.Item.Snapshot.Artist}}</li>{{end}}</ul>
+        {{else}}<p class="account-warning">{{tr "recon.all_scope"
       (printf "%s%s"
         "This includes all pages and origins in this export, regardless of the current filters. Remembered exclusions "
         "and ambiguous listens stay out. Nothing is deleted from or sent back to ListenBrainz."
-      )}}</p>
+      )}}</p>{{end}}
         <form method="post" action="{{$r.Action}}import" class="account-form">
           {{template "admin/reconciliation-fields" .}}
           <input type="hidden" name="consent" value="{{$r.Consent}}">
-          <button {{if eq $r.Eligible 0}}disabled{{end}}>{{tr "recon.import_all" "Import all"}} ({{$r.Eligible}})</button>
+          {{if $r.SelectedConfirm}}
+          <input type="hidden" name="import-selected" value="1">
+          {{range $r.Selection}}<input type="hidden" name="pick-{{.Item.Ordinal}}" value="{{.Key}}">{{end}}
+          <button>{{tr "recon.import_selected" "Import selected"}} ({{$r.ImportCount}})</button>
+          {{else}}<button {{if eq $r.ImportCount 0}}disabled{{end}}>
+            {{tr "recon.import_all" "Import all"}} ({{$r.ImportCount}})</button>{{end}}
           <a class="account-secondary" href="{{$r.Target}}">{{tr "recon.back" "Back to list"}}</a>
         </form>
       {{else}}
@@ -109,7 +134,8 @@
           <a class="account-secondary" href="{{$r.Target}}">{{tr "recon.eligible" "To import"}} ({{$r.Eligible}})</a>
           <a class="account-secondary" href="{{$r.Target}}?mode=excluded">{{tr "recon.excluded" "Do not import"}} ({{$r.Excluded}})</a>
           <a class="account-secondary" href="{{$r.Target}}?mode=ambiguous">{{tr "recon.ambiguous" "Ambiguous or invalid"}} ({{$r.Ambiguous}})</a>
-          {{if eq $r.Job.Phase "ready"}}<a class="admin-button" href="{{$r.Target}}?confirm=1">{{tr "recon.import_all" "Import all"}}</a>{{end}}
+          {{if and (ne $r.Job.Phase "importing") (gt $r.Eligible 0)}}
+          <a class="admin-button" href="{{$r.Target}}?confirm=1">{{tr "recon.import_all" "Import all"}}</a>{{end}}
         </nav>
         <p>{{tr "recon.list_help"
       (printf "%s%s"
@@ -143,12 +169,16 @@
           {{if eq $r.Mode "excluded"}}
           <button name="restore-selected" value="1" class="account-secondary">{{tr "recon.restore_selected" "Restore selection"}}</button>
           {{else if eq $r.Mode ""}}
-          <button name="exclude-selected" value="1" class="account-secondary">{{tr "recon.exclude_selected" "Do not import selection"}}</button>{{end}}
+          <div class="account-actions">
+            <button name="import-selected" value="1">{{tr "recon.import_selected" "Import selected"}}</button>
+            <button name="exclude-selected" value="1" class="account-secondary">{{tr "recon.exclude_selected" "Do not import selection"}}</button>
+            <a class="account-secondary" href="{{$r.PageSelection}}">{{tr "recon.select_page" "Select all on this page"}}</a>
+          </div>{{end}}
           <ul class="reconciliation-list">
             {{range $r.Rows}}
               <li>
                 <label class="reconciliation-pick">
-    <input type="checkbox" name="pick-{{.Item.Ordinal}}" value="{{.Key}}">
+    <input type="checkbox" name="pick-{{.Item.Ordinal}}" value="{{.Key}}" {{if $r.SelectPage}}checked{{end}} {{if eq $r.Mode "ambiguous"}}disabled{{end}}>
     <span class="sr-only">{{tr "recon.select" "Select listen"}}: {{.Item.Snapshot.Title}}</span>
     </label>
                 <div>
@@ -194,9 +224,9 @@
         "This requests an official export of the whole account. ListenBrainz may email you when it is ready. The "
         "download and comparison happen here before you choose to import."
       )}}</p>
-        <form method="post" action="{{$r.Action}}start" class="account-form">
+        <form method="post" action="{{$r.Action}}fresh" class="account-form">
           {{template "admin/reconciliation-fields" .}}
-          <button>{{tr "recon.consult" "Consult ListenBrainz"}}</button>
+          <button>{{if $r.Job.ID}}{{tr "recon.read_again" "Read again from ListenBrainz"}}{{else}}{{tr "recon.consult" "Consult ListenBrainz"}}{{end}}</button>
         </form>
       </details>
     {{end}}

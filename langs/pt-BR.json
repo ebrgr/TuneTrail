@@ -1333,5 +1333,15 @@
   "recon.export_format": "A exportação baixada está malformada ou usa um formato não suportado.",
   "recon.download_failed": "Não foi possível baixar a exportação. Você pode consultar de novo.",
   "recon.export_cancelled": "Consulta cancelada localmente. Você pode consultar de novo.",
-  "recon.via": "via"
+  "recon.via": "via",
+  "recon.completed": "Importação concluída: %d escutas",
+  "recon.finish": "Finalizar importação",
+  "recon.finish_help": "Isso encerra a consulta sem apagar escutas nem escolhas de não importar.",
+  "recon.background": "Importação em segundo plano. Esta página atualiza automaticamente.",
+  "recon.enrichment_help": "O enriquecimento de metadados continua separadamente em segundo plano e não bloqueia a importação.",
+  "recon.confirm_selected": "Importar escutas selecionadas?",
+  "recon.selected_scope": "Só as escutas selecionadas serão importadas. As demais continuam disponíveis nesta consulta.",
+  "recon.import_selected": "Importar selecionadas",
+  "recon.select_page": "Selecionar todas desta página",
+  "recon.read_again": "Ler novamente do ListenBrainz"
 }

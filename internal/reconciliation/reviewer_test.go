@@ -80,6 +80,9 @@ func TestReviewTimestamp087(t *testing.T) {
 	loaded, err = m.Load(ctx, 1)
 	require.NoError(t, err)
 	require.NoError(t, m.Update(ctx, 1, "synthetic", j.ID, Confirmation(loaded)))
+	require.Zero(t, observed.admissions, "POST only queues durable intent")
+	_, err = m.Advance(ctx, 1)
+	require.NoError(t, err)
 	require.Equal(t, 1, observed.admissions)
 }
 

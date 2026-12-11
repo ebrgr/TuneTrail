@@ -102,3 +102,62 @@ func TestReconciliationWorkerRace087(t *testing.T) {
 	requireReceiptState(t, s, history[0].ReceiptID, "pending_duplicate")
 	require.Equal(t, 1, scalar(t, s, "SELECT count(*) FROM listens WHERE listened_at BETWEEN 8100 AND 8101"))
 }
+
+// TestReconciliationCreditsAndLegacy087 reproduces the user's 9 separator variants and 17 receiptless listens synthetically.
+func TestReconciliationCreditsAndLegacy087(t *testing.T) {
+	s := convertedOccurrenceFixture(t)
+	ctx := t.Context()
+	var candidates []ingest.Item
+	for n := range 26 {
+		snapshot := ingest.Snapshot{Artist: "Fictional North / Fictional South", ArtistNames: []string{"Fictional North", "Fictional South"}, Title: fmt.Sprintf("Fictional legacy song %02d", n), Release: "Fictional first album"}
+		stamp := int64(10000 + n*10)
+		id := admitOccurrenceFixture(t, s, snapshot, stamp, "")
+		resolveOccurrenceFixture(t, s, nil)
+		if n >= 9 {
+			// Keep the listen but remove its receipt, like history predating receipt ingestion.
+			execSQL(t, s, `DELETE FROM ingest_events WHERE receipt_id=?`, id)
+			// A second release makes catalog-only identification uncertain; the second is still decisive.
+			alternative := snapshot
+			alternative.Release = "Fictional second album"
+			admitOccurrenceFixture(t, s, alternative, stamp+3, "")
+			resolveOccurrenceFixture(t, s, nil)
+		}
+		source := snapshot
+		source.Release = ""
+		source.Artist = "fictional south; FICTIONAL NORTH"
+		source.ArtistNames = nil
+		candidates = append(candidates, ingest.Item{ListenedAt: time.Unix(stamp, 0), Snapshot: source})
+	}
+	before := scalar(t, s, `SELECT count(*) FROM ingest_events`)
+	decisions, err := s.PreviewReconciliation(ctx, 1, candidates)
+	require.NoError(t, err)
+	require.Len(t, decisions, 26)
+	for n, d := range decisions {
+		require.Equal(t, "existing", d, "candidate %d", n)
+	}
+	// Equal timestamps alone, shared primary artists and a different song are never sufficient.
+	for _, mutate := range []func(*ingest.Snapshot){
+		func(s *ingest.Snapshot) { s.Title = "Different fictional song" },
+		func(s *ingest.Snapshot) { s.Artist = "Different fictional artist" },
+		func(s *ingest.Snapshot) { s.Artist = "Fictional North" },
+		func(s *ingest.Snapshot) { s.Artist = "Fictional North; Different guest" },
+	} {
+		item := candidates[0]
+		mutate(&item.Snapshot)
+		got, err := s.PreviewReconciliation(ctx, 1, []ingest.Item{item})
+		require.NoError(t, err)
+		require.NotEqual(t, "existing", got[0])
+	}
+	require.Equal(t, before, scalar(t, s, `SELECT count(*) FROM ingest_events`), "preview never admits or rewrites receipts")
+	// The same normalization is rechecked at admission, so a stale confirmation cannot duplicate them.
+	for n := range candidates {
+		candidates[n].Ordinal = n
+	}
+	got, err := s.AdmitOccurrence(ctx, ingest.Batch{ProfileID: 1, Source: "file", Operation: "import", FileFormat: "listenbrainz", FileDigest: ingest.Digest([]byte("legacy normalization")), Reconcile: true, ReceivedAt: time.Now(), Items: candidates})
+	require.NoError(t, err)
+	for _, r := range got {
+		require.Equal(t, "existing", r.Decision)
+		require.Empty(t, r.ReceiptID)
+	}
+	require.Equal(t, before, scalar(t, s, `SELECT count(*) FROM ingest_events`))
+}

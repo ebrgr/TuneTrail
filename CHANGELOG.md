@@ -4,6 +4,7 @@
 
 ### Added
 
+- Import selected ListenBrainz listens with resumable background processing, automatic progress without JavaScript, completion/finalization controls and fresh history reads; recognize existing legacy listens across artist credit separators (ISSUE-087).
 - Preserve declared ListenBrainz service and sender evidence in ingestion receipts, with credential-free bounded origin URLs and compatible retries (ISSUE-087).
 - Reconcile ListenBrainz history from account settings with a preview, remembered exclusions and idempotent import using the profile relay token (ISSUE-087).
 

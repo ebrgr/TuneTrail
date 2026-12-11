@@ -164,6 +164,11 @@ func (c Client) begin(ctx context.Context, token string, now time.Time, avoid in
 			}
 		}
 	}
+	return c.Create(ctx, token)
+}
+
+// Create never reuses a cached or recent export, including on explicit retries after an unknown response.
+func (c Client) Create(ctx context.Context, token string) (Export, error) {
 	var e Export
 	err := c.json(ctx, "POST", "/export/", token, &e)
 	if err == nil && e.ID <= 0 {

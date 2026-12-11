@@ -751,6 +751,7 @@
           <a class="account-secondary" href="/account/reconciliation">Para importar (1458)</a>
           <a class="account-secondary" href="/account/reconciliation?mode=excluded">Não importar (0)</a>
           <a class="account-secondary" href="/account/reconciliation?mode=ambiguous">Ambíguas ou inválidas (1)</a>
+          
           <a class="admin-button" href="/account/reconciliation?confirm=1">Importar todos</a>
         </nav>
         <p>As escutas já gravadas estão fora da lista. As escolhas de não importar ficam lembradas até restaurar; elas nunca apagam escutas no ListenBrainz.</p>
@@ -785,7 +786,7 @@
             
               <li>
                 <label class="reconciliation-pick">
-    <input type="checkbox" name="pick-187" value="fixture-listen-0187">
+    <input type="checkbox" name="pick-187" value="fixture-listen-0187"  disabled>
     <span class="sr-only">Selecionar escuta: Fictional listen 0187</span>
     </label>
                 <div>
@@ -811,14 +812,14 @@
       <details >
         <summary>Consultar histórico completo</summary>
         <p>Solicita uma exportação oficial de toda a conta. O ListenBrainz pode enviar um email quando estiver pronta. O download e a comparação acontecem aqui antes de você escolher importar.</p>
-        <form method="post" action="/admin/profile/4/reconciliation/start" class="account-form">
+        <form method="post" action="/admin/profile/4/reconciliation/fresh" class="account-form">
           
   <input type="hidden" name="csrf_token" value="REFERENCE_TOKEN">
   <input type="hidden" name="submission_token" value="REFERENCE_TOKEN">
   <input type="hidden" name="profile_slug" value="user-1">
   <input type="hidden" name="job" value="fictional-reconciliation">
 
-          <button>Consultar ListenBrainz</button>
+          <button>Ler novamente do ListenBrainz</button>
         </form>
       </details>
     

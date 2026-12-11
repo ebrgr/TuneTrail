@@ -272,6 +272,8 @@ func Run(
 	defer stopIngest()
 	enrichmentDone := startEnrichment(ingestCtx, store, mbzC)
 	ingestDone := startIngestRecovery(ingestCtx, store, mbzC)
+	// Confirmed reconciliation work resumes independently of requests and metadata enrichment.
+	reconciliationDone := startReconciliation(ingestCtx, store)
 	serveErr := make(chan error, 1)
 	go func() {
 		ready.Store(true)
@@ -334,7 +336,7 @@ func Run(
 	for _, worker := range []struct {
 		name string
 		done <-chan struct{}
-	}{{"relay delivery", relayDone}, {"receipt recovery", ingestDone}, {"enrichment", enrichmentDone}} {
+	}{{"relay delivery", relayDone}, {"receipt recovery", ingestDone}, {"enrichment", enrichmentDone}, {"reconciliation", reconciliationDone}} {
 		select {
 		case <-worker.done:
 		case <-workerCtx.Done():

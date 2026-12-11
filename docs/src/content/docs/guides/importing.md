@@ -245,7 +245,7 @@ Saving the token turns on the relay, just as a normal relay save does.
 Reconciliation accepts only the official `https://api.listenbrainz.org/1`
 destination and reuses its saved token; it never asks for another credential.
 
-**Consult ListenBrainz** explicitly requests an official full-history export.
+**Consult ListenBrainz** explicitly requests a new official full-history export.
 ListenBrainz prepares it asynchronously and may send an email. Use **Update
 status** after at least 30 seconds; the same export is reused. If preparation
 stalls, **Cancel this consultation**
@@ -277,10 +277,36 @@ remembered exclusions and ambiguous rows stay out. The review timer is renewed
 whenever you view a list page, filter, confirmation or selection. A preview
 expires after 30 minutes without review. If local history changes, review the
 updated count before confirming.
-Admission is checkpointed by batch. If interrupted, use **Resume import**;
-already admitted items are reused. The results distinguish durable receipts
-from listens accepted by the ingestion worker or waiting for review. Update the
-page to see final outcomes. Historical imports are not forwarded to the relay.
+**Import selected** and **Do not import selection** share the controls above the
+list. Check the listens you want, or use **Select all on this page** to reload
+this page with its checkboxes checked. That selection applies only to the current
+page; pagination and filters start with unchecked boxes. Import selected opens
+a confirmation with the exact count and rows. The remaining listens stay
+available in the same consultation, and **Import all** remains available after
+a partial import finishes.
+
+Confirming returns immediately after recording the local job. Admission runs in
+bounded background batches, independently of the browser connection; progress
+refreshes automatically through ordinary HTTP documents every two seconds,
+without JavaScript. A manual update link remains available. Confirmed jobs
+resume automatically after a server restart, including between receipt
+admission and its checkpoint. Metadata enrichment runs separately in the
+background and does not block the import.
+
+After local receipt processing, **Import completed: N listens** reports the
+number actually imported in that operation. A received/review warning appears
+only while there are pending receipts. Imported or already recorded listens are
+omitted from every reconciliation list and pending count, including on a fresh
+consultation. Exact-second matches compare normalized titles and complete
+artist credit sets, ignoring credit order and `;`/`/` presentation differences;
+a different song or a partial artist match does not count as already recorded.
+
+**Finish import** closes the result and returns this tab to its initial state.
+It deletes neither listening history nor remembered exclusions. **Read again
+from ListenBrainz** requests a new server export even when the previous one is
+recent; it does not reuse the completed export. The new preview still omits
+history already recorded locally and applies remembered exclusions. Historical
+imports are not forwarded to the relay.
 
 Reconciliation jobs and exclusions live in the private `reconciliation/`
 directory under the configuration directory. Account names are not used as

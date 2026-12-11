@@ -17,6 +17,7 @@ import (
 // Card is the section that owns Error/Notice; Field names the input an error refers to.
 type accountState struct {
 	ReconciliationReturn bool
+	ReconciliationDraft  *reconciliationPage
 	Card, Field          string
 	Error, Notice        string
 	// IdentityDraft shows the typed identity instead of the saved one after a refused save (ISSUE-269).

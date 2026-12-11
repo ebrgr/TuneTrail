@@ -35,7 +35,10 @@ type Entry struct {
 	Key, Status, Receipt string
 }
 type Job struct {
-	Remembered                                 int `json:"-"`
+	Remembered                                 int      `json:"-"`
+	Chosen                                     []string `json:",omitempty"`
+	Imported, Finished                         int
+	ForceNew                                   bool `json:",omitempty"`
 	Total, Done                                int
 	Version                                    int
 	Profile                                    int32
@@ -116,17 +119,27 @@ func (m Manager) refresh(ctx context.Context, p int32, j *Job) error {
 	if len(j.Entries) == 0 {
 		return nil
 	}
-	items := make([]ingest.Item, len(j.Entries))
+	var items []ingest.Item
+	if j.Phase != "importing" {
+		items = make([]ingest.Item, len(j.Entries))
+	}
 	var ids []string
 	for n, e := range j.Entries {
-		items[n] = e.Item
+		if items != nil {
+			items[n] = e.Item
+		}
 		if e.Receipt != "" {
 			ids = append(ids, e.Receipt)
 		}
 	}
-	decisions, err := m.Store.PreviewReconciliation(ctx, p, items)
-	if err != nil {
-		return err
+	// An active job revalidates under admission's writer lock; progress reads only durable outcomes.
+	var decisions []string
+	if j.Phase != "importing" {
+		var err error
+		decisions, err = m.Store.PreviewReconciliation(ctx, p, items)
+		if err != nil {
+			return err
+		}
 	}
 	states, err := m.Store.ReconciliationReceipts(ctx, p, ids)
 	if err != nil {
@@ -136,16 +149,18 @@ func (m Manager) refresh(ctx context.Context, p int32, j *Job) error {
 		e := &j.Entries[n]
 		if e.Receipt != "" {
 			e.Status = states[e.Receipt]
+			if len(decisions) > 0 && decisions[n] == "existing" && e.Status != "accepted" && e.Status != "duplicate" {
+				e.Status = "existing"
+			}
 			if e.Status == "" {
 				e.Status = "ambiguous"
 			}
-			continue
+		} else if len(decisions) > 0 {
+			e.Status = decisions[n]
 		}
-		if j.Phase == "complete" && e.Status != "new" && e.Status != "excluded" {
-			continue
-		}
-		e.Status = decisions[n]
 	}
+	updateOutcome(j)
+
 	return nil
 }
 
@@ -163,7 +178,9 @@ func (m Manager) Load(ctx context.Context, p int32) (Job, error) {
 		}
 		// Renew only the stored timestamp; derived statuses and consent stay untouched.
 		stored := job
-		job.Entries = append([]Entry(nil), job.Entries...)
+		if job.Phase == "ready" || job.Phase == "complete" {
+			job.Entries = append([]Entry(nil), job.Entries...)
+		}
 		if err = m.refresh(ctx, p, &job); err != nil {
 			return err
 		}
@@ -172,7 +189,7 @@ func (m Manager) Load(ctx context.Context, p int32) (Job, error) {
 			applyChoices(&job, c)
 			job.Remembered = len(c.Keys)
 		}
-		if err == nil && job.Phase == "ready" {
+		if err == nil && (job.Phase == "ready" || job.Phase == "complete") {
 			stored.Updated = m.clock()
 			job.Updated = stored.Updated
 			err = saveJob(dir, stored)
@@ -187,6 +204,16 @@ func saveJob(dir string, j Job) error { return WriteJSON(filepath.Join(dir, "job
 
 // Start validates ownership and queues/reuses the official export only after an explicit action.
 func (m Manager) Start(ctx context.Context, p int32, token string) error {
+	return m.start(ctx, p, token, false)
+}
+
+// StartFresh always asks the server for new export data after the explicit user action.
+func (m Manager) StartFresh(ctx context.Context, p int32, token string) error {
+	return m.start(ctx, p, token, true)
+}
+
+// start replaces only an idle local consultation; remembered exclusions live in separate files.
+func (m Manager) start(ctx context.Context, p int32, token string, fresh bool) error {
 	return m.withProfile(ctx, p, func(dir string) error {
 		account, err := m.Client.Account(ctx, token)
 		if err != nil {
@@ -199,7 +226,7 @@ func (m Manager) Start(ctx context.Context, p int32, token string) error {
 		if old.Account == account && (old.Phase == "importing" || old.Phase == "waiting" || old.Phase == "requesting") {
 			return ErrChanged
 		}
-		j := Job{Version: 1, Profile: p, ID: uuid.NewString(), Account: account, Phase: "requesting", Updated: m.clock()}
+		j := Job{Version: 1, Profile: p, ID: uuid.NewString(), Account: account, Phase: "requesting", Updated: m.clock(), ForceNew: fresh}
 		// A cancelled or failed export must not be selected again from the remote list.
 		if old.Account == account && old.Phase == "failed" {
 			j.AvoidExportID = old.ExportID
@@ -218,7 +245,9 @@ func (m Manager) Start(ctx context.Context, p int32, token string) error {
 func (m Manager) exportStep(ctx context.Context, dir, token string, j *Job) error {
 	var e Export
 	var err error
-	if j.ExportID == 0 {
+	if j.ExportID == 0 && j.ForceNew {
+		e, err = m.Client.Create(ctx, token)
+	} else if j.ExportID == 0 {
 		e, err = m.Client.begin(ctx, token, m.clock(), j.AvoidExportID)
 	} else {
 		e, err = m.Client.Status(ctx, token, j.ExportID)
@@ -298,27 +327,59 @@ func (m Manager) Cancel(ctx context.Context, p int32, id string) error {
 		if err != nil {
 			return err
 		}
-		if j.ID != id || (j.Phase != "waiting" && j.Phase != "requesting") {
+		if j.ID != id || j.Profile != p || (j.Phase != "waiting" && j.Phase != "requesting") {
 			return ErrChanged
 		}
 		return failExport(dir, &j, "export_cancelled")
 	})
 }
 
-// Confirmation binds all eligible rows, never just the current visual filter.
+// Confirmation binds every eligible row, independent of visual filters.
 func Confirmation(j Job) string {
-	keys := []string{j.ID, j.Account}
+	keys := []string{}
 	for _, e := range j.Entries {
-		if e.Status == "new" {
+		if e.Status == "new" && e.Receipt == "" {
 			keys = append(keys, e.Key)
 		}
 	}
-	data, _ := json.Marshal(keys)
+	return confirmation(j, "all", keys)
+}
+
+// SelectedConfirmation validates a bounded page selection and binds its exact manifest order.
+func SelectedConfirmation(j Job, selected []string) (string, []string, error) {
+	if (j.Phase != "ready" && j.Phase != "complete") || len(selected) == 0 || len(selected) > 50 {
+		return "", nil, ErrChanged
+	}
+	wanted := map[string]bool{}
+	for _, key := range selected {
+		if wanted[key] {
+			return "", nil, ErrChanged
+		}
+		wanted[key] = true
+	}
+	var canonical []string
+	for _, e := range j.Entries {
+		if wanted[e.Key] && e.Status == "new" && e.Receipt == "" {
+			canonical = append(canonical, e.Key)
+		}
+	}
+	if len(canonical) != len(selected) {
+		return "", nil, ErrChanged
+	}
+	return confirmation(j, "selected", canonical), canonical, nil
+}
+
+// confirmation includes the immutable snapshot digest and distinguishes all/selected consent.
+func confirmation(j Job, mode string, keys []string) string {
+	data, _ := json.Marshal([]any{j.ID, j.Account, j.Digest, mode, keys})
 	return ingest.Digest(data)
 }
 
-// Update resumes export work or an already confirmed import after an explicit POST.
+// Update performs only explicitly requested export work; import consent is queued without a remote call.
 func (m Manager) Update(ctx context.Context, p int32, token, id, consent string) error {
+	if consent != "" {
+		return m.Queue(ctx, p, id, consent, nil)
+	}
 	return m.withProfile(ctx, p, func(dir string) error {
 		j, err := readJob(dir)
 		if err != nil {
@@ -327,6 +388,15 @@ func (m Manager) Update(ctx context.Context, p int32, token, id, consent string)
 		if j.ID != id || j.Profile != p {
 			return ErrChanged
 		}
+		if j.Phase == "importing" || j.Phase == "complete" {
+			return nil
+		}
+		if j.Phase != "waiting" && j.Phase != "requesting" {
+			return ErrChanged
+		}
+		if m.clock().Before(j.Next) {
+			return nil
+		}
 		account, err := m.Client.Account(ctx, token)
 		if err != nil {
 			return err
@@ -334,86 +404,84 @@ func (m Manager) Update(ctx context.Context, p int32, token, id, consent string)
 		if account != j.Account {
 			return ErrChanged
 		}
-		// A lost final response can be retried without reopening or duplicating the completed operation.
-		if j.Phase == "complete" {
-			if consent == "" || consent == j.Consent {
-				return nil
-			}
+		return m.exportStep(ctx, dir, token, &j)
+	})
+}
+
+// Queue persists exact user consent and returns before any receipt admission or external request.
+func (m Manager) Queue(ctx context.Context, p int32, id, consent string, selected []string) error {
+	return m.withProfile(ctx, p, func(dir string) error {
+		j, err := readJob(dir)
+		if err != nil {
+			return err
+		}
+		if j.ID != id || j.Profile != p || consent == "" {
 			return ErrChanged
 		}
-		if j.Phase == "waiting" || j.Phase == "requesting" {
-			if m.clock().Before(j.Next) {
-				return nil
-			}
-			return m.exportStep(ctx, dir, token, &j)
+		if (j.Phase == "importing" || j.Phase == "complete") && consent == j.Consent {
+			return nil
 		}
-		if j.Phase != "ready" && j.Phase != "importing" {
+		if j.Phase != "ready" && j.Phase != "complete" {
+			return ErrChanged
+		}
+		if m.clock().Sub(j.Updated) > 30*time.Minute {
 			return ErrChanged
 		}
 		if err := m.refresh(ctx, p, &j); err != nil {
 			return err
 		}
-		c, err := choices(dir, j.Account)
+		choices, err := choices(dir, j.Account)
 		if err != nil {
 			return err
 		}
-		applyChoices(&j, c)
-		if j.Phase == "ready" {
-			if m.clock().Sub(j.Updated) > 30*time.Minute || consent == "" || consent != Confirmation(j) {
-				return ErrChanged
-			}
-			j.Consent = consent
-			j.Total = 0
-			j.Done = 0
-			for _, e := range j.Entries {
-				if e.Status == "new" {
-					j.Total++
-				}
-			}
-			j.Phase = "importing"
-			if err := saveJob(dir, j); err != nil {
-				return err
-			}
-		} else if consent != "" && consent != j.Consent {
-			return ErrChanged
-		}
-		for start := 0; start < len(j.Entries); start += 200 {
-			if err := ctx.Err(); err != nil {
-				return err
-			}
-			var items []ingest.Item
-			var positions []int
-			for n := start; n < min(start+200, len(j.Entries)); n++ {
-				if j.Entries[n].Status == "new" {
-					items = append(items, j.Entries[n].Item)
-					positions = append(positions, n)
-				}
-			}
-			if len(items) == 0 {
-				continue
-			}
-			results, err := m.Store.AdmitOccurrence(ctx, ingest.Batch{ProfileID: p, Source: ingest.ShadowSourceFile, Operation: "import", FileFormat: "listenbrainz", FileDigest: j.Digest, ReceivedAt: m.clock(), Reconcile: true, Items: items})
+		applyChoices(&j, choices)
+		expected := Confirmation(j)
+		var chosen []string
+		if selected != nil {
+			expected, chosen, err = SelectedConfirmation(j, selected)
 			if err != nil {
 				return err
 			}
-			if len(results) != len(items) {
-				return errors.New("incomplete reconciliation admission")
-			}
-			j.Done += len(results)
-			for n, r := range results {
-				e := &j.Entries[positions[n]]
-				e.Receipt = r.ReceiptID
-				e.Status = "received"
-				if r.ReceiptID == "" {
-					e.Status = r.Decision
+		} else {
+			for _, e := range j.Entries {
+				if e.Status == "new" && e.Receipt == "" {
+					chosen = append(chosen, e.Key)
 				}
 			}
-			if err := saveJob(dir, j); err != nil {
-				return err
-			}
 		}
-		j.Phase = "complete"
+		if expected != consent || len(chosen) == 0 {
+			return ErrChanged
+		}
+		j.Chosen = chosen
+		j.Consent = consent
+		j.Total = len(chosen)
+		j.Done = 0
+		j.Imported = 0
+		j.Finished = 0
+		j.Error = ""
+		j.Phase = "importing"
+		// The marker comes first: a crash can leave idle work, but never lose confirmed durable work.
+		if err := WriteJSON(filepath.Join(dir, "work.json"), workMarker{ID: j.ID}); err != nil {
+			return err
+		}
 		return saveJob(dir, j)
+	})
+}
+
+// Finish clears only the consultation/result. History and per-account remembered choices are untouched.
+func (m Manager) Finish(ctx context.Context, p int32, id string) error {
+	return m.withProfile(ctx, p, func(dir string) error {
+		j, err := readJob(dir)
+		if err != nil {
+			return err
+		}
+		if j.ID != id || j.Profile != p || j.Phase != "complete" {
+			return ErrChanged
+		}
+		if err := os.Remove(filepath.Join(dir, "job.json")); err != nil {
+			return err
+		}
+		return removeWork(dir)
 	})
 }
 
@@ -424,7 +492,7 @@ func (m Manager) Exclude(ctx context.Context, p int32, id string, keys []string,
 		if err != nil {
 			return err
 		}
-		if j.ID != id || (j.Phase != "ready" && j.Phase != "complete") {
+		if j.ID != id || j.Profile != p || (j.Phase != "ready" && j.Phase != "complete") {
 			return ErrChanged
 		}
 		c, err := choices(dir, j.Account)
@@ -478,7 +546,7 @@ func (m Manager) ClearExclusions(ctx context.Context, p int32, id string) error 
 		if err != nil {
 			return err
 		}
-		if j.ID != id || (j.Phase != "ready" && j.Phase != "complete") {
+		if j.ID != id || j.Profile != p || (j.Phase != "ready" && j.Phase != "complete") {
 			return ErrChanged
 		}
 		if err := WriteJSON(accountFile(dir, j.Account), Choices{Version: 1, Keys: map[string]bool{}}); err != nil {

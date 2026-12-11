@@ -741,14 +741,14 @@
       <details open>
         <summary>Consultar histórico completo</summary>
         <p>Solicita uma exportação oficial de toda a conta. O ListenBrainz pode enviar um email quando estiver pronta. O download e a comparação acontecem aqui antes de você escolher importar.</p>
-        <form method="post" action="/admin/profile/4/reconciliation/start" class="account-form">
+        <form method="post" action="/admin/profile/4/reconciliation/fresh" class="account-form">
           
   <input type="hidden" name="csrf_token" value="REFERENCE_TOKEN">
   <input type="hidden" name="submission_token" value="REFERENCE_TOKEN">
   <input type="hidden" name="profile_slug" value="user-1">
   <input type="hidden" name="job" value="fictional-reconciliation">
 
-          <button>Consultar ListenBrainz</button>
+          <button>Ler novamente do ListenBrainz</button>
         </form>
       </details>
     

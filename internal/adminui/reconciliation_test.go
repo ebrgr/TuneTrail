@@ -176,20 +176,84 @@ func TestReconciliationAccountJourney087(t *testing.T) {
 	require.Len(t, picks, 2)
 	excluded := post("selection", "/account/reconciliation?page=2", url.Values{"job": {field(page, "job")}, "exclude": {picks[1]}}, rootCookie)
 	require.Equal(t, 303, excluded.Code, excluded.Body.String())
-	confirmation := request("GET", "/account/reconciliation?origin=NoSuchClient&confirm=1", nil, rootCookie)
-	require.Equal(t, 200, confirmation.Code)
-	require.Contains(t, confirmation.Body.String(), "Importar todos (60)")
-	imported := post("import", "/account/reconciliation?confirm=1", url.Values{"job": {field(confirmation, "job")}, "consent": {field(confirmation, "consent")}}, rootCookie)
-	require.Equal(t, 303, imported.Code, imported.Body.String())
-	for range 60 {
-		_, err := s.ResolveNextIngest(ctx, nil)
-		require.NoError(t, err)
-	}
-	result := request("GET", "/account/reconciliation", nil, rootCookie)
-	require.Equal(t, 200, result.Code)
-	require.Contains(t, result.Body.String(), "Resultado da importação")
-	// Cancellation is offered and authorized for both stalled preparation phases.
+
 	manager := reconciliation.Manager{Root: privateRoot, Store: s, Now: func() time.Time { return now }}
+	// Select-all is a GET-rendered checkbox state, scoped to this page and reset on pagination.
+	checked := request("GET", "/account/reconciliation?page=2&select=page", nil, rootCookie)
+	require.Equal(t, 200, checked.Code)
+	require.Equal(t, 10, len(regexp.MustCompile(`name="pick-[^"]+"[^>]+checked`).FindAllString(checked.Body.String(), -1)))
+	pickRows := regexp.MustCompile(`name="pick-\d+" value="([^"]+)"`).FindAllStringSubmatch(checked.Body.String(), -1)
+	require.Len(t, pickRows, 10)
+	chosen := url.Values{"job": {field(checked, "job")}, "import-selected": {"1"}, "pick-0": {pickRows[0][1]}, "pick-1": {pickRows[1][1]}}
+	confirmation := post("selection", "/account/reconciliation?page=2", chosen, rootCookie)
+	require.Equal(t, 200, confirmation.Code, confirmation.Body.String())
+	require.Contains(t, confirmation.Body.String(), "Importar selecionadas (2)")
+	chosen.Set("csrf_token", field(confirmation, "csrf_token"))
+	chosen.Set("submission_token", field(confirmation, "submission_token"))
+	chosen.Set("profile_slug", rootP.Slug)
+	chosen.Set("consent", field(confirmation, "consent"))
+	beforeCalls = remoteCalls
+	imported := request("POST", fmt.Sprintf("/admin/profile/%d/reconciliation/import", rootP.ID), chosen, rootCookie)
+	require.Equal(t, 303, imported.Code, imported.Body.String())
+	require.Equal(t, beforeCalls, remoteCalls, "confirming import uses no remote API")
+	running := request("GET", "/account/reconciliation", nil, rootCookie)
+	require.Equal(t, "2; url=/account/reconciliation", running.Header().Get("Refresh"))
+	require.Contains(t, running.Body.String(), "Importação em segundo plano")
+	_, err = manager.Advance(ctx, rootP.ID)
+	require.NoError(t, err)
+	for range 2 {
+		found, e := s.ResolveNextIngest(ctx, nil)
+		require.NoError(t, e)
+		require.True(t, found)
+	}
+	_, err = manager.Advance(ctx, rootP.ID)
+	require.NoError(t, err)
+	partial := request("GET", "/account/reconciliation", nil, rootCookie)
+	require.Empty(t, partial.Header().Get("Refresh"))
+	require.Contains(t, partial.Body.String(), "Importação concluída: 2 escutas")
+	require.Contains(t, partial.Body.String(), "Para importar (58)")
+	require.NotContains(t, partial.Body.String(), "Escutas recebidas ainda podem")
+	// Imported rows cannot be candidates or ambiguous/pending rows in the same consultation.
+	for _, route := range []string{"/account/reconciliation", "/account/reconciliation?mode=ambiguous", "/account/reconciliation?mode=excluded"} {
+		page := request("GET", route, nil, rootCookie)
+		require.NotContains(t, page.Body.String(), "Fictional song 9")
+		require.NotContains(t, page.Body.String(), "Fictional song 8")
+	}
+	confirmation = request("GET", "/account/reconciliation?origin=NoSuchClient&confirm=1", nil, rootCookie)
+	require.Equal(t, 200, confirmation.Code)
+	require.Contains(t, confirmation.Body.String(), "Importar todos (58)")
+	imported = post("import", "/account/reconciliation?confirm=1", url.Values{"job": {field(confirmation, "job")}, "consent": {field(confirmation, "consent")}}, rootCookie)
+	require.Equal(t, 303, imported.Code, imported.Body.String())
+	_, err = manager.Advance(ctx, rootP.ID)
+	require.NoError(t, err)
+	for range 58 {
+		found, e := s.ResolveNextIngest(ctx, nil)
+		require.NoError(t, e)
+		require.True(t, found)
+	}
+	_, err = manager.Advance(ctx, rootP.ID)
+	require.NoError(t, err)
+	result := request("GET", "/account/reconciliation", nil, rootCookie)
+	require.Contains(t, result.Body.String(), "Importação concluída: 58 escutas")
+	require.Contains(t, result.Body.String(), "Finalizar importação")
+	require.Contains(t, result.Body.String(), "Ler novamente do ListenBrainz")
+	require.NotContains(t, result.Body.String(), "Escutas recebidas ainda podem")
+	require.Empty(t, result.Header().Get("Refresh"))
+	finished := post("finish", "/account/reconciliation", url.Values{"job": {field(result, "job")}}, rootCookie)
+	require.Equal(t, 303, finished.Code, finished.Body.String())
+	initial := request("GET", "/account/reconciliation", nil, rootCookie)
+	require.NotContains(t, initial.Body.String(), "Importação concluída:")
+	require.Contains(t, initial.Body.String(), "Consultar ListenBrainz")
+	fresh := post("fresh", "/account/reconciliation", url.Values{}, rootCookie)
+	require.Equal(t, 303, fresh.Code, fresh.Body.String())
+	reread := request("GET", "/account/reconciliation", nil, rootCookie)
+	require.Contains(t, reread.Body.String(), "Para importar (0)")
+	require.Contains(t, reread.Body.String(), "Não importar (1)")
+	require.NotContains(t, reread.Body.String(), "Fictional song 9")
+	require.NotContains(t, reread.Body.String(), "Fictional song 8")
+
+	// Cancellation is offered and authorized for both stalled preparation phases.
+
 	job, err := manager.Load(ctx, rootP.ID)
 	require.NoError(t, err)
 	for _, phase := range []string{"waiting", "requesting"} {
@@ -203,7 +267,7 @@ func TestReconciliationAccountJourney087(t *testing.T) {
 		require.Equal(t, beforeCalls, remoteCalls)
 		failed := request("GET", "/account/reconciliation", nil, rootCookie)
 		require.Contains(t, failed.Body.String(), "Consulta cancelada localmente")
-		require.Contains(t, failed.Body.String(), `reconciliation/start`)
+		require.Contains(t, failed.Body.String(), `reconciliation/fresh`)
 	}
 	// The operated context shares the tab but resolves its target independently of the session owner.
 	operated := request("GET", fmt.Sprintf("/admin/profile/%d/reconciliation", ownerP.ID), nil, rootCookie)

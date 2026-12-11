@@ -471,11 +471,34 @@ INSERT INTO descriptive_metadata(profile_id,artist_id,source_id,kind,value,obser
 		suffix  string
 		handler http.Handler
 	}{{"", localizedAdmin}, {"-pt-BR", portuguese}} {
-		for name, route := range map[string]string{"list": "/account/reconciliation", "page-30": "/account/reconciliation?page=30", "confirmation": "/account/reconciliation?confirm=1", "filtered": "/account/reconciliation?origin=Navidrome"} {
+		for name, route := range map[string]string{"list": "/account/reconciliation", "page-30": "/account/reconciliation?page=30", "confirmation": "/account/reconciliation?confirm=1", "filtered": "/account/reconciliation?origin=Navidrome", "selected-page": "/account/reconciliation?select=page"} {
 			save("admin/reconciliation-"+name+locale.suffix, route, locale.handler, session)
 		}
 	}
 
+	// Render selected confirmation through its real no-script POST action with synthetic form tokens.
+	selectedReference := func(handler http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			preview := httptest.NewRecorder()
+			handler.ServeHTTP(preview, r)
+			field := func(name string) string {
+				m := regexp.MustCompile(`name="` + name + `" value="([^"]*)"`).FindStringSubmatch(preview.Body.String())
+				if len(m) != 2 {
+					t.Fatalf("missing %s", name)
+				}
+				return m[1]
+			}
+			form := url.Values{"csrf_token": {field("csrf_token")}, "submission_token": {field("submission_token")}, "profile_slug": {rootProfile.Slug}, "job": {job.ID}, "import-selected": {"1"}, "pick-187": {job.Entries[187].Key}, "pick-188": {job.Entries[188].Key}}
+			post := httptest.NewRequest("POST", fmt.Sprintf("/admin/profile/%d/reconciliation/selection", rootProfile.ID), strings.NewReader(form.Encode()))
+			post.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			for _, cookie := range r.Cookies() {
+				post.AddCookie(cookie)
+			}
+			handler.ServeHTTP(w, post)
+		})
+	}
+	save("admin/reconciliation-selected-confirmation", "/account/reconciliation", selectedReference(localizedAdmin), session)
+	save("admin/reconciliation-selected-confirmation-pt-BR", "/account/reconciliation", selectedReference(portuguese), session)
 	// Cover exclusion, waiting, failure and durable ingestion outcomes without contacting an API.
 	uncertain := job
 	uncertain.Entries = append([]reconciliation.Entry(nil), job.Entries...)
@@ -516,46 +539,84 @@ INSERT INTO descriptive_metadata(profile_id,artist_id,source_id,kind,value,obser
 		save("admin/reconciliation-"+phase, "/account/reconciliation", localizedAdmin, session)
 		save("admin/reconciliation-"+phase+"-pt-BR", "/account/reconciliation", portuguese, session)
 	}
-	job.Phase = "importing"
-	job.Total = 1456
-	for start := 190; start < len(job.Entries); start += 200 {
-		end := min(start+200, len(job.Entries))
-		items := make([]ingest.Item, end-start)
-		for n := range items {
-			items[n] = job.Entries[start+n].Item
-		}
-		admitted, err := s.AdmitOccurrence(t.Context(), ingest.Batch{ProfileID: rootProfile.ID, Source: "file", Operation: "import", FileFormat: "listenbrainz", FileDigest: job.Digest, ReceivedAt: now, Reconcile: true, Items: items})
-		if err != nil {
-			t.Fatal(err)
-		}
-		for n, r := range admitted {
-			job.Entries[start+n].Receipt = r.ReceiptID
-			job.Entries[start+n].Status = "received"
-		}
-		job.Done += len(admitted)
-		if start == 190 {
-			if err := reconciliation.WriteJSON(jobFile, job); err != nil {
-				t.Fatal(err)
-			}
-			save("admin/reconciliation-progress", "/account/reconciliation", localizedAdmin, session)
-			save("admin/reconciliation-progress-pt-BR", "/account/reconciliation", portuguese, session)
-		}
-	}
-	for range 1500 {
-		found, err := s.ResolveNextIngest(t.Context(), nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !found {
-			break
-		}
-	}
-	job.Phase = "complete"
 	if err := reconciliation.WriteJSON(jobFile, job); err != nil {
 		t.Fatal(err)
 	}
+
+	// Exercise the production durable worker for a partial run, then the remaining whole snapshot.
+	manager := reconciliation.Manager{Root: reconciliationRoot, Store: s, Now: func() time.Time { return now }}
+	current, err := manager.Load(t.Context(), rootProfile.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var selected []string
+	for _, entry := range current.Entries {
+		if entry.Status == "new" && len(selected) < 50 {
+			selected = append(selected, entry.Key)
+		}
+	}
+	consent, selected, err := reconciliation.SelectedConfirmation(current, selected)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.Queue(t.Context(), rootProfile.ID, current.ID, consent, selected); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := manager.Advance(t.Context(), rootProfile.ID); err != nil {
+		t.Fatal(err)
+	}
+	for range 50 {
+		if _, err := s.ResolveNextIngest(t.Context(), nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := manager.Advance(t.Context(), rootProfile.ID); err != nil {
+		t.Fatal(err)
+	}
+	save("admin/reconciliation-partial-result", "/account/reconciliation", localizedAdmin, session)
+	save("admin/reconciliation-partial-result-pt-BR", "/account/reconciliation", portuguese, session)
+	current, err = manager.Load(t.Context(), rootProfile.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.Queue(t.Context(), rootProfile.ID, current.ID, reconciliation.Confirmation(current), nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := manager.Advance(t.Context(), rootProfile.ID); err != nil {
+		t.Fatal(err)
+	}
+	for range 100 {
+		if _, err := s.ResolveNextIngest(t.Context(), nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	save("admin/reconciliation-progress", "/account/reconciliation", localizedAdmin, session)
+	save("admin/reconciliation-progress-pt-BR", "/account/reconciliation", portuguese, session)
+	for range 20 {
+		active, err := manager.Advance(t.Context(), rootProfile.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for range 250 {
+			found, err := s.ResolveNextIngest(t.Context(), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !found {
+				break
+			}
+		}
+		if !active {
+			break
+		}
+	}
 	save("admin/reconciliation-result", "/account/reconciliation", localizedAdmin, session)
 	save("admin/reconciliation-result-pt-BR", "/account/reconciliation", portuguese, session)
+	if err := manager.Finish(t.Context(), rootProfile.ID, current.ID); err != nil {
+		t.Fatal(err)
+	}
+	save("admin/reconciliation-finished", "/account/reconciliation", localizedAdmin, session)
+	save("admin/reconciliation-finished-pt-BR", "/account/reconciliation", portuguese, session)
 
 	flagDigests := map[string]string{}
 	if err := fs.WalkDir(files, "static", func(p string, d fs.DirEntry, e error) error {

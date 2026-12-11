@@ -100,12 +100,16 @@ func TestRememberedExclusions087(t *testing.T) {
 	consent := Confirmation(j)
 	require.NoError(t, m.Update(ctx, 1, "fake-not-a-real-token", j.ID, consent))
 	require.NoError(t, m.Update(ctx, 1, "fake-not-a-real-token", j.ID, consent), "a retry after a lost final response returns the completed operation")
+	_, err = m.Advance(ctx, 1)
+	require.NoError(t, err)
 	// Resolve with no external provider: these synthetic standalone items need no lookup.
 	for range 58 {
 		ok, err := s.ResolveNextIngest(ctx, nil)
 		require.NoError(t, err)
 		require.True(t, ok)
 	}
+	_, err = m.Advance(ctx, 1)
+	require.NoError(t, err)
 	j, err = m.Load(ctx, 1)
 	require.NoError(t, err)
 	accepted := 0
@@ -121,7 +125,11 @@ func TestRememberedExclusions087(t *testing.T) {
 	require.Equal(t, "ready", j.Phase)
 	require.Equal(t, "new", j.Entries[0].Status)
 	require.NoError(t, m.Update(ctx, 1, "fake-not-a-real-token", j.ID, Confirmation(j)))
+	_, err = m.Advance(ctx, 1)
+	require.NoError(t, err)
 	_, err = s.ResolveNextIngest(ctx, nil)
+	require.NoError(t, err)
+	_, err = m.Advance(ctx, 1)
 	require.NoError(t, err)
 	// Token rotation to another validated account does not inherit prior exclusions.
 	account = "fictional-two"

@@ -157,7 +157,15 @@ func (h *Handler) renderProfileTab(w http.ResponseWriter, r *http.Request, id ad
 		DefaultPassword: self && admin.DefaultPasswordInUse(id.User.ID)}
 	switch tab {
 	case webassets.TabReconciliation:
-		v.Reconciliation, err = h.reconciliationView(r, profile, self)
+		if st.ReconciliationDraft != nil {
+			v.Reconciliation = st.ReconciliationDraft
+		} else {
+			v.Reconciliation, err = h.reconciliationView(r, profile, self, nil)
+		}
+		if err == nil && v.Reconciliation.Job.Phase == "importing" && st.Error == "" {
+			// HTTP refresh works without scripts and always returns to the authorized account context.
+			w.Header().Set("Refresh", "2; url="+v.Reconciliation.Target)
+		}
 	case webassets.TabKeys:
 		v.Keys, err = admin.Keys(r.Context(), h.store, id.User, profile.ID, profile.Slug)
 	case webassets.TabRelay:

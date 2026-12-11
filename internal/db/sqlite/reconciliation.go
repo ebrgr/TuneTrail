@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -46,6 +47,14 @@ func reconciliationDecision(ctx context.Context, conn *sql.Conn, profile int32, 
 		return "invalid", nil
 	}
 	at := item.ListenedAt.Unix()
+	// Legacy listens can have no receipt, and catalog identification can be ambiguous before time is considered.
+	// Check this exact second using title and the complete normalized credit set first.
+	if existing, err := reconciliationListenAt(ctx, conn, profile, item, file, used); err != nil || existing {
+		if err != nil {
+			return "", err
+		}
+		return "existing", nil
+	}
 	rows, err := conn.QueryContext(ctx, `SELECT coalesce(event_id,receipt_id),listened_at,original_snapshot,state
  FROM ingest_events WHERE profile_id=? AND listened_at BETWEEN ? AND ? AND state<>'invalid'
  AND (?='' OR file_digest IS NULL OR file_digest<>?) ORDER BY listened_at,receipt_id LIMIT 256`, profile, at-2, at+2, file, file)
@@ -69,7 +78,7 @@ func reconciliationDecision(ctx context.Context, conn *sql.Conn, profile int32, 
 			return "", err
 		}
 		sameTitle := dedup.NormalizeName(s.Title) == dedup.NormalizeName(other.Title)
-		sameArtist := dedup.NormalizeName(s.Artist) == dedup.NormalizeName(other.Artist)
+		sameArtist := reconciliationSameArtists(s, other)
 		recording := s.Recording
 		if recording == "" {
 			recording = s.MappedRecording
@@ -151,6 +160,75 @@ func reconciliationDecision(ctx context.Context, conn *sql.Conn, profile int32, 
 	return decision, rows.Err()
 }
 
+// reconciliationArtistSet treats separators and credit order as presentation, never as a catalog mutation.
+func reconciliationArtistSet(s ingest.Snapshot) []string {
+	names := s.ArtistNames
+	if len(names) == 0 {
+		names = []string{s.Artist}
+	}
+	var keys []string
+	for _, name := range names {
+		for _, part := range strings.FieldsFunc(name, func(r rune) bool { return r == ';' || r == '/' }) {
+			if key := dedup.NormalizeName(part); key != "" {
+				keys = append(keys, key)
+			}
+		}
+	}
+	slices.Sort(keys)
+	return slices.Compact(keys)
+}
+
+// reconciliationSameArtists requires every credited artist, not a shared artist or a primary-only match.
+func reconciliationSameArtists(a, b ingest.Snapshot) bool {
+	x, y := reconciliationArtistSet(a), reconciliationArtistSet(b)
+	return len(x) > 0 && slices.Equal(x, y)
+}
+
+// reconciliationListenAt recognizes legacy and accepted history without depending on receipt or catalog resolution.
+func reconciliationListenAt(ctx context.Context, conn *sql.Conn, p int32, item ingest.Item, file string, used map[string]bool) (bool, error) {
+	rows, err := conn.QueryContext(ctx, `SELECT l.event_id,
+ COALESCE(o.presented_title,(SELECT alias FROM track_aliases WHERE track_id=o.legacy_track_id AND is_primary=1 ORDER BY alias LIMIT 1),''),
+ (SELECT json_group_array(name) FROM `+occurrenceArtistNamesFor("o.id")+`),
+ COALESCE(rec.musicbrainz_id,''),COALESCE(o.track_mbid,'')
+ FROM listens l JOIN occurrences o ON o.id=l.track_id JOIN recordings rec ON rec.id=o.recording_id
+ WHERE l.profile_id=? AND l.listened_at=?
+ AND (?='' OR NOT EXISTS (SELECT 1 FROM ingest_events e WHERE e.profile_id=l.profile_id AND e.event_id=l.event_id AND e.file_digest=?))
+ ORDER BY l.event_id LIMIT 256`, p, item.ListenedAt.Unix(), file, file)
+	if err != nil {
+		return false, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var event, title, raw, recording, track string
+		if err := rows.Scan(&event, &title, &raw, &recording, &track); err != nil {
+			return false, err
+		}
+		if used[event] || dedup.NormalizeName(item.Snapshot.Title) != dedup.NormalizeName(title) {
+			continue
+		}
+		var names []string
+		if err := json.Unmarshal([]byte(raw), &names); err != nil {
+			return false, err
+		}
+		if !reconciliationSameArtists(item.Snapshot, ingest.Snapshot{ArtistNames: names}) {
+			continue
+		}
+		declared := item.Snapshot.Recording
+		if declared == "" {
+			declared = item.Snapshot.MappedRecording
+		}
+		if declared != "" && recording != "" && !strings.EqualFold(declared, recording) {
+			continue
+		}
+		if item.Snapshot.TrackMBID != "" && track != "" && !strings.EqualFold(item.Snapshot.TrackMBID, track) {
+			continue
+		}
+		used[event] = true
+		return true, nil
+	}
+	return false, rows.Err()
+}
+
 // ReconciliationReceipts reports durable outcomes, including receipts awaiting the ingestion worker.
 func (s *Sqlite) ReconciliationReceipts(ctx context.Context, profile int32, ids []string) (map[string]string, error) {
 	result := map[string]string{}
@@ -161,7 +239,7 @@ func (s *Sqlite) ReconciliationReceipts(ctx context.Context, profile int32, ids 
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT receipt_id,state FROM ingest_events WHERE profile_id=? AND receipt_id IN (SELECT value FROM json_each(?))`, profile, string(data))
+	rows, err := s.db.QueryContext(ctx, `SELECT receipt_id,CASE WHEN state='retryable' AND parked_at IS NOT NULL THEN 'parked' ELSE state END FROM ingest_events WHERE profile_id=? AND receipt_id IN (SELECT value FROM json_each(?))`, profile, string(data))
 	if err != nil {
 		return nil, err
 	}

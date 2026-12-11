@@ -751,6 +751,7 @@
           <a class="account-secondary" href="/account/reconciliation">To import (1459)</a>
           <a class="account-secondary" href="/account/reconciliation?mode=excluded">Do not import (0)</a>
           <a class="account-secondary" href="/account/reconciliation?mode=ambiguous">Ambiguous or invalid (0)</a>
+          
           <a class="admin-button" href="/account/reconciliation?confirm=1">Import all</a>
         </nav>
         <p>Already recorded listens are omitted. Do not import choices are remembered until restored; they never delete a ListenBrainz listen.</p>
@@ -779,12 +780,16 @@
 
           
           
-          <button name="exclude-selected" value="1" class="account-secondary">Do not import selection</button>
+          <div class="account-actions">
+            <button name="import-selected" value="1">Import selected</button>
+            <button name="exclude-selected" value="1" class="account-secondary">Do not import selection</button>
+            <a class="account-secondary" href="/account/reconciliation?page=30&amp;select=page">Select all on this page</a>
+          </div>
           <ul class="reconciliation-list">
             
               <li>
                 <label class="reconciliation-pick">
-    <input type="checkbox" name="pick-1637" value="fixture-listen-1637">
+    <input type="checkbox" name="pick-1637" value="fixture-listen-1637"  >
     <span class="sr-only">Select listen: Fictional listen 1637</span>
     </label>
                 <div>
@@ -800,7 +805,7 @@
             
               <li>
                 <label class="reconciliation-pick">
-    <input type="checkbox" name="pick-1638" value="fixture-listen-1638">
+    <input type="checkbox" name="pick-1638" value="fixture-listen-1638"  >
     <span class="sr-only">Select listen: Fictional listen 1638</span>
     </label>
                 <div>
@@ -816,7 +821,7 @@
             
               <li>
                 <label class="reconciliation-pick">
-    <input type="checkbox" name="pick-1639" value="fixture-listen-1639">
+    <input type="checkbox" name="pick-1639" value="fixture-listen-1639"  >
     <span class="sr-only">Select listen: Fictional listen 1639</span>
     </label>
                 <div>
@@ -832,7 +837,7 @@
             
               <li>
                 <label class="reconciliation-pick">
-    <input type="checkbox" name="pick-1640" value="fixture-listen-1640">
+    <input type="checkbox" name="pick-1640" value="fixture-listen-1640"  >
     <span class="sr-only">Select listen: Fictional listen 1640</span>
     </label>
                 <div>
@@ -848,7 +853,7 @@
             
               <li>
                 <label class="reconciliation-pick">
-    <input type="checkbox" name="pick-1641" value="fixture-listen-1641">
+    <input type="checkbox" name="pick-1641" value="fixture-listen-1641"  >
     <span class="sr-only">Select listen: Fictional listen 1641</span>
     </label>
                 <div>
@@ -864,7 +869,7 @@
             
               <li>
                 <label class="reconciliation-pick">
-    <input type="checkbox" name="pick-1642" value="fixture-listen-1642">
+    <input type="checkbox" name="pick-1642" value="fixture-listen-1642"  >
     <span class="sr-only">Select listen: Fictional listen 1642</span>
     </label>
                 <div>
@@ -880,7 +885,7 @@
             
               <li>
                 <label class="reconciliation-pick">
-    <input type="checkbox" name="pick-1643" value="fixture-listen-1643">
+    <input type="checkbox" name="pick-1643" value="fixture-listen-1643"  >
     <span class="sr-only">Select listen: Fictional listen 1643</span>
     </label>
                 <div>
@@ -896,7 +901,7 @@
             
               <li>
                 <label class="reconciliation-pick">
-    <input type="checkbox" name="pick-1644" value="fixture-listen-1644">
+    <input type="checkbox" name="pick-1644" value="fixture-listen-1644"  >
     <span class="sr-only">Select listen: Fictional listen 1644</span>
     </label>
                 <div>
@@ -912,7 +917,7 @@
             
               <li>
                 <label class="reconciliation-pick">
-    <input type="checkbox" name="pick-1645" value="fixture-listen-1645">
+    <input type="checkbox" name="pick-1645" value="fixture-listen-1645"  >
     <span class="sr-only">Select listen: Fictional listen 1645</span>
     </label>
                 <div>
@@ -940,14 +945,14 @@
       <details >
         <summary>Consult complete history</summary>
         <p>This requests an official export of the whole account. ListenBrainz may email you when it is ready. The download and comparison happen here before you choose to import.</p>
-        <form method="post" action="/admin/profile/4/reconciliation/start" class="account-form">
+        <form method="post" action="/admin/profile/4/reconciliation/fresh" class="account-form">
           
   <input type="hidden" name="csrf_token" value="REFERENCE_TOKEN">
   <input type="hidden" name="submission_token" value="REFERENCE_TOKEN">
   <input type="hidden" name="profile_slug" value="user-1">
   <input type="hidden" name="job" value="fictional-reconciliation">
 
-          <button>Consult ListenBrainz</button>
+          <button>Read again from ListenBrainz</button>
         </form>
       </details>
     

@@ -734,7 +734,7 @@
     </div>
         <div>
     <dt>Já gravadas</dt>
-    <dd>187</dd>
+    <dd>1643</dd>
     </div>
         <div>
     <dt>Para importar</dt>
@@ -748,12 +748,41 @@
       
         <h3>Resultado da importação</h3>
         
-          <progress max="1456" value="1456">1456 / 1456</progress>
-    <p>1456 / 1456</p>
+          
+  
+    <p class="message message-success" role="status">Importação concluída: 1406 escutas</p>
+  
+
+          <div class="account-actions">
+          <form method="post" action="/admin/profile/4/reconciliation/finish" class="account-form">
+            
+  <input type="hidden" name="csrf_token" value="REFERENCE_TOKEN">
+  <input type="hidden" name="submission_token" value="REFERENCE_TOKEN">
+  <input type="hidden" name="profile_slug" value="user-1">
+  <input type="hidden" name="job" value="fictional-reconciliation">
+
+            <button class="account-secondary">Finalizar importação</button>
+          </form>
+          <form method="post" action="/admin/profile/4/reconciliation/fresh" class="account-form">
+            
+  <input type="hidden" name="csrf_token" value="REFERENCE_TOKEN">
+  <input type="hidden" name="submission_token" value="REFERENCE_TOKEN">
+  <input type="hidden" name="profile_slug" value="user-1">
+  <input type="hidden" name="job" value="fictional-reconciliation">
+
+            <button class="account-secondary">Ler novamente do ListenBrainz</button>
+          </form>
+          </div>
+          <p>Isso encerra a consulta sem apagar escutas nem escolhas de não importar.</p>
+        
+        <p>O enriquecimento de metadados continua separadamente em segundo plano e não bloqueia a importação.</p>
+        
+          <progress max="1406" value="1406">1406 / 1406</progress>
+    <p>1406 / 1406</p>
         <dl class="review-facts">
           <div>
     <dt>Importadas</dt>
-    <dd>1456</dd>
+    <dd>1406</dd>
     </div>
           <div>
     <dt>Aguardando processamento ou revisão</dt>
@@ -761,16 +790,12 @@
     </div>
           <div>
     <dt>Recebidas</dt>
-    <dd>1456</dd>
+    <dd>1406</dd>
     </div>
         </dl>
         
-  
-    <p class="message message-warning" role="status">As escutas recebidas ainda podem estar aguardando processamento ou revisão. Atualize a página para ver o resultado final; recebida não significa importada.</p>
-  
-
         <a class="account-secondary" href="/account/reconciliation">Atualizar andamento</a>
-        
+
       
       
         <nav class="account-actions" aria-label="Listas da conciliação">
@@ -785,7 +810,7 @@
           <input type="hidden" name="mode" value="">
           <label>Origem declarada<select name="origin">
             <option value="">Todas as origens</option>
-            <option value="Navidrome" >Navidrome</option><option value="Spotify" >Spotify</option>
+            <option value="Spotify" >Spotify</option>
           </select>
     </label>
           <label>De (UTC)<input type="date" name="from" value="">
@@ -805,7 +830,11 @@
 
           
           
-          <button name="exclude-selected" value="1" class="account-secondary">Não importar seleção</button>
+          <div class="account-actions">
+            <button name="import-selected" value="1">Importar selecionadas</button>
+            <button name="exclude-selected" value="1" class="account-secondary">Não importar seleção</button>
+            <a class="account-secondary" href="/account/reconciliation?page=1&amp;select=page">Selecionar todas desta página</a>
+          </div>
           <ul class="reconciliation-list">
             <li>Nenhuma escuta nesta lista.</li>
           </ul>
@@ -822,14 +851,14 @@
       <details >
         <summary>Consultar histórico completo</summary>
         <p>Solicita uma exportação oficial de toda a conta. O ListenBrainz pode enviar um email quando estiver pronta. O download e a comparação acontecem aqui antes de você escolher importar.</p>
-        <form method="post" action="/admin/profile/4/reconciliation/start" class="account-form">
+        <form method="post" action="/admin/profile/4/reconciliation/fresh" class="account-form">
           
   <input type="hidden" name="csrf_token" value="REFERENCE_TOKEN">
   <input type="hidden" name="submission_token" value="REFERENCE_TOKEN">
   <input type="hidden" name="profile_slug" value="user-1">
   <input type="hidden" name="job" value="fictional-reconciliation">
 
-          <button>Consultar ListenBrainz</button>
+          <button>Ler novamente do ListenBrainz</button>
         </form>
       </details>
     
