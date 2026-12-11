@@ -7,6 +7,7 @@ import (
 	"github.com/ebrgr/TuneTrail/internal/db"
 	"github.com/ebrgr/TuneTrail/internal/logger"
 	"github.com/ebrgr/TuneTrail/internal/mbz"
+	"github.com/ebrgr/TuneTrail/internal/models"
 	"github.com/google/uuid"
 )
 
@@ -18,76 +19,70 @@ func BackfillTrackDurationsFromMusicBrainz(
 	l := logger.FromContext(ctx)
 	l.Info().Msg("BackfillTrackDurationsFromMusicBrainz: Starting backfill of track durations from MusicBrainz")
 
-	var from int32 = 0
-	attempted := 0
+	start, err := store.RandomTrackWithNoDuration(ctx)
+	if err != nil {
+		return fmt.Errorf("BackfillTrackDurationsFromMusicBrainz: failed to choose where to start: %w", err)
+	}
+	visit := func(track *models.Track) {
+		if track.MbzID == nil || *track.MbzID == uuid.Nil {
+			return
+		}
+		l.Debug().
+			Str("title", track.Title).
+			Str("mbz_id", track.MbzID.String()).
+			Msg("BackfillTrackDurationsFromMusicBrainz: Backfilling duration from MusicBrainz")
 
-	for {
-		l.Debug().Int32("ID", from).Msg("Fetching tracks to backfill from ID")
-		tracks, err := store.GetTracksWithNoDurationButHaveMbzID(ctx, from)
+		mbzTrack, err := mbzCaller.GetTrack(ctx, *track.MbzID)
 		if err != nil {
-			return fmt.Errorf("BackfillTrackDurationsFromMusicBrainz: failed to fetch tracks for duration backfill: %w", err)
+			l.Err(err).
+				Str("title", track.Title).
+				Msg("BackfillTrackDurationsFromMusicBrainz: Failed to fetch track from MusicBrainz")
+			return
 		}
 
-		// nil, nil means no more results
-		if len(tracks) == 0 {
-			if from == 0 {
-				l.Info().Msg("BackfillTrackDurationsFromMusicBrainz: No tracks need updating. Skipping backfill...")
-			} else {
-				l.Info().Msg("BackfillTrackDurationsFromMusicBrainz: Backfill complete")
-			}
-			return nil
-		}
-
-		for _, track := range tracks {
-			from = track.ID
-
-			if track.MbzID == nil || *track.MbzID == uuid.Nil {
-				continue
-			}
-			if attempted >= startupBackfillLimit {
-				l.Info().
-					Int("limit", startupBackfillLimit).
-					Msg("BackfillTrackDurationsFromMusicBrainz: Stopped at the startup limit; remaining tracks wait for the next start")
-				return nil
-			}
-			attempted++
-
+		if mbzTrack.LengthMs <= 0 {
 			l.Debug().
 				Str("title", track.Title).
-				Str("mbz_id", track.MbzID.String()).
-				Msg("BackfillTrackDurationsFromMusicBrainz: Backfilling duration from MusicBrainz")
+				Msg("BackfillTrackDurationsFromMusicBrainz: MusicBrainz track has no duration")
+			return
+		}
 
-			mbzTrack, err := mbzCaller.GetTrack(ctx, *track.MbzID)
-			if err != nil {
-				l.Err(err).
-					Str("title", track.Title).
-					Msg("BackfillTrackDurationsFromMusicBrainz: Failed to fetch track from MusicBrainz")
-				continue
-			}
+		durationSeconds := int32(mbzTrack.LengthMs / 1000)
 
-			if mbzTrack.LengthMs <= 0 {
-				l.Debug().
-					Str("title", track.Title).
-					Msg("BackfillTrackDurationsFromMusicBrainz: MusicBrainz track has no duration")
-				continue
-			}
-
-			durationSeconds := int32(mbzTrack.LengthMs / 1000)
-
-			err = store.UpdateTrack(ctx, db.UpdateTrackOpts{
-				ID:       track.ID,
-				Duration: durationSeconds,
-			})
-			if err != nil {
-				l.Err(err).
-					Str("title", track.Title).
-					Msg("BackfillTrackDurationsFromMusicBrainz: Failed to update track duration")
-			} else {
-				l.Info().
-					Str("title", track.Title).
-					Int32("duration_seconds", durationSeconds).
-					Msg("BackfillTrackDurationsFromMusicBrainz: Track duration backfilled successfully")
-			}
+		err = store.UpdateTrack(ctx, db.UpdateTrackOpts{
+			ID:       track.ID,
+			Duration: durationSeconds,
+		})
+		if err != nil {
+			l.Err(err).
+				Str("title", track.Title).
+				Msg("BackfillTrackDurationsFromMusicBrainz: Failed to update track duration")
+		} else {
+			l.Info().
+				Str("title", track.Title).
+				Int32("duration_seconds", durationSeconds).
+				Msg("BackfillTrackDurationsFromMusicBrainz: Track duration backfilled successfully")
 		}
 	}
+	attempted, cut, err := startupBackfill(start,
+		func(from int32) ([]*models.Track, error) {
+			l.Debug().Int32("ID", from).Msg("Fetching tracks to backfill from ID")
+			return store.GetTracksWithNoDurationButHaveMbzID(ctx, from)
+		},
+		func(track *models.Track) int32 { return track.ID },
+		visit,
+	)
+	switch {
+	case err != nil:
+		return fmt.Errorf("BackfillTrackDurationsFromMusicBrainz: failed to fetch tracks for duration backfill: %w", err)
+	case cut:
+		l.Info().
+			Int("limit", startupBackfillLimit).
+			Msg("BackfillTrackDurationsFromMusicBrainz: Stopped at the startup limit; remaining tracks wait for the next start")
+	case attempted == 0:
+		l.Info().Msg("BackfillTrackDurationsFromMusicBrainz: No tracks need updating. Skipping backfill...")
+	default:
+		l.Info().Msg("BackfillTrackDurationsFromMusicBrainz: Backfill complete")
+	}
+	return nil
 }

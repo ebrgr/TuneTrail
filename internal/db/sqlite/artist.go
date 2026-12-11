@@ -748,3 +748,17 @@ func (s *Sqlite) SetArtistImageIfMissing(ctx context.Context, id int32, image uu
 	rows, err := result.RowsAffected()
 	return rows > 0, err
 }
+
+// RandomArtistWithoutImage returns one pending ID with equal chance for each, or 0 (ISSUE-307).
+func (s *Sqlite) RandomArtistWithoutImage(ctx context.Context) (int32, error) {
+	var id int32
+	err := s.queryRowContext(ctx,
+		`SELECT id FROM artists WHERE image IS NULL ORDER BY random() LIMIT 1`).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, fmt.Errorf("RandomArtistWithoutImage: %w", err)
+	}
+	return id, nil
+}

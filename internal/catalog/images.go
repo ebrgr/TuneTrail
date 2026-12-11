@@ -89,36 +89,29 @@ func FetchMissingArtistImages(ctx context.Context, store db.ArtistStore) error {
 	l := logger.FromContext(ctx)
 	l.Info().Msg("FetchMissingArtistImages: Starting backfill of missing artist images")
 
-	var from int32 = 0
-	attempted := 0
-
-	for {
-		l.Debug().Int32("ID", from).Msg("Fetching artist images to backfill from ID")
-		artists, err := store.ArtistsWithoutImages(ctx, from)
-		if err != nil {
-			return fmt.Errorf("FetchMissingArtistImages: failed to fetch artists for image backfill: %w", err)
-		}
-
-		if len(artists) == 0 {
-			if from == 0 {
-				l.Info().Msg("FetchMissingArtistImages: No artists with missing images found")
-			} else {
-				l.Info().Msg("FetchMissingArtistImages: Finished fetching missing artist images")
-			}
-			return nil
-		}
-
-		for _, artist := range artists {
-			// Checked before the next item, so the cut is logged only when something is left out.
-			if attempted >= startupBackfillLimit {
-				logBackfillCut(ctx, "FetchMissingArtistImages")
-				return nil
-			}
-			attempted++
-			from = artist.ID
-			fetchArtistImage(ctx, store, artist, nil)
-		}
+	start, err := store.RandomArtistWithoutImage(ctx)
+	if err != nil {
+		return fmt.Errorf("FetchMissingArtistImages: failed to choose where to start: %w", err)
 	}
+	attempted, cut, err := startupBackfill(start,
+		func(from int32) ([]*models.Artist, error) {
+			l.Debug().Int32("ID", from).Msg("Fetching artist images to backfill from ID")
+			return store.ArtistsWithoutImages(ctx, from)
+		},
+		func(artist *models.Artist) int32 { return artist.ID },
+		func(artist *models.Artist) { fetchArtistImage(ctx, store, artist, nil) },
+	)
+	switch {
+	case err != nil:
+		return fmt.Errorf("FetchMissingArtistImages: failed to fetch artists for image backfill: %w", err)
+	case cut:
+		logBackfillCut(ctx, "FetchMissingArtistImages")
+	case attempted == 0:
+		l.Info().Msg("FetchMissingArtistImages: No artists with missing images found")
+	default:
+		l.Info().Msg("FetchMissingArtistImages: Finished fetching missing artist images")
+	}
+	return nil
 }
 
 // fetchArtistImage looks one artist photo up and stores it. It reports whether the providers
@@ -168,35 +161,29 @@ func FetchMissingAlbumImages(ctx context.Context, store db.AlbumStore) error {
 	l := logger.FromContext(ctx)
 	l.Info().Msg("FetchMissingAlbumImages: Starting backfill of missing album images")
 
-	var from int32 = 0
-	attempted := 0
-
-	for {
-		l.Debug().Int32("ID", from).Msg("Fetching album images to backfill from ID")
-		albums, err := store.AlbumsWithoutImages(ctx, from)
-		if err != nil {
-			return fmt.Errorf("FetchMissingAlbumImages: failed to fetch albums for image backfill: %w", err)
-		}
-
-		if len(albums) == 0 {
-			if from == 0 {
-				l.Info().Msg("FetchMissingAlbumImages: No albums with missing images found")
-			} else {
-				l.Info().Msg("FetchMissingAlbumImages: Finished fetching missing album images")
-			}
-			return nil
-		}
-
-		for _, album := range albums {
-			if attempted >= startupBackfillLimit {
-				logBackfillCut(ctx, "FetchMissingAlbumImages")
-				return nil
-			}
-			attempted++
-			from = album.ID
-			fetchAlbumImage(ctx, store, album, nil)
-		}
+	start, err := store.RandomAlbumWithoutImage(ctx)
+	if err != nil {
+		return fmt.Errorf("FetchMissingAlbumImages: failed to choose where to start: %w", err)
 	}
+	attempted, cut, err := startupBackfill(start,
+		func(from int32) ([]*models.Album, error) {
+			l.Debug().Int32("ID", from).Msg("Fetching album images to backfill from ID")
+			return store.AlbumsWithoutImages(ctx, from)
+		},
+		func(album *models.Album) int32 { return album.ID },
+		func(album *models.Album) { fetchAlbumImage(ctx, store, album, nil) },
+	)
+	switch {
+	case err != nil:
+		return fmt.Errorf("FetchMissingAlbumImages: failed to fetch albums for image backfill: %w", err)
+	case cut:
+		logBackfillCut(ctx, "FetchMissingAlbumImages")
+	case attempted == 0:
+		l.Info().Msg("FetchMissingAlbumImages: No albums with missing images found")
+	default:
+		l.Info().Msg("FetchMissingAlbumImages: Finished fetching missing album images")
+	}
+	return nil
 }
 
 // fetchAlbumImage is the album counterpart of fetchArtistImage.

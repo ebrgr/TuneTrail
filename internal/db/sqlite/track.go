@@ -986,3 +986,17 @@ func (s *Sqlite) SearchTracks(ctx context.Context, q string) ([]*models.Track, e
 	}
 	return tracks, nil
 }
+
+// RandomTrackWithNoDuration returns one pending ID with equal chance for each, or 0 (ISSUE-307).
+func (s *Sqlite) RandomTrackWithNoDuration(ctx context.Context) (int32, error) {
+	var id int32
+	err := s.queryRowContext(ctx,
+		`SELECT id FROM tracks WHERE duration = 0 AND musicbrainz_id IS NOT NULL ORDER BY random() LIMIT 1`).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, fmt.Errorf("RandomTrackWithNoDuration: %w", err)
+	}
+	return id, nil
+}

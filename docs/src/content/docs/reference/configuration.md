@@ -389,7 +389,7 @@ streaks use local calendar days. Weekly activity begins on Monday.
 ##### TUNETRAIL_BACKFILL_MEDIA_ON_STARTUP
 
 - Default: `true`
-- Description: At startup TuneTrail looks for missing artist images, album images and track durations, at most 100 items of each kind per start. Set to `false` to skip these searches. Opening the page of an artist or album without an image still looks that image up in the background. Image searches wait while an image package from an import is unfinished. `KOITO_BACKFILL_MEDIA_ON_STARTUP` is accepted as a deprecated alias.
+- Description: At startup TuneTrail looks for missing artist images, album images and track durations, at most 100 items of each kind per start. Each start begins at a random pending item and wraps around the list, so items that keep failing do not stop the others from being tried. Set to `false` to skip these searches. Opening the page of an artist or album without an image still looks that image up in the background. Image searches wait while an image package from an import is unfinished. `KOITO_BACKFILL_MEDIA_ON_STARTUP` is accepted as a deprecated alias.
 
 ##### TUNETRAIL_CORS_ALLOWED_ORIGINS
 

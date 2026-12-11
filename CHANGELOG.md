@@ -9,7 +9,7 @@
 
 ### Changed
 
-- Each start now looks up at most 100 missing artist images, 100 album images and 100 track durations instead of the whole library (ISSUE-307).
+- Each start now looks up at most 100 missing artist images, 100 album images and 100 track durations instead of the whole library, beginning at a random point so every pending item gets its turn (ISSUE-307).
 
 ## [0.0.180] - 2026-12-10
 

@@ -30,6 +30,8 @@ type ArtistStore interface {
 	CountNewArtists(ctx context.Context, timeframe Timeframe) (int64, error)
 	NewArtistDiscovery(ctx context.Context, timeframe Timeframe) (Discovery, error)
 	ArtistsWithoutImages(ctx context.Context, from int32) ([]*models.Artist, error)
+	// RandomArtistWithoutImage picks where a bounded backfill starts, or 0 when none is pending.
+	RandomArtistWithoutImage(ctx context.Context) (int32, error)
 	// SetArtistImageIfMissing keeps any image saved while an automatic lookup was running.
 	SetArtistImageIfMissing(ctx context.Context, id int32, image uuid.UUID, source string) (bool, error)
 }
@@ -52,6 +54,8 @@ type AlbumStore interface {
 	CountNewAlbums(ctx context.Context, timeframe Timeframe) (int64, error)
 	NewAlbumDiscovery(ctx context.Context, timeframe Timeframe) (Discovery, error)
 	AlbumsWithoutImages(ctx context.Context, from int32) ([]*models.Album, error)
+	// RandomAlbumWithoutImage is the album counterpart of RandomArtistWithoutImage.
+	RandomAlbumWithoutImage(ctx context.Context) (int32, error)
 	// SetAlbumImageIfMissing keeps any image saved while an automatic lookup was running.
 	SetAlbumImageIfMissing(ctx context.Context, id int32, image uuid.UUID, source string) (bool, error)
 }
@@ -59,6 +63,8 @@ type AlbumStore interface {
 type TrackStore interface {
 	GetTrack(ctx context.Context, opts GetTrackOpts) (*models.Track, error)
 	GetTracksWithNoDurationButHaveMbzID(ctx context.Context, from int32) ([]*models.Track, error)
+	// RandomTrackWithNoDuration picks where the duration backfill starts, or 0 when none is pending.
+	RandomTrackWithNoDuration(ctx context.Context) (int32, error)
 	GetTopTracksPaginated(ctx context.Context, opts GetItemsOpts) (*PaginatedResponse[RankedItem[*models.Track]], error)
 	GetAllTrackAliases(ctx context.Context, id int32) ([]models.Alias, error)
 	SaveTrack(ctx context.Context, opts SaveTrackOpts) (*models.Track, error)
