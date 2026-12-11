@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Security
+
+- Updated Go to 1.26.12 and the `chi`, `x/net`, `x/crypto`, `x/text` and `x/image` libraries to fix known vulnerabilities (ISSUE-319).
+
 ## [0.0.177] - 2026-12-10
 
 ### Added

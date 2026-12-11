@@ -237,7 +237,7 @@ docker build -t tunetrail:local .
 ```
 
 .dockerignore excludes local databases, credentials, caches, and development
-dependencies. The application is built with Go 1.25 and CGO disabled; it does
+dependencies. The application is built with Go 1.26 and CGO disabled; it does
 not require libvips at build or runtime. The runtime retains CA certificates,
 timezone data and curl for the healthcheck.
 

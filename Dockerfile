@@ -1,4 +1,4 @@
-FROM golang:1.25-bookworm AS backend
+FROM golang:1.26.12-bookworm AS backend
 
 ENV CGO_ENABLED=0
 WORKDIR /app
