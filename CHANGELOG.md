@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- The Activity "Streak" now shows the longest run of consecutive listening days in the grid window instead of the current streak, which read zero after a quiet day (ISSUE-334).
+
 ## [0.0.186] - 2026-12-11
 
 ### Changed

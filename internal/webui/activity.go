@@ -26,7 +26,6 @@ type ActivityGrid struct {
 
 type activityReader interface {
 	GetListenActivity(context.Context, db.ListenActivityOpts) ([]db.ListenActivityItem, error)
-	GetListenStreak(context.Context, db.ListenActivityOpts) (int, error)
 }
 
 // readActivity is shared by Home and media. Only the selected entity's filter
@@ -42,16 +41,13 @@ func readActivity(ctx context.Context, store activityReader, opts db.ListenActiv
 	if err != nil {
 		return nil, err
 	}
-	streak, err := store.GetListenStreak(ctx, opts)
-	if err != nil {
-		return nil, err
-	}
-	return buildActivity(items, streak, opts.Timezone, weekStart, target, now)
+	// ISSUE-334: the streak is derived from the same daily items as the grid, so it never disagrees with it.
+	return buildActivity(items, opts.Timezone, weekStart, target, now)
 }
 
 // buildActivity iterates civil dates without normalizing skipped midnights to the previous day.
-func buildActivity(items []db.ListenActivityItem, streak int, loc *time.Location, weekStart int, target int64, now time.Time) (*ActivityGrid, error) {
-	if loc == nil || weekStart < 0 || weekStart > 6 || target <= 0 || streak < 0 {
+func buildActivity(items []db.ListenActivityItem, loc *time.Location, weekStart int, target int64, now time.Time) (*ActivityGrid, error) {
+	if loc == nil || weekStart < 0 || weekStart > 6 || target <= 0 {
 		return nil, fmt.Errorf("invalid activity presentation options")
 	}
 	counts := map[string]int64{}
@@ -65,11 +61,12 @@ func buildActivity(items []db.ListenActivityItem, streak int, loc *time.Location
 		}
 		counts[key] += item.Listens
 	}
-	grid := &ActivityGrid{Streak: streak, Timezone: loc.String()}
+	grid := &ActivityGrid{Timezone: loc.String()}
 	now = now.In(loc)
 	today := db.CivilDayKey(now)
 	offset := (int(today.Weekday()) - weekStart + 7) % 7
 	start := today.AddDate(0, 0, -offset-35*7)
+	run := 0
 	for i := 0; i < 252; i++ {
 		civil := start.AddDate(0, 0, i)
 		date := db.CivilDayStart(time.Date(civil.Year(), civil.Month(), civil.Day(), 12, 0, 0, 0, loc))
@@ -80,6 +77,14 @@ func buildActivity(items []db.ListenActivityItem, streak int, loc *time.Location
 		}
 		opacity := 0.1 + float64(min(count, target))/float64(target)*0.9
 		grid.Cells = append(grid.Cells, ActivityCell{date, count, fmt.Sprintf("%.3f", opacity), future, i / 7})
+		// ISSUE-334: Streak is the longest run of consecutive listening days inside the grid window,
+		// not the current streak, so a quiet yesterday no longer shows zero.
+		if count > 0 {
+			run++
+			grid.Streak = max(grid.Streak, run)
+		} else {
+			run = 0
+		}
 	}
 	names := []string{"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"}
 	for i := 0; i < 7; i++ {
