@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.0.181] - 2026-12-10
+
 ### Added
 
 - Opening the page of an artist or album without an image now looks it up in the background; it shows on the next load (ISSUE-307).
