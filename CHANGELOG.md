@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.0.199] - 2026-12-12
+
 ### Removed
 
 - **Breaking:** legacy `/apis/web/v1` top artists/tracks/albums, listen-activity and now-playing reads (with or without slug), plus profile listens, return 404; use ListenBrainz artists/recordings/releases, listening-activity, playing-now and user listens respectively (ISSUE-333).
