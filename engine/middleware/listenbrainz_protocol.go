@@ -36,6 +36,16 @@ func ListenBrainzRateLimit(limit int, window time.Duration) func(http.Handler) h
 
 // listenBrainzRateLimit accepts a clock so rollover and parallel admission can be tested without sleeps.
 func listenBrainzRateLimit(limit int, window time.Duration, now func() time.Time) func(http.Handler) http.Handler {
+	return listenBrainzBudget(limit, window, now, true)
+}
+
+// StatsRateHeaders reports an advisory budget without throttling existing dashboard clients.
+func StatsRateHeaders(limit int, window time.Duration) func(http.Handler) http.Handler {
+	return listenBrainzBudget(limit, window, time.Now, false)
+}
+
+// listenBrainzBudget shares header calculation while keeping advisory counters isolated.
+func listenBrainzBudget(limit int, window time.Duration, now func() time.Time, enforce bool) func(http.Handler) http.Handler {
 	var mu sync.Mutex
 	var reset int64
 	counts := make(map[string]int)
@@ -67,7 +77,7 @@ func listenBrainzRateLimit(limit int, window time.Duration, now func() time.Time
 			w.Header().Set("X-RateLimit-Reset", strconv.FormatInt(boundary, 10))
 			w.Header().Set("X-RateLimit-Reset-In", strconv.FormatInt(boundary-current, 10))
 			w.Header().Set("Access-Control-Expose-Headers", "X-RateLimit-Remaining,X-RateLimit-Limit,X-RateLimit-Reset,X-RateLimit-Reset-In")
-			if used > limit {
+			if enforce && used > limit {
 				listenbrainz.WriteError(w, "You have exceeded your rate limit. See the X-RateLimit-* response headers for more information on your current rate limit.", 429)
 				return
 			}

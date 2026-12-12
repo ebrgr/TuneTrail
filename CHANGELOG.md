@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Key-based dashboard statistics now use ListenBrainz-style JSON errors, CORS and advisory rate headers while preserving existing clients; the stable reading contract and Homepage/Glance examples are documented (ISSUE-339).
+
 ## [0.0.191] - 2026-12-11
 
 ### Added

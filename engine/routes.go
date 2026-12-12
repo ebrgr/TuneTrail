@@ -44,7 +44,7 @@ func bindRoutes(
 			corsNext := handler(next)
 			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				// The ListenBrainz namespace owns its permissive CORS contract, including POST preflight.
-				if strings.HasPrefix(r.URL.Path, "/apis/listenbrainz/1/") {
+				if strings.HasPrefix(r.URL.Path, "/apis/listenbrainz/1/") || r.URL.Path == "/apis/web/v1/stats" {
 					next.ServeHTTP(w, r)
 					return
 				}
@@ -111,8 +111,19 @@ func bindRoutes(
 			r.Use(middleware.ProfileScope(db))
 			bindProfileReads(r.With(middleware.RequireListening(db)), db)
 		})
-		// Only these two slugless reads accept player keys (decision-025).
-		bindProfileHistoryReads(r.With(middleware.PlayerHistoryRead(db)), db)
+		// The stable extension keeps its unlimited legacy reads and isolated advisory budget.
+		r.Group(func(r chi.Router) {
+			r.Use(middleware.ListenBrainzProtocol)
+			r.Use(middleware.StatsRateHeaders(30, 10*time.Second))
+			r.Options("/stats", func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Cache-Control", "private, no-store")
+				w.Header().Add("Vary", "Authorization")
+				w.WriteHeader(http.StatusOK)
+			})
+			r.With(middleware.DashboardStatsRead(db)).Get("/stats", handlers.DashboardStatsHandler(db))
+		})
+		// The other decision-025 read retains its legacy transport unchanged.
+		r.With(middleware.PlayerHistoryRead(db)).Get("/listens", handlers.GetListensHandler(db))
 
 		r.Post("/logout", handlers.LogoutHandler(db))
 		r.With(loginLimit).Post("/login", handlers.LoginHandler(db))

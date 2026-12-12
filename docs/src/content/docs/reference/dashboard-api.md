@@ -1,0 +1,184 @@
+---
+title: Dashboard reading API
+description: Stable ListenBrainz reads and the TuneTrail statistics extension for external dashboards.
+---
+
+## Three contract layers
+
+Use the profile's URL name (for example, fictional `casa`) as `{u}`.
+Include any deployment subpath before `/apis`.
+
+1. **Stable ListenBrainz subset:** `/apis/listenbrainz/1`. This layer follows
+   upstream, with the deliberate differences below. It is not the complete API.
+2. **Stable TuneTrail extension:** `GET /apis/web/v1/stats` **by profile key**.
+   This provides period counts and minutes without a new proprietary route.
+3. **Unstable web API:** everything else under `/apis/web/v1`, including
+   `/profiles/{slug}/stats` and `/listens`. These routes can change or be
+   removed under ISSUE-332/333. The key-based `/stats` extension is excluded
+   from those removals.
+
+## Keys and privacy
+
+Create and label **one profile API key per consumer**, for example “Homepage”
+and “Glance”, in **My account → API keys** (or select the profile in Administration).
+Revoke a consumer's key individually without deleting history or disconnecting
+other consumers. Use HTTPS and keep dashboard configuration private.
+
+Send `Authorization: Token YOUR_PROFILE_KEY`. There is **no read-only key**:
+this same key can submit listens. A dashboard key has the profile's existing
+player permissions; no extra credential or read scope is needed.
+
+ListenBrainz reads of public profiles work without a key and ignore credentials.
+Private profiles require their **own** key in that header; another profile's key,
+a session cookie or `?token=` does not grant access. Denied and missing profiles
+both return 404. Only `validate-token` also accepts the upstream `?token=`
+fallback; prefer the header because external proxies may log URLs.
+
+The TuneTrail extension resolves its profile **from the key**, even with multiple
+profiles or a private profile. An explicit invalid/revoked key returns 401 and
+never falls back to a cookie or public profile. Its existing header parsing
+accepts case-insensitive `Token` and whitespace separators, but exactly one
+Authorization header and a key of at most 1024 bytes are required.
+
+For compatibility, omitting Authorization on `/stats` still uses the existing
+single-profile/session path: multiple profiles return 409; one public profile
+works anonymously; one private profile needs an authorized session or returns
+404. This fallback is legacy behavior, not the stable dashboard contract.
+A query token does not select a profile.
+
+## Routes, formats and differences
+
+All paths in layer 1 below are relative to `/apis/listenbrainz/1`.
+All examples and numbers are fictional.
+
+| Layer | Method and path | Response / deliberate differences |
+| --- | --- | --- |
+| 1 | `GET /validate-token` | `{code:200,message:"Token valid.",valid:true,user_name:"casa"}`; header or upstream query fallback |
+| 1 | `POST /submit-listens` | `{status:"ok"}`; durable admission with asynchronous resolution and local metadata allowlist; playing-now may include a derived MSID |
+| 1 | `GET /user/{u}/listen-count` | `{payload:{count:123}}`; only dated history, private-profile key gate |
+| 1 | `GET /stats/user/{u}/artists` | `payload.artists[]` with `artist_name, artist_mbid, listen_count`, count/offset/total and snapshot bounds; 204 without dated data |
+| 1 | `GET /stats/user/{u}/recordings` | `payload.recordings[]` with track/artist/release names, available MBIDs and listen_count, pagination/snapshot fields; 204 without dated data |
+| 1 | `GET /user/{u}/playing-now` | `{payload:{count:0,user_id:"casa",playing_now:true,listens:[]}}`; at most one transient catalog projection; no listened_at or MSID |
+| 1 | `GET /user/{u}/listens` | `payload.listens[]`, count, user_id, latest_listen_ts and oldest_listen_ts; catalog metadata, derived recording_msid, inserted_at=0 (unknown); only dated history |
+| 2 | `GET /apis/web/v1/stats` | Flat object below, no LB payload wrapper; key selects profile; legacy 401/409/404/500 statuses retained, advisory rate headers |
+| 3 | Remaining `/apis/web/v1` | Internal/legacy shapes and authentication; unstable, subject to removal |
+
+Layer 1 rankings are computed on demand from SQLite (`source: "sqlite"`),
+rather than upstream background snapshots. Metadata reflects the available
+catalog, not a complete copy of submissions or the upstream enrichment cache.
+Private-profile gating is a deliberate TuneTrail difference. History lacks the
+original insertion time and unknown metadata. See the
+[scrobbler contract](/guides/scrobbler/#listenbrainz-api-contract) for submission
+limits, ranking parameters and metadata details, and
+[Recording MSID](/reference/recording-msid/) for the versioned derived identity
+instead of a persisted random MessyBrainz UUID.
+
+For rankings, use `range=this_week&count=1` for a current-week top item.
+Ranges follow ListenBrainz UTC calendar boundaries, unlike the web extension's
+legacy period parameters. History accepts `count` (25 default, 1000 maximum),
+exclusive `min_ts`/`max_ts`; `count=1` without bounds reads the latest listen.
+Pages are descending; timestamps alone cannot resume within the same second.
+No matching history returns an empty array; handle empty playing-now and 204
+rankings without assuming an item exists.
+
+The flat `/stats?period=all_time` response is:
+
+```json
+{"listen_count":12,"track_count":4,"album_count":2,"artist_count":2,"minutes_listened":36,"days_active":3,"longest_streak":2,"avg_daily_plays":4,"tracks_per_artist":2,"albums_per_artist":1}
+```
+
+The extension preserves `period=day|week|month|year|all_time` (default all_time),
+`year`, `month`, `week`, Unix-second `from`/`to` and `tz` parameters.
+An unknown nonempty period keeps the legacy one-day fallback; omitted period
+uses all_time. Legacy numeric parsing is also unchanged, without strict LB validation. All-time web totals retain undated legacy events, so they
+can exceed the dated ListenBrainz count. `longest_streak` remains historical;
+it is not a period-specific streak. The response body and profile resolution
+used by the multi-scrobbler **koito** client remain unchanged; its legacy
+`/listens` preload route is outside this stable extension.
+
+## Transport and refresh
+
+Layer 1 and the `/stats` extension use JSON errors such as
+`{"code":401,"error":"invalid API key"}`, permissive CORS, unauthenticated
+OPTIONS, `Cache-Control: private, no-store` and `Vary: Authorization`.
+The legacy session fallback also varies on Cookie.
+
+ListenBrainz routes share a default budget of 30 requests per client IP per
+10-second fixed window and return 429 when exhausted. Responses expose
+`X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset` (Unix seconds)
+and `X-RateLimit-Reset-In` (seconds). Counters are per server process, reset on
+restart, and are disabled by the existing `DISABLE_RATE_LIMIT` option.
+
+**Compatibility deviation:** `/stats` keeps unlimited reads. Its same four
+headers describe a separate, advisory 30-per-10-second budget; remaining reaches
+zero but no 429 is introduced, and it does not consume ListenBrainz's budget.
+The advisory headers remain available when enforcement is disabled.
+OPTIONS does not consume either budget. Existing error statuses are retained,
+including 500 on statistics failure rather than LB read failures' 503.
+
+Refresh `/stats` every **60 seconds or more**. Playing-now can refresh every
+**10 seconds**. Account for all consumers sharing the same IP and back off on
+429 using the reset headers.
+
+## Homepage customapi
+
+Example for `services.yaml`, using the documented
+[customapi fields](https://gethomepage.dev/widgets/services/customapi/).
+This configuration has not been run against a Homepage installation.
+
+```yaml
+- Music:
+    - TuneTrail:
+        href: https://music.example
+        widget:
+          type: customapi
+          url: https://music.example/apis/web/v1/stats?period=week
+          method: GET
+          refreshInterval: 60000
+          headers:
+            Authorization: Token YOUR_HOMEPAGE_PROFILE_KEY
+          mappings:
+            - field: listen_count
+              label: Weekly listens
+              format: number
+            - field: minutes_listened
+              label: Weekly minutes
+              format: number
+```
+
+To show the dated total, use
+`https://music.example/apis/listenbrainz/1/user/casa/listen-count` and map
+`payload.count` instead. Keep the header for a private profile.
+
+## Glance custom-api — syntax NOT TESTED
+
+This is an illustrative configuration; **Glance syntax is NOT TESTED**.
+Verify it against your installed version before relying on it. The example
+uses a 1-minute cache and a separate labeled profile key.
+
+```yaml
+- type: custom-api
+  title: TuneTrail
+  cache: 1m
+  url: https://music.example/apis/web/v1/stats?period=week
+  headers:
+    Authorization: Token YOUR_GLANCE_PROFILE_KEY
+  template: |
+    <div>{{ .JSON.Int "listen_count" }} weekly listens</div>
+    <div>{{ .JSON.Int "minutes_listened" }} weekly minutes</div>
+```
+
+A playing-now widget can request
+`/apis/listenbrainz/1/user/casa/playing-now` every 10 seconds. Check
+`payload.count` before reading `payload.listens.0.track_metadata.track_name`.
+
+## Change policy
+
+Layer 1 follows the upstream ListenBrainz contract, with intentional differences
+listed here. Layer 2 accepts **only additive fields**: clients must ignore
+unknown fields; existing fields and their meaning remain compatible.
+Layer 3 has no stability guarantee.
+
+Removals are announced only through CHANGELOG, across **two versions**:
+a `Deprecated` notice in one version, then `Removed` in a later version.
+There is no extra dashboard action or acknowledgement flow.
