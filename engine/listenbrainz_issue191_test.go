@@ -306,7 +306,7 @@ func TestIssue191PanoProfileIsolation(t *testing.T) {
 func TestIssue191UnsupportedPanoSurfaces404(t *testing.T) {
 	a := newProfileTestApp(t)
 	for _, path := range []string{
-		"user/second/listens", "user/second/playing-now",
+		"user/second/listens",
 		"stats/user/second/releases", "stats/user/second/listening-activity",
 		"feedback/recording-feedback", "delete-listen",
 		"user/second/following", "metadata/lookup",

@@ -180,13 +180,15 @@ func bindRoutes(
 		if !cfg.RateLimitDisabled() {
 			lbLimit = middleware.ListenBrainzRateLimit(30, 10*time.Second)
 		}
-		for _, path := range []string{"/submit-listens", "/validate-token", "/user/{user}/listen-count", "/stats/user/{user}/artists", "/stats/user/{user}/recordings"} {
+		for _, path := range []string{"/submit-listens", "/validate-token", "/user/{user}/listen-count", "/user/{user}/playing-now", "/stats/user/{user}/artists", "/stats/user/{user}/recordings"} {
 			r.Options(path, func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) })
 		}
 		r.With(lbLimit, middleware.ListenBrainzIngestion(db)).
 			Post("/submit-listens", handlers.LbzSubmitListenHandler(db, mbz))
 		r.With(lbLimit).Get("/validate-token", handlers.LbzValidateTokenHandler(db))
 		r.With(lbLimit, middleware.ListenBrainzStats(db)).Get("/user/{user}/listen-count", handlers.LbzListenCountHandler(db))
+		// Playing-now reads share the existing public/private profile and transport contract.
+		r.With(lbLimit, middleware.ListenBrainzStats(db)).Get("/user/{user}/playing-now", handlers.LbzPlayingNowHandler(db))
 		r.With(lbLimit, middleware.ListenBrainzStats(db)).Get("/stats/user/{user}/artists", handlers.LbzStatsHandler(db, "artists"))
 		r.With(lbLimit, middleware.ListenBrainzStats(db)).Get("/stats/user/{user}/recordings", handlers.LbzStatsHandler(db, "recordings"))
 		// Unsupported machine routes must never reach HTML actions or ingestion.

@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- ListenBrainz playing-now reads expose ephemeral playback for public profiles and private profiles with their own key (ISSUE-337).
+
 ## [0.0.189] - 2026-12-11
 
 ### Changed

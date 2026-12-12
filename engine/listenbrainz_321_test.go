@@ -59,7 +59,7 @@ func TestListenBrainz321Validate(t *testing.T) {
 // TestListenBrainz321Protocol compares crossdomain, errors.py and the five route decorators at f332f815.
 func TestListenBrainz321Protocol(t *testing.T) {
 	a := newProfileTestApp(t)
-	paths := []string{"submit-listens", "validate-token", "user/default/listen-count", "stats/user/default/artists", "stats/user/default/recordings"}
+	paths := []string{"submit-listens", "validate-token", "user/default/listen-count", "user/default/playing-now", "stats/user/default/artists", "stats/user/default/recordings"}
 	for _, path := range paths {
 		r := httptest.NewRequest("OPTIONS", "/apis/listenbrainz/1/"+path, nil)
 		r.Header.Set("Origin", "https://fictional.example")
