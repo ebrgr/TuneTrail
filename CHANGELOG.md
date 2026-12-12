@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.0.189] - 2026-12-11
+
 ### Changed
 
 - ListenBrainz clients now receive compatible token-query validation, request limits, JSON errors, CORS, pagination and dated-history rankings, while private profiles still require their own key (ISSUE-321).
