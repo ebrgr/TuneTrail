@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.0.195] - 2026-12-12
+
 ### Added
 
 - A track merge can be undone from the Merge task of either track, for 30 days, without typing IDs (ISSUE-346).
