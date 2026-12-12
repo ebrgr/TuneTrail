@@ -783,8 +783,9 @@ func (s *Sqlite) MergeTracks(ctx context.Context, fromId, toId int32) error {
 	return tx.Commit()
 }
 
-// Undo entries expire after 30 days. Catalog edits keep unexpired entries,
-// occurrence deletion cascades, and track merge/undo transactions prune expired rows.
+// Undo entries expire after 30 days. Catalog edits keep unexpired entries, except that separating
+// an occurrence drops its entries and merging a pair again replaces that pair's entries (ISSUE-349).
+// Occurrence deletion cascades, and track merge/undo transactions prune expired rows.
 const recordingUndoSeconds = 30 * 24 * 60 * 60
 
 // mergeTracksIn joins recording identity while leaving occurrences and listens in place.
