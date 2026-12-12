@@ -1,0 +1,136 @@
+package sqlite
+
+import (
+	"context"
+	"database/sql"
+	"slices"
+	"strconv"
+
+	"github.com/ebrgr/TuneTrail/internal/db"
+)
+
+// ListenBrainzHistory uses SELECTs in one snapshot; no receipt or original submission is exposed.
+func (s *Sqlite) ListenBrainzHistory(ctx context.Context, minTS, maxTS *int64, count int) (*db.ListenBrainzHistory, error) {
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	page := &db.ListenBrainzHistory{Listens: make([]map[string]any, 0)}
+	if err = tx.QueryRowContext(ctx, `SELECT coalesce(min(listened_at),0),coalesce(max(listened_at),0) FROM listens WHERE profile_id=? AND listened_at>=?`, db.ProfileID(ctx), db.DatedListenStart).Scan(&page.Oldest, &page.Latest); err != nil {
+		return nil, err
+	}
+	where := ` WHERE l.profile_id=? AND l.listened_at>=?`
+	args := []any{db.ProfileID(ctx), db.DatedListenStart}
+	direction := "DESC"
+	if minTS != nil {
+		where += ` AND l.listened_at>?`
+		args = append(args, *minTS)
+		direction = "ASC"
+	}
+	if maxTS != nil {
+		where += ` AND l.listened_at<?`
+		args = append(args, *maxTS)
+	}
+	// Match the existing history's total order. min_ts selects the nearest newer page before reversal.
+	order := ` ORDER BY l.listened_at ` + direction + `,l.track_id ` + direction + `,l.event_id ` + direction
+	rows, err := tx.QueryContext(ctx, `SELECT l.listened_at,o.id,
+ COALESCE(o.presented_title,(SELECT alias FROM track_aliases WHERE track_id=o.legacy_track_id AND is_primary=1 ORDER BY alias LIMIT 1),''),
+ rec.musicbrainz_id,(SELECT duration FROM tracks WHERE id=o.legacy_track_id),
+ (SELECT alias FROM release_aliases WHERE release_id=o.release_id AND is_primary=1 ORDER BY alias LIMIT 1),
+ r.musicbrainz_id,o.track_number,o.disc_number,o.track_mbid
+ FROM (SELECT * FROM listens l`+where+order+` LIMIT ?) l
+ JOIN occurrences o ON o.id=l.track_id JOIN recordings rec ON rec.id=o.recording_id
+ LEFT JOIN releases r ON r.id=o.release_id`+order, append(args, count)...)
+	if err != nil {
+		return nil, err
+	}
+	type entry struct {
+		at                                     int64
+		id                                     int32
+		title                                  string
+		recording, release, releaseID, trackID sql.NullString
+		duration, number, disc                 sql.NullInt64
+	}
+	var entries []entry
+	for rows.Next() {
+		var e entry
+		if err = rows.Scan(&e.at, &e.id, &e.title, &e.recording, &e.duration, &e.release, &e.releaseID, &e.number, &e.disc, &e.trackID); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		entries = append(entries, e)
+	}
+	if err = rows.Err(); err != nil {
+		rows.Close()
+		return nil, err
+	}
+	if err = rows.Close(); err != nil {
+		return nil, err
+	}
+	for _, e := range entries {
+		credits, err := tx.QueryContext(ctx, occurrenceArtistCreditCTE+`SELECT name,(SELECT musicbrainz_id FROM artists WHERE id=named.id) FROM named WHERE name IS NOT NULL ORDER BY is_primary DESC,position,name`, e.id, e.id)
+		if err != nil {
+			return nil, err
+		}
+		artist := ""
+		ids := []string{}
+		for credits.Next() {
+			var name string
+			var id sql.NullString
+			if err = credits.Scan(&name, &id); err != nil {
+				credits.Close()
+				return nil, err
+			}
+			if artist != "" {
+				artist += ", "
+			}
+			artist += name
+			if id.Valid {
+				ids = append(ids, id.String)
+			}
+		}
+		if err = credits.Err(); err != nil {
+			credits.Close()
+			return nil, err
+		}
+		if err = credits.Close(); err != nil {
+			return nil, err
+		}
+		info := map[string]any{}
+		for k, v := range map[string]sql.NullString{"recording_mbid": e.recording, "release_mbid": e.releaseID, "track_mbid": e.trackID} {
+			if v.Valid {
+				info[k] = v.String
+			}
+		}
+		if len(ids) > 0 {
+			info["artist_mbids"] = ids
+		}
+		if e.duration.Valid && e.duration.Int64 > 0 {
+			info["duration_ms"] = e.duration.Int64 * 1000
+		}
+		if e.number.Valid {
+			info["tracknumber"] = strconv.FormatInt(e.number.Int64, 10)
+		}
+		if e.disc.Valid {
+			info["discnumber"] = strconv.FormatInt(e.disc.Int64, 10)
+		}
+		meta := map[string]any{"track_name": e.title, "artist_name": artist, "additional_info": info}
+		// Upstream adds a mapping when a recording MBID is known, even without cache enrichment.
+		if e.recording.Valid {
+			meta["mbid_mapping"] = map[string]any{"recording_mbid": e.recording.String}
+		}
+		if e.release.Valid {
+			meta["release_name"] = e.release.String
+		}
+		// The local history has no insertion timestamp; upstream uses zero when it is unknown.
+		page.Listens = append(page.Listens, map[string]any{"listened_at": e.at, "inserted_at": int64(0), "track_metadata": meta})
+	}
+	if minTS != nil {
+		slices.Reverse(page.Listens)
+	}
+	if err = tx.Commit(); err != nil {
+		return nil, err
+	}
+	return page, nil
+}

@@ -26,6 +26,15 @@ Without the parameter the answer is `{"status":"ok"}`. Historical submissions
 (`single`, `import`) do not return an MSID. A `playing_now` request still writes
 no history and no receipts.
 
+`GET /apis/listenbrainz/1/user/{slug}/listens` also returns a calculated
+`recording_msid` for each listen. Its inputs come from the returned catalog
+metadata and use the same submission normalization. Submitting those same
+metadata as `playing_now` yields the same MSID. Original metadata not retained
+by TuneTrail (including absent versus empty values and track number formatting)
+cannot be recovered; equality with an earlier original submission is therefore
+not guaranteed. Catalog edits can change the MSID returned by history reads.
+No MSID is persisted by this endpoint.
+
 ## Format
 
 The result is a **UUID version 5** (name-based, SHA-1), calculated with:

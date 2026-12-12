@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- ListenBrainz history reads support exclusive timestamp pagination and derived recording MSIDs for public profiles and private profiles with their own key (ISSUE-338).
+
 ## [0.0.190] - 2026-12-11
 
 ### Added

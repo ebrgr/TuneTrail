@@ -14,3 +14,15 @@ type ListenBrainzStore interface {
 	ListenBrainzListenCount(context.Context) (int64, error)
 	ListenBrainzStatistics(context.Context, string, Timeframe, int, int64) (*ListenBrainzStatistics, error)
 }
+
+// ListenBrainzHistory contains profile-wide bounds and a bounded page from one snapshot.
+type ListenBrainzHistory struct {
+	Latest  int64
+	Oldest  int64
+	Listens []map[string]any
+}
+
+// ListenBrainzHistoryStore provides timestamp pagination without changing legacy web history.
+type ListenBrainzHistoryStore interface {
+	ListenBrainzHistory(context.Context, *int64, *int64, int) (*ListenBrainzHistory, error)
+}

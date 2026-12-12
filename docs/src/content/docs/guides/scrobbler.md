@@ -133,15 +133,15 @@ and the ListenBrainz listen count.
 
 The implemented subset is based on the [official server at
 `f332f815`](https://github.com/metabrainz/listenbrainz-server/tree/f332f815fba7779aa5e433ab33ca695ba1e06651).
-Use `/apis/listenbrainz/1` as the prefix. History reads,
-releases, deletion and feedback remain unavailable; this is not the complete
-ListenBrainz API.
+Use `/apis/listenbrainz/1` as the prefix. Release rankings, deletion and feedback
+remain unavailable; this is not the complete ListenBrainz API.
 
 | Method and path | Success | Authentication |
 | --- | --- | --- |
 | `POST /submit-listens` | `200 {"status":"ok"}`; optional derived MSID for playing_now | Profile key |
 | `GET /validate-token` | `200 {"code":200,"message":"Token valid.","valid":true,"user_name":"casa"}` | Key in header, or legacy `?token=` |
 | `GET /user/{slug}/playing-now` | `200` with `payload.count`, `user_id`, `playing_now` and `listens` | Public anonymously; private with its own key |
+| `GET /user/{slug}/listens` | `200` with `payload.count`, `latest_listen_ts`, `oldest_listen_ts`, `user_id` and `listens` | Public anonymously; private with its own key |
 | `GET /user/{slug}/listen-count` | `200 {"payload":{"count":123}}` | Public anonymously; private with its own key |
 | `GET /stats/user/{slug}/artists` | `200` with `payload.artists`, pagination and snapshot fields | Same as listen-count |
 | `GET /stats/user/{slug}/recordings` | `200` with `payload.recordings`, pagination and snapshot fields | Same as listen-count |
@@ -155,6 +155,31 @@ names and available duration/recording MBID; original submission metadata such
 as release, track number and client fields is not retained by this cache.
 Dashboards can poll every 10 seconds within the shared request budget.
 Private profiles use their own key in `Authorization: Token YOUR_KEY`.
+
+History reads accept `count` (default 25, capped at 1000; zero returns an empty
+page), `min_ts` and `max_ts` as Unix seconds. Both timestamp bounds are exclusive;
+when combined, `max_ts` must exceed `min_ts`. Without `min_ts`, pages select the
+newest matching listens. With `min_ts`, they select the nearest newer listens.
+Every page is returned in descending timestamp order, with stable local track
+and event IDs breaking ties. Timestamp-only cursors cannot resume inside a tied
+second: request enough items to include that second before advancing the cursor.
+`latest_listen_ts` and `oldest_listen_ts` cover the entire dated profile history,
+independently of the page; both are zero when that history is empty.
+
+Each item has `listened_at`, `inserted_at`, `user_name`, `recording_msid` and
+`track_metadata`. Metadata projects the current catalog: artist and track names,
+release name and available recording/artist/release/track MBIDs, duration in
+milliseconds, track and disc numbers. Unknown optional fields are omitted.
+TuneTrail does not retain the full original submission metadata or the history
+insertion timestamp (`inserted_at` is zero, the upstream unknown value). It does
+not reconstruct unknown metadata, original credits or numeric formatting such as
+track number `01`, and returns only the known `recording_mbid` in `mbid_mapping`.
+The upstream MusicBrainz mapping cache and its enriched credits/artwork are unavailable. Legacy
+undated events remain in web history but are excluded from this dated API.
+The [derived recording MSID](/reference/recording-msid/) uses the same
+normalization as submissions, applied to the returned metadata without storing
+an ID. It matches a playing-now submission with those same metadata values;
+subsequent catalog edits or lost original metadata can change that identity.
 
 Examples use fictional names and keys. A submission looks like:
 
@@ -217,13 +242,13 @@ return 401; denied/missing read targets return 404; temporary history/statistics
 storage failures and playing-now lookup failures return 503. Unexpected server failures return 500. HTTP 204
 has no JSON envelope.
 
-All six routes use `Cache-Control: private, no-store`; profile reads also vary
+All seven routes use `Cache-Control: private, no-store`; profile reads also vary
 by Authorization. This protects private and token-bearing responses. CORS allows
 `*`, Authorization and Content-Type, with a 21600-second preflight lifetime.
 `OPTIONS` succeeds without a token or rate-limit charge.
 
 The default request budget is **30 per IP per fixed 10-second window**, shared
-by the six routes. Responses include `X-RateLimit-Limit`, `Remaining`, `Reset`
+by the seven routes. Responses include `X-RateLimit-Limit`, `Remaining`, `Reset`
 (Unix seconds) and `Reset-In` (seconds), with CORS exposure headers. Exceeding
 the budget returns **429** in the same JSON error envelope. Follow `Reset-In`
 before retrying. As with the official server's defaults, ordinary keys do not

@@ -131,6 +131,8 @@ type ExportStore interface {
 }
 
 type DB interface {
+	// ListenBrainz history has a separate timestamp pagination contract.
+	ListenBrainzHistoryStore
 	ListenBrainzStore
 	AdmitOccurrence(context.Context, ingest.Batch) ([]ingest.Result, error)
 	ProfileStore
