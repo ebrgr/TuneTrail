@@ -259,7 +259,7 @@ The dialer checks permissions in this order:
 The settings pages no longer edit exceptions. Relays saved before this version keep
 working, and a relay that was waiting for approval is on after the upgrade, under
 the same network rules. The root API still changes saved exceptions and resumes a
-paused relay under `/apis/web/v1/profiles/{slug}/relay`; it never turns on a relay
+paused relay under `/apis/tunetrail/v1/profiles/{slug}/relay`; it never turns on a relay
 that was turned off.
 
 Relay warnings include the configured scheme, host and port, a stable reason,

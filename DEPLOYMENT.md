@@ -172,9 +172,11 @@ migration runs again from that copy.
 
 ```sh
 docker compose --env-file deploy/.env -f deploy/compose.yaml logs --tail=100 tunetrail
-curl --fail http://127.0.0.1:4110/apis/web/v1/health
+curl --fail http://127.0.0.1:4110/apis/tunetrail/v1/health
 docker compose --env-file deploy/.env -f deploy/compose.yaml stop
 ```
+
+Update manually configured healthchecks and monitors to `/apis/tunetrail/v1/health`: former `/apis/web/` URLs return 404 without redirects. The image probe uses the new URL automatically.
 
 The image includes a healthcheck, `tunetrail healthcheck`, which follows
 `TUNETRAIL_BIND_ADDR` and `TUNETRAIL_LISTEN_PORT` (including their `_FILE` and

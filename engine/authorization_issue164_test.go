@@ -30,7 +30,7 @@ func TestSessionTransitionMatrix164(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, a.store.Exec("UPDATE users SET role='admin' WHERE id=?", owner.UserID))
 
-	path := "/apis/web/v1/profiles/" + owner.Slug
+	path := "/apis/tunetrail/v1/profiles/" + owner.Slug
 	for _, state := range []struct {
 		name         string
 		read, manage int

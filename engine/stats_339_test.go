@@ -37,7 +37,7 @@ func TestStats339Contract(t *testing.T) {
 			for _, field := range []string{"track_count", "album_count", "artist_count", "minutes_listened", "days_active", "longest_streak", "avg_daily_plays", "tracks_per_artist", "albums_per_artist"} {
 				require.Contains(t, body, field)
 			}
-			legacy := a.request("GET", "/apis/web/v1/profiles/"+map[string]string{"first-key": "default", "phone-key": "default", "second-key": "second"}[tc.key]+"/stats"+query, "", "", true)
+			legacy := a.request("GET", "/apis/tunetrail/v1/profiles/"+map[string]string{"first-key": "default", "phone-key": "default", "second-key": "second"}[tc.key]+"/stats"+query, "", "", true)
 			require.JSONEq(t, legacy.Body.String(), w.Body.String())
 			require.Equal(t, "private, no-store", w.Header().Get("Cache-Control"))
 			require.Contains(t, w.Header().Values("Vary"), "Authorization")

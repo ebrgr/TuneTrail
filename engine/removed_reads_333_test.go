@@ -39,7 +39,7 @@ func TestRemovedReads333(t *testing.T) {
 						for _, cookie := range []bool{false, true} {
 							for _, key := range []string{"", "first-key", "invalid"} {
 								for _, method := range []string{"GET", "HEAD"} {
-									w := a.request(method, "/apis/web/v1"+path+suffix, "", key, cookie)
+									w := a.request(method, "/apis/tunetrail/v1"+path+suffix, "", key, cookie)
 									require.Equal(t, 404, w.Code, path)
 									require.Empty(t, w.Header().Get("Location"), path)
 								}
@@ -69,7 +69,7 @@ func TestBrowserPages333(t *testing.T) {
 	require.Equal(t, 302, w.Code)
 	require.Equal(t, "/default/listens", w.Header().Get("Location"))
 	require.Contains(t, a.request("GET", "/default/listens?period=all_time", "", "", true).Body.String(), "Browser 333")
-	for _, path := range []string{"/apis/web/v1/profiles", "/apis/web/v1/profiles/default", "/apis/web/v1/config", "/apis/web/v1/health", "/apis/web/v1/profiles/default/stats", "/apis/web/v1/profiles/default/summary?period=all_time", "/apis/web/v1/profiles/default/search?q=Browser", "/apis/web/v1/profiles/default/first-activity", "/apis/listenbrainz/1/user/default/listens", "/apis/tunetrail/v1/listens?period=all_time", "/apis/tunetrail/v1/stats?period=all_time"} {
+	for _, path := range []string{"/apis/tunetrail/v1/profiles", "/apis/tunetrail/v1/profiles/default", "/apis/tunetrail/v1/config", "/apis/tunetrail/v1/health", "/apis/tunetrail/v1/profiles/default/stats", "/apis/tunetrail/v1/profiles/default/summary?period=all_time", "/apis/tunetrail/v1/profiles/default/search?q=Browser", "/apis/tunetrail/v1/profiles/default/first-activity", "/apis/listenbrainz/1/user/default/listens", "/apis/tunetrail/v1/listens?period=all_time", "/apis/tunetrail/v1/stats?period=all_time"} {
 		response := a.request("GET", path, "", "first-key", true)
 		require.Equal(t, 200, response.Code, path)
 	}
@@ -81,7 +81,7 @@ func TestUndatedHistory333(t *testing.T) {
 	require.Equal(t, 200, a.request("POST", "/apis/listenbrainz/1/submit-listens", listenBody("single", "Undated 333", 1700000000), "first-key", false).Code)
 	resolveFixtureHistory(t, a)
 	require.NoError(t, a.store.Exec("UPDATE listens SET listened_at=100 WHERE profile_id=1"))
-	require.EqualValues(t, 1, getJSON(t, a, "/apis/web/v1/profiles/default/stats?period=all_time")["listen_count"])
+	require.EqualValues(t, 1, getJSON(t, a, "/apis/tunetrail/v1/profiles/default/stats?period=all_time")["listen_count"])
 	require.EqualValues(t, 0, getJSON(t, a, "/apis/listenbrainz/1/user/default/listen-count")["payload"].(map[string]any)["count"])
 	require.Empty(t, getJSON(t, a, "/apis/listenbrainz/1/user/default/listens")["payload"].(map[string]any)["listens"])
 	require.Equal(t, 204, a.request("GET", "/apis/listenbrainz/1/stats/user/default/listening-activity?range=all_time", "", "", false).Code)
@@ -102,7 +102,7 @@ func TestRetainedCatalog333(t *testing.T) {
 			suffixes = append(suffixes, "/artists")
 		}
 		for _, suffix := range suffixes {
-			path := fmt.Sprintf("/apis/web/v1/profiles/default/%s/%d%s", kind, id, suffix)
+			path := fmt.Sprintf("/apis/tunetrail/v1/profiles/default/%s/%d%s", kind, id, suffix)
 			w := a.request("GET", path, "", "", false)
 			require.Equal(t, 200, w.Code, path+": "+w.Body.String())
 		}

@@ -55,14 +55,14 @@ def run(binary, root, mode, legacy_env=False):
                 if process.poll() is not None:
                     raise RuntimeError(f"{mode} server stopped before readiness")
                 try:
-                    if request(origin, "/apis/web/v1/health")[0] == 200:
+                    if request(origin, "/apis/tunetrail/v1/health")[0] == 200:
                         break
                 except OSError:
                     pass
                 time.sleep(.1)
             else:
                 raise TimeoutError(f"{mode} server not ready")
-            config = json.loads(request(origin, "/apis/web/v1/config")[2])
+            config = json.loads(request(origin, "/apis/tunetrail/v1/config")[2])
             expected = "go"
             assert config["web_ui"] == expected
             status, _, body = request(origin, "/")
@@ -72,7 +72,7 @@ def run(binary, root, mode, legacy_env=False):
                 for path in ("/theme-helper", "/index.html", "/assets/unknown.js", "/default/unknown"):
                     for method in ("GET", "HEAD"):
                         assert request(origin, path, method)[0] == 404, (path, method)
-                for path in ("/default", "/admin", "/favicon.svg", "/web-assets/ui.css", "/apis/web/v1/profiles", "/public/yuu.jpg", "/public/site.webmanifest"):
+                for path in ("/default", "/admin", "/favicon.svg", "/web-assets/ui.css", "/apis/tunetrail/v1/profiles", "/public/yuu.jpg", "/public/site.webmanifest"):
                     assert request(origin, path)[0] == 200, path
                 manifest = json.loads(request(origin, '/public/site.webmanifest')[2])
                 # ISSUE-076: no start_url, so a home screen shortcut keeps the saved address.

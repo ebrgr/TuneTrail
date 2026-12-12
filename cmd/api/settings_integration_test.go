@@ -410,7 +410,7 @@ disable_cover_art_archive=true
 	if !strings.Contains(getPage("images"), `value="newer-key"`) || !strings.Contains(getPage("general"), `value="UTC"`) || !strings.Contains(getPage("general"), "TUNETRAIL_LOG_LEVEL") {
 		t.Fatal("saved values or override lost after restart")
 	}
-	public, err := client.Get(base + "/apis/web/v1/config")
+	public, err := client.Get(base + "/apis/tunetrail/v1/config")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -53,7 +53,7 @@ async function exercise(browser, javaScriptEnabled) {
     await visit(root, '/listener', 200);
     await visit(root, '/other', 200);
     await visit(owner, '/other', 404);
-    assert.equal((await context.request.get(origin + '/apis/web/v1/profiles/other/stats')).status(), 404);
+    assert.equal((await context.request.get(origin + '/apis/tunetrail/v1/profiles/other/stats')).status(), 404);
     assert.equal((await context.request.get(origin + '/admin/profile/2/export')).status(), 200);
 
     // Use the live cookies on either side of a server-side role/session change.

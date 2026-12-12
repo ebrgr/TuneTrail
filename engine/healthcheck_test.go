@@ -11,7 +11,7 @@ import (
 func TestHealthCheck(t *testing.T) {
 	status := http.StatusOK
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/apis/web/v1/health" {
+		if r.URL.Path != "/apis/tunetrail/v1/health" {
 			w.WriteHeader(http.StatusNotFound)
 			return
 		}

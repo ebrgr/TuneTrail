@@ -13,9 +13,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// TestProfileRelayAdministration covers the session-based relay contract at TuneTrail URLs.
 func TestProfileRelayAdministration(t *testing.T) {
 	a := newProfileTestApp(t)
-	path := "/apis/web/v1/profiles/default/relay"
+	path := "/apis/tunetrail/v1/profiles/default/relay"
 	var calls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)
@@ -63,7 +64,7 @@ func TestProfileRelayAdministration(t *testing.T) {
 	require.NoError(t, a.store.DisableProfileRelay(t.Context(), 1))
 	w = a.request("GET", path, "", "", true)
 	require.JSONEq(t, fmt.Sprintf(`{"enabled":false,"url":%q}`, server.URL+"/1"), w.Body.String())
-	w = a.request("GET", "/apis/web/v1/profiles/second/relay", "", "", true)
+	w = a.request("GET", "/apis/tunetrail/v1/profiles/second/relay", "", "", true)
 	require.JSONEq(t, `{"enabled":false,"url":""}`, w.Body.String())
 	for _, token := range []string{"invalid", "redirect", "invalid-json"} {
 		changed := strings.Replace(body, "external-token", token, 1)

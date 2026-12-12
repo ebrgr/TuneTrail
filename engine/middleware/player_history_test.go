@@ -21,7 +21,7 @@ func (unavailablePlayerHistoryStore) GetProfileByAPIKey(context.Context, string)
 
 // TestPlayerHistoryStoreFailure keeps infrastructure failures distinct and never falls back.
 func TestPlayerHistoryStoreFailure(t *testing.T) {
-	r := httptest.NewRequest("GET", "/apis/web/v1/stats", nil)
+	r := httptest.NewRequest("GET", "/apis/tunetrail/v1/stats", nil)
 	r.Header.Set("Authorization", "Token fictional-key")
 	r.AddCookie(&http.Cookie{Name: "tunetrail_session", Value: "fictional-session"})
 	w := httptest.NewRecorder()

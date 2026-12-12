@@ -69,7 +69,7 @@ jobs:
               --health-interval=2s --health-start-period=0s --health-retries=15 "$@" tunetrail:ci
             healthy=false
             for attempt in {1..60}; do
-              if curl --fail --silent http://127.0.0.1:14110/apis/web/v1/health >/dev/null; then
+              if curl --fail --silent http://127.0.0.1:14110/apis/tunetrail/v1/health >/dev/null; then
                 healthy=true
                 break
               fi
@@ -77,7 +77,7 @@ jobs:
             done
             test "$healthy" = true
             curl --fail --silent http://127.0.0.1:14110/default >/dev/null
-            curl --fail --silent http://127.0.0.1:14110/apis/web/v1/profiles | python3 -c 'import json,sys; p=json.load(sys.stdin); assert len(p)==1 and p[0]["slug"]=="default"'
+            curl --fail --silent http://127.0.0.1:14110/apis/tunetrail/v1/profiles | python3 -c 'import json,sys; p=json.load(sys.stdin); assert len(p)==1 and p[0]["slug"]=="default"'
             for attempt in {1..30}; do
               test "$(docker inspect --format '{{.State.Health.Status}}' "$name")" = healthy && break
               sleep 2

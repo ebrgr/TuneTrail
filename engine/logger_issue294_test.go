@@ -18,7 +18,7 @@ import (
 // never touches the global logger, which the running server is reading.
 func TestRunningServerFeedsLogBuffer(t *testing.T) {
 	require.Equal(t, zerolog.Level(cfg.LogLevel()), zerolog.GlobalLevel())
-	resp, err := http.Get(fmt.Sprintf("http://%s/apis/web/v1/health", cfg.ListenAddr()))
+	resp, err := http.Get(fmt.Sprintf("http://%s/apis/tunetrail/v1/health", cfg.ListenAddr()))
 	require.NoError(t, err)
 	require.NoError(t, resp.Body.Close())
 	requestID := resp.Header.Get("X-Request-ID")

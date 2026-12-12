@@ -28,7 +28,7 @@ func TestOccurrenceHTTPCompatibility183(t *testing.T) {
 		require.NoError(t, a.store.Exec(statement))
 	}
 
-	const prefix = "/apis/web/v1/profiles/"
+	const prefix = "/apis/tunetrail/v1/profiles/"
 	read := func(slug string) map[string]any {
 		t.Helper()
 		result := map[string]any{}
@@ -120,7 +120,7 @@ func TestOccurrenceArchiveLocalNamespaceScope(t *testing.T) {
 			(2,2,1700000000,'other-original')`, owner.ID)))
 
 	actor := &profileTestApp{store: a.store, router: a.router, cookie: cookie}
-	prefix := "/apis/web/v1/profiles/" + owner.Slug
+	prefix := "/apis/tunetrail/v1/profiles/" + owner.Slug
 	otherPage := "/" + owner.Slug + "/track/2"
 	require.Equal(t, 404, actor.request("GET", otherPage, "", "", true).Code)
 	out := actor.request("GET", prefix+"/export", "", "", true)

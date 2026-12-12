@@ -36,6 +36,16 @@ func bindRoutes(
 	imageFetcher *catalog.ImageFetcher,
 	streams ...context.Context, // ISSUE-084: ends live streams on shutdown.
 ) {
+	// Retired URLs bypass CORS preflight and the document wildcard's 405 fallback.
+	r.Use(func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			if strings.HasPrefix(req.URL.Path, "/apis/web/") {
+				http.NotFound(w, req)
+				return
+			}
+			next.ServeHTTP(w, req)
+		})
+	})
 	if !(len(cfg.AllowedOrigins()) == 0) && !(cfg.AllowedOrigins()[0] == "") {
 		handler := cors.Handler(cors.Options{
 			AllowedOrigins: cfg.AllowedOrigins(),
@@ -44,8 +54,8 @@ func bindRoutes(
 		r.Use(func(next http.Handler) http.Handler {
 			corsNext := handler(next)
 			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				// Protocol routes own CORS; the retired stats probe must reach its 404, even on preflight.
-				if strings.HasPrefix(r.URL.Path, "/apis/listenbrainz/1/") || r.URL.Path == "/apis/tunetrail/v1/stats" || r.URL.Path == "/apis/web/v1/stats" {
+				// Protocol routes own their CORS policy.
+				if strings.HasPrefix(r.URL.Path, "/apis/listenbrainz/1/") || r.URL.Path == "/apis/tunetrail/v1/stats" {
 					next.ServeHTTP(w, r)
 					return
 				}
@@ -70,61 +80,69 @@ func bindRoutes(
 			http.Error(w, `{"error":"too many requests"}`, http.StatusTooManyRequests)
 		}))
 	}
-	r.Route("/apis/web/v1", func(r chi.Router) {
-		// Removed methods return 404 even when a surviving GET shares the path.
-		r.MethodNotAllowed(http.NotFound)
-		r.Use(func(next http.Handler) http.Handler {
-			protected := middleware.SameOrigin(next)
-			return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-				// Read policies remain unchanged; only surviving relay mutations need origin protection.
-				if req.Method == http.MethodGet || req.Method == http.MethodHead || req.Method == http.MethodOptions {
-					protected.ServeHTTP(w, req)
+	r.Route("/apis/tunetrail/v1", func(r chi.Router) {
+		// Preserve the stable reads' default method response alongside retired mutation URLs.
+		r.MethodNotAllowed(func(w http.ResponseWriter, req *http.Request) {
+			switch req.URL.Path {
+			case "/apis/tunetrail/v1/stats", "/apis/tunetrail/v1/listens":
+				w.Header().Add("Allow", http.MethodGet)
+				if req.URL.Path == "/apis/tunetrail/v1/stats" {
+					w.Header().Add("Allow", http.MethodOptions)
+				}
+				w.WriteHeader(http.StatusMethodNotAllowed)
+			default:
+				http.NotFound(w, req)
+			}
+		})
+		// Keep the migrated routes' origin policy isolated from the stable machine reads.
+		r.Group(func(r chi.Router) {
+			r.Use(func(next http.Handler) http.Handler {
+				protected := middleware.SameOrigin(next)
+				return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+					// Read policies remain unchanged; only surviving relay mutations need origin protection.
+					if req.Method == http.MethodGet || req.Method == http.MethodHead || req.Method == http.MethodOptions {
+						protected.ServeHTTP(w, req)
+						return
+					}
+					next.ServeHTTP(w, req)
+				})
+			})
+			r.Get("/config", handlers.GetCfgHandler())
+
+			r.Get("/profiles", handlers.ListProfilesHandler(db))
+			r.Route("/profiles/{slug}", func(r chi.Router) {
+				r.Use(middleware.ProfileScope(db))
+				r.Get("/", handlers.GetProfileHandler())
+				r.With(middleware.RequireExport(db)).Get("/export", handlers.ExportHandler(db))
+				bindProfileReads(r.With(middleware.RequireListening(db)), db)
+				r.With(middleware.RequireListening(db)).Get("/stats", handlers.StatsHandler(db))
+				r.Group(func(r chi.Router) {
+					r.Use(middleware.SameOrigin, middleware.RequireManagement(db, admin.ManageProfile))
+					r.Get("/relay", handlers.GetProfileRelayHandler(db))
+					if management, ok := db.(handlers.RelayManagementStore); ok {
+						r.With(middleware.RequireAdmin(db)).Put("/relay/permissions", handlers.RelayManagementHandler(management, "permission"))
+						r.With(middleware.RequireAdmin(db)).Delete("/relay/permissions", handlers.RelayManagementHandler(management, "permission"))
+						r.With(middleware.RequireAdmin(db)).Post("/relay/resume", handlers.RelayManagementHandler(management, "resume"))
+					}
+					r.Post("/relay/test", handlers.TestProfileRelayHandler(db))
+					r.Put("/relay", handlers.SetProfileRelayHandler(db))
+					r.Delete("/relay", handlers.SetProfileRelayHandler(db))
+				})
+			})
+
+			r.Get("/health", func(w http.ResponseWriter, r *http.Request) {
+				if !ready.Load() {
+					http.Error(w, "not ready", http.StatusServiceUnavailable)
 					return
 				}
-				next.ServeHTTP(w, req)
+				w.WriteHeader(http.StatusOK)
 			})
-		})
-		r.Get("/config", handlers.GetCfgHandler())
 
-		r.Get("/profiles", handlers.ListProfilesHandler(db))
-		r.Route("/profiles/{slug}", func(r chi.Router) {
-			r.Use(middleware.ProfileScope(db))
-			r.Get("/", handlers.GetProfileHandler())
-			r.With(middleware.RequireExport(db)).Get("/export", handlers.ExportHandler(db))
-			bindProfileReads(r.With(middleware.RequireListening(db)), db)
-			r.With(middleware.RequireListening(db)).Get("/stats", handlers.StatsHandler(db))
-			r.Group(func(r chi.Router) {
-				r.Use(middleware.SameOrigin, middleware.RequireManagement(db, admin.ManageProfile))
-				r.Get("/relay", handlers.GetProfileRelayHandler(db))
-				if management, ok := db.(handlers.RelayManagementStore); ok {
-					r.With(middleware.RequireAdmin(db)).Put("/relay/permissions", handlers.RelayManagementHandler(management, "permission"))
-					r.With(middleware.RequireAdmin(db)).Delete("/relay/permissions", handlers.RelayManagementHandler(management, "permission"))
-					r.With(middleware.RequireAdmin(db)).Post("/relay/resume", handlers.RelayManagementHandler(management, "resume"))
-				}
-				r.Post("/relay/test", handlers.TestProfileRelayHandler(db))
-				r.Put("/relay", handlers.SetProfileRelayHandler(db))
-				r.Delete("/relay", handlers.SetProfileRelayHandler(db))
-			})
-		})
-		// Retired machine reads keep their explicit 404 contract.
-		r.Get("/listens", http.NotFound)
-		r.Get("/stats", http.NotFound)
-		r.Options("/stats", http.NotFound)
+			// Export keeps its existing profile and session authorization.
+			r.With(middleware.ProfileScope(db), middleware.RequireExport(db)).Get("/export", handlers.ExportHandler(db))
 
-		r.Get("/health", func(w http.ResponseWriter, r *http.Request) {
-			if !ready.Load() {
-				http.Error(w, "not ready", http.StatusServiceUnavailable)
-				return
-			}
-			w.WriteHeader(http.StatusOK)
 		})
 
-		// Export keeps its existing profile and session authorization.
-		r.With(middleware.ProfileScope(db), middleware.RequireExport(db)).Get("/export", handlers.ExportHandler(db))
-
-	})
-
-	r.Route("/apis/tunetrail/v1", func(r chi.Router) {
 		// The stable extension keeps its unlimited legacy reads and isolated advisory budget.
 		r.Group(func(r chi.Router) {
 			r.Use(middleware.ListenBrainzProtocol)
@@ -259,7 +277,7 @@ func publicServer(r chi.Router, path string, handler http.Handler) {
 }
 
 func bindProfileReads(r chi.Router, db dbstore.DB) {
-	// Only scoped reads without a ListenBrainz equivalent remain pending ISSUE-345.
+	// Scoped reads without a ListenBrainz equivalent retain their existing contracts.
 	r.Get("/artist/{id}", handlers.GetArtistHandler(db))                  // done
 	r.Get("/artist/{id}/aliases", handlers.GetArtistAliasesHandler(db))   // done
 	r.Get("/artist/{id}/interest", handlers.GetArtistInterestHandler(db)) // done

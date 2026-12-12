@@ -254,7 +254,7 @@ func TestGetters(t *testing.T) {
 	truncateTestData(t)
 	t.Run("Submit Listens", doSubmitListens)
 	// Artist was saved
-	resp, err := http.DefaultClient.Get(host() + "/apis/web/v1/profiles/default/artist/1")
+	resp, err := http.DefaultClient.Get(host() + "/apis/tunetrail/v1/profiles/default/artist/1")
 	assert.NoError(t, err)
 	var artist models.Artist
 	err = json.NewDecoder(resp.Body).Decode(&artist)
@@ -262,7 +262,7 @@ func TestGetters(t *testing.T) {
 	assert.Equal(t, "さユり", artist.Name)
 
 	// Album was saved
-	resp, err = http.DefaultClient.Get(host() + "/apis/web/v1/profiles/default/album/1")
+	resp, err = http.DefaultClient.Get(host() + "/apis/tunetrail/v1/profiles/default/album/1")
 	assert.NoError(t, err)
 	var album models.Album
 	err = json.NewDecoder(resp.Body).Decode(&album)
@@ -270,7 +270,7 @@ func TestGetters(t *testing.T) {
 	assert.Equal(t, "酸欠少女", album.Title)
 
 	// Track was saved
-	resp, err = http.DefaultClient.Get(host() + "/apis/web/v1/profiles/default/track/1")
+	resp, err = http.DefaultClient.Get(host() + "/apis/tunetrail/v1/profiles/default/track/1")
 	assert.NoError(t, err)
 	var track models.Track
 	err = json.NewDecoder(resp.Body).Decode(&track)

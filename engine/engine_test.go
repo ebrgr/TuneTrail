@@ -34,6 +34,12 @@ func getTestGetenv() func(string) string {
 
 	return func(env string) string {
 		switch env {
+		case cfg.CORS_ORIGINS_ENV:
+			// The isolated ISSUE-345 router test needs CORS in the startup snapshot.
+			if os.Getenv("TUNETRAIL_TEST_CORS_345") == "1" {
+				return "https://dashboard.example"
+			}
+			return ""
 		case cfg.ENABLE_STRUCTURED_LOGGING_ENV:
 			return "true"
 		case cfg.LOG_LEVEL_ENV:
@@ -67,6 +73,7 @@ func getTestGetenv() func(string) string {
 	}
 }
 
+// TestMain waits for readiness at the current TuneTrail health URL.
 func TestMain(m *testing.M) {
 	// uses a sensible default on windows (tcp/http) and linux/osx (socket)
 	// pool, err := dockertest.NewPool("")
@@ -96,7 +103,7 @@ func TestMain(m *testing.M) {
 
 	// Wait until the web server is reachable
 	for i := range 20 {
-		url := fmt.Sprintf("http://%s/apis/web/v1/health", cfg.ListenAddr())
+		url := fmt.Sprintf("http://%s/apis/tunetrail/v1/health", cfg.ListenAddr())
 		client := &http.Client{
 			Timeout: 2 * time.Second,
 		}

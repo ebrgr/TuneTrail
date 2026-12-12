@@ -10,7 +10,7 @@ import (
 
 // TestDashboardStatsStoreFailure preserves status and prevents credential fallback on storage failure.
 func TestDashboardStatsStoreFailure(t *testing.T) {
-	r := httptest.NewRequest("GET", "/apis/web/v1/stats", nil)
+	r := httptest.NewRequest("GET", "/apis/tunetrail/v1/stats", nil)
 	r.Header.Set("Authorization", "Token fictional-key")
 	w := httptest.NewRecorder()
 	DashboardStatsRead(unavailablePlayerHistoryStore{})(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { t.Fatal("handler reached") })).ServeHTTP(w, r)

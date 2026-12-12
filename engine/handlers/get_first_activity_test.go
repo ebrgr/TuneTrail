@@ -30,7 +30,7 @@ func (s firstActivityStore233) GetFirstListenUnix(context.Context) (int64, error
 func firstActivityCall233(t *testing.T, store db.ListenStore, log *bytes.Buffer) *httptest.ResponseRecorder {
 	t.Helper()
 	l := zerolog.New(log).Level(zerolog.DebugLevel)
-	req := httptest.NewRequest(http.MethodGet, "/apis/web/v1/profiles/test/first-activity", nil)
+	req := httptest.NewRequest(http.MethodGet, "/apis/tunetrail/v1/profiles/test/first-activity", nil)
 	req = req.WithContext(logger.NewContext(&l))
 	w := httptest.NewRecorder()
 	FirstActivityHandler(store)(w, req)

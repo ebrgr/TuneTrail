@@ -28,7 +28,7 @@ import urllib.request
 import uuid
 
 ROOT = Path(__file__).resolve().parents[1]
-WEB = "/apis/web/v1"
+WEB = "/apis/tunetrail/v1"
 LBZ = "/apis/listenbrainz/1"
 PASSWORD = "validation-password"
 LATEST_SCHEMA_VERSION = max(int(p.name.split("_", 1)[0])

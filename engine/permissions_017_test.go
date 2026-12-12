@@ -26,7 +26,7 @@ func (s failedSessionStore) GetUserBySession(context.Context, uuid.UUID) (*model
 func TestSessionStoreFailureIsNotReportedAsInvalidOrSuccessful(t *testing.T) {
 	store := failedSessionStore{}
 	handler := middleware.RequireAdmin(store)(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { t.Fatal("unexpected authorization") }))
-	r := httptest.NewRequest("PUT", "http://koito.test/apis/web/v1/profiles/default/relay", nil)
+	r := httptest.NewRequest("PUT", "http://koito.test/apis/tunetrail/v1/profiles/default/relay", nil)
 	r.AddCookie(&http.Cookie{Name: "tunetrail_session", Value: uuid.NewString()})
 	w := httptest.NewRecorder()
 	handler.ServeHTTP(w, r)

@@ -11,7 +11,7 @@ import (
 )
 
 const (
-	archivePath103 = "/apis/web/v1/profiles/default/"
+	archivePath103 = "/apis/tunetrail/v1/profiles/default/"
 	cover103       = "https://images.example.org/cover.jpg"
 )
 

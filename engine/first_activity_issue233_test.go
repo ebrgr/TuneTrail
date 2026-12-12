@@ -10,7 +10,7 @@ import (
 // firstActivity233 returns the status and raw body of the first-activity API for a profile.
 func firstActivity233(t *testing.T, a *profileTestApp, slug string) (int, string) {
 	t.Helper()
-	w := a.request("GET", "/apis/web/v1/profiles/"+slug+"/first-activity", "", "", false)
+	w := a.request("GET", "/apis/tunetrail/v1/profiles/"+slug+"/first-activity", "", "", false)
 	return w.Code, w.Body.String()
 }
 

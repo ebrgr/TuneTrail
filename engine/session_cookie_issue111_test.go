@@ -13,9 +13,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// asUser requests /apis/web/v1/profiles/default/relay with a raw Cookie header.
+// asUser requests /apis/tunetrail/v1/profiles/default/relay with a raw Cookie header.
 func asUser(a *profileTestApp, cookie string) int {
-	r := httptest.NewRequest("GET", "http://koito.test/apis/web/v1/profiles/default/relay", nil)
+	r := httptest.NewRequest("GET", "http://koito.test/apis/tunetrail/v1/profiles/default/relay", nil)
 	r.Header.Set("Cookie", cookie)
 	w := httptest.NewRecorder()
 	a.router.ServeHTTP(w, r)

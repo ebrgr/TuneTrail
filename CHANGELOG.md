@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** all remaining `/apis/web/v1` routes move to `/apis/tunetrail/v1` with unchanged contracts; old URLs return 404 without redirects, so update manually configured healthchecks and monitors to `/apis/tunetrail/v1/health` (ISSUE-345).
+
 ## [0.0.199] - 2026-12-12
 
 ### Removed

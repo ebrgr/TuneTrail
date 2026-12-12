@@ -23,7 +23,7 @@ func TestRequestLoggerNeverRecordsQuerySecrets(t *testing.T) {
 		"token=fictional-token-marker&csrf_token=fictional-csrf-marker&next=%2Fadmin%3Fapi_key%3Dfictional-next-marker&ordinary=fictional-other-marker&ordinary=fictional-second-marker",
 		"fictional-key-marker=value&bad=%zz&safe=fictional-malformed-marker",
 	} {
-		req := httptest.NewRequest("POST", "/apis/web/v1/login", nil)
+		req := httptest.NewRequest("POST", "/apis/tunetrail/v1/login", nil)
 		req.URL.RawQuery = query
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
@@ -36,7 +36,7 @@ func TestRequestLoggerNeverRecordsQuerySecrets(t *testing.T) {
 			t.Fatalf("query data was logged: %s", marker)
 		}
 	}
-	if !strings.Contains(out.String(), "POST /apis/web/v1/login") || !strings.Contains(out.String(), "204") {
+	if !strings.Contains(out.String(), "POST /apis/tunetrail/v1/login") || !strings.Contains(out.String(), "204") {
 		t.Fatal("access log lost method, path, or status")
 	}
 }

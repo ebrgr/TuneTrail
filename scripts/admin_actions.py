@@ -6,7 +6,7 @@ import urllib.parse
 
 def profile(server, slug):
     """Resolve public metadata without using a removed management endpoint."""
-    return server.request('GET', '/apis/web/v1/profiles/' + slug)
+    return server.request('GET', '/apis/tunetrail/v1/profiles/' + slug)
 
 
 def action(server, page, path, values=None, expected=303, headers=None):

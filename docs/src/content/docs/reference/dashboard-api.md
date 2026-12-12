@@ -13,10 +13,13 @@ Include any deployment subpath before `/apis`.
 2. **Stable TuneTrail extension:** `GET /apis/tunetrail/v1/stats` **by profile key**.
    Together with `GET /apis/tunetrail/v1/listens`, this preserves the existing
    key-based statistics and history formats.
-3. **Unstable web API:** everything else under `/apis/web/v1`, including
-   `/profiles/{slug}/stats` and the retained scoped catalog reads. Legacy editing
-   and redundant reads have been removed by ISSUE-332/333; see the equivalents
-   below. Remaining routes await the namespace migration in ISSUE-345.
+3. **Unstable internal API:** the remaining routes under `/apis/tunetrail/v1`,
+   including `/profiles/{slug}/stats` and scoped catalog reads. Sharing the
+   namespace does not give these routes the stable layer 2 contract.
+
+All former `/apis/web/v1` addresses return **404 without redirects**, for every
+method, including preflight. Update manually configured healthchecks and monitors
+to `/apis/tunetrail/v1/health`. Browser URLs are unchanged.
 
 ## Keys and privacy
 
@@ -50,6 +53,7 @@ A query token does not select a profile.
 ## Routes, formats and differences
 
 All paths in layer 1 below are relative to `/apis/listenbrainz/1`.
+For layer 3, abbreviated paths share the `/apis/tunetrail/v1` prefix.
 All examples and numbers are fictional.
 
 | Layer | Method and path | Response / deliberate differences |
@@ -65,7 +69,12 @@ All examples and numbers are fictional.
 | 1 | `GET /user/{u}/listens` | `payload.listens[]`, count, user_id, latest_listen_ts and oldest_listen_ts; catalog metadata, derived recording_msid, inserted_at=0 (unknown); only dated history |
 | 2 | `GET /apis/tunetrail/v1/stats` | Flat object below, no LB payload wrapper; key selects profile; legacy 401/409/404/500 statuses retained, advisory rate headers |
 | 2 | `GET /apis/tunetrail/v1/listens` | Existing paginated history; key selects profile, unchanged parameters and transport |
-| 3 | Remaining `/apis/web/v1` | Internal/legacy shapes and authentication; unstable, subject to removal |
+| 3 | `GET /apis/tunetrail/v1/config`, `/profiles`, `/profiles/{u}` | Existing configuration and profile discovery |
+| 3 | `GET /apis/tunetrail/v1/health` | 200 when ready, 503 otherwise; image healthcheck |
+| 3 | `GET /apis/tunetrail/v1/export`, `/profiles/{u}/export` | Existing export authorization and formats |
+| 3 | `GET /apis/tunetrail/v1/profiles/{u}/{stats,summary,search,first-activity}` | Existing scoped reads, parameters and privacy |
+| 3 | `GET /apis/tunetrail/v1/profiles/{u}/{artist,album,track}/{id}` and `/aliases`, `/interest`; album/track `/artists` | Existing local catalog shapes and privacy |
+| 3 | `/apis/tunetrail/v1/profiles/{u}/relay`: GET, PUT, DELETE; `/relay/permissions`: PUT, DELETE; `/relay/resume`, `/relay/test`: POST | All seven routes retain session, management/admin authorization and origin protection |
 
 Layer 1 rankings are computed on demand from SQLite (`source: "sqlite"`),
 rather than upstream background snapshots. Metadata reflects the available
@@ -190,8 +199,8 @@ Removals are announced only through CHANGELOG, across **two versions**:
 a `Deprecated` notice in one version, then `Removed` in a later version.
 There is no extra dashboard action or acknowledgement flow.
 
-Exception (decision-028, option A): one release moves the two key-based reads
-to `/apis/tunetrail/v1` and removes the old addresses with a **Breaking** notice,
+Exception (decisions 028/029, option A): one release moves the two key-based reads
+and all remaining web routes to `/apis/tunetrail/v1` and removes the old addresses with a **Breaking** notice,
 without a prior Deprecated release. `GET` and `OPTIONS /apis/web/v1/stats` and
 slugless `GET /apis/web/v1/listens` return 404 without redirects. Stop
 multi-scrobbler before updating, then switch to its `listenbrainz` client.
@@ -201,7 +210,7 @@ The browser pages `/listens` and `/{profile}/listens` are unchanged.
 ## Legacy route equivalents
 
 The legacy reads with ListenBrainz equivalents below now return **404 without
-redirects** (ISSUE-333), except scoped stats and first-activity, which remain.
+redirects** (ISSUE-333), while retained scoped reads use `/apis/tunetrail/v1`.
 A ListenBrainz equivalent changes the parameters and response shape; update
 clients accordingly. ListenBrainz paths below
 are relative to `/apis/listenbrainz/1`.
@@ -209,29 +218,29 @@ are relative to `/apis/listenbrainz/1`.
 | Old route under `/apis/web/v1` | ListenBrainz equivalent or TuneTrail status |
 | --- | --- |
 | `/stats`, `/listens` (without profile slug) | Already moved to `/apis/tunetrail/v1/stats` and `/apis/tunetrail/v1/listens` in ISSUE-342 |
-| `/profiles/{u}/stats` | Dated total: `/user/{u}/listen-count`; minutes and other local metrics: key-based `/apis/tunetrail/v1/stats` |
+| `/profiles/{u}/stats` | Retained at `/apis/tunetrail/v1/profiles/{u}/stats`; dated total: `/user/{u}/listen-count`; minutes and other local metrics: key-based `/apis/tunetrail/v1/stats` |
 | `/profiles/{u}/listens` | `/user/{u}/listens` (timestamp pagination, different shape) |
 | `/profiles/{u}/now-playing`, `/now-playing` | `/user/{u}/playing-now` |
 | `/profiles/{u}/top/artists`, `/top/artists` | `/stats/user/{u}/artists` |
 | `/profiles/{u}/top/tracks`, `/top/tracks` | `/stats/user/{u}/recordings` |
 | `/profiles/{u}/top/albums`, `/top/albums` | `/stats/user/{u}/releases` |
 | `/profiles/{u}/listen-activity`, `/listen-activity` | `/stats/user/{u}/listening-activity` (UTC calendar counts, no minutes) |
-| `/profiles/{u}/first-activity` | No exact equivalent; oldest_listen_ts in `/user/{u}/listens` provides a dated timestamp, not the legacy shape |
-| `/profiles`, `/profiles/{u}` | No ListenBrainz equivalent; retained pending ISSUE-345 |
-| `/profiles/{u}/summary`, `/profiles/{u}/search` | No ListenBrainz equivalent; retained pending ISSUE-345 |
-| `/profiles/{u}/{artist,album,track}/{id}/interest` | No ListenBrainz equivalent; retained pending ISSUE-345 |
-| `/profiles/{u}/{artist,album,track}/{id}`, child artists/aliases reads | No ListenBrainz equivalent; retained pending ISSUE-345 |
+| `/profiles/{u}/first-activity` | Retained at `/apis/tunetrail/v1/profiles/{u}/first-activity`; no exact equivalent; oldest_listen_ts in `/user/{u}/listens` provides a dated timestamp, not the legacy shape |
+| `/profiles`, `/profiles/{u}` | Retained at the same relative path under `/apis/tunetrail/v1` |
+| `/profiles/{u}/summary`, `/profiles/{u}/search` | Retained at the same relative path under `/apis/tunetrail/v1` |
+| `/profiles/{u}/{artist,album,track}/{id}/interest` | Retained at the same relative path under `/apis/tunetrail/v1` |
+| `/profiles/{u}/{artist,album,track}/{id}`, child artists/aliases reads | Retained at the same relative path under `/apis/tunetrail/v1` |
 
 Slugless `/summary`, `/search`, `/first-activity` and `/{artist,album,track}/{id}`
 (including interest, aliases and child artists reads) also return 404. Use their
-retained `/profiles/{u}/...` forms pending ISSUE-345. Scoped stats and
+retained `/apis/tunetrail/v1/profiles/{u}/...` forms. Scoped stats and
 first-activity remain; the table describes alternatives for these two reads.
 
 `/config`, profile discovery, both export forms, `/health` and all seven relay
-routes are unchanged here. No routes move to `/apis/tunetrail/v1` in ISSUE-333.
-Browser pages (`/listens`, `/{profile}/listens`, home, rewind and `/admin`) remain
-available independently of these JSON routes. The remaining web reads will move
-in ISSUE-345; their future addresses are not available yet.
+routes now use `/apis/tunetrail/v1`, with their existing methods, authentication,
+origin checks, limits, CORS, cache, parameters and response formats.
+Browser pages (`/listens`, `/{profile}/listens`, home, rewind, `/login` and `/admin`)
+remain available independently of these JSON routes.
 
 ListenBrainz excludes undated legacy listens and does not expose local catalog
 IDs or playback `started_at`. Activity uses UTC calendar windows and counts,

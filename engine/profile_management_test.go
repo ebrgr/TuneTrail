@@ -75,6 +75,7 @@ func TestProfileManagementAtomicInitialKey(t *testing.T) {
 	require.ErrorIs(t, err, db.ErrNotFound)
 }
 
+// TestProfileImportUpload verifies imported counts through scoped TuneTrail statistics.
 func TestProfileImportUpload(t *testing.T) {
 	a := newProfileTestApp(t)
 	data := []byte(`{"scrobbles":[{"time":1700000000,"track":{"artists":["Uploaded Artist"],"title":"Uploaded Track","album":{"albumtitle":"Uploaded Album"}}}]}`)
@@ -84,8 +85,8 @@ func TestProfileImportUpload(t *testing.T) {
 	w := a.adminUpload(t, "POST", prefix, map[string]string{"format": "maloja"}, "file", "../../evil.json", data, true)
 	require.Equal(t, 303, w.Code, w.Body.String())
 	resolveFixtureHistory(t, a)
-	require.Equal(t, float64(1), getJSON(t, a, "/apis/web/v1/profiles/second/stats")["listen_count"])
-	require.Equal(t, float64(0), getJSON(t, a, "/apis/web/v1/profiles/default/stats")["listen_count"])
+	require.Equal(t, float64(1), getJSON(t, a, "/apis/tunetrail/v1/profiles/second/stats")["listen_count"])
+	require.Equal(t, float64(0), getJSON(t, a, "/apis/tunetrail/v1/profiles/default/stats")["listen_count"])
 	completeDir := filepath.Join(cfg.ConfigDir(), "import_complete", "2")
 	entries, err := os.ReadDir(completeDir)
 	require.NoError(t, err)

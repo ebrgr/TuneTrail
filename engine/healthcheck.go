@@ -15,10 +15,10 @@ func HealthCheck(getenv func(string) string) error {
 	if err != nil {
 		return fmt.Errorf("HealthCheck: %w", err)
 	}
-	// The probe stays below the image's 5s healthcheck timeout and never goes
-	// through a proxy from the environment.
+	// The TuneTrail probe stays below the image's 5s timeout and never uses
+	// a proxy from the environment.
 	client := &http.Client{Timeout: 4 * time.Second, Transport: &http.Transport{Proxy: nil}}
-	response, err := client.Get("http://" + addr + "/apis/web/v1/health")
+	response, err := client.Get("http://" + addr + "/apis/tunetrail/v1/health")
 	if err != nil {
 		return fmt.Errorf("HealthCheck: %w", err)
 	}

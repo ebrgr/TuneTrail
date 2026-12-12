@@ -87,7 +87,7 @@ force_tz="America/Sao_Paulo"
 	client := &http.Client{Timeout: time.Second}
 	healthy := false
 	for deadline := time.Now().Add(15 * time.Second); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
-		resp, err := client.Get(fmt.Sprintf("http://127.0.0.1:%d/apis/web/v1/health", port))
+		resp, err := client.Get(fmt.Sprintf("http://127.0.0.1:%d/apis/tunetrail/v1/health", port))
 		if err == nil {
 			resp.Body.Close()
 			if resp.StatusCode == 200 {
@@ -152,7 +152,7 @@ force_tz="America/Sao_Paulo"
 	stopped = false
 	healthy = false
 	for deadline := time.Now().Add(15 * time.Second); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
-		resp, e := client.Get(fmt.Sprintf("http://127.0.0.1:%d/apis/web/v1/health", port))
+		resp, e := client.Get(fmt.Sprintf("http://127.0.0.1:%d/apis/tunetrail/v1/health", port))
 		if e == nil {
 			resp.Body.Close()
 			if resp.StatusCode == http.StatusOK {

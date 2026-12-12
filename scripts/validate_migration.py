@@ -186,8 +186,8 @@ def route_matrix(server):
     """Check actual method, content and authentication behavior after migration."""
     rows = []
     for path, expected in [('/',200), ('/default',200), ('/admin',200), ('/favicon.svg',200),
-                           ('/public/yuu.jpg',200), ('/apis/web/v1/profiles',200),
-                           ('/apis/web/v1/health',200), ('/web-assets/ui.css',200),
+                           ('/public/yuu.jpg',200), ('/apis/tunetrail/v1/profiles',200),
+                           ('/apis/tunetrail/v1/health',200), ('/web-assets/ui.css',200),
                            ('/theme-helper',404), ('/assets/not-a-real-file.js',404),
                            ('/default/not-a-real-page',404), ('/listens',302)]:
         for method in ('GET','HEAD'):

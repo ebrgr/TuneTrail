@@ -21,7 +21,7 @@ func TestEnrichmentArchiveRoundTrip(t *testing.T) {
 		INSERT INTO listens(profile_id,track_id,listened_at,event_id) VALUES(1,1,1700000000,'enriched-event'),(2,1,1700000001,'private-other');
 		INSERT INTO metadata_values(profile_id,recording_id,occurrence_id,event_id,instance,value,source,observed_at,kind) SELECT 1,recording_id,id,'enriched-event','server-a','11111111-1111-4111-8111-111111111111','navidrome-subsonic','2026-01-02T00:00:00Z','mbid' FROM occurrences WHERE id=1;
 		INSERT INTO metadata_values(profile_id,artist_id,event_id,instance,value,source,observed_at,kind) VALUES(1,1,'enriched-event','server-a','22222222-2222-4222-8222-222222222222','navidrome-subsonic','2026-01-02T00:00:00Z','mbid')`))
-	backup := a.request("GET", "/apis/web/v1/profiles/default/export", "", "", true)
+	backup := a.request("GET", "/apis/tunetrail/v1/profiles/default/export", "", "", true)
 	require.Equal(t, 200, backup.Code, backup.Body.String())
 	require.NotContains(t, backup.Body.String(), "server-a")
 	var doc export.KoitoExport
@@ -36,12 +36,12 @@ func TestEnrichmentArchiveRoundTrip(t *testing.T) {
 	require.Equal(t, "navidrome-subsonic", doc.Listens[0].Artists[0].MBIDDeclarations[0].Source)
 	require.Equal(t, "2026-01-02T00:00:00Z", doc.Listens[0].Artists[0].MBIDDeclarations[0].DeclaredAt)
 	require.Equal(t, "22222222-2222-4222-8222-222222222222", doc.Listens[0].Artists[0].MBIDDeclarations[0].MBID.String())
-	other := a.request("GET", "/apis/web/v1/profiles/second/export", "", "", true)
+	other := a.request("GET", "/apis/tunetrail/v1/profiles/second/export", "", "", true)
 	var otherDoc export.KoitoExport
 	require.NoError(t, json.Unmarshal(other.Body.Bytes(), &otherDoc))
 	require.Nil(t, otherDoc.Listens[0].Artists[0].MBID)
 	require.Empty(t, otherDoc.Listens[0].Artists[0].MBIDDeclarations)
-	legacy := a.request("GET", "/apis/web/v1/profiles/default/export?version=1", "", "", true)
+	legacy := a.request("GET", "/apis/tunetrail/v1/profiles/default/export?version=1", "", "", true)
 	var legacyDoc export.KoitoExport
 	require.NoError(t, json.Unmarshal(legacy.Body.Bytes(), &legacyDoc))
 	require.Nil(t, legacyDoc.Listens[0].Artists[0].MBID)
@@ -73,7 +73,7 @@ func TestEnrichmentStandaloneArchive(t *testing.T) {
 		INSERT INTO metadata_values(profile_id,artist_id,event_id,instance,value,source,observed_at,kind) VALUES
 		(1,1,'standalone-enriched','server','22222222-2222-4222-8222-222222222222','navidrome-subsonic','2026-01-02T00:00:00Z','mbid'),
 		(1,1,'standalone-enriched','other','33333333-3333-4333-8333-333333333333','navidrome-subsonic','2026-01-03T00:00:00Z','mbid')`))
-	backup := a.request("GET", "/apis/web/v1/profiles/default/export", "", "", true)
+	backup := a.request("GET", "/apis/tunetrail/v1/profiles/default/export", "", "", true)
 	require.Equal(t, 200, backup.Code)
 	var doc export.KoitoExport
 	require.NoError(t, json.Unmarshal(backup.Body.Bytes(), &doc))

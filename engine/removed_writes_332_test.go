@@ -73,7 +73,7 @@ func TestAdminSessionRelay332(t *testing.T) {
 	}))
 	defer relay.Close()
 	startFixtureRelay(t, a, 1, relay.URL)
-	base := "/apis/web/v1/profiles/default/relay"
+	base := "/apis/tunetrail/v1/profiles/default/relay"
 	for _, tc := range []struct {
 		method, suffix, body string
 		status               int

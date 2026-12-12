@@ -106,7 +106,7 @@ const checks = [];
     checks.push('Final media listen yields count zero and empty history without navigation; ordinary public route remains unavailable');
     // Confirmed deletion uses the one-use POST, retains the document and preserves the other profile.
     await go('/listens?period=all_time');
-    const beforeBeta=await (await context.request.get(origin+'/apis/web/v1/profiles/beta/stats?period=all_time')).json();
+    const beforeBeta=await (await context.request.get(origin+'/apis/tunetrail/v1/profiles/beta/stats?period=all_time')).json();
     const before=await page.locator('tr[data-unix]').count();
     const doc=await page.evaluate(()=>window.__listenDocument=crypto.randomUUID());
     await open();
@@ -124,7 +124,7 @@ const checks = [];
     assert.equal(await page.locator(`tr[data-unix="${selected}"]`).count(),0);
     assert.equal(await page.evaluate(()=>window.__listenDocument),doc);
     assert.equal(await page.evaluate(()=>document.activeElement.matches('.listen-actions summary')),true);
-    const beta=await (await context.request.get(origin+'/apis/web/v1/profiles/beta/stats?period=all_time')).json();
+    const beta=await (await context.request.get(origin+'/apis/tunetrail/v1/profiles/beta/stats?period=all_time')).json();
     assert.equal(beta.listen_count,beforeBeta.listen_count);
     checks.push('No confirmation returns 400; reopening rotates authorization; confirmed POST removes one row without reload and leaves beta intact');
     // Delete through the home snapshot to prove all-time statistics update too.

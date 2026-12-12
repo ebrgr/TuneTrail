@@ -67,9 +67,9 @@ def main():
             time.sleep(1)
         else:
             raise TimeoutError('container did not become healthy')
-        status, _ = request_json(origin, '/apis/web/v1/health')
+        status, _ = request_json(origin, '/apis/tunetrail/v1/health')
         if status != 200: raise RuntimeError('health endpoint failed')
-        _, body = request_json(origin, '/apis/web/v1/profiles')
+        _, body = request_json(origin, '/apis/tunetrail/v1/profiles')
         profiles = json.loads(body)
         if len(profiles) != 1 or profiles[0]['slug'] != 'default':
             raise RuntimeError('unexpected profiles')
@@ -92,7 +92,7 @@ def main():
         if login_status != 200: raise AssertionError('login failed')
         create_status, _ = post('/admin', '/admin/profile/create', {'display_name': 'Persistence marker', 'slug': 'persistence-marker', 'icon': 'music'})
         if create_status != 200: raise AssertionError('profile creation failed')
-        _, body = request_json(origin, '/apis/web/v1/profiles/persistence-marker')
+        _, body = request_json(origin, '/apis/tunetrail/v1/profiles/persistence-marker')
         marker_id = json.loads(body)['id']
         docker('exec', container, 'sh', '-c', '! dpkg-query -W libvips42 >/dev/null 2>&1 && test -s /etc/ssl/certs/ca-certificates.crt && test -f /usr/share/zoneinfo/America/Sao_Paulo')
         zone = docker('exec', '-e', 'TZ=America/Sao_Paulo', container, 'date', '-d', '@1550367000', '+%Y-%m-%d %H:%M %z').stdout.strip()
@@ -126,7 +126,7 @@ def main():
         else:
             raise TimeoutError('restart healthcheck')
         address = docker('port', container, '4110/tcp').stdout.strip().splitlines()[0]
-        _, body = request_json('http://' + address, '/apis/web/v1/profiles')
+        _, body = request_json('http://' + address, '/apis/tunetrail/v1/profiles')
         if not any(p['slug'] == 'persistence-marker' and p['id'] == marker_id for p in json.loads(body)):
             raise AssertionError('fictional marker did not survive restart')
         docker('stop', '--time', '20', container)

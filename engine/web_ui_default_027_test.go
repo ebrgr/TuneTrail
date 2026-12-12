@@ -23,7 +23,7 @@ func TestGoModeDoesNotExposeReact(t *testing.T) {
 			require.Equal(t, http.StatusNotFound, response.Code, "%s %s", method, path)
 		}
 	}
-	for _, path := range []string{"/", "/default", "/favicon.svg", "/web-assets/ui.css", "/apis/web/v1/profiles"} {
+	for _, path := range []string{"/", "/default", "/favicon.svg", "/web-assets/ui.css", "/apis/tunetrail/v1/profiles"} {
 		response := app.request(http.MethodGet, path, "", "", false)
 		require.Equal(t, http.StatusOK, response.Code, "GET %s", path)
 	}

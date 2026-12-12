@@ -92,11 +92,11 @@ func TestPlayerHistoryBoundaries317(t *testing.T) {
 	a := newProfileTestApp(t)
 	require.NoError(t, a.store.Exec("UPDATE listening_profiles SET require_login=1"))
 	for _, endpoint := range []string{"stats", "listens", "top/tracks", "now-playing"} {
-		require.Equal(t, 404, a.request("GET", "/apis/web/v1/profiles/second/"+endpoint, "", "first-key", false).Code)
-		require.Equal(t, 404, a.request("GET", "/apis/web/v1/profiles/default/"+endpoint, "", "first-key", false).Code)
+		require.Equal(t, 404, a.request("GET", "/apis/tunetrail/v1/profiles/second/"+endpoint, "", "first-key", false).Code)
+		require.Equal(t, 404, a.request("GET", "/apis/tunetrail/v1/profiles/default/"+endpoint, "", "first-key", false).Code)
 	}
 	for _, endpoint := range []string{"export"} {
-		require.Equal(t, 409, a.request("GET", "/apis/web/v1/"+endpoint, "", "first-key", false).Code)
+		require.Equal(t, 409, a.request("GET", "/apis/tunetrail/v1/"+endpoint, "", "first-key", false).Code)
 	}
 	for _, method := range []string{"POST", "DELETE"} {
 		require.Equal(t, 404, a.request(method, "/apis/web/v1/listens", "{}", "first-key", false).Code)

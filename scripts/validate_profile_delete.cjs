@@ -99,7 +99,7 @@ fs.mkdirSync(out, {recursive: true});
       assert.equal(response.status(), 204);
       assert.equal(response.headers()['x-tunetrail-deleted-listens'], String(expected));
       await page.waitForURL(origin + '/' + profile);
-      const stats = await context.request.get(`${origin}/apis/web/v1/profiles/${profile}/stats?period=all_time`);
+      const stats = await context.request.get(`${origin}/apis/tunetrail/v1/profiles/${profile}/stats?period=all_time`);
       assert.equal((await stats.json()).listen_count, kind === 'artist' ? 6 : profile === 'alpha' ? 0 : 1);
       checks.push(`${kind}: clique real remove ${expected} escutas, resposta concorda com contagem e navega para /${profile}`);
       if (kind === 'artist') {
@@ -124,7 +124,7 @@ fs.mkdirSync(out, {recursive: true});
     const empty = await context.request.get(origin + '/alpha/manage/track/1/delete');
     assert.equal(empty.status(), 200);
     assert.match(await empty.text(), /data-delete-count="0"/);
-    const beta = await context.request.get(origin + '/apis/web/v1/profiles/beta/stats?period=all_time');
+    const beta = await context.request.get(origin + '/apis/tunetrail/v1/profiles/beta/stats?period=all_time');
     assert.equal((await beta.json()).listen_count, 1);
     assert.deepEqual(errors, []);
     await context.close();

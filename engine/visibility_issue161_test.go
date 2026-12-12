@@ -41,7 +41,7 @@ func TestListeningVisibility161(t *testing.T) {
 	require.NoError(t, a.store.Exec(fmt.Sprintf("INSERT INTO listens(profile_id,track_id,listened_at) VALUES(%d,12,100)", p.ID)))
 	require.NoError(t, a.store.Exec("DELETE FROM listens WHERE profile_id IN (2,3)"))
 	prefix := "/" + p.Slug
-	api := "/apis/web/v1/profiles" + prefix
+	api := "/apis/tunetrail/v1/profiles" + prefix
 	legacyImage := fmt.Sprintf("/image/%s/128x128.webp", id)
 	scopedImage := fmt.Sprintf("/image/profile/%d/%s/128x128.webp", p.ID, id)
 	key, err := a.store.SaveApiKey(ctx, db.SaveApiKeyOpts{Key: "visibility-key", ProfileID: p.ID})
@@ -182,7 +182,7 @@ func TestListeningVisibility161(t *testing.T) {
 	}
 
 	// A different public profile cannot expose protected-only artists, albums or tracks.
-	results := json160(a, "GET", "/apis/web/v1/profiles/default/search?q=Source", "", "", "")
+	results := json160(a, "GET", "/apis/tunetrail/v1/profiles/default/search?q=Source", "", "", "")
 	require.Equal(t, 200, results.Code)
 	require.NotContains(t, results.Body.String(), "Source Artist")
 	require.NotContains(t, results.Body.String(), "Source Album")
@@ -222,7 +222,7 @@ func ordinarySession161(t *testing.T, a *profileTestApp) string {
 // TestProtectedIngestionAndRelay161 verifies the complete machine entry and outgoing HTTP path.
 func TestProtectedIngestionAndRelay161(t *testing.T) {
 	a := newProfileTestApp(t)
-	api := "/apis/web/v1/profiles/default"
+	api := "/apis/tunetrail/v1/profiles/default"
 	require.Equal(t, 303, profileForm332(t, a, a.cookie, 1, url.Values{"require_login_present": {"1"}, "require_login": {"1"}}).Code)
 	type relayRequest struct{ token, path, title string }
 	received := make(chan relayRequest, 1)

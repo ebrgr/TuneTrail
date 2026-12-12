@@ -11,7 +11,7 @@ import (
 // with the removed relay variables defined (ISSUE-255).
 func TestRemovedRelayVariablesConfigureNothing(t *testing.T) {
 	login(t)
-	response, err := makeAuthRequest(t, session, "GET", "/apis/web/v1/profiles/default/relay", nil)
+	response, err := makeAuthRequest(t, session, "GET", "/apis/tunetrail/v1/profiles/default/relay", nil)
 	require.NoError(t, err)
 	defer response.Body.Close()
 	body, err := io.ReadAll(response.Body)
