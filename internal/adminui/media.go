@@ -48,6 +48,7 @@ type mediaView struct {
 	SuggestedURL                    string
 	MergeQuery                      string
 	MergeCandidates                 []mergeCandidate
+	MergeUndos                      []mergeUndo
 	Provenance                      []db.ListenProvenance
 	FocusListen                     *models.Listen
 	HistoryReturn                   string
@@ -545,6 +546,20 @@ func (h *Handler) mediaPage(w http.ResponseWriter, r *http.Request, identity adm
 			return
 		}
 	}
+	// ISSUE-346: the undo forms live in the merge task, outside its search sections, so they need
+	// the ticket that the reviewed merge itself does not use.
+	if kind == "track" && task == "merge" && (section == "" || section == "task") {
+		if v.MergeUndos, err = h.trackMergeUndos(ctx, id); err != nil {
+			h.fail(w, err)
+			return
+		}
+		if ticket == "" && len(v.MergeUndos) > 0 {
+			if ticket, err = h.newSubmission(identity.SessionID); err != nil {
+				h.fail(w, err)
+				return
+			}
+		}
+	}
 	if len(v.MergeCandidates) > 50 {
 		v.MergeCandidates = v.MergeCandidates[:50]
 	}
@@ -579,6 +594,9 @@ func (h *Handler) mediaPage(w http.ResponseWriter, r *http.Request, identity adm
 			v.Error = "This MusicBrainz ID already belongs to another recording. Review a merge into it instead."
 		} else if action == "recording-mbid" && errors.Is(actionErr, db.ErrConflict) {
 			v.Error = "This recording is shared with other tracks. Separate this track first."
+		}
+		if action == "merge-undo" {
+			v.Error = mergeUndoError(actionErr, v.Error)
 		}
 		if action == "metadata" && form != nil {
 			v.MBID = form.SingleValue("mbid")
@@ -688,6 +706,8 @@ func (h *Handler) mediaAction(w http.ResponseWriter, r *http.Request, identity a
 			break
 		}
 		err = admin.SetOccurrenceRecordingMBID(r.Context(), rs, identity.User, id, f.SingleValue("mbid"))
+	case "merge-undo":
+		err = h.undoTrackMerge(r, identity, p, f, kind, id)
 	case "credit-link":
 		if kind != "track" || !fields(f, "profile_id", "profile_slug", "position", "credit_name", "artist_id") {
 			err = db.ErrInvalidInput
@@ -918,6 +938,8 @@ func actionTask(action string) string {
 		return "listens"
 	case "artwork":
 		return "image"
+	case "merge-undo":
+		return "merge"
 	default:
 		return "edit"
 	}

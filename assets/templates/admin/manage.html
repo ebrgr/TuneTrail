@@ -382,6 +382,49 @@
   </div>
 {{end}}
 
+{{/* ISSUE-346: outside #merge, so live search never replaces these forms. The pair travels in
+     hidden fields; the dialog script submits the form, and without it the page posts normally. */}}
+{{define "manage/merge-undo"}}
+  {{if .MergeUndos}}
+  <div id="merge-undo" class="manage-section">
+    <h2>{{tr "admin.merge.undo_title" "Merges you can undo"}}</h2>
+    <ul class="manage-undo-list">
+      {{range .MergeUndos}}
+        <li>
+          <p>{{template "manage/merge-undo-track" .Source}}</p>
+          <p>{{tr "admin.merge.undo_pair" "Merged into:"}} {{template "manage/merge-undo-track" .Destination}}</p>
+          <p>{{tr "admin.merge.undo_until" "Can be undone until"}}
+            <time datetime="{{(.ExpiresAt.In $.Location).Format "2006-01-02T15:04:05Z07:00"}}">
+              {{- (.ExpiresAt.In $.Location).Format "2006-01-02 15:04 MST"}}</time></p>
+          <form method="post" action="/{{$.Profile.Slug}}/manage/track/{{$.ID}}/merge-undo">
+            <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+            {{if $.Submission}}
+              <input type="hidden" name="submission_token" value="{{$.Submission}}">
+            {{end}}
+            <input type="hidden" name="profile_id" value="{{$.Profile.ID}}">
+            <input type="hidden" name="profile_slug" value="{{$.Profile.Slug}}">
+            <input type="hidden" name="return_to" value="{{$.ReturnTo}}">
+            <input type="hidden" name="source" value="{{.Source.ID}}">
+            <input type="hidden" name="destination" value="{{.Destination.ID}}">
+            <button aria-label="{{trn
+              "admin.merge.undo_label" "Undo merge: track ID {{.Source}} into track ID {{.Destination}}"
+              "Source" .Source.ID "Destination" .Destination.ID
+            }}">{{tr "admin.merge.undo_button" "Undo merge"}}</button>
+          </form>
+        </li>
+      {{end}}
+    </ul>
+  </div>
+  {{end}}
+{{end}}
+
+{{define "manage/merge-undo-track"}}
+  <strong>{{if .Removed}}{{tr "admin.merge.undo_removed" "Deleted track"}}{{else}}{{.Name}}{{end}}</strong>
+  {{- if .Artists}} — {{range $i,$artist:=.Artists}}{{if $i}}, {{end}}{{$artist.Name}}{{end}}{{end}}
+  {{- if .Album}} · {{.Album}}{{else if .Alone}} · {{tr "ranking.unknown_release" "Unknown release"}}{{end}}
+  <small>{{trn "admin.merge.undo_track_id" "ID {{.ID}}" "ID" .ID}}</small>
+{{- end}}
+
 {{define "manage/listen"}}
           {{if .FocusListen}}
             <section id="selected-listen">
@@ -542,6 +585,7 @@
           {{- else if eq .Task "listen"}}
             {{template "manage/listen" .}}
           {{- else if eq .Task "merge"}}
+            {{template "manage/merge-undo" .}}
             {{template "manage/merge" .}}
           {{- else if eq .Task "image"}}
             {{template "manage/image" .}}

@@ -50,11 +50,23 @@ metadata and listens, including multiple events in the same second. A known
 MusicBrainz recording ID takes precedence over a provisional identity. Tracks
 with conflicting recording IDs require separate review.
 
-An administrator can undo a track merge for 30 days using
-`POST /apis/web/v1/track/{destination_id}/merge/undo` with the original
-`{"merge_from_id": source_id}` body. If a later merge moved the same
-occurrences again, undo that later merge first. Metadata edits preserve the undo window. Deleting an occurrence removes its entry from the undo history. Later track merge and undo operations prune expired entries. Artist and album merges move
-catalog associations into the destination and cannot be undone through this endpoint.
+##### Undoing a track merge
+
+An administrator can undo a track merge for 30 days. Open **Merge** on either of
+the two tracks, usually the destination you land on after merging. **Merges you
+can undo** lists each one with both tracks, the deadline and an **Undo merge**
+button. There is nothing to type, and the button also works without JavaScript.
+
+If a later merge or separation moved the same occurrences, the undo is refused
+and nothing changes; undo the later merge first. An expired or already undone
+merge is no longer listed, and a page that was left open says so. Metadata edits
+preserve the undo window. Deleting an occurrence removes its entry from the undo
+history. Later track merge and undo operations prune expired entries. The JSON
+endpoint `POST /apis/web/v1/track/{destination_id}/merge/undo` still accepts
+`{"merge_from_id": source_id}`, but is scheduled for removal.
+
+Artist and album merges move catalog associations into the destination and cannot
+be undone.
 
 #### Recording ID of a track without an album
 
@@ -69,7 +81,7 @@ or a release confirmed it.
   as a lookup hint, so prefer entering the right ID when you know it.
 - If the ID already belongs to another recording, the page offers to review a
   merge into it. The merge clears this track's ID first and can be undone for
-  30 days.
+  30 days, as described above.
 - If other tracks share the recording, which happens when different tracks
   declared the same ID, use **Review separating this track**. The review lists
   the listens of every profile. Separating keeps every listen, gives the track
@@ -141,7 +153,7 @@ A changed catalog/history requires a fresh review. Artist and album merges keep
 the destination metadata and remove source aliases; they cannot be undone.
 Track merges preserve both occurrences, their metadata and every listen, apart
 from an explicitly reviewed recording ID cleanup. They can be undone for 30 days
-as described above.
+from the track's **Merge** task, as described above.
 
 ## Album participation after track edits
 

@@ -828,6 +828,32 @@ func mergeTracksIn(ctx context.Context, tx *sql.Tx, fromId, toId int32) error {
 	return err
 }
 
+// UndoableTrackMerges lists, newest first, the unexpired merges that have this track on either side
+// (ISSUE-346). It only reads: expired rows stay until the next merge or undo prunes them.
+func (s *Sqlite) UndoableTrackMerges(ctx context.Context, track int32) ([]db.TrackMergeUndo, error) {
+	if track <= 0 {
+		return nil, db.ErrInvalidInput
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT source_track,destination_track,MIN(expires_at) AS expiry
+		FROM recording_moves WHERE stage=1 AND expires_at>? AND (source_track=? OR destination_track=?)
+		GROUP BY source_track,destination_track ORDER BY expiry DESC,source_track LIMIT 20`, time.Now().Unix(), track, track)
+	if err != nil {
+		return nil, fmt.Errorf("UndoableTrackMerges: %w", err)
+	}
+	defer rows.Close()
+	var merges []db.TrackMergeUndo
+	for rows.Next() {
+		var merge db.TrackMergeUndo
+		var expiry int64
+		if err := rows.Scan(&merge.Source, &merge.Destination, &expiry); err != nil {
+			return nil, fmt.Errorf("UndoableTrackMerges: %w", err)
+		}
+		merge.ExpiresAt = time.Unix(expiry, 0)
+		merges = append(merges, merge)
+	}
+	return merges, rows.Err()
+}
+
 // UndoTrackMerge restores the affected occurrences and revises any receipts linked since the merge.
 func (s *Sqlite) UndoTrackMerge(ctx context.Context, from, to int32) error {
 	if from <= 0 || to <= 0 || from == to {

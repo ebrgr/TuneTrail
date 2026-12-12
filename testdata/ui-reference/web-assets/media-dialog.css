@@ -59,6 +59,9 @@ html[data-theme="pearl"] .media-task-dialog { color-scheme:light; }
 .media-task-dialog a { color:var(--color-fg); text-decoration:underline; text-underline-offset:3px; }
 .media-task-dialog ul { list-style:none; padding:0; }
 .media-task-dialog li { margin:8px 0; }
+/* ISSUE-346: each undoable merge reads as one block with its own button. */
+.media-task-dialog .manage-undo-list li { padding:10px 12px; border-radius:6px; background:var(--color-bg); overflow-wrap:anywhere; }
+.media-task-dialog .manage-undo-list p { margin:0 0 4px; }
 
 /* Apply shared spacing and surface tokens at this size. */
 .media-task-dialog .manage-row { display:flex; flex-wrap:wrap; gap: var(--space-2); align-items:center; }
