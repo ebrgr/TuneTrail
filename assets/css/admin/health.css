@@ -112,6 +112,7 @@ html[data-theme="pearl"] .metadata-review-dialog { color-scheme:light; }
 #metadata-review .metadata-source { display:block; color:var(--color-fg-secondary); font-size:.75rem; }
 #metadata-review .metadata-review-form { display:grid; gap:var(--space-3); margin:0; }
 #metadata-review .metadata-search-form { grid-template-columns:minmax(0,1fr); align-items:end; }
+#metadata-review .metadata-search-form .account-action { align-self:end; }
 #metadata-review .metadata-search-form .form-help { grid-column:1/-1; }
 #metadata-review .metadata-review-workspace { display:grid; grid-template-columns:minmax(0,1fr); gap:var(--space-4); }
 #metadata-review .metadata-review-editor { min-width:0; margin:0; padding:0; background:none; }
@@ -131,9 +132,9 @@ html[data-theme="pearl"] .metadata-review-dialog { color-scheme:light; }
 #metadata-review .metadata-results-content .metadata-review-summary { grid-template-columns:minmax(0,1fr); }
 #metadata-review .metadata-results-content .message { margin-top:0; }
 #metadata-review .metadata-review-actions {
-  flex:none; display:flex; justify-content:flex-end; gap:var(--space-2); margin-top:var(--space-3);
-  padding:var(--space-3) 0 max(var(--space-1),env(safe-area-inset-bottom));
-  border-top:1px solid var(--color-bg-tertiary); background:var(--color-bg); color:var(--color-fg); font-size:inherit;
+  flex:none; display:flex; align-items:center; justify-content:flex-end; gap:var(--space-2);
+  margin:var(--space-3) 0 0; padding:0 0 env(safe-area-inset-bottom);
+  color:var(--color-fg); font-size:inherit;
 }
 #metadata-review .account-secondary { margin:0; }
 #metadata-review form[hidden], .ingestion-health form[hidden] { display:none; }
