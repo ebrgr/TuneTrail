@@ -296,10 +296,14 @@ other private profiles remain hidden. Its releases/activity features still need
 routes outside this subset. Server-side request replay does not establish
 compatibility on an actual phone.
 
-multi-scrobbler's `koito` client continues to read `/apis/web/v1/stats` and
-`/apis/web/v1/listens` with its key (decision-025). Its `listenbrainz` client uses
-history reads outside this subset and detects this server as Koito; use the
-`koito` configuration described in the collectors guide. Navidrome and the
+multi-scrobbler uses the `listenbrainz` client with URL
+`…/apis/listenbrainz/` and `username` equal to the key owner's profile slug.
+Stop it before updating TuneTrail, then replace the old `koito` configuration
+as described in the [collectors guide](/guides/collectors). The old
+`GET /apis/web/v1/stats` and slugless `GET /apis/web/v1/listens` return 404
+without redirects. Dashboard reads moved to `/apis/tunetrail/v1/stats` and
+`/apis/tunetrail/v1/listens`. Browser history pages and Koito file imports remain
+available. Navidrome and the
 Jellyfin ListenBrainz plugin submit plays and validate keys; the inspected
 versions do not request these count/ranking routes. None of these clients
 requires making a private profile public.

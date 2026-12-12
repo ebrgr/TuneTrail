@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Added
+
+- Key-based statistics and history are available at `/apis/tunetrail/v1/stats` and `/apis/tunetrail/v1/listens`, preserving authentication, parameters, response formats and transport (ISSUE-342).
+
+### Removed
+
+- **Breaking:** `GET` and `OPTIONS /apis/web/v1/stats` and slugless `GET /apis/web/v1/listens` now return 404 without redirects. Stop multi-scrobbler before updating, switch its `koito` client to `listenbrainz` with URL `…/apis/listenbrainz/` and the key owner's profile slug as `username`, then restart it. Update Homepage, Glance and script URLs. Scrobblet, browser history pages and Koito file imports are unchanged. This move uses a single-release notice (ISSUE-342).
+
 ## [0.0.193] - 2026-12-12
 
 ### Fixed

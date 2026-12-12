@@ -121,7 +121,7 @@ def run_fixture(binary,root,mode):
         for slug,count in [('alpha',3),('beta',2),('empty',0)]:
             export=server.request('GET',WEB+f'/profiles/{slug}/export',admin=True)
             assert len(export['listens'])==count
-        server.request('GET',WEB+'/stats',expected=409)
+        server.request('GET',"/apis/tunetrail/v1/stats",expected=409)
         # Same profile/track/timestamp is ignored; a claimed profile ID cannot reassign the key.
         server.request('POST',LBZ+'/submit-listens',scrobble('Faixa comum',BASE),token='fixture-alpha-key')
         assert checked_json(server,'alpha','/stats')['listen_count']==3
@@ -250,7 +250,7 @@ def run_legacy_and_merge(binary,root):
         ticket=re.search(rb'name="submission_token" value="([^"]+)"',page)[1].decode()
         stale=urllib.parse.urlencode({'csrf_token':csrf,'submission_token':ticket,'profile_slug':'beta','display_name':'Wrong','slug':'beta'}).encode()
         profiles=server.request('GET',WEB+'/profiles')
-        server.request('GET',WEB+'/stats',expected=409)
+        server.request('GET',"/apis/tunetrail/v1/stats",expected=409)
         for profile in profiles:
             slug=profile['slug']
             if slug=='alpha':continue
@@ -260,10 +260,10 @@ def run_legacy_and_merge(binary,root):
         forms.request('POST','/admin/profile/2/save',stale,expected=404,headers={'Content-Type':'application/x-www-form-urlencoded'})
         assert server.request('GET',LBZ+'/validate-token',token='fixture-beta-key')['valid'] is False
         assert checked_json(server,'alpha','/now-playing')['currently_playing']
-        assert server.request('GET',WEB+'/stats')['listen_count']==3
+        assert server.request('GET',"/apis/tunetrail/v1/stats")['listen_count']==3
         server.request('POST',WEB+'/profiles',{'display_name':'Reserved','slug':'admin'},admin=True,expected=400)
         server.request('DELETE',WEB+'/profiles/alpha',{'display_name':'Alpha','listen_count':3},admin=True,expected=409)
-        assert server.request('GET',WEB+'/stats')['listen_count']==3
+        assert server.request('GET',"/apis/tunetrail/v1/stats")['listen_count']==3
         assert len(server.request('GET',WEB+'/profiles'))==1
         with sqlite3.connect(server.directory/'tunetrail.db') as db:
             assert db.execute('PRAGMA integrity_check').fetchall()==[('ok',)]

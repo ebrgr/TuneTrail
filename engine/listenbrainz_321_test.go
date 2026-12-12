@@ -208,7 +208,7 @@ func TestListenBrainz321SupportedSubmissionShapes(t *testing.T) {
 			require.JSONEq(t, `{"status":"ok"}`, response.Body.String())
 			resolveFixtureHistory(t, a)
 			// The two key-scoped Koito reads are preserved even with several profiles.
-			for _, path := range []string{"/apis/web/v1/stats", "/apis/web/v1/listens"} {
+			for _, path := range []string{"/apis/tunetrail/v1/stats", "/apis/tunetrail/v1/listens"} {
 				response := a.request("GET", path, "", "first-key", false)
 				require.Equal(t, 200, response.Code, response.Body.String())
 			}

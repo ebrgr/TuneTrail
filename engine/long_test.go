@@ -293,7 +293,7 @@ func TestGetters(t *testing.T) {
 	assert.Equal(t, "花の塔", track.Title)
 
 	// Listen was saved
-	resp, err = http.DefaultClient.Get(host() + "/apis/web/v1/listens?period=all_time")
+	resp, err = http.DefaultClient.Get(host() + "/apis/tunetrail/v1/listens?period=all_time")
 	assert.NoError(t, err)
 	var listens db.PaginatedResponse[models.Listen]
 	err = json.NewDecoder(resp.Body).Decode(&listens)
@@ -546,13 +546,13 @@ func TestAliasesAndSearch(t *testing.T) {
 func TestStats(t *testing.T) {
 	truncateTestData(t)
 	// zeroes
-	resp, err := http.DefaultClient.Get(host() + "/apis/web/v1/stats")
+	resp, err := http.DefaultClient.Get(host() + "/apis/tunetrail/v1/stats")
 	t.Log(resp)
 	require.NoError(t, err)
 
 	t.Run("Submit Listens", doSubmitListens)
 
-	resp, err = http.DefaultClient.Get(host() + "/apis/web/v1/stats?period=all_time")
+	resp, err = http.DefaultClient.Get(host() + "/apis/tunetrail/v1/stats?period=all_time")
 	t.Log(resp)
 	require.NoError(t, err)
 	var actual handlers.StatsResponse

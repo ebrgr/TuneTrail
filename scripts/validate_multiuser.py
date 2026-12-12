@@ -251,7 +251,7 @@ def validate_journey(server):
         activity = server.request("GET", prefix + "/listen-activity?step=day&range=7&tz=UTC")
         assert sum(day["listens"] for day in activity["activity"]) == count
         assert len(server.request("GET", prefix + "/search?q=Shared%20validation")["tracks"]) == 1
-    server.request("GET", WEB + "/stats", expected=409)
+    server.request("GET", "/apis/tunetrail/v1/stats", expected=409)
     # Check direct navigation in the selected UI instead of assuming an SPA.
     page = server.request("GET", "/")
     assert b"<!doctype html" in page.lower()

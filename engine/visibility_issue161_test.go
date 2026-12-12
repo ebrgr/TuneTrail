@@ -261,7 +261,7 @@ func TestProtectedIngestionAndRelay161(t *testing.T) {
 	}
 	// Transitional routes also enforce the gate when only one profile is available.
 	require.Equal(t, 404, json160(a, "GET", "/listens", "", "", "").Code)
-	require.Equal(t, 404, json160(a, "GET", "/apis/web/v1/listens", "", "", "").Code)
+	require.Equal(t, 404, json160(a, "GET", "/apis/tunetrail/v1/listens", "", "", "").Code)
 	require.Equal(t, 302, json160(a, "GET", "/listens", "", a.cookie, "").Code)
-	require.Contains(t, json160(a, "GET", "/apis/web/v1/listens", "", a.cookie, "").Body.String(), "Protected Relay Track")
+	require.Contains(t, json160(a, "GET", "/apis/tunetrail/v1/listens", "", a.cookie, "").Body.String(), "Protected Relay Track")
 }

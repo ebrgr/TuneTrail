@@ -43,8 +43,8 @@ func bindRoutes(
 		r.Use(func(next http.Handler) http.Handler {
 			corsNext := handler(next)
 			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				// The ListenBrainz namespace owns its permissive CORS contract, including POST preflight.
-				if strings.HasPrefix(r.URL.Path, "/apis/listenbrainz/1/") || r.URL.Path == "/apis/web/v1/stats" {
+				// Protocol routes own CORS; the retired stats probe must reach its 404, even on preflight.
+				if strings.HasPrefix(r.URL.Path, "/apis/listenbrainz/1/") || r.URL.Path == "/apis/tunetrail/v1/stats" || r.URL.Path == "/apis/web/v1/stats" {
 					next.ServeHTTP(w, r)
 					return
 				}
@@ -111,19 +111,10 @@ func bindRoutes(
 			r.Use(middleware.ProfileScope(db))
 			bindProfileReads(r.With(middleware.RequireListening(db)), db)
 		})
-		// The stable extension keeps its unlimited legacy reads and isolated advisory budget.
-		r.Group(func(r chi.Router) {
-			r.Use(middleware.ListenBrainzProtocol)
-			r.Use(middleware.StatsRateHeaders(30, 10*time.Second))
-			r.Options("/stats", func(w http.ResponseWriter, r *http.Request) {
-				w.Header().Set("Cache-Control", "private, no-store")
-				w.Header().Add("Vary", "Authorization")
-				w.WriteHeader(http.StatusOK)
-			})
-			r.With(middleware.DashboardStatsRead(db)).Get("/stats", handlers.DashboardStatsHandler(db))
-		})
-		// The other decision-025 read retains its legacy transport unchanged.
-		r.With(middleware.PlayerHistoryRead(db)).Get("/listens", handlers.GetListensHandler(db))
+		// Retired reads must be 404 even while POST and DELETE still own this path.
+		r.Get("/listens", http.NotFound)
+		r.Get("/stats", http.NotFound)
+		r.Options("/stats", http.NotFound)
 
 		r.Post("/logout", handlers.LogoutHandler(db))
 		r.With(loginLimit).Post("/login", handlers.LoginHandler(db))
@@ -182,6 +173,22 @@ func bindRoutes(
 
 			r.Delete("/data", handlers.PurgeAllDataHandler(db))
 		})
+	})
+
+	r.Route("/apis/tunetrail/v1", func(r chi.Router) {
+		// The stable extension keeps its unlimited legacy reads and isolated advisory budget.
+		r.Group(func(r chi.Router) {
+			r.Use(middleware.ListenBrainzProtocol)
+			r.Use(middleware.StatsRateHeaders(30, 10*time.Second))
+			r.Options("/stats", func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Cache-Control", "private, no-store")
+				w.Header().Add("Vary", "Authorization")
+				w.WriteHeader(http.StatusOK)
+			})
+			r.With(middleware.DashboardStatsRead(db)).Get("/stats", handlers.DashboardStatsHandler(db))
+		})
+		// The other decision-025 read retains its legacy transport unchanged.
+		r.With(middleware.PlayerHistoryRead(db)).Get("/listens", handlers.GetListensHandler(db))
 	})
 
 	r.Route("/apis/listenbrainz/1", func(r chi.Router) {

@@ -16,11 +16,14 @@ Examples below use `https://your-tunetrail.example`.
 ## multi-scrobbler
 
 Tested with multi-scrobbler commit `9838aef` (after 0.21.6) running from source.
-Use the `koito` client for one or several profiles, including profiles that
-require sign-in. Its API key selects the profile for both submissions and history
-reads.
+Use the `listenbrainz` client for public or private profiles.
 
-`koito.json`:
+**Stop multi-scrobbler before updating TuneTrail.** After updating, remove
+`koito.json`, create `listenbrainz.json` below, then start multi-scrobbler again
+and check that it connects and delivers a new play. The retired Koito reads return
+404 without redirects; an old client cannot deliver plays reliably.
+
+`listenbrainz.json`:
 
 ```json
 [
@@ -29,7 +32,7 @@ reads.
     "name": "tunetrail",
     "configureAs": "client",
     "data": {
-      "url": "https://your-tunetrail.example",
+      "url": "https://your-tunetrail.example/apis/listenbrainz/",
       "token": "PROFILE_API_KEY",
       "username": "PROFILE_URL_NAME"
     }
@@ -37,12 +40,11 @@ reads.
 ]
 ```
 
-If you previously used `listenbrainz.json` with `refreshEnabled: false`, replace
-that client with `koito.json` above and use the server root URL. Remove the old
-client configuration to avoid running both. The `koito` client compares incoming
-plays with the profile's stored history; TuneTrail also checks duplicates when
-plays arrive. A revoked or invalid key cannot fall back to a signed-in session or
-public history.
+Include any deployment subpath before `/apis`. The `username` must be the URL
+name (slug) of the profile that owns the key: history uses this name, while
+submissions use the key's profile. Do not run both client configurations.
+`refreshEnabled: false` is unnecessary: preload and refresh history reads work
+with this client. A revoked or invalid key cannot read a private profile.
 
 ## Scrobblet
 

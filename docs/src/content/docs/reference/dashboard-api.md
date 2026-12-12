@@ -10,11 +10,12 @@ Include any deployment subpath before `/apis`.
 
 1. **Stable ListenBrainz subset:** `/apis/listenbrainz/1`. This layer follows
    upstream, with the deliberate differences below. It is not the complete API.
-2. **Stable TuneTrail extension:** `GET /apis/web/v1/stats` **by profile key**.
-   This provides period counts and minutes without a new proprietary route.
+2. **Stable TuneTrail extension:** `GET /apis/tunetrail/v1/stats` **by profile key**.
+   Together with `GET /apis/tunetrail/v1/listens`, this preserves the existing
+   key-based statistics and history formats.
 3. **Unstable web API:** everything else under `/apis/web/v1`, including
-   `/profiles/{slug}/stats` and `/listens`. These routes can change or be
-   removed under ISSUE-332/333. The key-based `/stats` extension is excluded
+   `/profiles/{slug}/stats` and profile-scoped history. These routes can change or be
+   removed under ISSUE-332/333. The key-based extensions are excluded
    from those removals.
 
 ## Keys and privacy
@@ -40,7 +41,7 @@ never falls back to a cookie or public profile. Its existing header parsing
 accepts case-insensitive `Token` and whitespace separators, but exactly one
 Authorization header and a key of at most 1024 bytes are required.
 
-For compatibility, omitting Authorization on `/stats` still uses the existing
+For compatibility, omitting Authorization on `/stats` or `/listens` still uses the existing
 single-profile/session path: multiple profiles return 409; one public profile
 works anonymously; one private profile needs an authorized session or returns
 404. This fallback is legacy behavior, not the stable dashboard contract.
@@ -60,7 +61,8 @@ All examples and numbers are fictional.
 | 1 | `GET /stats/user/{u}/recordings` | `payload.recordings[]` with track/artist/release names, available MBIDs and listen_count, pagination/snapshot fields; 204 without dated data |
 | 1 | `GET /user/{u}/playing-now` | `{payload:{count:0,user_id:"casa",playing_now:true,listens:[]}}`; at most one transient catalog projection; no listened_at or MSID |
 | 1 | `GET /user/{u}/listens` | `payload.listens[]`, count, user_id, latest_listen_ts and oldest_listen_ts; catalog metadata, derived recording_msid, inserted_at=0 (unknown); only dated history |
-| 2 | `GET /apis/web/v1/stats` | Flat object below, no LB payload wrapper; key selects profile; legacy 401/409/404/500 statuses retained, advisory rate headers |
+| 2 | `GET /apis/tunetrail/v1/stats` | Flat object below, no LB payload wrapper; key selects profile; legacy 401/409/404/500 statuses retained, advisory rate headers |
+| 2 | `GET /apis/tunetrail/v1/listens` | Existing paginated history; key selects profile, unchanged parameters and transport |
 | 3 | Remaining `/apis/web/v1` | Internal/legacy shapes and authentication; unstable, subject to removal |
 
 Layer 1 rankings are computed on demand from SQLite (`source: "sqlite"`),
@@ -92,9 +94,12 @@ The extension preserves `period=day|week|month|year|all_time` (default all_time)
 An unknown nonempty period keeps the legacy one-day fallback; omitted period
 uses all_time. Legacy numeric parsing is also unchanged, without strict LB validation. All-time web totals retain undated legacy events, so they
 can exceed the dated ListenBrainz count. `longest_streak` remains historical;
-it is not a period-specific streak. The response body and profile resolution
-used by the multi-scrobbler **koito** client remain unchanged; its legacy
-`/listens` preload route is outside this stable extension.
+it is not a period-specific streak. The statistics response body and profile resolution
+remain unchanged. `GET /apis/tunetrail/v1/listens` preserves the previous
+history parameters (`period`, `year`, `month`, `week`, `from`, `to`, `tz`,
+`page`, `limit`, `track_id`, `album_id`, `artist_id`) and paginated
+`items` / `total_record_count` response. It retains its existing transport:
+it does not gain the statistics protocol or advisory rate headers.
 
 ## Transport and refresh
 
@@ -132,7 +137,7 @@ This configuration has not been run against a Homepage installation.
         href: https://music.example
         widget:
           type: customapi
-          url: https://music.example/apis/web/v1/stats?period=week
+          url: https://music.example/apis/tunetrail/v1/stats?period=week
           method: GET
           refreshInterval: 60000
           headers:
@@ -160,7 +165,7 @@ uses a 1-minute cache and a separate labeled profile key.
 - type: custom-api
   title: TuneTrail
   cache: 1m
-  url: https://music.example/apis/web/v1/stats?period=week
+  url: https://music.example/apis/tunetrail/v1/stats?period=week
   headers:
     Authorization: Token YOUR_GLANCE_PROFILE_KEY
   template: |
@@ -182,3 +187,11 @@ Layer 3 has no stability guarantee.
 Removals are announced only through CHANGELOG, across **two versions**:
 a `Deprecated` notice in one version, then `Removed` in a later version.
 There is no extra dashboard action or acknowledgement flow.
+
+Exception (decision-028, option A): one release moves the two key-based reads
+to `/apis/tunetrail/v1` and removes the old addresses with a **Breaking** notice,
+without a prior Deprecated release. `GET` and `OPTIONS /apis/web/v1/stats` and
+slugless `GET /apis/web/v1/listens` return 404 without redirects. Stop
+multi-scrobbler before updating, then switch to its `listenbrainz` client.
+Homepage, Glance and scripts must use the new URLs. Scrobblet needs no change.
+The browser pages `/listens` and `/{profile}/listens` are unchanged.

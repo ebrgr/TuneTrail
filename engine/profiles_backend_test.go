@@ -135,7 +135,7 @@ func TestProfileBackendIsolationAndIngestion(t *testing.T) {
 	empty := getJSON(t, a, "/apis/web/v1/profiles/empty/stats")
 	require.Equal(t, float64(0), empty["listen_count"])
 	require.Equal(t, float64(0), empty["avg_daily_plays"])
-	require.Equal(t, 409, a.request("GET", "/apis/web/v1/stats", "", "", false).Code)
+	require.Equal(t, 409, a.request("GET", "/apis/tunetrail/v1/stats", "", "", false).Code)
 	require.Equal(t, 404, a.request("GET", "/apis/web/v1/profiles/missing/stats", "", "", false).Code)
 	for _, slug := range []string{"default", "second"} {
 		prefix := "/apis/web/v1/profiles/" + slug

@@ -31,7 +31,7 @@ func TestPlayerHistory317(t *testing.T) {
 				}
 				resolveFixtureHistory(t, a)
 				for _, endpoint := range []string{"stats", "listens"} {
-					path := "/apis/web/v1/" + endpoint
+					path := "/apis/tunetrail/v1/" + endpoint
 					for _, cookie := range []bool{false, true} {
 						w := a.request("GET", path, "", "first-key", cookie)
 						require.Equal(t, 200, w.Code, w.Body.String())
@@ -80,7 +80,7 @@ func TestPlayerHistory317(t *testing.T) {
 				}
 				require.NoError(t, a.store.Exec("DELETE FROM api_keys WHERE key='first-key'"))
 				for _, endpoint := range []string{"stats", "listens"} {
-					require.Equal(t, 401, a.request("GET", "/apis/web/v1/"+endpoint, "", "first-key", true).Code)
+					require.Equal(t, 401, a.request("GET", "/apis/tunetrail/v1/"+endpoint, "", "first-key", true).Code)
 				}
 			})
 		}
