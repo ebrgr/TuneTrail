@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.0.194] - 2026-12-12
+
 ### Added
 
 - Key-based statistics and history are available at `/apis/tunetrail/v1/stats` and `/apis/tunetrail/v1/listens`, preserving authentication, parameters, response formats and transport (ISSUE-342).
