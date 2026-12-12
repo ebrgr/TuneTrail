@@ -87,16 +87,21 @@ type MetadataReviewGroup struct {
 	Fields []MetadataReviewField
 }
 
-// MetadataReview includes the associated levels and the fields still missing.
+// MetadataSearchProvider names an enabled service that supports this entity.
+type MetadataSearchProvider struct{ ID, Name string }
+
+// MetadataReview carries native search controls alongside the editable fields.
 type MetadataReview struct {
-	Artist          string
-	Groups          []MetadataReviewGroup
-	Summary         []MetadataReviewField
-	MissingIdentity []MetadataReviewField
-	Title           string
-	Item            EnrichmentAbsenceRef
-	Values          []MetadataReviewValue
-	Fields          []MetadataReviewField
+	SearchProviders                          []MetadataSearchProvider
+	SearchText, SearchProvider, SearchStatus string
+	Artist                                   string
+	Groups                                   []MetadataReviewGroup
+	Summary                                  []MetadataReviewField
+	MissingIdentity                          []MetadataReviewField
+	Title                                    string
+	Item                                     EnrichmentAbsenceRef
+	Values                                   []MetadataReviewValue
+	Fields                                   []MetadataReviewField
 }
 
 // MetadataReviewFingerprint compares normalized form values in displayed order, never authorization.

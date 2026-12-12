@@ -161,7 +161,7 @@ func TestMetadataReview265Authorization(t *testing.T) {
  INSERT INTO occurrences(id,recording_id,presented_title) VALUES(701,701,'Fictional North'),(702,702,'Fictional South');
  INSERT INTO listens(profile_id,track_id,listened_at,event_id) VALUES(1,701,1700000000,'review-one'),(2,702,1700000000,'review-two');
  UPDATE users SET status='active',password=(SELECT password FROM users WHERE id=1) WHERE id=2`))
-	// A collaboration with ten artists exceeds the ordinary 32-field form limit.
+	// A collaboration still exposes each artist label only once.
 	for i := 0; i < 10; i++ {
 		require.NoError(t, a.store.Exec(`INSERT INTO artists(id) VALUES(?)`, 800+i))
 		require.NoError(t, a.store.Exec(`INSERT INTO artist_aliases VALUES(?,?,'fixture',1)`, 800+i, fmt.Sprintf("Fictional Guest %d", i)))
@@ -175,8 +175,8 @@ func TestMetadataReview265Authorization(t *testing.T) {
 	page := owner.request(http.MethodGet, path, "", "", true)
 	require.Equal(t, 200, page.Code, page.Body.String())
 	require.Contains(t, page.Body.String(), `id="metadata-review-title">Fictional South`)
-	require.Contains(t, page.Body.String(), "Not found")
-	require.Contains(t, page.Body.String(), `name="track:702:genre"`)
+	require.Contains(t, page.Body.String(), `name="track:702:first_recording_date"`)
+	require.Contains(t, page.Body.String(), `name="artist:800:genre"`)
 	require.NotContains(t, page.Body.String(), "Fictional North")
 	csrf := regexp.MustCompile(`name="csrf_token" value="([^"]+)"`).FindStringSubmatch(page.Body.String())
 	require.Len(t, csrf, 2)
@@ -188,7 +188,7 @@ func TestMetadataReview265Authorization(t *testing.T) {
 		a.router.ServeHTTP(w, r)
 		return w
 	}
-	values := url.Values{"csrf_token": {csrf[1]}, "item": {"track:702"}, "track:702:genre": {"Fictional Ambient"}, "track:702:recording_year": {"2004"}}
+	values := url.Values{"csrf_token": {csrf[1]}, "item": {"track:702"}, "artist:800:genre": {"Fictional Ambient"}, "track:702:first_recording_date": {"2004"}}
 	for _, field := range regexp.MustCompile(`(?:textarea name|input type="hidden" name)="([^"]+)"`).FindAllStringSubmatch(page.Body.String(), -1) {
 		if strings.Contains(field[1], ":") {
 			if _, exists := values[field[1]]; !exists {
@@ -196,11 +196,11 @@ func TestMetadataReview265Authorization(t *testing.T) {
 			}
 		}
 	}
-	require.Greater(t, len(values), 32)
+	require.Less(t, len(values), 32)
 	require.Equal(t, 303, post(values).Code)
 	page = owner.request(http.MethodGet, path, "", "", true)
 	require.Contains(t, page.Body.String(), "Fictional Ambient")
-	require.Contains(t, page.Body.String(), "Manual")
+	require.Contains(t, page.Body.String(), `value="2004"`)
 	foreign := owner.request(http.MethodGet, "/admin/health?profile=2&metadata_review=track:701", "", "", true)
 	require.Equal(t, 404, foreign.Code)
 	forbidden := owner.request(http.MethodGet, "/admin/health?profile=1&metadata_review=track:701", "", "", true)
@@ -249,11 +249,12 @@ func TestReview265SavesOnlyEditedFields(t *testing.T) {
  INSERT INTO occurrence_credits(occurrence_id,position,name,artist_id) VALUES(711,0,'Fictional Ensemble',711);
  INSERT INTO listens(profile_id,track_id,listened_at,event_id) VALUES(1,711,1700000000,'review-prefill');
  INSERT INTO metadata_sources(id,source,instance) VALUES(711,'navidrome-subsonic','fixture'),(712,'musicbrainz-search','fixture'),(713,'manual','local');
- INSERT INTO descriptive_metadata(profile_id,occurrence_id,source_id,kind,value,observed_at) VALUES
- (1,711,711,'genre','Rock','2026'),(1,711,712,'genre','MPB','2026'),(1,711,711,'recording_year','2004','2026'),
+ INSERT INTO descriptive_metadata(profile_id,artist_id,source_id,kind,value,observed_at) VALUES
+ (1,711,711,'genre','Rock','2026'),(1,711,712,'genre','MPB','2026'),
  (1,711,712,'tag','Mood','2026'),(1,711,713,'tag','Personal','2026');
- INSERT INTO metadata_values(profile_id,recording_id,occurrence_id,event_id,kind,value,instance,source,observed_at)
- VALUES(1,711,711,'review-prefill','tag','Personal','local','manual','2026');`))
+ INSERT INTO descriptive_metadata(profile_id,occurrence_id,source_id,kind,value,observed_at) VALUES(1,711,711,'recording_year','2004','2026');
+ INSERT INTO metadata_values(profile_id,artist_id,event_id,kind,value,instance,source,observed_at)
+ VALUES(1,711,'review-prefill','tag','Personal','local','manual','2026');`))
 	path := "/admin/health?profile=1&metadata_review=track:711"
 	get := func() url.Values {
 		page := a.request(http.MethodGet, path, "", "", true)
@@ -274,24 +275,24 @@ func TestReview265SavesOnlyEditedFields(t *testing.T) {
 		return count
 	}
 	values := get()
-	require.Equal(t, "Rock", values.Get("track:711:genre"))
-	require.Equal(t, "Personal", values.Get("track:711:tag"))
-	require.Equal(t, "2004", values.Get("track:711:recording_year"))
+	require.Equal(t, "Rock", values.Get("artist:711:genre"))
+	require.Equal(t, "Personal", values.Get("artist:711:tag"))
+	require.Equal(t, "2004", values.Get("track:711:first_recording_date"))
 	require.Equal(t, 303, post(values))
 	require.Equal(t, 1, manualCount(), "saving an untouched prefill must not copy automatic metadata")
 	require.NoError(t, a.store.Exec(`UPDATE descriptive_metadata SET value='Remote Rock' WHERE source_id=711 AND kind='genre'`))
 	require.Equal(t, 303, post(values))
 	require.Equal(t, 1, manualCount(), "a provider update after GET is not a user edit")
 	values = get()
-	values.Set("track:711:genre", " User Jazz ; MPB,user jazz,, ;mpb ")
+	values.Set("artist:711:genre", " User Jazz ; MPB,user jazz,, ;mpb ")
 	require.Equal(t, 303, post(values))
 	require.Equal(t, 3, manualCount())
 	values = get()
-	require.Equal(t, "User Jazz, MPB", values.Get("track:711:genre"))
-	values.Set("track:711:tag", "")
+	require.Equal(t, "User Jazz, MPB", values.Get("artist:711:genre"))
+	values.Set("artist:711:tag", "")
 	require.Equal(t, 303, post(values))
 	require.Equal(t, 2, manualCount())
-	require.Equal(t, "Mood", get().Get("track:711:tag"))
+	require.Equal(t, "Mood", get().Get("artist:711:tag"))
 	values = get()
 	values.Set("track:999:genre", "Foreign")
 	values.Set("original:track:999:genre", db.MetadataReviewFingerprint("genre", "Foreign"))

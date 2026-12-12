@@ -19,6 +19,7 @@ type IngestHealthStore interface {
 	IngestDiscardPreview(context.Context, int32, string, int) (IngestDiscardPreview, error)
 	DiscardIngestPending(context.Context, int32, int32, string, string) error
 	ListenProvenance(context.Context, int32, int32, int64, ...string) ([]ListenProvenance, error)
+	SearchMetadataReview(context.Context, int32, EnrichmentAbsenceRef, string, string) (MetadataReview, error)
 	MetadataReview(context.Context, int32, EnrichmentAbsenceRef) (MetadataReview, error)
 	MetadataReceiptReview(context.Context, int32, string) (MetadataReview, error)
 	SaveManualMetadata(context.Context, int32, EnrichmentAbsenceRef, []MetadataReviewField) error

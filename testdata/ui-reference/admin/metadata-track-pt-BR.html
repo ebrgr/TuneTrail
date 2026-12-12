@@ -738,95 +738,11 @@
  <h2 id="metadata-review-title">Alpha Track</h2>
  <p>Shared Artist</p>
  </header>
- <dl class="metadata-review-summary">
  
- <div><dt>
- Gêneros
- 
-</dt>
- <dd>Rock <span class="metadata-source">
- MusicBrainz
- 
- ·
- 
- Faixa
- 
-</span>
- </dd></div>
- 
- <div><dt>
- Tags
- 
-</dt>
- <dd>Instrumental <span class="metadata-source">
- MusicBrainz
- 
- ·
- 
- Álbum
- 
-</span>
- </dd></div>
- 
- <div><dt>
- Ano da gravação
- 
-</dt>
- <dd>1985 <span class="metadata-source">
- Manual
- 
- ·
- 
- Faixa
- 
-</span>
- </dd></div>
- 
- <div><dt>
- Data de lançamento
- 
-</dt>
- <dd>2001-04-12 <span class="metadata-source">
- MusicBrainz
- 
- ·
- 
- Álbum
- 
-</span>
- </dd></div>
- 
- <div><dt>
- País
- 
-</dt>
- <dd>BR <span class="metadata-source">
- Manual
- 
- ·
- 
- Artista
-</span>
- </dd></div>
- 
- <div><dt>
- Primeiro lançamento
- 
-</dt>
- <dd>1985-03 <span class="metadata-source">
- MusicBrainz
- 
- ·
- 
- Álbum
- 
-</span>
- </dd></div>
- 
- </dl>
  <form class="metadata-review-form" method="post" action="/alpha/manage/track/1/descriptive">
  <input type="hidden" name="csrf_token" value="REFERENCE_TOKEN">
  <input type="hidden" name="submission_token" value="REFERENCE_TOKEN">
+ <input type="hidden" name="item" value="track:1">
  
  <fieldset><legend>
  Faixa
@@ -837,52 +753,11 @@
  
  <div class="metadata-review-field">
  <label>
- Gêneros
+ Data de gravação
  
 
- <input type="hidden" name="original:track:1:genre" value="f302f0ea1db5df02bef4e6520435b493640eff8cf840ac709d6b5e5f746b3f76">
- <input type="text" name="track:1:genre" value="Rock"
-  maxlength="2048" aria-describedby="list-help-track-1-genre">
- </label>
- <span class="form-help" id="list-help-track-1-genre">
- Separe por vírgula</span>
- </div>
- 
- 
- <div class="metadata-review-field">
- <label>
- Tags
- 
-
- <input type="hidden" name="original:track:1:tag" value="e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855">
- <input type="text" name="track:1:tag" value=""
-  maxlength="2048" aria-describedby="list-help-track-1-tag">
- </label>
- <span class="form-help" id="list-help-track-1-tag">
- Separe por vírgula</span>
- </div>
- 
- 
- <div class="metadata-review-field">
- <label>
- Ano da gravação
- 
-
- <input type="hidden" name="original:track:1:recording_year" value="78e370b587b145920213731b7c7c725e512b3b6577c51c800218a7c764c532ae">
- <input type="text" name="track:1:recording_year" value="1985"
-  maxlength="200">
- </label>
- 
- </div>
- 
- 
- <div class="metadata-review-field">
- <label>
- Primeira gravação
- 
-
- <input type="hidden" name="original:track:1:first_recording_date" value="e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855">
- <input type="text" name="track:1:first_recording_date" value=""
+ <input type="hidden" name="original:track:1:first_recording_date" value="78e370b587b145920213731b7c7c725e512b3b6577c51c800218a7c764c532ae">
+ <input type="text" name="track:1:first_recording_date" value="1985"
   maxlength="200">
  </label>
  
@@ -898,52 +773,11 @@
  
  <div class="metadata-review-field">
  <label>
- Gêneros
- 
-
- <input type="hidden" name="original:release:1:genre" value="e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855">
- <input type="text" name="release:1:genre" value=""
-  maxlength="2048" aria-describedby="list-help-release-1-genre">
- </label>
- <span class="form-help" id="list-help-release-1-genre">
- Separe por vírgula</span>
- </div>
- 
- 
- <div class="metadata-review-field">
- <label>
- Tags
- 
-
- <input type="hidden" name="original:release:1:tag" value="05082dc1436b589a4c617c97243d9a36dee56a206e400dbe1d16d7bdf29f172b">
- <input type="text" name="release:1:tag" value="Instrumental"
-  maxlength="2048" aria-describedby="list-help-release-1-tag">
- </label>
- <span class="form-help" id="list-help-release-1-tag">
- Separe por vírgula</span>
- </div>
- 
- 
- <div class="metadata-review-field">
- <label>
  Data de lançamento
  
 
- <input type="hidden" name="original:release:1:release_date" value="2d8b7099bd4605ebb28e5d093b148c93ef3955d7d88afbf72826735bb0d09db0">
- <input type="text" name="release:1:release_date" value="2001-04-12"
-  maxlength="200">
- </label>
- 
- </div>
- 
- 
- <div class="metadata-review-field">
- <label>
- Primeiro lançamento
- 
-
- <input type="hidden" name="original:release:1:first_release_date" value="93c31b8643617c05a5958193e1015fd8de4ba25f58dc159fc200b99dc24da53c">
- <input type="text" name="release:1:first_release_date" value="1985-03"
+ <input type="hidden" name="original:release:1:release_date" value="93c31b8643617c05a5958193e1015fd8de4ba25f58dc159fc200b99dc24da53c">
+ <input type="text" name="release:1:release_date" value="1985-03"
   maxlength="200">
  </label>
  
@@ -1003,8 +837,11 @@
  <button type="submit" class="account-action admin-button">Salvar</button>
  </footer>
  </form>
+ <p class="form-help">Nenhum serviço de busca por texto está ativo para este item.</p>
+ 
+ 
  <form id="metadata-cancel" method="get" action="/alpha/track/1" hidden>
-
+ 
  </form>
 </section>
 

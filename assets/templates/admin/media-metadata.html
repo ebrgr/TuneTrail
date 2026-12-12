@@ -11,27 +11,30 @@
 </main></div></body></html>
 {{end}}
 
-{{/* The profile editor keeps the ISSUE-265 REVIEW fields, summaries, labels and native form contract. */}}
 {{define "media/metadata-editor"}}
 <section id="metadata-review" aria-labelledby="metadata-review-title">
  <button type="submit" form="metadata-cancel" class="close-dialog" data-metadata-close
   aria-label="{{tr "ui.close_dialog" "Close dialog"}}">×</button>
  {{template "admin/message" (msg "error" "metadata-error" .Error)}}
  <header class="metadata-review-heading">
- <h2 id="metadata-review-title">{{.MetadataReview.Title}}</h2>
+ <h2 id="metadata-review-title">{{if .MetadataReview.Title}}{{.MetadataReview.Title}}{{else}}{{tr "admin.health.review_metadata" "Review metadata"}}{{end}}</h2>
  {{if .MetadataReview.Artist}}<p>{{.MetadataReview.Artist}}</p>{{end}}
  </header>
+ {{if not .MetadataReview.Item.ID}}
  <dl class="metadata-review-summary">
- {{range .MetadataReview.Summary}}
- <div><dt>{{template "admin/metadata-field" .Kind}}</dt>
- <dd>{{if .Value}}{{.Value}} <span class="metadata-source">{{template "admin/metadata-source" .Source}} ·
- {{template "admin/metadata-level" .Entity.Kind}}</span>
- {{else}}{{tr "admin.health.not_found" "Not found"}}{{end}}</dd></div>
- {{end}}
+ <div> <dt>{{tr "media.track" "Track"}}</dt>
+   <dd>{{if .MetadataReview.Title}}{{.MetadataReview.Title}}{{else}}{{template "admin/health-unknown"}}{{end}}</dd> </div>
+ <div> <dt>{{tr "media.artist" "Artist"}}</dt>
+   <dd>{{if .MetadataReview.Artist}}{{.MetadataReview.Artist}}{{else}}{{template "admin/health-unknown"}}{{end}}</dd> </div>
  </dl>
+ <p class="message">
+  {{tr "admin.health.metadata_unidentified" "This receipt has no identified listen in this profile. Metadata can be edited after identification."}}
+ </p>
+ {{else}}
  <form class="metadata-review-form" method="post" action="{{.Action}}">
  <input type="hidden" name="csrf_token" value="{{.CSRF}}">
- <input type="hidden" name="submission_token" value="{{.Submission}}">
+ {{if .Submission}}<input type="hidden" name="submission_token" value="{{.Submission}}">{{end}}
+ <input type="hidden" name="item" value="{{.MetadataReview.Item.Kind}}:{{.MetadataReview.Item.ID}}">
  {{range .MetadataReview.Groups}}
  <fieldset><legend>{{template "admin/metadata-level" .Entity.Kind}} <span>{{.Name}}</span></legend>
  <div class="metadata-review-fields">
@@ -54,8 +57,36 @@
  <button type="submit" class="account-action admin-button">{{tr "admin.text.save" "Save"}}</button>
  </footer>
  </form>
+ {{if .MetadataReview.SearchProviders}}
+ <form class="metadata-search-form metadata-review-form" method="post" action="{{.Action}}">
+ <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+ {{if .Submission}}<input type="hidden" name="submission_token" value="{{.Submission}}">{{end}}
+ <input type="hidden" name="item" value="{{.MetadataReview.Item.Kind}}:{{.MetadataReview.Item.ID}}">
+ <input type="hidden" name="operation" value="search">
+ <label>{{tr "metadata.search.service" "Service"}}
+ <select name="provider">{{range
+ .MetadataReview.SearchProviders}}<option value="{{.ID}}"{{if eq .ID
+ $.MetadataReview.SearchProvider}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+ <label>{{tr "metadata.search.query" "Search text"}}<input type="text" name="query" value="{{.MetadataReview.SearchText}}" maxlength="500" required></label>
+ <button type="submit" class="account-action admin-button">{{tr "metadata.search.button" "Search"}}</button>
+ <p class="form-help">{{tr "metadata.search.help" "Search fills the fields for review. Save to keep the changes."}}</p>
+ </form>
+ {{else}}<p class="form-help">{{tr "metadata.search.unavailable" "No text search service is enabled for this item."}}</p>{{end}}
+ {{if .MetadataReview.SearchStatus}}{{template "media/metadata-search-status" .MetadataReview.SearchStatus}}{{end}}
+ {{end}}
  <form id="metadata-cancel" method="get" action="{{.Back}}" hidden>
-
+ {{if .HealthContext}}<input type="hidden" name="profile" value="{{.Profile.ID}}"><input type="hidden" name="tab" value="metadata">{{end}}
  </form>
 </section>
+{{end}}
+
+{{define "media/metadata-search-status"}}
+{{if eq . "found"}}{{template "admin/message" (msg "success" "metadata-search-status" (tr
+ "metadata.search.found" "Results filled in. Review the fields and save."))}}
+{{else if eq . "ambiguous"}}{{template "admin/message" (msg "warning" "metadata-search-status" (tr
+ "metadata.search.ambiguous" "Multiple results. Refine the search text and try again."))}}
+{{else if eq . "absent"}}{{template "admin/message" (msg "warning" "metadata-search-status" (tr
+ "metadata.search.absent" "No metadata found. Try another search."))}}
+{{else}}{{template "admin/message" (msg "error" "metadata-search-status" (tr
+ "metadata.search.failed" "The service could not complete the search. Try again."))}}{{end}}
 {{end}}

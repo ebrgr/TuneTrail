@@ -29,7 +29,7 @@ func TestMediaMetadata248(t *testing.T) {
  INSERT INTO artist_tracks VALUES(801,803,1);
  INSERT INTO listens(profile_id,track_id,listened_at,event_id) VALUES(1,803,1700000000,'248-root'),(2,803,1700000000,'248-owner');
  INSERT INTO metadata_sources(source,instance) VALUES('navidrome-subsonic','248-fixture');
- INSERT INTO descriptive_metadata(profile_id,occurrence_id,source_id,kind,value,observed_at) SELECT 2,803,id,'genre','Automatic Rock','2026-12-02' FROM metadata_sources WHERE instance='248-fixture';
+ INSERT INTO descriptive_metadata(profile_id,artist_id,source_id,kind,value,observed_at) SELECT 2,801,id,'genre','Automatic Rock','2026-12-02' FROM metadata_sources WHERE instance='248-fixture';
  UPDATE users SET status='active',password=(SELECT password FROM users WHERE id=1) WHERE id=2`))
 	session, err := a.store.SaveSession(t.Context(), 2, time.Now().Add(time.Hour), false)
 	require.NoError(t, err)
@@ -65,9 +65,9 @@ func TestMediaMetadata248(t *testing.T) {
 	require.Equal(t, 404, call("GET", "/empty/manage/track/803/descriptive", a.cookie, nil).Code)
 	page := call("GET", path, owner, nil)
 	form := metadataReviewForm265(t, page.Body.String())
-	require.Equal(t, "Automatic Rock", form.Get("track:803:genre"))
-	form.Set("track:803:genre", "Manual Jazz; Ambient")
-	form.Set("track:803:tag", "Favorite, Quiet")
+	require.Equal(t, "Automatic Rock", form.Get("artist:801:genre"))
+	form.Set("artist:801:genre", "Manual Jazz; Ambient")
+	form.Set("artist:801:tag", "Favorite, Quiet")
 	form.Set("track:803:first_recording_date", "1999-03-02")
 	form.Set("release:802:release_date", "2004-05")
 	form.Set("artist:801:artist_origin_country", "br")
@@ -77,13 +77,13 @@ func TestMediaMetadata248(t *testing.T) {
 	require.Equal(t, 409, call("POST", path, owner, form).Code)
 	// An automatic update preserves every manual field and cannot enter another profile's display.
 	require.NoError(t, a.store.Exec(`UPDATE descriptive_metadata SET value='Later Automatic Rock' WHERE profile_id=2 AND source_id IN(SELECT id FROM metadata_sources WHERE instance='248-fixture')`))
-	values, err := a.store.DescriptiveValues(db.WithProfile(t.Context(), 2), "track", 803)
+	values, err := a.store.DescriptiveValues(db.WithProfile(t.Context(), 2), "artist", 801)
 	require.NoError(t, err)
 	require.Contains(t, values, db.DescriptiveValue{Kind: "genre", Value: "Manual Jazz", Source: "manual"})
 	for _, v := range values {
 		require.NotEqual(t, "Later Automatic Rock", v.Value)
 	}
-	other, err := a.store.DescriptiveValues(db.WithProfile(t.Context(), 1), "track", 803)
+	other, err := a.store.DescriptiveValues(db.WithProfile(t.Context(), 1), "artist", 801)
 	require.NoError(t, err)
 	require.Empty(t, other)
 	rows, err := a.store.MetadataCharts(db.WithProfile(t.Context(), 2), db.Timeframe{Period: db.PeriodAllTime})
@@ -104,9 +104,9 @@ func TestMediaMetadata248(t *testing.T) {
 	require.Contains(t, bad.Body.String(), `value="2026-02-30"`)
 	form = metadataReviewForm265(t, bad.Body.String())
 	form.Set("release:802:release_date", "2004-05")
-	form.Set("track:803:genre", "")
+	form.Set("artist:801:genre", "")
 	require.Equal(t, 303, call("POST", path, owner, form).Code)
-	values, err = a.store.DescriptiveValues(db.WithProfile(t.Context(), 2), "track", 803)
+	values, err = a.store.DescriptiveValues(db.WithProfile(t.Context(), 2), "artist", 801)
 	require.NoError(t, err)
 	require.Contains(t, values, db.DescriptiveValue{Kind: "genre", Value: "Later Automatic Rock", Source: "navidrome-subsonic"})
 	// A no-op save does not turn the restored automatic value into a manual value.
@@ -127,7 +127,7 @@ func TestMediaMetadata248(t *testing.T) {
 		{"csrf", func(f url.Values) { f.Del("csrf_token") }, 403},
 		{"ticket", func(f url.Values) { f.Del("submission_token") }, 409},
 		{"foreign", func(f url.Values) { f.Set("track:804:tag", "Foreign") }, 404},
-		{"fingerprint", func(f url.Values) { f.Del("original:track:803:tag") }, 400},
+		{"fingerprint", func(f url.Values) { f.Del("original:artist:801:tag") }, 400},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			f := metadataReviewForm265(t, call("GET", path, owner, nil).Body.String())
@@ -136,7 +136,7 @@ func TestMediaMetadata248(t *testing.T) {
 		})
 	}
 	// Root can edit another profile, but the target profile still must have heard the entity.
-	for _, kind := range []struct{ route, field, value string }{{"album/802", "release:802:genre", "Release Manual"}, {"artist/801", "artist:801:tag", "Artist Manual"}} {
+	for _, kind := range []struct{ route, field, value string }{{"album/802", "release:802:release_date", "1999"}, {"artist/801", "artist:801:tag", "Artist Manual"}} {
 		target := fmt.Sprintf("/second/manage/%s/descriptive", kind.route)
 		f := metadataReviewForm265(t, call("GET", target, a.cookie, nil).Body.String())
 		f.Set(kind.field, kind.value)

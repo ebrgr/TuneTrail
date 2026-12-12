@@ -10,6 +10,7 @@ import (
 
 	"github.com/ebrgr/TuneTrail/internal/cfg"
 	"github.com/ebrgr/TuneTrail/internal/db"
+	"github.com/ebrgr/TuneTrail/internal/enrichment"
 	"github.com/ebrgr/TuneTrail/internal/models"
 	"github.com/google/uuid"
 	_ "modernc.org/sqlite"
@@ -36,6 +37,7 @@ type Sqlite struct {
 	// enrichmentSourceLabels maps each provider id of this process to the source label it writes;
 	// enrichmentInstances holds the current instance per source label. Both are set when the
 	// enrichment registry is configured, so the health center can compute "sem dado" at read time.
+	metadataSearchRegistry *enrichment.Registry
 	enrichmentMu           sync.RWMutex
 	enrichmentWaiting      map[int32]map[string]int
 	enrichmentSourceLabels map[string]string

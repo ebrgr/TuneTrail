@@ -101,7 +101,13 @@ func (s *Sqlite) ConfigureEnrichmentProviders(ctx context.Context, registry *enr
 		}
 		states = append(states, enrichmentProviderState{descriptor, registry.Available(descriptor.ID), instance})
 	}
-	return s.configureEnrichment(ctx, nil, states)
+	if err := s.configureEnrichment(ctx, nil, states); err != nil {
+		return err
+	}
+	s.enrichmentMu.Lock()
+	s.metadataSearchRegistry = registry
+	s.enrichmentMu.Unlock()
+	return nil
 }
 
 // ConfigureEnrichmentProvidersWithSettings reconciles startup availability and effective choices atomically.
@@ -124,7 +130,13 @@ func (s *Sqlite) ConfigureEnrichmentProvidersWithSettings(ctx context.Context, r
 		}
 		states = append(states, enrichmentProviderState{descriptor, registry.Available(descriptor.ID), instance})
 	}
-	return s.configureEnrichment(ctx, choices, states)
+	if err := s.configureEnrichment(ctx, choices, states); err != nil {
+		return err
+	}
+	s.enrichmentMu.Lock()
+	s.metadataSearchRegistry = registry
+	s.enrichmentMu.Unlock()
+	return nil
 }
 
 // configureEnrichment reconciles the registry and closes work with no available source.

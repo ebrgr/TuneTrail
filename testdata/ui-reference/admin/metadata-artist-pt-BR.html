@@ -738,56 +738,11 @@
  <h2 id="metadata-review-title">Shared Artist</h2>
  
  </header>
- <dl class="metadata-review-summary">
  
- <div><dt>
- Gêneros
- 
-</dt>
- <dd>Alternative <span class="metadata-source">
- MusicBrainz
- 
- ·
- 
- Artista
-</span>
- </dd></div>
- 
- <div><dt>
- Tags
- 
-</dt>
- <dd>Não encontrado</dd></div>
- 
- <div><dt>
- Ano da gravação
- 
-</dt>
- <dd>Não encontrado</dd></div>
- 
- <div><dt>
- Data de lançamento
- 
-</dt>
- <dd>Não encontrado</dd></div>
- 
- <div><dt>
- País
- 
-</dt>
- <dd>BR <span class="metadata-source">
- Manual
- 
- ·
- 
- Artista
-</span>
- </dd></div>
- 
- </dl>
  <form class="metadata-review-form" method="post" action="/alpha/manage/artist/1/descriptive">
  <input type="hidden" name="csrf_token" value="REFERENCE_TOKEN">
  <input type="hidden" name="submission_token" value="REFERENCE_TOKEN">
+ <input type="hidden" name="item" value="artist:1">
  
  <fieldset><legend>
  Artista
@@ -842,8 +797,11 @@
  <button type="submit" class="account-action admin-button">Salvar</button>
  </footer>
  </form>
+ <p class="form-help">Nenhum serviço de busca por texto está ativo para este item.</p>
+ 
+ 
  <form id="metadata-cancel" method="get" action="/alpha/artist/1" hidden>
-
+ 
  </form>
 </section>
 

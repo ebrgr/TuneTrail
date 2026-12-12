@@ -136,6 +136,8 @@ type view struct {
 	Problem                             bool
 	Health                              *db.IngestHealth
 	Absences                            *db.EnrichmentAbsencePage
+	Action, Back                        string
+	HealthContext                       bool
 	MetadataReview                      *db.MetadataReview
 	Enrichment                          *db.EnrichmentProgress
 	Discard                             db.IngestDiscardPreview

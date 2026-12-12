@@ -85,7 +85,7 @@ func (h *Handler) healthPage(w http.ResponseWriter, r *http.Request) {
 			h.failForSession(w, r, identity, err)
 			return
 		}
-		h.render(w, http.StatusOK, view{Health: &db.IngestHealth{}, MetadataReview: &review, Profile: profile, User: identity.User, CSRF: token, Nav: h.navigation(r, identity, profile, "health")})
+		h.render(w, http.StatusOK, view{Health: &db.IngestHealth{}, MetadataReview: &review, HealthContext: true, Action: fmt.Sprintf("/admin/health/metadata?profile=%d", profile.ID), Back: fmt.Sprintf("/admin/health?profile=%d&tab=metadata#health-absences", profile.ID), Profile: profile, User: identity.User, CSRF: token, Nav: h.navigation(r, identity, profile, "health")})
 		return
 	}
 	// The store clamps the page to the current queue after concurrent changes.
@@ -238,6 +238,26 @@ func (h *Handler) mutateHealth(w http.ResponseWriter, r *http.Request, identity 
 		current, readErr := h.store.MetadataReview(r.Context(), profile, item)
 		if readErr != nil {
 			h.failForSession(w, r, identity, readErr)
+			return
+		}
+		// Native search returns reviewed suggestions in the same shared component.
+		if form.SingleValue("operation") == "search" {
+			review, searchErr := h.store.SearchMetadataReview(r.Context(), profile, item, form.SingleValue("provider"), form.SingleValue("query"))
+			if searchErr != nil {
+				h.failForSession(w, r, identity, searchErr)
+				return
+			}
+			token, tokenErr := h.csrf.SessionToken(identity)
+			if tokenErr != nil {
+				h.fail(w, tokenErr)
+				return
+			}
+			authorized, profileErr := h.store.GetListeningProfileByID(r.Context(), profile)
+			if profileErr != nil {
+				h.fail(w, profileErr)
+				return
+			}
+			h.render(w, http.StatusOK, view{Health: &db.IngestHealth{}, MetadataReview: &review, HealthContext: true, Profile: authorized, User: identity.User, CSRF: token, Action: fmt.Sprintf("/admin/health/metadata?profile=%d", profile), Back: fmt.Sprintf("/admin/health?profile=%d&tab=metadata#health-absences", profile), Nav: h.navigation(r, identity, authorized, "health")})
 			return
 		}
 		allowed := map[string]db.MetadataReviewField{}

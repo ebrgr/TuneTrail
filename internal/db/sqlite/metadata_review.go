@@ -177,6 +177,13 @@ func (s *Sqlite) MetadataReview(ctx context.Context, profile int32, item db.Enri
 				}
 			}
 			value := strings.Join(bySource[kind][source], "\n")
+			if canonicalReviewKind(kind) == "first_recording_date" || canonicalReviewKind(kind) == "release_date" {
+				for _, candidate := range bySource[kind][source] {
+					if value == "" || candidate < value {
+						value = candidate
+					}
+				}
+			}
 			if kind == "genre" || kind == "tag" {
 				value = strings.Join(db.MetadataReviewList(value), ", ")
 			}
@@ -197,8 +204,68 @@ func (s *Sqlite) MetadataReview(ctx context.Context, profile int32, item db.Enri
 	}
 	order := map[db.EnrichmentAbsenceKind]int{db.EnrichmentAbsenceTrack: 0, db.EnrichmentAbsenceRelease: 1, db.EnrichmentAbsenceArtist: 2}
 	slices.SortStableFunc(out.Groups, func(a, b db.MetadataReviewGroup) int { return order[a.Entity.Kind] - order[b.Entity.Kind] })
-	out.Summary = metadataReviewSummary(out.Fields, priorities)
+	consolidateMetadataReview(&out, priorities)
+	if err := s.metadataSearchControls(ctx, &out); err != nil {
+		return out, err
+	}
 	return out, nil
+}
+
+// consolidateMetadataReview exposes one ID3-style field per label, retaining source observations.
+func consolidateMetadataReview(out *db.MetadataReview, priorities map[string]int) {
+	fields := out.Fields
+	out.Fields = nil
+	for _, kind := range []string{"genre", "tag", "first_recording_date", "release_date", "artist_origin_country"} {
+		candidates := []db.MetadataReviewField{}
+		for _, field := range fields {
+			// Genres and tags belong only to artists in this editor; legacy observations stay stored.
+			if (kind == "genre" || kind == "tag") && field.Entity.Kind != db.EnrichmentAbsenceArtist {
+				continue
+			}
+			canonical := canonicalReviewKind(field.Kind)
+			if canonical == kind {
+				field.Kind = kind
+				candidates = append(candidates, field)
+			}
+		}
+		if len(candidates) == 0 {
+			continue
+		}
+		best := candidates[0]
+		for _, field := range candidates[1:] {
+			if field.Value == "" {
+				continue
+			}
+			manual, bestManual := field.Source == "manual", best.Source == "manual"
+			date := kind == "first_recording_date" || kind == "release_date"
+			if best.Value == "" || (manual && !bestManual) || (manual == bestManual && date && field.Value < best.Value) || (manual == bestManual && !date && metadataPriority(priorities, field.Source) < metadataPriority(priorities, best.Source)) {
+				best = field
+			}
+		}
+		best.Original = db.MetadataReviewFingerprint(kind, best.Value)
+		out.Fields = append(out.Fields, best)
+	}
+	for i := range out.Groups {
+		out.Groups[i].Fields = nil
+		for _, field := range out.Fields {
+			if field.Entity == out.Groups[i].Entity {
+				out.Groups[i].Fields = append(out.Groups[i].Fields, field)
+			}
+		}
+	}
+	out.Groups = slices.DeleteFunc(out.Groups, func(group db.MetadataReviewGroup) bool { return len(group.Fields) == 0 })
+	out.Summary = append([]db.MetadataReviewField(nil), out.Fields...)
+}
+
+// canonicalReviewKind maps historical date aliases without changing stored automatic evidence.
+func canonicalReviewKind(kind string) string {
+	switch kind {
+	case "recording_year":
+		return "first_recording_date"
+	case "first_release_date":
+		return "release_date"
+	}
+	return kind
 }
 
 // metadataReviewPriorities follows the configured provider precedence and keeps manual first.
@@ -242,29 +309,6 @@ func metadataPriority(priorities map[string]int, source string) int {
 		return n
 	}
 	return int(^uint(0) >> 1)
-}
-
-// metadataReviewSummary presents effective fields once, with manual precedence before level fallback.
-func metadataReviewSummary(fields []db.MetadataReviewField, priorities map[string]int) []db.MetadataReviewField {
-	var out []db.MetadataReviewField
-	levels := map[db.EnrichmentAbsenceKind]int{db.EnrichmentAbsenceTrack: 0, db.EnrichmentAbsenceRelease: 1, db.EnrichmentAbsenceArtist: 2}
-	for _, kind := range []string{"genre", "tag", "recording_year", "release_date", "artist_origin_country", "first_recording_date", "first_release_date"} {
-		best := db.MetadataReviewField{Kind: kind}
-		for _, field := range fields {
-			if field.Kind != kind || field.Value == "" {
-				continue
-			}
-			manual, bestManual := field.Source == "manual", best.Source == "manual"
-			if best.Value == "" || (manual && !bestManual) || (manual == bestManual && (levels[field.Entity.Kind] < levels[best.Entity.Kind] || (levels[field.Entity.Kind] == levels[best.Entity.Kind] && metadataPriority(priorities, field.Source) < metadataPriority(priorities, best.Source)))) {
-				best = field
-			}
-		}
-		best.Value = strings.ReplaceAll(best.Value, "\n", ", ")
-		if best.Value != "" || kind != "first_recording_date" && kind != "first_release_date" {
-			out = append(out, best)
-		}
-	}
-	return out
 }
 
 // manualValues validates bounded fields and parses genre/tag lists without changing their order.
@@ -336,7 +380,7 @@ func (s *Sqlite) SaveManualMetadata(ctx context.Context, profile int32, item db.
 			if !slices.Contains(entities, field.Entity) {
 				return db.ErrNotFound
 			}
-			key := fmt.Sprintf("%s:%d:%s", field.Entity.Kind, field.Entity.ID, field.Kind)
+			key := fmt.Sprintf("%s:%d:%s", field.Entity.Kind, field.Entity.ID, canonicalReviewKind(field.Kind))
 			if seen[key] {
 				return db.ErrInvalidInput
 			}
@@ -346,11 +390,25 @@ func (s *Sqlite) SaveManualMetadata(ctx context.Context, profile int32, item db.
 				return err
 			}
 			column := absenceKindColumn[field.Entity.Kind]
-			if _, err := tx.ExecContext(ctx, `DELETE FROM descriptive_metadata WHERE profile_id=? AND `+column+`=? AND kind=? AND source_id IN (SELECT id FROM metadata_sources WHERE source='manual')`, profile, field.Entity.ID, field.Kind); err != nil {
+			alias := field.Kind
+			if field.Kind == "first_recording_date" {
+				alias = "recording_year"
+			}
+			if field.Kind == "recording_year" {
+				alias = "first_recording_date"
+			}
+			if field.Kind == "first_release_date" {
+				alias = "release_date"
+			}
+			if field.Kind == "release_date" {
+				alias = "first_release_date"
+			}
+			// Replace both manual date aliases atomically; provider observations remain intact.
+			if _, err := tx.ExecContext(ctx, `DELETE FROM descriptive_metadata WHERE profile_id=? AND `+column+`=? AND kind IN (?,?) AND source_id IN (SELECT id FROM metadata_sources WHERE source='manual')`, profile, field.Entity.ID, field.Kind, alias); err != nil {
 				return err
 			}
 			// Older archives can retain manual fields as event-bound declarations as well.
-			if _, err := tx.ExecContext(ctx, `DELETE FROM metadata_values WHERE profile_id=? AND `+column+`=? AND kind=? AND source='manual'`, profile, field.Entity.ID, field.Kind); err != nil {
+			if _, err := tx.ExecContext(ctx, `DELETE FROM metadata_values WHERE profile_id=? AND `+column+`=? AND kind IN (?,?) AND source='manual'`, profile, field.Entity.ID, field.Kind, alias); err != nil {
 				return err
 			}
 			for _, value := range values {

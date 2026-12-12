@@ -17,7 +17,7 @@ func TestManualReview265(t *testing.T) {
 	item := db.EnrichmentAbsenceRef{Kind: db.EnrichmentAbsenceTrack, ID: track}
 	review, err := s.MetadataReview(t.Context(), 1, item)
 	require.NoError(t, err)
-	require.Len(t, review.Fields, 11)
+	require.Len(t, review.Fields, 5)
 	fields := []db.MetadataReviewField{
 		{Entity: item, Kind: "genre", Value: "Manual Jazz\nAmbient"},
 		{Entity: db.EnrichmentAbsenceRef{Kind: db.EnrichmentAbsenceRelease, ID: release}, Kind: "release_date", Value: "2001-02"},
@@ -144,13 +144,13 @@ func TestReview265PrefillPrecedence(t *testing.T) {
 	s := convertedOccurrenceFixture(t)
 	calls := 0
 	absenceTestRegistry(t, s, absenceTestSource{id: "navidrome-subsonic", instance: "fixture", kinds: []db.EnrichmentAbsenceKind{db.EnrichmentAbsenceTrack}, calls: &calls}, absenceTestSource{id: "musicbrainz-search", instance: "fixture", kinds: []db.EnrichmentAbsenceKind{db.EnrichmentAbsenceTrack}, calls: &calls})
-	_, track, _, _ := absenceAdmitTrack(t, s, "Fictional Priority", "Fictional Band", "Fictional Album", 1700000000)
+	_, track, _, artists := absenceAdmitTrack(t, s, "Fictional Priority", "Fictional Band", "Fictional Album", 1700000000)
 	execSQL(t, s, `INSERT INTO metadata_sources(id,source,instance) VALUES(701,'navidrome-subsonic','fixture'),(702,'musicbrainz-search','fixture'),(703,'manual','local')`)
-	execSQL(t, s, `INSERT INTO descriptive_metadata(profile_id,occurrence_id,source_id,kind,value,observed_at) VALUES(1,?,701,'genre','Nav Genre','2026'),(1,?,702,'genre','MB Genre','2026'),(1,?,703,'tag','Personal','2026'),(1,?,701,'tag','Automatic','2026')`, track, track, track, track)
+	execSQL(t, s, `INSERT INTO descriptive_metadata(profile_id,artist_id,source_id,kind,value,observed_at) VALUES(1,?,701,'genre','Nav Genre','2026'),(1,?,702,'genre','MB Genre','2026'),(1,?,703,'tag','Personal','2026'),(1,?,701,'tag','Automatic','2026')`, artists[0], artists[0], artists[0], artists[0])
 	item := db.EnrichmentAbsenceRef{Kind: db.EnrichmentAbsenceTrack, ID: track}
 	field := func(review db.MetadataReview, kind string) db.MetadataReviewField {
 		for _, value := range review.Fields {
-			if value.Entity == item && value.Kind == kind {
+			if value.Entity.Kind == db.EnrichmentAbsenceArtist && value.Kind == kind {
 				return value
 			}
 		}
@@ -173,17 +173,18 @@ func TestReview265PrefillPrecedence(t *testing.T) {
 // TestReview265ListOrderRoundTrip keeps the typed order after persistence and reopening.
 func TestReview265ListOrderRoundTrip(t *testing.T) {
 	s := convertedOccurrenceFixture(t)
-	_, track, _, _ := absenceAdmitTrack(t, s, "Fictional Lists", "Fictional Ensemble", "Fictional Album", 1700000000)
+	_, track, _, artists := absenceAdmitTrack(t, s, "Fictional Lists", "Fictional Ensemble", "Fictional Album", 1700000000)
 	item := db.EnrichmentAbsenceRef{Kind: db.EnrichmentAbsenceTrack, ID: track}
+	artist := db.EnrichmentAbsenceRef{Kind: db.EnrichmentAbsenceArtist, ID: artists[0]}
 	require.NoError(t, s.SaveManualMetadata(t.Context(), 1, item, []db.MetadataReviewField{
-		{Entity: item, Kind: "genre", Value: " MPB; Rock,mpb ;;Jazz,ROCK, "},
-		{Entity: item, Kind: "tag", Value: " Live , calm ; LIVE; ;Calm"},
+		{Entity: artist, Kind: "genre", Value: " MPB; Rock,mpb ;;Jazz,ROCK, "},
+		{Entity: artist, Kind: "tag", Value: " Live , calm ; LIVE; ;Calm"},
 	}))
 	review, err := s.MetadataReview(t.Context(), 1, item)
 	require.NoError(t, err)
 	found := map[string]string{}
 	for _, field := range review.Fields {
-		if field.Entity == item {
+		if field.Entity == artist {
 			found[field.Kind] = field.Value
 		}
 	}
@@ -191,16 +192,16 @@ func TestReview265ListOrderRoundTrip(t *testing.T) {
 	require.Equal(t, "Live, calm", found["tag"])
 	var genres []string
 	for _, value := range review.Values {
-		if value.Entity == item && value.Kind == "genre" && value.Source == "manual" {
+		if value.Entity == artist && value.Kind == "genre" && value.Source == "manual" {
 			genres = append(genres, value.Value)
 		}
 	}
 	require.Equal(t, []string{"MPB", "Rock", "Jazz"}, genres)
-	require.NoError(t, s.SaveManualMetadata(t.Context(), 1, item, []db.MetadataReviewField{{Entity: item, Kind: "genre", Value: "Jazz,MPB,Rock"}}))
+	require.NoError(t, s.SaveManualMetadata(t.Context(), 1, item, []db.MetadataReviewField{{Entity: artist, Kind: "genre", Value: "Jazz,MPB,Rock"}}))
 	review, err = s.MetadataReview(t.Context(), 1, item)
 	require.NoError(t, err)
 	for _, field := range review.Fields {
-		if field.Entity == item && field.Kind == "genre" {
+		if field.Entity == artist && field.Kind == "genre" {
 			require.Equal(t, "Jazz, MPB, Rock", field.Value)
 		}
 	}

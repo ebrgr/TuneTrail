@@ -193,7 +193,7 @@ func TestHealthMetadataRows324(t *testing.T) {
 		require.Equal(t, 404, call("GET", path, "", nil).Code)
 	}
 	page := call("GET", "/admin/health?profile=1&metadata_review=track:901", "", nil)
-	w := call("POST", "/admin/health/metadata?profile=1", "", url.Values{"csrf_token": {csrf(page.Body.String())}, "item": {"track:901"}, "track:901:genre": {"Ambient"}})
+	w := call("POST", "/admin/health/metadata?profile=1", "", url.Values{"csrf_token": {csrf(page.Body.String())}, "item": {"track:901"}, "track:901:first_recording_date": {"2001"}})
 	require.Equal(t, 303, w.Code, w.Body.String())
 	require.Equal(t, "/admin/health?profile=1&tab=metadata#health-absences", w.Header().Get("Location"))
 	for _, action := range []struct {

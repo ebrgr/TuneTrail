@@ -15,6 +15,7 @@ import (
 )
 
 type mediaMetadataView struct {
+	HealthContext                         bool
 	Nav                                   webassets.Nav
 	Locale                                *i18n.View
 	Profile                               *models.ListeningProfile
@@ -72,6 +73,15 @@ func (h *Handler) mediaMetadata(w http.ResponseWriter, r *http.Request, parts []
 		if err = h.consumeSubmission(identity.SessionID, form.SingleValue("submission_token")); err != nil {
 			h.fail(w, err)
 			return
+		}
+		// Search and Save share authorization and CSRF, but search never writes metadata.
+		if form.SingleValue("operation") == "search" {
+			review, err = h.store.SearchMetadataReview(r.Context(), profile.ID, item, form.SingleValue("provider"), form.SingleValue("query"))
+			if err != nil {
+				h.failForSession(w, r, identity, err)
+				return
+			}
+			break
 		}
 		edited, parseErr := mediaMetadataEdits(form, review)
 		if parseErr != nil {
@@ -139,7 +149,7 @@ func mediaMetadataEdits(form *adminweb.PreparedForm, review db.MetadataReview) (
 	}
 	var edited []db.MetadataReviewField
 	for name := range form.Values {
-		if name == "csrf_token" || name == "submission_token" {
+		if name == "csrf_token" || name == "submission_token" || name == "item" {
 			continue
 		}
 		key := strings.TrimPrefix(name, "original:")

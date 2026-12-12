@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Metadata review now keeps genres and tags on artists, consolidates dates and offers editable service searches in health and media editors (ISSUE-336).
+
 ## [0.0.187] - 2026-12-11
 
 ### Fixed

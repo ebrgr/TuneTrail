@@ -427,8 +427,13 @@ func (c *Subsonic) Lookup(ctx context.Context, req Request) Result {
 
 // lookup only asks for artists attached to the uniquely matched song.
 func (c *Subsonic) lookup(ctx context.Context, s ingest.Snapshot, recording bool, names []string) Result {
+	return c.lookupQuery(ctx, s, recording, names, s.Title)
+}
+
+// lookupQuery accepts an explicit query while preserving the normal identity checks.
+func (c *Subsonic) lookupQuery(ctx context.Context, s ingest.Snapshot, recording bool, names []string, text string) Result {
 	const limit = 100
-	resp, err := c.call(ctx, "search3", url.Values{"query": {s.Title}, "artistCount": {"0"}, "albumCount": {"0"}, "songCount": {strconv.Itoa(limit)}})
+	resp, err := c.call(ctx, "search3", url.Values{"query": {text}, "artistCount": {"0"}, "albumCount": {"0"}, "songCount": {strconv.Itoa(limit)}})
 	if err != nil {
 		return Result{Status: Failed, Reason: "provider_failed"}
 	}
