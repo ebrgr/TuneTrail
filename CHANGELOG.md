@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.0.188] - 2026-12-11
+
 ### Changed
 
 - Metadata review keeps artist labels and consolidated dates, shows missing values and sources, and offers service searches in a stable, responsive dialog (ISSUE-336).
