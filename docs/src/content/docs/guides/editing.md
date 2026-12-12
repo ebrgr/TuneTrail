@@ -57,9 +57,12 @@ the two tracks, usually the destination you land on after merging. **Merges you
 can undo** lists each one with both tracks, the deadline and an **Undo merge**
 button. There is nothing to type, and the button also works without JavaScript.
 
-If a later merge or separation moved the same occurrences, the undo is refused
-and nothing changes; undo the later merge first. An expired or already undone
-merge is no longer listed, and a page that was left open says so. Metadata edits
+If a later merge moved the same occurrences, the undo is refused and nothing
+changes; undo the later merge first. Separating a track removes it from the undo
+history, so no undo moves it back; the other tracks of that merge can still be
+undone. Merging the same two tracks again replaces their earlier entry. An
+expired or already undone merge is no longer listed, and a page that was left
+open says so. Other metadata edits
 preserve the undo window. Deleting an occurrence removes its entry from the undo
 history. Later track merge and undo operations prune expired entries. The JSON
 endpoint `POST /apis/web/v1/track/{destination_id}/merge/undo` still accepts
