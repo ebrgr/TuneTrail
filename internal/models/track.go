@@ -17,9 +17,11 @@ type Track struct {
 	AllTimeRank  int64          `json:"all_time_rank"`
 }
 
+// SimpleTrack includes duration in seconds when known in a history projection.
 type SimpleTrack struct {
-	ID      int32          `json:"id"`
-	Title   string         `json:"title"`
-	Artists []SimpleArtist `json:"artists"`
-	Image   ImageList      `json:"image"`
+	Duration *int64         `json:"duration,omitempty"`
+	ID       int32          `json:"id"`
+	Title    string         `json:"title"`
+	Artists  []SimpleArtist `json:"artists"`
+	Image    ImageList      `json:"image"`
 }

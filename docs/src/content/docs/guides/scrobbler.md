@@ -170,6 +170,11 @@ Each item has `listened_at`, `inserted_at`, `user_name`, `recording_msid` and
 `track_metadata`. Metadata projects the current catalog: artist and track names,
 release name and available recording/artist/release/track MBIDs, duration in
 milliseconds, track and disc numbers. Unknown optional fields are omitted.
+Duration comes from the accepted listen's reported `duration` or `duration_ms`
+when available, including listens without an album; otherwise it falls back to
+the known catalog duration. Duplicate deliveries do not replace that value.
+The legacy `/apis/web/v1/listens` response also includes `track.duration` in
+whole seconds when known, omitting it when unknown.
 TuneTrail does not retain the full original submission metadata or the history
 insertion timestamp (`inserted_at` is zero, the upstream unknown value). It does
 not reconstruct unknown metadata, original credits or numeric formatting such as

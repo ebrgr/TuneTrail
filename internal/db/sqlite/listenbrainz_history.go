@@ -32,11 +32,12 @@ func (s *Sqlite) ListenBrainzHistory(ctx context.Context, minTS, maxTS *int64, c
 		where += ` AND l.listened_at<?`
 		args = append(args, *maxTS)
 	}
+	// Report the event duration even when its occurrence has no legacy track.
 	// Match the existing history's total order. min_ts selects the nearest newer page before reversal.
 	order := ` ORDER BY l.listened_at ` + direction + `,l.track_id ` + direction + `,l.event_id ` + direction
 	rows, err := tx.QueryContext(ctx, `SELECT l.listened_at,o.id,
  COALESCE(o.presented_title,(SELECT alias FROM track_aliases WHERE track_id=o.legacy_track_id AND is_primary=1 ORDER BY alias LIMIT 1),''),
- rec.musicbrainz_id,(SELECT duration FROM tracks WHERE id=o.legacy_track_id),
+ rec.musicbrainz_id,`+listenDurationMS+`,
  (SELECT alias FROM release_aliases WHERE release_id=o.release_id AND is_primary=1 ORDER BY alias LIMIT 1),
  r.musicbrainz_id,o.track_number,o.disc_number,o.track_mbid
  FROM (SELECT * FROM listens l`+where+order+` LIMIT ?) l
@@ -107,7 +108,7 @@ func (s *Sqlite) ListenBrainzHistory(ctx context.Context, minTS, maxTS *int64, c
 			info["artist_mbids"] = ids
 		}
 		if e.duration.Valid && e.duration.Int64 > 0 {
-			info["duration_ms"] = e.duration.Int64 * 1000
+			info["duration_ms"] = e.duration.Int64
 		}
 		if e.number.Valid {
 			info["tracknumber"] = strconv.FormatInt(e.number.Int64, 10)

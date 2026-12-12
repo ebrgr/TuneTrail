@@ -119,11 +119,12 @@ type listenRow struct {
 	title      string
 	client     string
 	eventID    string
+	duration   sql.NullInt64
 }
 
 // GetListensPaginated includes the original client in each profile-scoped history record.
 func (s *Sqlite) GetListensPaginated(ctx context.Context, opts db.GetItemsOpts) (*db.PaginatedResponse[*models.Listen], error) {
-	// Linked occurrence credits contribute once alongside legacy track relations.
+	// Project the event duration alongside linked occurrence credits.
 	if opts.Limit == 0 {
 		opts.Limit = defaultItemsPerPage
 	}
@@ -162,7 +163,7 @@ func (s *Sqlite) GetListensPaginated(ctx context.Context, opts db.GetItemsOpts) 
 		SELECT l.listened_at, l.track_id, COALESCE(o.presented_title, (
 		    SELECT alias FROM track_aliases
 		    WHERE track_id = o.legacy_track_id AND is_primary = 1 ORDER BY alias LIMIT 1
-		), ''), l.client, l.event_id`+from+where+`
+		), ''), l.client, l.event_id, `+listenDurationMS+from+where+`
 		ORDER BY l.listened_at DESC, l.track_id DESC, l.event_id DESC LIMIT ? OFFSET ?`,
 		append(args, opts.Limit, offset)...)
 
@@ -173,7 +174,7 @@ func (s *Sqlite) GetListensPaginated(ctx context.Context, opts db.GetItemsOpts) 
 	var raw []listenRow
 	for rows.Next() {
 		var r listenRow
-		if err := rows.Scan(&r.listenedAt, &r.trackID, &r.title, &r.client, &r.eventID); err != nil {
+		if err := rows.Scan(&r.listenedAt, &r.trackID, &r.title, &r.client, &r.eventID, &r.duration); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -196,6 +197,10 @@ func (s *Sqlite) GetListensPaginated(ctx context.Context, opts db.GetItemsOpts) 
 				ID:    r.trackID,
 				Title: r.title,
 			},
+		}
+		if r.duration.Valid && r.duration.Int64 > 0 {
+			seconds := r.duration.Int64 / 1000
+			l.Track.Duration = &seconds
 		}
 		l.Track.Artists, err = s.artistsForTrack(ctx, r.trackID)
 		if err != nil {

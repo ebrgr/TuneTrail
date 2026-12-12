@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- History reads preserve submitted listen durations, including tracks without an album, and use them for derived recording MSIDs (ISSUE-344).
+
 ## [0.0.192] - 2026-12-12
 
 ### Changed
