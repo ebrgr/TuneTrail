@@ -213,6 +213,7 @@ def scrobble(timestamp, kind="single"):
 
 
 def validate_journey(server):
+    """Check local administration and ListenBrainz reads without legacy read routes."""
     with sqlite3.connect(server.directory / "tunetrail.db") as conn:
         assert conn.execute("SELECT MAX(version_id) FROM goose_db_version WHERE is_applied=1").fetchone()[0] == LATEST_SCHEMA_VERSION
     server.login()
@@ -241,18 +242,23 @@ def validate_journey(server):
     server.wait_listens(alpha, 2)
     server.wait_listens(beta, 1)
     for prefix in [alpha, beta]:
-        for route in ["/listens", "/top/artists", "/top/albums", "/top/tracks", "/listen-activity", "/first-activity", "/summary?period=all_time"]:
+        for route in ["/first-activity", "/summary?period=all_time"]:
             server.request("GET", prefix + route)
     for prefix, count in [(alpha, 2), (beta, 1)]:
-        assert server.request("GET", prefix + "/listens")["total_record_count"] == count
-        for kind, item_type in [("tracks", "track"), ("artists", "artist"), ("albums", "album")]:
-            ranking = server.request("GET", prefix + f"/top/{kind}?period=all_time")
-            assert len(ranking["items"]) == 1
-            item = ranking["items"][0]["item"]
-            assert item["listen_count"] == count
-            assert server.request("GET", prefix + f'/{item_type}/{item["id"]}')["listen_count"] == count
-        activity = server.request("GET", prefix + "/listen-activity?step=day&range=7&tz=UTC")
-        assert sum(day["listens"] for day in activity["activity"]) == count
+        slug = prefix.rsplit('/', 1)[1]
+        history = server.request("GET", LBZ + f"/user/{slug}/listens")["payload"]
+        assert len(history["listens"]) == count
+        assert server.request("GET", LBZ + f"/user/{slug}/listen-count")["payload"]["count"] == count
+        for group, item_type in [("artists", "artist"), ("recordings", "track"), ("releases", "album")]:
+            ranking = server.request("GET", LBZ + f"/stats/user/{slug}/{group}?range=all_time")["payload"]
+            assert len(ranking[group]) == 1
+            assert ranking[group][0]["listen_count"] == count
+            # Local numeric IDs are absent from upstream rankings; use the retained scoped search.
+            records = server.request("GET", prefix + "/search?q=Validation")[{"artist":"artists","track":"tracks","album":"albums"}[item_type]]
+            assert len(records) == 1
+            assert server.request("GET", prefix + f'/{item_type}/{records[0]["id"]}')["listen_count"] == count
+        activity = server.request("GET", LBZ + f"/stats/user/{slug}/listening-activity?range=all_time")["payload"]
+        assert sum(day["listen_count"] for day in activity["listening_activity"]) == count
         assert len(server.request("GET", prefix + "/search?q=Shared%20validation")["tracks"]) == 1
     server.request("GET", "/apis/tunetrail/v1/stats", expected=409)
     # Check direct navigation in the selected UI instead of assuming an SPA.
@@ -267,8 +273,8 @@ def validate_journey(server):
     assert server.request("GET", alpha + "/summary?period=all_time")["plays"] == 2
     assert server.request("GET", beta + "/summary?period=all_time")["plays"] == 1
     server.request("POST", LBZ + "/submit-listens", scrobble(0, "playing_now"), token=keys[1]["key"])
-    assert server.request("GET", beta + "/now-playing")["currently_playing"] is True
-    assert server.request("GET", alpha + "/now-playing")["currently_playing"] is False
+    assert server.request("GET", LBZ + "/user/" + beta.rsplit("/", 1)[1] + "/playing-now")["payload"]["count"] == 1
+    assert server.request("GET", LBZ + "/user/" + alpha.rsplit("/", 1)[1] + "/playing-now")["payload"]["count"] == 0
     # Ingestion keys never stand in for an administrator's session.
     for path in [f'/admin/profile/{profiles[0]["id"]}/export', f'/admin/profile/{profiles[0]["id"]}/keys/create', '/admin/profile/create']:
         server.request('GET' if path.endswith('/export') else 'POST', path, token=keys[0]['key'], expected=401)
@@ -303,13 +309,13 @@ def validate_journey(server):
     server.login("validation-renamed-admin", "validation-new-password")
     assert server.request("GET", alpha)["display_name"] == "Alpha renamed"
     server.request("POST", LBZ + "/submit-listens", scrobble(0, "playing_now"), token=second_key["key"])
-    assert server.request("GET", alpha + "/now-playing")["currently_playing"] is True
+    assert server.request("GET", LBZ + "/user/" + alpha.rsplit("/", 1)[1] + "/playing-now")["payload"]["count"] == 1
     server.stop()
     server.start()
     server.login("validation-renamed-admin", "validation-new-password")
     assert server.request("GET", alpha + "/stats")["listen_count"] == 3
     assert server.request("GET", LBZ + "/validate-token", token=second_key["key"])["valid"] is True
-    assert server.request("GET", alpha + "/now-playing")["currently_playing"] is False
+    assert server.request("GET", LBZ + "/user/" + alpha.rsplit("/", 1)[1] + "/playing-now")["payload"]["count"] == 0
     with sqlite3.connect(server.directory / "tunetrail.db") as conn:
         assert conn.execute("PRAGMA integrity_check").fetchall() == [("ok",)]
         assert conn.execute("PRAGMA foreign_key_check").fetchall() == []

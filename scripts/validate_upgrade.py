@@ -13,6 +13,7 @@ import json
 import os
 from pathlib import Path
 import sqlite3
+import time
 
 from validate_multiuser import LBZ, WEB, LATEST_SCHEMA_VERSION, Server, snapshot
 
@@ -36,6 +37,7 @@ def physical_hashes(source):
 
 
 def validate(binary, source, work):
+    """Verify legacy preservation and the distinct local and ListenBrainz read universes."""
     source_digest, source_files = snapshot(source), physical_hashes(source)
     database = work / "koito.db"
     # The SQLite backup API includes committed WAL, unlike copying only koito.db.
@@ -74,9 +76,21 @@ def validate(binary, source, work):
                     expected = original.execute("SELECT COUNT(*) FROM listens WHERE user_id=?", mapped).fetchone()[0]
                 api_stats = server.request("GET", WEB + f'/profiles/{profile["slug"]}/stats')
                 assert api_stats["listen_count"] == expected
-                for route in ["/listens", "/top/artists", "/top/albums", "/top/tracks", "/listen-activity", "/first-activity", "/summary?period=all_time", "/now-playing"]:
+                for route in ["/first-activity", "/summary?period=all_time"]:
                     server.request("GET", WEB + f'/profiles/{profile["slug"]}' + route)
+                slug = profile["slug"]
+                dated = migrated.execute("SELECT count(*) FROM listens WHERE profile_id=? AND listened_at>=31536000", (profile["id"],)).fetchone()[0]
+                assert server.request("GET", LBZ + f'/user/{slug}/listen-count')["payload"]["count"] == dated
+                for route in [f'/user/{slug}/listens', f'/user/{slug}/playing-now']:
+                    server.request("GET", LBZ + route)
+                # Upstream all_time snapshots start in 2002; local totals still include every event.
+                snapshot_rows = migrated.execute("SELECT count(*) FROM listens WHERE profile_id=? AND listened_at BETWEEN 1009843200 AND ?", (profile["id"], int(time.time()))).fetchone()[0]
+                release_rows = migrated.execute("SELECT count(*) FROM listens l JOIN occurrences o ON o.id=l.track_id JOIN release_aliases r ON r.release_id=o.release_id AND r.is_primary=1 WHERE l.profile_id=? AND l.listened_at BETWEEN 1009843200 AND ? AND r.alias!=''", (profile["id"], int(time.time()))).fetchone()[0]
+                for group in ["artists", "recordings", "releases", "listening-activity"]:
+                    rows = release_rows if group == "releases" else snapshot_rows
+                    server.request("GET", LBZ + f'/stats/user/{slug}/{group}?range=all_time', expected=200 if rows else 204)
                 profile_results.append({"id": profile["id"], "slug": profile["slug"], "listens": expected,
+                                        "dated_listens": dated, "excluded_undated": expected-dated,
                                         "tracks_heard": api_stats["track_count"]})
             # The exact old token must work, without rotating it or revealing it.
             keys = migrated.execute("SELECT key,profile_id FROM api_keys").fetchall()
@@ -86,7 +100,7 @@ def validate(binary, source, work):
                 expected_slug = migrated.execute("SELECT slug FROM listening_profiles WHERE id=?", (profile_id,)).fetchone()[0]
                 assert result["valid"] is True and result["user_name"] == expected_slug
                 assert token not in json.dumps(public_profiles)
-                server.request("GET", WEB + f"/profiles/{expected_slug}/user/apikeys", token=token, expected=401)
+                server.request("POST", f"/admin/profile/{profile_id}/keys/create", token=token, expected=401)
             pk = [row[1] for row in sorted(migrated.execute("PRAGMA table_info(listens)"), key=lambda row: row[5]) if row[5]]
             assert pk == ["export_sequence"]
         server.stop()
@@ -117,7 +131,7 @@ def validate(binary, source, work):
              "A migração foi executada pela inicialização normal do binário atual, sem comandos SQL de migração no teste.", "",
              "| Tabela | Antes | Depois |", "| --- | ---: | ---: |"]
     lines += [f"| {table} | {count} | {after_counts[table]} |" for table, count in before_counts.items()]
-    lines += ["", "Perfis criados:", ""] + [f'- `/{p["slug"]}`: {p["listens"]} escutas e {p["tracks_heard"]} faixas ouvidas.' for p in profile_results]
+    lines += ["", "Perfis criados:", ""] + [f'- `/{p["slug"]}`: {p["listens"]} escutas e {p["tracks_heard"]} faixas ouvidas; ListenBrainz: {p["dated_listens"]} datadas, {p["excluded_undated"]} sem data excluídas.' for p in profile_results]
     lines += ["", f"Backup automático: `{backups[0].name}` (versão antiga; permissão 0600).", "",
               "- Hashes de todas as tabelas legadas preservados, incluindo senhas, tokens e sessões.",
               "- Chaves antigas validadas pela API, sem redefinir senha ou gerar substitutas.",

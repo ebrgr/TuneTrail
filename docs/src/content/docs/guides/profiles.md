@@ -96,9 +96,9 @@ Players continue to submit to `/apis/listenbrainz/1/submit-listens` with
 `Authorization: Token YOUR_KEY`. The server resolves the destination from the
 key rather than from a profile supplied in the payload.
 
-Web reads use `/apis/web/v1/profiles/<slug>/...`. Legacy unscoped read routes
-resolve only when exactly one profile exists; otherwise they return `409` asking
-for explicit profile selection. Management requires a signed-in owner or administrator, depending on the
+History, playing-now, rankings and activity use the [ListenBrainz equivalents](/reference/dashboard-api/#legacy-route-equivalents). Their old JSON routes now return 404, with or without a profile slug. Scoped stats, summary, search, first-activity and catalog/interest/aliases reads keep `/apis/web/v1/profiles/<slug>/...` pending ISSUE-345; their slugless duplicates have been removed. Config, profile discovery, health, export and relay remain available. Browser pages are unchanged.
+
+Management requires a signed-in owner or administrator, depending on the
 action. The legacy JSON login, logout, account, profile management, API-key, avatar, import and listen editing routes now return 404. Sign in at `/login` or `/admin` and use the protected administration forms instead. Export and the seven authenticated relay routes remain available.
 
 In the Go interface, profile selection and personal search also work without

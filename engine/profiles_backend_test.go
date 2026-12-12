@@ -137,7 +137,7 @@ func TestProfileBackendIsolationAndIngestion(t *testing.T) {
 	require.Equal(t, 404, a.request("GET", "/apis/web/v1/profiles/missing/stats", "", "", false).Code)
 	for _, slug := range []string{"default", "second"} {
 		prefix := "/apis/web/v1/profiles/" + slug
-		for _, endpoint := range []string{"/listens", "/top/tracks", "/top/albums", "/top/artists", "/first-activity", "/listen-activity", "/summary?year=" + fmt.Sprint(time.Now().Year())} {
+		for _, endpoint := range []string{"/first-activity", "/summary?year=" + fmt.Sprint(time.Now().Year())} {
 			w := a.request("GET", prefix+endpoint, "", "", false)
 			require.Equal(t, 200, w.Code, endpoint+" "+w.Body.String())
 		}
@@ -154,8 +154,8 @@ func TestProfileBackendIsolationAndIngestion(t *testing.T) {
 	// A new playing-now track has no recorded listen yet, but must be visible only here.
 	w = a.request("POST", "/apis/listenbrainz/1/submit-listens", listenBody("playing_now", "Unplayed Track", 0), "second-key", false)
 	require.Equal(t, 200, w.Code, w.Body.String())
-	require.Equal(t, true, getJSON(t, a, "/apis/web/v1/profiles/second/now-playing")["currently_playing"])
-	require.Equal(t, false, getJSON(t, a, "/apis/web/v1/profiles/default/now-playing")["currently_playing"])
+	require.EqualValues(t, 1, getJSON(t, a, "/apis/listenbrainz/1/user/second/playing-now")["payload"].(map[string]any)["count"])
+	require.EqualValues(t, 0, getJSON(t, a, "/apis/listenbrainz/1/user/default/playing-now")["payload"].(map[string]any)["count"])
 	search := getJSON(t, a, "/apis/web/v1/profiles/default/search?q=Other")
 	require.Len(t, search["tracks"], 0)
 	search = getJSON(t, a, "/apis/web/v1/profiles/second/search?q=Other")

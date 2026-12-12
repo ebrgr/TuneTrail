@@ -72,24 +72,37 @@ def run_fixture(binary,root,mode):
     try:
         server.start();server.login()
         rankings={
-          'alpha':{'artists':{1:3,2:2},'albums':{1:3},'tracks':{1:2,4:1}},
-          'beta':{'artists':{1:1,2:2},'albums':{1:1,2:1},'tracks':{1:1,2:1}},
-          'empty':{'artists':{},'albums':{},'tracks':{}},
+          'alpha':{'artists':{'Artista comum':3,'Artista Beta':2},'releases':{('Álbum comum','Artista comum, Artista Beta'):2,('Álbum comum','Artista comum'):1},'recordings':{'Faixa comum':2,'Outra Alpha':1}},
+          'beta':{'artists':{'Artista comum':1,'Artista Beta':2},'releases':{('Álbum comum','Artista comum, Artista Beta'):1,('Álbum Beta','Artista Beta'):1},'recordings':{'Faixa comum':1,'Só Beta':1}},
+          'empty':{'artists':{},'releases':{},'recordings':{}},
         }
         for slug,count in [('alpha',3),('beta',2),('empty',0)]:
             assert checked_json(server,slug,'/stats?period=all_time')['listen_count']==count
-            assert checked_json(server,slug,'/listens?period=all_time')['total_record_count']==count
+            history=server.request('GET',LBZ+f'/user/{slug}/listens')['payload']
+            assert len(history['listens'])==count
+            assert server.request('GET',LBZ+f'/user/{slug}/listen-count')['payload']['count']==count
             assert checked_json(server,slug,'/summary?period=all_time')['plays']==count
-            for kind in ('artists','albums','tracks'):
-                result=checked_json(server,slug,'/top/'+kind+'?period=all_time')
-                assert {x['item']['id']:x['item']['listen_count'] for x in result['items']} == rankings[slug][kind]
-            result=checked_json(server,slug,'/listen-activity?year=2024&month=5&tz=UTC')
-            assert sum(x['listens'] for x in result['activity'])==count
+            for kind, name in [('artists','artist_name'),('releases','release_name'),('recordings','track_name')]:
+                result=server.request('GET',LBZ+f'/stats/user/{slug}/{kind}?range=all_time',expected=200 if count else 204)
+                if count:
+                    items = result['payload'][kind]
+                    actual = {(x[name],x['artist_name']) if kind=='releases' else x[name]:x['listen_count'] for x in items}
+                    assert len(items) == len(rankings[slug][kind])
+                    assert actual == rankings[slug][kind], (slug,kind,result)
+            result=server.request('GET',LBZ+f'/stats/user/{slug}/listening-activity?range=all_time',expected=200 if count else 204)
+            if count:
+                assert sum(x['listen_count'] for x in result['payload']['listening_activity'])==count
+        # Preserve the original local catalog totals alongside upstream tuple rankings.
+        for slug, groups in {'alpha':{'artist':{1:3,2:2},'album':{1:3},'track':{1:2,4:1}},
+                             'beta':{'artist':{1:1,2:2},'album':{1:1,2:1},'track':{1:1,2:1}}}.items():
+            for kind, items in groups.items():
+                for item_id, expected in items.items():
+                    assert checked_json(server,slug,f'/{kind}/{item_id}')['listen_count']==expected
         # Cookies and a player key for Beta do not override Alpha's URL scope.
         mixed=server.request('GET',WEB+'/profiles/alpha/stats?period=all_time',admin=True,token='fixture-beta-key')
         assert mixed['listen_count']==3
-        assert checked_json(server,'alpha','/listens?track_id=2&period=all_time')['total_record_count']==0
-        assert checked_json(server,'beta','/listens?track_id=2&period=all_time')['total_record_count']==1
+        assert sum(x['track_metadata']['track_name']=='Só Beta' for x in server.request('GET',LBZ+'/user/alpha/listens')['payload']['listens'])==0
+        assert sum(x['track_metadata']['track_name']=='Só Beta' for x in server.request('GET',LBZ+'/user/beta/listens')['payload']['listens'])==1
         # IDs 2/3 have no Alpha listens; unplayed catalog is never public search.
         for kind,id_ in [('track',2),('track',3),('album',2),('album',3),('artist',3)]:
             server.request('GET',WEB+f'/profiles/alpha/{kind}/{id_}',expected=404)
@@ -131,8 +144,8 @@ def run_fixture(binary,root,mode):
         server.wait_listens(WEB + '/profiles/alpha', 4)
         assert checked_json(server,'beta','/stats')['listen_count']==2
         server.request('POST',LBZ+'/submit-listens',scrobble('Faixa comum',0,'playing_now'),token='fixture-beta-key')
-        assert checked_json(server,'beta','/now-playing')['currently_playing']
-        assert not checked_json(server,'alpha','/now-playing')['currently_playing']
+        assert server.request('GET',LBZ+'/user/beta/playing-now')['payload']['count']
+        assert not server.request('GET',LBZ+'/user/alpha/playing-now')['payload']['count']
         stale=None
         if mode=='go':
             forms=Forms(server);page=forms.request('GET','/account')[0]
@@ -152,7 +165,7 @@ def run_fixture(binary,root,mode):
             assert db.execute('SELECT profile_id,count(*) FROM listens GROUP BY profile_id ORDER BY profile_id').fetchall()==[(1,4),(2,2)]
         server.stop();server.start()
         assert checked_json(server,'alpha-new','/stats')['listen_count']==4
-        assert not checked_json(server,'beta','/now-playing')['currently_playing']
+        assert not server.request('GET',LBZ+'/user/beta/playing-now')['payload']['count']
         return {'mode':mode,'profile_counts':{'alpha':4,'beta':2,'empty':0},'integrity':'ok','restart':'ok'}
     finally: server.stop()
 
@@ -217,12 +230,12 @@ def run_import_relay_and_cache(binary,root):
         # Personal deletion uses the administration review. A stale global cache is tested below with a disposable fixture deletion.
         server.request('POST',LBZ+'/submit-listens',scrobble('Faixa comum',0,'playing_now'),token='fixture-beta-key')
         server.request('POST',LBZ+'/submit-listens',scrobble('Outra Alpha',0,'playing_now'),token='fixture-alpha-key')
-        assert checked_json(server,'alpha','/now-playing')['track']['id']==4
-        assert checked_json(server,'beta','/now-playing')['track']['id']==1
+        assert server.request('GET',LBZ+'/user/alpha/playing-now')['payload']['listens'][0]['track_metadata']['track_name']=='Outra Alpha'
+        assert server.request('GET',LBZ+'/user/beta/playing-now')['payload']['listens'][0]['track_metadata']['track_name']=='Faixa comum'
         before_personal=checked_json(server,'alpha','/stats')['listen_count']
         actions.catalog_confirm(server,'alpha','track',4,'delete')
         assert checked_json(server,'alpha','/stats')['listen_count'] < before_personal
-        assert checked_json(server,'beta','/now-playing')['track']['id']==1
+        assert server.request('GET',LBZ+'/user/beta/playing-now')['payload']['listens'][0]['track_metadata']['track_name']=='Faixa comum'
         # The removed global DELETE had no HTML equivalent: model a stale cache with fixture SQL,
         # retaining the original lazy invalidation assertion as well as the HTML personal-delete check.
         with sqlite3.connect(server.directory/'tunetrail.db') as db:
@@ -230,8 +243,8 @@ def run_import_relay_and_cache(binary,root):
             # The fixture has no submitted artist-name payloads; SQLite still resolves this generated-column function during cascading deletion.
             db.create_function('tt_received_artist_names',1,lambda _: '[]',deterministic=True)
             db.execute('DELETE FROM tracks WHERE id=4')
-        assert not checked_json(server,'alpha','/now-playing')['currently_playing']
-        assert checked_json(server,'beta','/now-playing')['track']['id']==1
+        assert not server.request('GET',LBZ+'/user/alpha/playing-now')['payload']['count']
+        assert server.request('GET',LBZ+'/user/beta/playing-now')['payload']['listens'][0]['track_metadata']['track_name']=='Faixa comum'
         # Revocation affects the player's own profile without invalidating the other key.
         actions.revoke_key(server,'alpha',1)
         assert server.request('GET',LBZ+'/validate-token',token='fixture-alpha-key')['valid'] is False
@@ -253,8 +266,8 @@ def run_legacy_and_merge(binary,root):
         server.request('POST',LBZ+'/submit-listens',scrobble('Outra Alpha',0,'playing_now'),token='fixture-alpha-key')
         server.request('POST',LBZ+'/submit-listens',scrobble('Faixa comum',0,'playing_now'),token='fixture-beta-key')
         actions.catalog_confirm(server,'alpha','track',4,'merge',to=1)
-        assert checked_json(server,'alpha','/now-playing')['currently_playing'] is False
-        assert checked_json(server,'beta','/now-playing')['currently_playing'] is False
+        assert server.request('GET',LBZ+'/user/alpha/playing-now')['payload']['count'] == 0
+        assert server.request('GET',LBZ+'/user/beta/playing-now')['payload']['count'] == 0
         with sqlite3.connect(server.directory/'tunetrail.db') as db:
             rows=db.execute('SELECT id,recording_id FROM occurrences WHERE id IN (1,4) ORDER BY id').fetchall()
             assert len(rows)==2 and rows[0][1]==rows[1][1]
@@ -274,7 +287,7 @@ def run_legacy_and_merge(binary,root):
         server.request('GET',WEB+'/profiles/beta/stats',expected=404)
         forms.request('POST','/admin/profile/2/save',stale,expected=404,headers={'Content-Type':'application/x-www-form-urlencoded'})
         assert server.request('GET',LBZ+'/validate-token',token='fixture-beta-key')['valid'] is False
-        assert checked_json(server,'alpha','/now-playing')['currently_playing']
+        assert server.request('GET',LBZ+'/user/alpha/playing-now')['payload']['count']
         assert server.request('GET',"/apis/tunetrail/v1/stats")['listen_count']==3
         actions.create_profile(server,{'display_name':'Reserved','slug':'admin'},expected=400)
         actions.delete_profile(server,'alpha',{'display_name':'Alpha','listen_count':3},expected=409)

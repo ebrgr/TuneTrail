@@ -162,7 +162,8 @@ def validate(server):
     body,ctype=multipart({'csrf_token':token,'submission_token':f.ticket(),'profile_slug':'luna','profile_name':'Luna Paz','confirm':'1','format':'koito'},data)
     f.request('POST',f'/admin/profile/{other["id"]}/import',body,expected=303,headers={'Content-Type':ctype})
     server.wait_listens(WEB+'/profiles/luna',5)
-    tracks=server.request('GET',WEB+'/profiles/mara/top/tracks?period=all_time')['items'];track=tracks[0]['item'];tid=track['id']
+    from validate_webui import catalog_ids
+    tracks=catalog_ids(server,'mara','track');assert len(tracks)>=2;tid=tracks[0]
     manage=f'/mara/manage/track/{tid}'
     # The index links to tasks and the sign-out confirmation.
     index, _ = f.request('GET', manage)
@@ -189,7 +190,7 @@ def validate(server):
     # Source/destination review, stale plan and final confirmation.
     _,redirect=f.request('GET',manage+'?merge_query=Track',expected=303)
     searched,_=f.request('GET',redirect['Location']);assert b'Review merge into' in searched
-    dest=tracks[1]['item']['id'];review=manage+f'/review?action=merge&to={dest}'
+    dest=tracks[1];review=manage+f'/review?action=merge&to={dest}'
     body,_=f.request('GET',review);assert b'Destination occurrence' in body and b'Both tracks keep their releases and listens. Administrators can undo it within 30 days.' in body
     plan=re.search(rb'name="plan" value="([^"]+)"',body)[1].decode();confirm=dict(mc,csrf_token=csrf(body),plan=plan,confirm='1')
     f.request('POST',manage+'/alias-add',dict(mc,alias='Change after review'),expected=303)

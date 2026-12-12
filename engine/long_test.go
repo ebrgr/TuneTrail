@@ -249,11 +249,12 @@ func doSubmitListensForMergeConflict(t *testing.T) {
 	waitFixtureResolution(t)
 }
 
+// TestGetters follows ingestion through retained catalog reads and ListenBrainz rankings.
 func TestGetters(t *testing.T) {
 	truncateTestData(t)
 	t.Run("Submit Listens", doSubmitListens)
 	// Artist was saved
-	resp, err := http.DefaultClient.Get(host() + "/apis/web/v1/artist/1")
+	resp, err := http.DefaultClient.Get(host() + "/apis/web/v1/profiles/default/artist/1")
 	assert.NoError(t, err)
 	var artist models.Artist
 	err = json.NewDecoder(resp.Body).Decode(&artist)
@@ -261,7 +262,7 @@ func TestGetters(t *testing.T) {
 	assert.Equal(t, "さユり", artist.Name)
 
 	// Album was saved
-	resp, err = http.DefaultClient.Get(host() + "/apis/web/v1/album/1")
+	resp, err = http.DefaultClient.Get(host() + "/apis/web/v1/profiles/default/album/1")
 	assert.NoError(t, err)
 	var album models.Album
 	err = json.NewDecoder(resp.Body).Decode(&album)
@@ -269,7 +270,7 @@ func TestGetters(t *testing.T) {
 	assert.Equal(t, "酸欠少女", album.Title)
 
 	// Track was saved
-	resp, err = http.DefaultClient.Get(host() + "/apis/web/v1/track/1")
+	resp, err = http.DefaultClient.Get(host() + "/apis/web/v1/profiles/default/track/1")
 	assert.NoError(t, err)
 	var track models.Track
 	err = json.NewDecoder(resp.Body).Decode(&track)
@@ -286,26 +287,18 @@ func TestGetters(t *testing.T) {
 	assert.EqualValues(t, 2, listens.Items[0].Track.ID)
 	assert.Equal(t, "Where Our Blue Is", listens.Items[0].Track.Title)
 
-	resp, err = http.DefaultClient.Get(host() + "/apis/web/v1/top/artists?period=all_time")
-	assert.NoError(t, err)
-	var artists db.PaginatedResponse[models.Artist]
-	err = json.NewDecoder(resp.Body).Decode(&artists)
-	require.NoError(t, err)
-	require.Len(t, artists.Items, 3)
-
-	resp, err = http.DefaultClient.Get(host() + "/apis/web/v1/top/albums?period=all_time")
-	assert.NoError(t, err)
-	var albums db.PaginatedResponse[models.Album]
-	err = json.NewDecoder(resp.Body).Decode(&albums)
-	require.NoError(t, err)
-	require.Len(t, albums.Items, 3)
-
-	resp, err = http.DefaultClient.Get(host() + "/apis/web/v1/top/tracks?period=all_time")
-	assert.NoError(t, err)
-	var tracks db.PaginatedResponse[models.Track]
-	err = json.NewDecoder(resp.Body).Decode(&tracks)
-	require.NoError(t, err)
-	require.Len(t, tracks.Items, 3)
+	// ListenBrainz rankings expose upstream arrays and counts rather than legacy items.
+	for _, kind := range []string{"artists", "releases", "recordings"} {
+		resp, err = http.DefaultClient.Get(host() + "/apis/listenbrainz/1/stats/user/default/" + kind + "?range=all_time")
+		require.NoError(t, err)
+		require.Equal(t, 200, resp.StatusCode)
+		var ranking struct{ Payload map[string]json.RawMessage }
+		require.NoError(t, json.NewDecoder(resp.Body).Decode(&ranking))
+		require.NoError(t, resp.Body.Close())
+		var items []map[string]any
+		require.NoError(t, json.Unmarshal(ranking.Payload[kind], &items))
+		require.Len(t, items, 3)
+	}
 
 	truncateTestData(t)
 }
@@ -375,34 +368,27 @@ func TestStats(t *testing.T) {
 	assert.Contains(t, []int{1, 2}, actual.DaysActive)
 }
 
-func TestListenActivity(t *testing.T) {
-
-	// this test fails when run a bit after midnight
-	// i'll figure out a better test later
-
-	// t.Run("Submit Listens", doSubmitListens)
-
-	// resp, err := http.DefaultClient.Get(host() + "/apis/web/v1/listen-activity?range=3")
-	// t.Log(resp)
-	// require.NoError(t, err)
-	// var actual []db.ListenActivityItem
-	// require.NoError(t, json.NewDecoder(resp.Body).Decode(&actual))
-	// t.Log(actual)
-	// require.Len(t, actual, 3)
-	// assert.EqualValues(t, 3, actual[2].Listens)
-}
-
+// TestNowPlaying verifies the upstream playing-now envelope after submission.
 func TestNowPlaying(t *testing.T) {
 	truncateTestData(t)
 	t.Run("Submit Listens", doSubmitListens)
 
 	// no playing
-	resp, err := http.DefaultClient.Get(host() + "/apis/web/v1/now-playing")
+	resp, err := http.DefaultClient.Get(host() + "/apis/listenbrainz/1/user/default/playing-now")
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
-	var result handlers.NowPlayingResponse
+	var result struct {
+		Payload struct {
+			Count   int
+			Listens []struct {
+				TrackMetadata struct {
+					TrackName string `json:"track_name"`
+				} `json:"track_metadata"`
+			}
+		}
+	}
 	require.NoError(t, json.NewDecoder(resp.Body).Decode(&result))
-	require.False(t, result.CurrentlyPlaying)
+	require.Zero(t, result.Payload.Count)
 
 	body := `{
 		"listen_type": "playing_now",
@@ -441,12 +427,12 @@ func TestNowPlaying(t *testing.T) {
 	assert.Equal(t, `{"status": "ok"}`, string(respBytes))
 
 	// yes playing
-	resp, err = http.DefaultClient.Get(host() + "/apis/web/v1/now-playing")
+	resp, err = http.DefaultClient.Get(host() + "/apis/listenbrainz/1/user/default/playing-now")
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
 	require.NoError(t, json.NewDecoder(resp.Body).Decode(&result))
-	require.True(t, result.CurrentlyPlaying)
-	require.Equal(t, "花の塔", result.Track.Title)
+	require.Equal(t, 1, result.Payload.Count)
+	require.Equal(t, "花の塔", result.Payload.Listens[0].TrackMetadata.TrackName)
 }
 
 // submitFixtureListen lets bulk server fixtures honor production rate limits without disabling login tests.

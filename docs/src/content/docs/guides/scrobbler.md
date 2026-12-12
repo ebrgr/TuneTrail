@@ -173,7 +173,7 @@ milliseconds, track and disc numbers. Unknown optional fields are omitted.
 Duration comes from the accepted listen's reported `duration` or `duration_ms`
 when available, including listens without an album; otherwise it falls back to
 the known catalog duration. Duplicate deliveries do not replace that value.
-The legacy `/apis/web/v1/listens` response also includes `track.duration` in
+The TuneTrail extension `/apis/tunetrail/v1/listens` also includes `track.duration` in
 whole seconds when known, omitting it when unknown.
 TuneTrail does not retain the full original submission metadata or the history
 insertion timestamp (`inserted_at` is zero, the upstream unknown value). It does

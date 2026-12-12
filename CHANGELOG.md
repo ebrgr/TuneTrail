@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Removed
+
+- **Breaking:** legacy `/apis/web/v1` top artists/tracks/albums, listen-activity and now-playing reads (with or without slug), plus profile listens, return 404; use ListenBrainz artists/recordings/releases, listening-activity, playing-now and user listens respectively (ISSUE-333).
+- **Breaking:** slugless summary, search, first-activity and catalog/interest/aliases/child-artists reads return 404; use their retained `/apis/web/v1/profiles/{slug}/...` forms pending ISSUE-345 (ISSUE-333).
+
 ## [0.0.198] - 2026-12-12
 
 ### Removed

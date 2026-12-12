@@ -49,7 +49,7 @@ func TestListeningVisibility161(t *testing.T) {
 	submit := "/apis/listenbrainz/1/submit-listens"
 	t.Cleanup(func() { memkv.Store.Delete(fmt.Sprintf("now-playing:%d", p.ID)) })
 	require.Equal(t, 200, a.request("POST", submit, listenBody("playing_now", "Playing 161", 0), key.Key, false).Code)
-	require.Contains(t, json160(a, "GET", api+"/now-playing", "", "", "").Body.String(), "Playing 161")
+	require.Contains(t, json160(a, "GET", "/apis/listenbrainz/1/user/"+p.Slug+"/playing-now", "", "", "").Body.String(), "Playing 161")
 
 	const publicCache = "public, max-age=2592000"
 	imageResponse := taskRequest139(a, "GET", scopedImage, "", nil, nil)
@@ -69,8 +69,8 @@ func TestListeningVisibility161(t *testing.T) {
 	readPaths := []string{
 		prefix, prefix + "/listens", prefix + "/chart/top/artists", prefix + "/chart/top/genres", prefix + "/chart/top/decades", prefix + "/chart/top/countries", prefix + "/track/12", prefix + "/rewind",
 		prefix + "/search?q=Source", prefix + "/search?partial=1&q=Source",
-		api + "/listens", api + "/stats", api + "/listen-activity", api + "/summary",
-		api + "/track/12", api + "/search?q=Source", api + "/now-playing", scopedImage,
+		"/apis/listenbrainz/1/user/" + p.Slug + "/listens", api + "/stats", "/apis/listenbrainz/1/stats/user/" + p.Slug + "/listening-activity?range=all_time", api + "/summary",
+		api + "/track/12", api + "/search?q=Source", "/apis/listenbrainz/1/user/" + p.Slug + "/playing-now", scopedImage,
 	}
 	other := ordinarySession161(t, a)
 	for _, field := range []string{"role", "user_id"} {
@@ -116,8 +116,13 @@ func TestListeningVisibility161(t *testing.T) {
 			canRead := actor.name == "owner" || actor.name == "root" || !protected
 			for _, path := range readPaths {
 				response := taskRequest139(a, "GET", path, actor.cookie, nil, map[string]string{"X-TuneTrail-Partial": "1"})
-				if canRead {
-					require.Equal(t, 200, response.Code, "%s %s: %s", actor.name, path, response.Body.String())
+				if canRead && !(protected && strings.HasPrefix(path, "/apis/listenbrainz/")) {
+					expected := 200
+					// This fixture's Unix 100 listens are undated: LB activity has no snapshot.
+					if strings.Contains(path, "/listening-activity") {
+						expected = 204
+					}
+					require.Equal(t, expected, response.Code, "%s %s: %s", actor.name, path, response.Body.String())
 					if protected {
 						require.Equal(t, "private, no-store", response.Header().Get("Cache-Control"), path)
 					}
@@ -182,11 +187,11 @@ func TestListeningVisibility161(t *testing.T) {
 	require.NotContains(t, results.Body.String(), "Source Artist")
 	require.NotContains(t, results.Body.String(), "Source Album")
 	require.NotContains(t, results.Body.String(), "Source Track")
-	require.Equal(t, 404, json160(a, "GET", api+"/now-playing", "", "", key.Key).Code)
+	require.Equal(t, 404, json160(a, "GET", "/apis/listenbrainz/1/user/"+p.Slug+"/playing-now", "", "", "").Code)
 	for _, cookie := range []string{"", other} {
 		for _, path := range []string{
 			prefix, api + "/stats", api + "/track/12/interest", api + "/track/12/aliases",
-			api + "/top/albums", api + "/first-activity",
+			api + "/first-activity",
 		} {
 			headers := map[string]string{"If-None-Match": "*", "Sec-Purpose": "prefetch"}
 			w := taskRequest139(a, "GET", path, cookie, nil, headers)
@@ -250,8 +255,8 @@ func TestProtectedIngestionAndRelay161(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		t.Fatal("protected listen was not forwarded")
 	}
-	require.Equal(t, 404, json160(a, "GET", api+"/listens", "", "", "first-key").Code)
-	response := json160(a, "GET", api+"/listens", "", a.cookie, "")
+	require.Equal(t, 404, json160(a, "GET", "/apis/listenbrainz/1/user/default/listens", "", "", "second-key").Code)
+	response := json160(a, "GET", "/apis/listenbrainz/1/user/default/listens", "", a.cookie, "first-key")
 	require.Equal(t, 200, response.Code)
 	require.Contains(t, response.Body.String(), "Protected Relay Track")
 

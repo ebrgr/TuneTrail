@@ -51,10 +51,11 @@ the ones Pano sends.
 - With the same key, the server answers the listen count
   (`user/{user}/listen-count`) and the top artists and tracks
   (`stats/user/{user}/artists` and `recordings`) of that key's own profile.
-- These routes are not available yet (404): `user/{user}/listens`,
-  `user/{user}/playing-now`, `stats/user/{user}/releases`,
-  `stats/user/{user}/listening-activity`, `feedback/recording-feedback`,
-  `delete-listen`, `user/{user}/following` and `metadata/lookup`. Use the
-  TuneTrail web pages for history, now playing and charts.
+- History (`user/{user}/listens`), playing-now (`user/{user}/playing-now`),
+  releases and listening activity (`stats/user/{user}/releases` and
+  `listening-activity`) are available through the ListenBrainz API. See the
+  [dashboard API reference](/reference/dashboard-api/) for shapes and limitations.
+- These routes remain unavailable (404): `feedback/recording-feedback`,
+  `delete-listen`, `user/{user}/following` and `metadata/lookup`.
 - The ISRC sent by Pano is currently ignored by the server; the listen is still
   recorded normally.

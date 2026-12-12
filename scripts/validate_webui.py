@@ -28,6 +28,14 @@ def upload_image(server, path, data):
     f.request('POST', base+'/artwork', body, expected=303, headers={'Content-Type':content_type})
 
 
+def catalog_ids(server, slug, kind):
+    """Read local task IDs from retained scoped search, not upstream enrichment."""
+    records = server.request('GET', WEB + f'/profiles/{slug}/search?q=')[
+        {'artist':'artists', 'album':'albums', 'track':'tracks'}[kind]]
+    assert records, f'No {kind} fixture records for {slug}'
+    return [row['id'] for row in records]
+
+
 def seed(server):
     server.login()
     profile = server.request('GET', WEB + '/profiles')[0]
@@ -50,9 +58,9 @@ def seed(server):
     # Local generated artwork, uploaded through the real administrative endpoint.
     image = (ROOT / 'assets/preview/avatar.webp').read_bytes()
     for kind in ['artists', 'albums']:
-        records = server.request('GET', WEB + f'/profiles/mara/top/{kind}?period=all_time')['items']
+        records = catalog_ids(server, 'mara', kind[:-1])
         for record in records[:5]:
-            upload_image(server, WEB + f'/{kind[:-1]}/{record["item"]["id"]}/image', image)
+            upload_image(server, WEB + f'/{kind[:-1]}/{record}/image', image)
     return key
 
 
@@ -67,15 +75,16 @@ def validate(server, key):
     home = server.request('GET', '/mara?period=all_time').decode()
     assert f'data-listen-count="{stats["listen_count"]}"' in home
     assert stats['listen_count'] == 152
-    result = server.request('GET', WEB + '/profiles/mara/listens?limit=100&page=2')
+    first = server.request('GET', LBZ + '/user/mara/listens?count=100')['payload']['listens']
+    assert len(first) == 100
+    result = server.request('GET', LBZ + f'/user/mara/listens?count=100&max_ts={first[-1]["listened_at"]}')['payload']['listens']
     history = server.request('GET', '/mara/listens?limit=100&page=2').decode()
-    assert len(re.findall(r'<tr data-track-id=', history)) == len(result['items']) == 52
+    assert len(re.findall(r'<tr data-track-id=', history)) == len(result) == 52
     for params in ['limit=-1', 'page=-1', 'month=13', 'year=2025&week=53', 'period=unknown', 'page=99999999999999']:
         server.request('GET', '/mara/listens?' + params, expected=400)
     server.request('GET', '/missing', expected=404)
     # Resolution order can differ across profiles, so use IDs visible to Mara.
-    entity_ids = {kind: server.request('GET', WEB + f'/profiles/mara/top/{group}?period=all_time')['items'][0]['item']['id']
-                  for kind, group in [('artist', 'artists'), ('album', 'albums'), ('track', 'tracks')]}
+    entity_ids = {kind: catalog_ids(server, 'mara', kind)[0] for kind in ('artist', 'album', 'track')}
     for kind, entity_id in entity_ids.items():
         content = server.request('GET', f'/mara/{kind}/{entity_id}').decode()
         assert 'data-assets="/web-assets"' in content
@@ -108,16 +117,18 @@ def validate(server, key):
             server.request('GET', WEB + f'/profiles/mara/{kind}/{entity_id}/interest?buckets={count}', expected=400)
         server.request('GET', WEB + f'/profiles/mara/{kind}/0/interest?buckets=16', expected=400)
     # Auth and origin checks use a disposable record, then restore it for comparisons.
-    listen = server.request('GET', WEB + '/profiles/mara/listens?limit=1')['items'][0]
+    # The key-scoped extension retains local IDs needed to address an HTML editing task.
+    listen = server.request('GET', '/apis/tunetrail/v1/listens?limit=1', token=key)['items'][0]
     from datetime import datetime
     timestamp = int(datetime.fromisoformat(listen['time'].replace('Z', '+00:00')).timestamp())
-    target = f'/mara/manage/track/{listen["track"]["id"]}/listen-delete'
+    track_id = listen['track']['id']
+    target = f'/mara/manage/track/{track_id}/listen-delete'
     server.request('POST', target, token=key, expected=401)
     values = dict(unix=str(timestamp), confirm='1')
-    actions.media(server, 'mara', 'track', listen['track']['id'], 'listen-delete', values,
+    actions.media(server, 'mara', 'track', track_id, 'listen-delete', values,
                   expected=403, headers={'Origin':'https://elsewhere.invalid'})
-    actions.media(server, 'mara', 'track', listen['track']['id'], 'listen-delete', values)
-    actions.media(server, 'mara', 'track', listen['track']['id'], 'listen-add',
+    actions.media(server, 'mara', 'track', track_id, 'listen-delete', values)
+    actions.media(server, 'mara', 'track', track_id, 'listen-add',
                   dict(local_time=datetime.fromtimestamp(timestamp, __import__('datetime').timezone.utc).strftime('%Y-%m-%dT%H:%M'),timezone='UTC'))
     # The application database is tunetrail.db since ISSUE-046; koito.db is only the legacy source.
     with sqlite3.connect(server.directory / 'tunetrail.db') as conn:

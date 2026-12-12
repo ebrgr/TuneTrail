@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestOccurrenceHTTPCompatibility183 versions the ISSUE-133 AC3 comparison as a repeatable HTTP test.
+// TestOccurrenceHTTPCompatibility183 compares retained reads and upstream snapshots across archive mutations.
 func TestOccurrenceHTTPCompatibility183(t *testing.T) {
 	a := newProfileTestApp(t)
 	for _, statement := range []string{
@@ -32,20 +32,30 @@ func TestOccurrenceHTTPCompatibility183(t *testing.T) {
 	read := func(slug string) map[string]any {
 		t.Helper()
 		result := map[string]any{}
-		for _, path := range []string{"stats?period=all_time", "listens?page=1", "listens?page=2",
-			"top/artists", "top/albums", "top/tracks", "top/tracks?group_by=release", "search?q=Intro",
-			"track/1", "track/1/aliases", "album/1", "export?version=1", "export"} {
-			w := a.request("GET", prefix+slug+"/"+path, "", "", true)
+		paths := []string{"stats?period=all_time", "search?q=Intro", "track/1", "track/1/aliases", "album/1", "export?version=1", "export"}
+		for i := range paths {
+			paths[i] = prefix + slug + "/" + paths[i]
+		}
+		paths = append(paths, "/apis/listenbrainz/1/user/"+slug+"/listens?count=1", "/apis/listenbrainz/1/user/"+slug+"/listens?max_ts=1700000001")
+		for _, group := range []string{"artists", "releases", "recordings"} {
+			paths = append(paths, "/apis/listenbrainz/1/stats/user/"+slug+"/"+group+"?range=all_time")
+		}
+		for _, path := range paths {
+			w := a.request("GET", path, "", "", true)
 			require.Equal(t, 200, w.Code, path+": "+w.Body.String())
 			var payload any
 			require.NoError(t, json.Unmarshal(w.Body.Bytes(), &payload))
 			if object, ok := payload.(map[string]any); ok {
 				delete(object, "exported_at")
+				if upstream, ok := object["payload"].(map[string]any); ok {
+					delete(upstream, "to_ts")
+					delete(upstream, "last_updated")
+				}
 				if period, ok := object["range"].(map[string]any); ok {
 					delete(period, "to")
 				}
 				// The archive's event order is a cursor detail, while v1 entries have no ID.
-				if path == "export?version=1" {
+				if path == prefix+slug+"/export?version=1" {
 					entries := object["listens"].([]any)
 					sort.Slice(entries, func(i, j int) bool { return fmt.Sprint(entries[i]) < fmt.Sprint(entries[j]) })
 				}

@@ -154,9 +154,9 @@ func TestIssue191PanoPlayingNowReturnMsid(t *testing.T) {
 	require.Equal(t, uuid.Version(5), msid.Version())
 	repeated := panoRequest191(a, "POST", "/apis/listenbrainz/1/submit-listens?return_msid=true", body, "first-key", "")
 	require.JSONEq(t, w.Body.String(), repeated.Body.String())
-	np := getJSON(t, a, "/apis/web/v1/profiles/default/now-playing")
-	require.Equal(t, true, np["currently_playing"])
-	require.Equal(t, "Pano Track", np["track"].(map[string]interface{})["title"])
+	np := getJSON(t, a, "/apis/listenbrainz/1/user/default/playing-now")["payload"].(map[string]any)
+	require.EqualValues(t, 1, np["count"])
+	require.Equal(t, "Pano Track", np["listens"].([]any)[0].(map[string]any)["track_metadata"].(map[string]any)["track_name"])
 	// playing_now never admits history or receipts.
 	for _, table := range []string{"listens", "ingest_events"} {
 		n, err := a.store.Count("SELECT count(*) FROM " + table)

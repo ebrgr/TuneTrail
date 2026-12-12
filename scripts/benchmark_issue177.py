@@ -113,10 +113,10 @@ def phase(binary, fixture, output, reverse, only, samples):
         conn.execute('UPDATE listening_profiles SET ingest_review=0 WHERE id=1')
     server = Server(binary, directory, environment={'TZ':'UTC','TUNETRAIL_FORCE_TZ':'UTC','TUNETRAIL_LOG_LEVEL':'error'})
     routes = {'stats_all':WEB+'/profiles/bench1/stats?period=all_time',
-              'top_tracks':WEB+'/profiles/bench1/top/tracks?year=2023&limit=25',
-              'top_albums':WEB+'/profiles/bench1/top/albums?year=2023&limit=25',
-              'top_artists':WEB+'/profiles/bench1/top/artists?year=2023&limit=25',
-              'activity':WEB+'/profiles/bench1/listen-activity?range=700&step=day',
+              'top_tracks':'/apis/listenbrainz/1/stats/user/bench1/recordings?range=all_time&count=25',
+              'top_albums':'/apis/listenbrainz/1/stats/user/bench1/releases?range=all_time&count=25',
+              'top_artists':'/apis/listenbrainz/1/stats/user/bench1/artists?range=all_time&count=25',
+              'activity':'/apis/listenbrainz/1/stats/user/bench1/listening-activity?range=all_time',
               'rewind_api':WEB+'/profiles/bench1/summary?year=2023',
               'rewind_html':'/bench1/rewind?year=2023',
               'home_all':'/bench1?period=all_time', 'home_week':'/bench1?period=week'}

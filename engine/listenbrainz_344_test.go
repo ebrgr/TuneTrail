@@ -57,7 +57,10 @@ func TestListenBrainz344Duration(t *testing.T) {
 					require.EqualValues(t, want, additional["duration_ms"])
 				}
 				require.Equal(t, now["recording_msid"], item["recording_msid"])
-				web := getJSON(t, a, "/apis/web/v1/profiles/default/listens?period=all_time")
+				response := a.request("GET", "/apis/tunetrail/v1/listens?period=all_time", "", "first-key", false)
+				require.Equal(t, 200, response.Code)
+				var web map[string]any
+				require.NoError(t, json.Unmarshal(response.Body.Bytes(), &web))
 				rows := web["items"].([]any)
 				track := rows[0].(map[string]any)["track"].(map[string]any)
 				if info == `{}` {

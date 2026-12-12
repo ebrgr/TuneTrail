@@ -14,9 +14,9 @@ Include any deployment subpath before `/apis`.
    Together with `GET /apis/tunetrail/v1/listens`, this preserves the existing
    key-based statistics and history formats.
 3. **Unstable web API:** everything else under `/apis/web/v1`, including
-   `/profiles/{slug}/stats` and profile-scoped history. These routes can change or be
-   removed under ISSUE-332/333. The key-based extensions are excluded
-   from those removals.
+   `/profiles/{slug}/stats` and the retained scoped catalog reads. Legacy editing
+   and redundant reads have been removed by ISSUE-332/333; see the equivalents
+   below. Remaining routes await the namespace migration in ISSUE-345.
 
 ## Keys and privacy
 
@@ -200,9 +200,10 @@ The browser pages `/listens` and `/{profile}/listens` are unchanged.
 
 ## Legacy route equivalents
 
-This table describes reads only. Existing profile-scoped web routes remain
-available in this release. A ListenBrainz equivalent changes the parameters
-and response shape; it is not a drop-in redirect. ListenBrainz paths below
+The legacy reads with ListenBrainz equivalents below now return **404 without
+redirects** (ISSUE-333), except scoped stats and first-activity, which remain.
+A ListenBrainz equivalent changes the parameters and response shape; update
+clients accordingly. ListenBrainz paths below
 are relative to `/apis/listenbrainz/1`.
 
 | Old route under `/apis/web/v1` | ListenBrainz equivalent or TuneTrail status |
@@ -211,25 +212,37 @@ are relative to `/apis/listenbrainz/1`.
 | `/profiles/{u}/stats` | Dated total: `/user/{u}/listen-count`; minutes and other local metrics: key-based `/apis/tunetrail/v1/stats` |
 | `/profiles/{u}/listens` | `/user/{u}/listens` (timestamp pagination, different shape) |
 | `/profiles/{u}/now-playing`, `/now-playing` | `/user/{u}/playing-now` |
-| `/profiles/{u}/top/artists` | `/stats/user/{u}/artists` |
-| `/profiles/{u}/top/tracks` | `/stats/user/{u}/recordings` |
-| `/profiles/{u}/top/albums` | `/stats/user/{u}/releases` |
-| `/profiles/{u}/listen-activity` | `/stats/user/{u}/listening-activity` (UTC calendar counts, no minutes) |
+| `/profiles/{u}/top/artists`, `/top/artists` | `/stats/user/{u}/artists` |
+| `/profiles/{u}/top/tracks`, `/top/tracks` | `/stats/user/{u}/recordings` |
+| `/profiles/{u}/top/albums`, `/top/albums` | `/stats/user/{u}/releases` |
+| `/profiles/{u}/listen-activity`, `/listen-activity` | `/stats/user/{u}/listening-activity` (UTC calendar counts, no minutes) |
 | `/profiles/{u}/first-activity` | No exact equivalent; oldest_listen_ts in `/user/{u}/listens` provides a dated timestamp, not the legacy shape |
 | `/profiles`, `/profiles/{u}` | No ListenBrainz equivalent; retained pending ISSUE-345 |
 | `/profiles/{u}/summary`, `/profiles/{u}/search` | No ListenBrainz equivalent; retained pending ISSUE-345 |
 | `/profiles/{u}/{artist,album,track}/{id}/interest` | No ListenBrainz equivalent; retained pending ISSUE-345 |
 | `/profiles/{u}/{artist,album,track}/{id}`, child artists/aliases reads | No ListenBrainz equivalent; retained pending ISSUE-345 |
 
-The same equivalents apply to existing single-profile forms of profile reads.
-The reads without an equivalent will move to the TuneTrail namespace in
-ISSUE-345. Their future addresses are not available yet; keep using the current
-routes until that migration is released.
+Slugless `/summary`, `/search`, `/first-activity` and `/{artist,album,track}/{id}`
+(including interest, aliases and child artists reads) also return 404. Use their
+retained `/profiles/{u}/...` forms pending ISSUE-345. Scoped stats and
+first-activity remain; the table describes alternatives for these two reads.
+
+`/config`, profile discovery, both export forms, `/health` and all seven relay
+routes are unchanged here. No routes move to `/apis/tunetrail/v1` in ISSUE-333.
+Browser pages (`/listens`, `/{profile}/listens`, home, rewind and `/admin`) remain
+available independently of these JSON routes. The remaining web reads will move
+in ISSUE-345; their future addresses are not available yet.
+
+ListenBrainz excludes undated legacy listens and does not expose local catalog
+IDs or playback `started_at`. Activity uses UTC calendar windows and counts,
+without legacy minutes or arbitrary timezone filters. Use retained scoped
+catalog reads for local IDs and `/apis/tunetrail/v1/stats` for totals and minutes.
 
 ### Activity and album snapshot limitations
 
 Both new reads calculate snapshots on demand using SELECTs against SQLite.
-They exclude undated legacy events. Releases with no album name are omitted;
+They exclude undated legacy events; the upstream `all_time` snapshot window
+starts on 1 January 2002. Releases with no album name are omitted;
 local occurrence credits stand in for upstream's enriched album artist credits.
 Unavailable cover-art and enriched artist fields are null, and unknown MBIDs
 are never fabricated.

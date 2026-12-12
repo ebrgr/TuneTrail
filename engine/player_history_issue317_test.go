@@ -95,7 +95,7 @@ func TestPlayerHistoryBoundaries317(t *testing.T) {
 		require.Equal(t, 404, a.request("GET", "/apis/web/v1/profiles/second/"+endpoint, "", "first-key", false).Code)
 		require.Equal(t, 404, a.request("GET", "/apis/web/v1/profiles/default/"+endpoint, "", "first-key", false).Code)
 	}
-	for _, endpoint := range []string{"top/tracks", "now-playing", "export"} {
+	for _, endpoint := range []string{"export"} {
 		require.Equal(t, 409, a.request("GET", "/apis/web/v1/"+endpoint, "", "first-key", false).Code)
 	}
 	for _, method := range []string{"POST", "DELETE"} {

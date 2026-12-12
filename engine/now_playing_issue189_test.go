@@ -3,6 +3,7 @@ package engine
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"image"
 	"image/png"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"github.com/ebrgr/TuneTrail/imagecache"
+	"github.com/ebrgr/TuneTrail/internal/db"
 	"github.com/ebrgr/TuneTrail/internal/listening"
 	"github.com/ebrgr/TuneTrail/internal/mbz"
 	"github.com/ebrgr/TuneTrail/internal/memkv"
@@ -28,18 +30,19 @@ func playingBody189(track string, at int64, duration int) string {
 	return fmt.Sprintf(`{"listen_type":"playing_now","payload":[{%s"track_metadata":{"artist_name":"Artist 189","track_name":%q,"release_name":"Album 189","additional_info":{"duration":%d}}}]}`, timestamp, track, duration)
 }
 
-// TestNowPlaying189HTTP checks additive JSON, resolved repeats, receipt timestamps and history admission.
+// TestNowPlaying189HTTP checks shared playback state, resolved repeats, receipt timestamps and history admission.
+// The upstream HTTP shape omits started_at; TestListenBrainz337Contract covers its wire projection.
 func TestNowPlaying189HTTP(t *testing.T) {
 	a := newProfileTestApp(t)
 	const submit = "/apis/listenbrainz/1/submit-listens"
-	const api = "/apis/web/v1/profiles/default/now-playing"
-	empty := getJSON(t, a, api)
+	const api int32 = 1
+	empty := playingState333(t, a, api)
 	require.Equal(t, false, empty["currently_playing"])
 	require.NotContains(t, empty, "started_at")
 	before := time.Now().Unix()
 	r := a.request("POST", submit, playingBody189("First 189", 0, 180), "first-key", false)
 	require.Equal(t, 200, r.Code, r.Body.String())
-	first := getJSON(t, a, api)
+	first := playingState333(t, a, api)
 	require.Equal(t, true, first["currently_playing"])
 	require.GreaterOrEqual(t, int64(first["started_at"].(float64)), before)
 	require.LessOrEqual(t, int64(first["started_at"].(float64)), time.Now().Unix())
@@ -48,25 +51,25 @@ func TestNowPlaying189HTTP(t *testing.T) {
 	explicit := time.Now().Unix() - 30
 	r = a.request("POST", submit, playingBody189("First 189", explicit, 180), "phone-key", false)
 	require.Equal(t, 200, r.Code, r.Body.String())
-	require.Equal(t, float64(explicit), getJSON(t, a, api)["started_at"])
+	require.Equal(t, float64(explicit), playingState333(t, a, api)["started_at"])
 	r = a.request("POST", submit, playingBody189("First 189", 0, 180), "first-key", false)
 	require.Equal(t, 200, r.Code, r.Body.String())
-	require.Equal(t, float64(explicit), getJSON(t, a, api)["started_at"])
+	require.Equal(t, float64(explicit), playingState333(t, a, api)["started_at"])
 	// The same shared track starts independently in a different profile.
 	r = a.request("POST", submit, playingBody189("First 189", explicit-10, 180), "second-key", false)
 	require.Equal(t, 200, r.Code, r.Body.String())
-	require.Equal(t, float64(explicit-10), getJSON(t, a, "/apis/web/v1/profiles/second/now-playing")["started_at"])
-	require.Equal(t, float64(explicit), getJSON(t, a, api)["started_at"])
+	require.Equal(t, float64(explicit-10), playingState333(t, a, 2)["started_at"])
+	require.Equal(t, float64(explicit), playingState333(t, a, api)["started_at"])
 	r = a.request("POST", submit, playingBody189("Second 189", 0, 180), "first-key", false)
 	require.Equal(t, 200, r.Code, r.Body.String())
-	changed := getJSON(t, a, api)
+	changed := playingState333(t, a, api)
 	require.Greater(t, changed["started_at"].(float64), float64(explicit))
 	require.Equal(t, "Second 189", changed["track"].(map[string]interface{})["title"])
 	for _, at := range []int64{time.Now().Unix() + 60, time.Now().Unix() - 181} {
 		before = time.Now().Unix()
 		r = a.request("POST", submit, playingBody189("Second 189", at, 180), "first-key", false)
 		require.Equal(t, 200, r.Code, r.Body.String())
-		started := int64(getJSON(t, a, api)["started_at"].(float64))
+		started := int64(playingState333(t, a, api)["started_at"].(float64))
 		require.GreaterOrEqual(t, started, before)
 		require.LessOrEqual(t, started, time.Now().Unix())
 	}
@@ -83,7 +86,7 @@ func TestNowPlaying189HTTP(t *testing.T) {
 		before = time.Now().Unix()
 		r = a.request("POST", submit, invalidBody, "first-key", false)
 		require.Equal(t, 200, r.Code, r.Body.String())
-		require.GreaterOrEqual(t, int64(getJSON(t, a, api)["started_at"].(float64)), before, "invalid timestamp %d", invalid)
+		require.GreaterOrEqual(t, int64(playingState333(t, a, api)["started_at"].(float64)), before, "invalid timestamp %d", invalid)
 	}
 	// Finalized listens still use durable admission and the original client timestamp.
 	const historical int64 = 1700000000
@@ -95,10 +98,10 @@ func TestNowPlaying189HTTP(t *testing.T) {
 	var saved int64
 	require.NoError(t, a.store.QueryRow("SELECT listened_at FROM listens WHERE profile_id=1").Scan(&saved))
 	require.Equal(t, historical, saved)
-	require.Equal(t, "Second 189", getJSON(t, a, api)["track"].(map[string]interface{})["title"])
-	// With a single profile, the legacy route exposes the same additive response.
+	require.Equal(t, "Second 189", playingState333(t, a, api)["track"].(map[string]interface{})["title"])
+	// The shared state also survives removing unrelated profiles.
 	require.NoError(t, a.store.Exec("DELETE FROM listening_profiles WHERE id IN (2,3)"))
-	require.Contains(t, getJSON(t, a, "/apis/web/v1/now-playing"), "started_at")
+	require.Contains(t, playingState333(t, a, 1), "started_at")
 }
 
 // receiptBody189 records when the handler first reads the submitted body.
@@ -138,7 +141,7 @@ func TestNowPlaying189ArtworkBeforeHistory(t *testing.T) {
 	a := newProfileTestApp(t)
 	response := a.request("POST", "/apis/listenbrainz/1/submit-listens", playingBody189("Artwork 189", 0, 180), "first-key", false)
 	require.Equal(t, 200, response.Code, response.Body.String())
-	track := getJSON(t, a, "/apis/web/v1/profiles/default/now-playing")["track"].(map[string]interface{})
+	track := playingState333(t, a, 1)["track"].(map[string]interface{})
 	imageID := uuid.New()
 	require.NoError(t, a.store.Exec("UPDATE releases SET image=? WHERE id=?", imageID.String(), int64(track["album_id"].(float64))))
 	var data bytes.Buffer
@@ -152,4 +155,16 @@ func TestNowPlaying189ArtworkBeforeHistory(t *testing.T) {
 	n, err := a.store.Count("SELECT count(*) FROM listens")
 	require.NoError(t, err)
 	require.Zero(t, n)
+}
+
+// playingState333 inspects internal start and catalog identity, absent from the ListenBrainz response.
+func playingState333(t *testing.T, a *profileTestApp, id int32) map[string]any {
+	t.Helper()
+	state, err := listening.ReadNowPlaying(db.WithProfile(context.Background(), id), a.store)
+	require.NoError(t, err)
+	data, err := json.Marshal(state)
+	require.NoError(t, err)
+	var result map[string]any
+	require.NoError(t, json.Unmarshal(data, &result))
+	return result
 }
