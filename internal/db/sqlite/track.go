@@ -817,6 +817,13 @@ func mergeTracksIn(ctx context.Context, tx *sql.Tx, fromId, toId int32) error {
 	if _, err := tx.ExecContext(ctx, `DELETE FROM recording_moves WHERE stage=1 AND expires_at<=?`, now); err != nil {
 		return err
 	}
+	// A new merge of a pair replaces its earlier undo history, in both orders (ISSUE-349). Rows
+	// left behind by a separation would collide with the primary key or move, on undo, occurrences
+	// this merge never touched.
+	if _, err := tx.ExecContext(ctx, `DELETE FROM recording_moves
+		WHERE (source_track=?1 AND destination_track=?2) OR (source_track=?2 AND destination_track=?1)`, fromId, toId); err != nil {
+		return err
+	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO recording_moves
 		SELECT ?,?,id,?,?,0,? FROM occurrences WHERE recording_id=?`, fromId, toId, from, to, now+recordingUndoSeconds, from); err != nil {
 		return err

@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- The same two tracks can be merged again after one of them was separated; undoing the new merge returns to the separated state, and a separated track is no longer moved back by the undo of an older merge (ISSUE-349).
+
 ## [0.0.196] - 2026-12-12
 
 ### Added

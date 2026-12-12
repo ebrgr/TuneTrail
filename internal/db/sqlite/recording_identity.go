@@ -47,8 +47,10 @@ func moveOccurrenceRecording(ctx context.Context, w bridgedTrackWriter, occurren
 	} else if n != 1 {
 		return db.ErrConflict
 	}
-	if _, err := w.ExecContext(ctx, `DELETE FROM recording_moves WHERE source_track=? AND destination_track=? AND occurrence_id=?`,
-		occurrence, occurrence, occurrence); err != nil {
+	// Besides the transient row, drop the occurrence's older merge history: a separated occurrence
+	// must never be moved back by an earlier undo, and the other occurrences of those merges stay
+	// reversible (ISSUE-349).
+	if _, err := w.ExecContext(ctx, `DELETE FROM recording_moves WHERE occurrence_id=?`, occurrence); err != nil {
 		return err
 	}
 	// Receipts still waiting for a decision keep their occurrence and recording consistent.
