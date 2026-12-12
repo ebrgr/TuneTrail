@@ -32,10 +32,9 @@ const (
 )
 
 type LbzSubmitListenRequest struct {
-	ListenType      LbzListenType            `json:"listen_type,omitempty"`
-	Payload         []LbzSubmitListenPayload `json:"payload,omitempty"`
-	oversizedListen bool
-	trailingJSON    bool
+	ListenType   LbzListenType            `json:"listen_type,omitempty"`
+	Payload      []LbzSubmitListenPayload `json:"payload,omitempty"`
+	trailingJSON bool
 }
 
 type LbzSubmitListenPayload = listenbrainz.LbzSubmitListenPayload
@@ -46,7 +45,7 @@ type LbzAdditionalInfo = listenbrainz.LbzAdditionalInfo
 
 const (
 	maxListensPerRequest = 1000
-	maxListenBodyBytes   = 16 << 20
+	maxListenBodyBytes   = 10240 * maxListensPerRequest
 )
 
 var errTooManyListens = errors.New("payload exceeds maximum listen count")
@@ -85,7 +84,6 @@ func decodeListenRequest(reader io.Reader) (LbzSubmitListenRequest, error) {
 				return result, err
 			}
 			result.Payload = nil
-			result.oversizedListen = false
 			if t == nil {
 				continue
 			}
@@ -96,19 +94,9 @@ func decodeListenRequest(reader io.Reader) (LbzSubmitListenRequest, error) {
 				if len(result.Payload) >= maxListensPerRequest {
 					return result, errTooManyListens
 				}
-				start := dec.InputOffset()
 				var item LbzSubmitListenPayload
 				if err := dec.Decode(&item); err != nil {
 					return result, err
-				}
-				if raw, ok := reader.(*bytes.Reader); ok {
-					// Exclude array separators and inter-item whitespace from the size.
-					size := dec.InputOffset() - start
-					section := io.NewSectionReader(raw, start, size)
-					if size > 10<<10 {
-						actual, _ := io.ReadAll(section) // bytes.Reader cannot fail.
-						result.oversizedListen = result.oversizedListen || len(bytes.TrimLeft(actual, ", \t\r\n")) > 10<<10
-					}
 				}
 				result.Payload = append(result.Payload, item)
 			}
@@ -138,7 +126,7 @@ type submitListenHandlerStore interface {
 	AdmitOccurrence(context.Context, ingest.Batch) ([]ingest.Result, error)
 }
 
-// LbzSubmitListenHandler bounds raw bodies before buffering, decoding or relaying them.
+// LbzSubmitListenHandler applies the upstream 10,240,000-byte bound before decoding or relaying.
 func LbzSubmitListenHandler(store submitListenHandlerStore, mbzc mbz.MusicBrainzCaller) func(w http.ResponseWriter, r *http.Request) {
 	return func(w http.ResponseWriter, r *http.Request) {
 		receivedAt := time.Now()
@@ -151,58 +139,45 @@ func LbzSubmitListenHandler(store submitListenHandlerStore, mbzc mbz.MusicBrainz
 		if err != nil {
 			var limit *http.MaxBytesError
 			if errors.As(err, &limit) {
-				utils.WriteError(w, "listen request exceeds 16 MiB", http.StatusRequestEntityTooLarge)
+				listenbrainz.WriteError(w, "Payload too large. Payload cannot exceed 10240000 bytes", http.StatusBadRequest)
 				return
 			}
 			l.Err(err).Msg("LbzSubmitListenHandler: Failed to read request body")
-			utils.WriteError(w, "failed to read request body", http.StatusBadRequest)
+			listenbrainz.WriteError(w, "failed to read request body", http.StatusBadRequest)
 			return
 		}
 
-		req, err := decodeListenRequest(bytes.NewReader(requestBytes))
+		normalized, err := listenbrainz.ValidateSubmit(requestBytes, receivedAt)
+		if err != nil {
+			listenbrainz.WriteError(w, err.Error(), 400)
+			return
+		}
+		req, err := decodeListenRequest(bytes.NewReader(normalized))
 		if errors.Is(err, errTooManyListens) {
-			utils.WriteError(w, "payload exceeds max listens per request", http.StatusBadRequest)
+			listenbrainz.WriteError(w, "Too many listens. You may not submit more than 1000 listens at once.", http.StatusBadRequest)
 			return
 		}
 		if err != nil {
 			l.Err(err).Msg("LbzSubmitListenHandler: Failed to decode request")
-			utils.WriteError(w, "failed to decode request", http.StatusBadRequest)
+			listenbrainz.WriteError(w, "failed to decode request", http.StatusBadRequest)
 			return
 		}
 
 		profile := middleware.ProfileFromContext(r.Context())
 		if profile == nil {
 			l.Debug().Msg("LbzSubmitListenHandler: Unauthorized request (user context is nil)")
-			utils.WriteError(w, "unauthorized", http.StatusUnauthorized)
+			listenbrainz.WriteError(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
 
 		// Log only bounded counts; the payload may contain personal or sensitive metadata.
 		l.Info().Int("listen_count", len(req.Payload)).Msg("LbzSubmitListenHandler: Parsed request")
 
-		if len(req.Payload) < 1 {
-			l.Debug().Msg("LbzSubmitListenHandler: Payload is empty")
-			utils.WriteError(w, "payload is nil", http.StatusBadRequest)
-			return
-		}
-
-		if len(req.Payload) > maxListensPerRequest {
-			l.Debug().Msgf("LbzSubmitListenHandler: Payload exceeds max listens per request (%d > %d)", len(req.Payload), maxListensPerRequest)
-			utils.WriteError(w, "payload exceeds max listens per request", http.StatusBadRequest)
-			return
-		}
-
-		if len(req.Payload) != 1 && req.ListenType != "import" {
-			l.Debug().Msg("LbzSubmitListenHandler: Payload must only contain one listen for non-import requests")
-			utils.WriteError(w, "payload must only contain one listen for non-import requests", http.StatusBadRequest)
-			return
-		}
-
 		// A historical ACK follows durable occurrence admission.
 		if req.ListenType != ListenTypePlayingNow {
 			batch, invalid := listenIngestBatch(profile.ID, req, r.Header.Get("Idempotency-Key"), receivedAt)
 			if invalid != nil {
-				utils.WriteError(w, invalid.Error(), http.StatusBadRequest)
+				listenbrainz.WriteError(w, invalid.Error(), http.StatusBadRequest)
 				return
 			}
 			batch.APIKeyID = profile.IngestionKeyID
@@ -211,13 +186,11 @@ func LbzSubmitListenHandler(store submitListenHandlerStore, mbzc mbz.MusicBrainz
 				if errors.As(err, &unavailable) {
 					l.Warn().Msg("ListenBrainz receipt storage unavailable")
 					w.Header().Set("Retry-After", "1")
-					utils.WriteError(w, "listen receipt storage unavailable", http.StatusServiceUnavailable)
+					listenbrainz.WriteError(w, "listen receipt storage unavailable", http.StatusServiceUnavailable)
 					return
 				}
 				l.Warn().Msg("ListenBrainz receipt failed")
-				w.Header().Set("Content-Type", "application/json")
-				w.WriteHeader(http.StatusInternalServerError)
-				w.Write([]byte(`{"status":"internal server error"}`))
+				listenbrainz.WriteError(w, "internal server error", http.StatusInternalServerError)
 				return
 			}
 			writeListenOK(w)
@@ -227,7 +200,7 @@ func LbzSubmitListenHandler(store submitListenHandlerStore, mbzc mbz.MusicBrainz
 		for _, payload := range req.Payload {
 			if payload.TrackMeta.ArtistName == "" || payload.TrackMeta.TrackName == "" {
 				l.Debug().Msg("LbzSubmitListenHandler: Artist name or track name are missing")
-				utils.WriteError(w, "Artist name or track name are missing", http.StatusBadRequest)
+				listenbrainz.WriteError(w, "Artist name or track name are missing", http.StatusBadRequest)
 				return
 			}
 
@@ -321,15 +294,17 @@ func LbzSubmitListenHandler(store submitListenHandlerStore, mbzc mbz.MusicBrainz
 			if err != nil {
 				l.Err(err).Msg("LbzSubmitListenHandler: Failed to submit listen")
 				// Set the content type before committing the response status.
-				w.Header().Set("Content-Type", "application/json")
-				w.WriteHeader(http.StatusInternalServerError)
-				w.Write([]byte("{\"status\": \"internal server error\"}"))
+				listenbrainz.WriteError(w, "internal server error", http.StatusInternalServerError)
 				return
 			}
 		}
 
 		relayListenRequest(r.Context(), store, profile.ID, requestBytes, l)
 		l.Debug().Msg("LbzSubmitListenHandler: Successfully processed listens")
+		if r.URL.Query().Get("return_msid") != "" {
+			utils.WriteJSON(w, 200, map[string]any{"status": "ok", "recording_msid": listenbrainz.RecordingMSID(req.Payload[0].TrackMeta.RecordingMSIDInput()).String()})
+			return
+		}
 		writeListenOK(w)
 	}
 }
@@ -383,9 +358,6 @@ func listenIngestBatch(profile int32, req LbzSubmitListenRequest, key string, re
 		batch.ClientKey = ingest.Digest([]byte(key))
 	}
 	var invalid error
-	if req.oversizedListen {
-		invalid = errors.New("listen exceeds 10 KiB")
-	}
 	if req.trailingJSON {
 		invalid = errors.New("unexpected data after listen request")
 	}

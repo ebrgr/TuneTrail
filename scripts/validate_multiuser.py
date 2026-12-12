@@ -231,6 +231,9 @@ def validate_journey(server):
     payload = scrobble(timestamp + 10)
     payload["profile_id"] = profiles[1]["id"]
     payload["payload"][0]["profile_id"] = profiles[1]["id"]
+    # The upstream listen envelope rejects per-event authority fields before admission.
+    server.request("POST", LBZ + "/submit-listens", payload, token=second_key["key"], expected=400)
+    del payload["payload"][0]["profile_id"]
     server.request("POST", LBZ + "/submit-listens", payload, token=second_key["key"])
     server.wait_listens(alpha, 2)
     server.wait_listens(beta, 1)

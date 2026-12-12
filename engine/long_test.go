@@ -186,14 +186,7 @@ func doSubmitListens(t *testing.T) {
 		]
 	}`, time.Now().Add(-1*time.Hour).Unix())}
 	for _, body := range bodies {
-		req, err := http.NewRequest("POST", host()+"/apis/listenbrainz/1/submit-listens", strings.NewReader(body))
-		require.NoError(t, err)
-		req.Header.Add("Authorization", fmt.Sprintf("Token %s", apikey))
-		resp, err := http.DefaultClient.Do(req)
-		require.NoError(t, err)
-		respBytes, err := io.ReadAll(resp.Body)
-		require.NoError(t, err)
-		assert.Equal(t, `{"status": "ok"}`, string(respBytes))
+		submitFixtureListen(t, body)
 		waitFixtureResolution(t)
 	}
 }
@@ -266,14 +259,7 @@ func doSubmitListensForMergeConflict(t *testing.T) {
 		]
 	}`, tt)}
 	for _, body := range bodies {
-		req, err := http.NewRequest("POST", host()+"/apis/listenbrainz/1/submit-listens", strings.NewReader(body))
-		require.NoError(t, err)
-		req.Header.Add("Authorization", fmt.Sprintf("Token %s", apikey))
-		resp, err := http.DefaultClient.Do(req)
-		require.NoError(t, err)
-		respBytes, err := io.ReadAll(resp.Body)
-		require.NoError(t, err)
-		assert.Equal(t, `{"status": "ok"}`, string(respBytes))
+		submitFixtureListen(t, body)
 	}
 
 	waitFixtureResolution(t)
@@ -1119,4 +1105,29 @@ func TestNowPlaying(t *testing.T) {
 	require.NoError(t, json.NewDecoder(resp.Body).Decode(&result))
 	require.True(t, result.CurrentlyPlaying)
 	require.Equal(t, "花の塔", result.Track.Title)
+}
+
+// submitFixtureListen lets bulk server fixtures honor production rate limits without disabling login tests.
+func submitFixtureListen(t *testing.T, body string) {
+	t.Helper()
+	// The integration client honors the same fixed-window budget as deployed players.
+	for attempt := 0; ; attempt++ {
+		req, err := http.NewRequest("POST", host()+"/apis/listenbrainz/1/submit-listens", strings.NewReader(body))
+		require.NoError(t, err)
+		req.Header.Add("Authorization", fmt.Sprintf("Token %s", apikey))
+		resp, err := http.DefaultClient.Do(req)
+		require.NoError(t, err)
+		respBytes, err := io.ReadAll(resp.Body)
+		require.NoError(t, err)
+		require.NoError(t, resp.Body.Close())
+		if resp.StatusCode == http.StatusTooManyRequests && attempt < 2 {
+			delay, err := strconv.Atoi(resp.Header.Get("X-RateLimit-Reset-In"))
+			require.NoError(t, err)
+			require.LessOrEqual(t, delay, 10)
+			time.Sleep(time.Duration(delay)*time.Second + 100*time.Millisecond)
+			continue
+		}
+		assert.Equal(t, `{"status": "ok"}`, string(respBytes))
+		break
+	}
 }

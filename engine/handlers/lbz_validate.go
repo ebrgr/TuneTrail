@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/ebrgr/TuneTrail/engine/middleware"
 	"github.com/ebrgr/TuneTrail/internal/db"
+	"github.com/ebrgr/TuneTrail/internal/listenbrainz"
 	"github.com/ebrgr/TuneTrail/internal/utils"
 )
 
@@ -18,19 +18,23 @@ type LbzValidateResponse struct {
 }
 
 // LbzValidateTokenHandler follows ListenBrainz's 200/valid:false contract for any live player key.
-// Tokens are accepted only in Authorization to avoid exposing credentials in URLs and logs.
+// The legacy query fallback follows api.py at f332f815; request loggers omit all queries.
 func LbzValidateTokenHandler(store db.ProfileStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "private, no-store")
-		headers := r.Header.Values("Authorization")
-		fields := strings.Fields(r.Header.Get("Authorization"))
-		if len(headers) != 1 || len(fields) != 2 || !strings.EqualFold(fields[0], "Token") {
-			utils.WriteError(w, "Authorization token required", 400)
+		token := r.URL.Query().Get("token")
+		header := r.Header.Get("Authorization")
+		if strings.HasPrefix(strings.ToLower(header), "token ") {
+			// Upstream splits on a literal space and uses the second component.
+			token = strings.Split(header, " ")[1]
+		}
+		if token == "" {
+			listenbrainz.WriteError(w, "You need to provide an Authorization token.", 400)
 			return
 		}
-		p, err := middleware.ResolveAPIKey(r, store)
+		p, err := store.GetProfileByAPIKey(r.Context(), token)
 		if err != nil && !errors.Is(err, db.ErrNotFound) {
-			utils.WriteError(w, "failed to validate API key", 500)
+			listenbrainz.WriteError(w, "failed to validate API key", 500)
 			return
 		}
 		response := LbzValidateResponse{Code: 200, Message: "Token invalid."}

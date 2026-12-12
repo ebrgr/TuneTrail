@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Changed
+
+- ListenBrainz clients now receive compatible token-query validation, request limits, JSON errors, CORS, pagination and dated-history rankings, while private profiles still require their own key (ISSUE-321).
+- Playing-now submissions can return stable, calculated recording MSIDs without storing listening history (ISSUE-321).
+
 ## [0.0.188] - 2026-12-11
 
 ### Changed

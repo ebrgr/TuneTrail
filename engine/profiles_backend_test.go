@@ -25,6 +25,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// Each contract request represents an independent client unless the test explicitly fixes its address.
+var profileRequestSequence atomic.Uint64
+
 type profileTestApp struct {
 	store  *sqlite.Sqlite
 	router http.Handler
@@ -65,6 +68,7 @@ func newProfileTestApp(t *testing.T) *profileTestApp {
 }
 func (a *profileTestApp) request(method, url, body, key string, admin bool) *httptest.ResponseRecorder {
 	r := httptest.NewRequest(method, "http://koito.test"+url, strings.NewReader(body))
+	r.RemoteAddr = fmt.Sprintf("[2001:db8::%x]:1234", profileRequestSequence.Add(1))
 	r.Header.Set("Content-Type", "application/json")
 	if key != "" {
 		r.Header.Set("Authorization", "Token "+key)

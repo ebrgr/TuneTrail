@@ -1,16 +1,16 @@
 package handlers
 
 import (
-	"context"
+	"encoding/json"
 	"fmt"
+	"math/big"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/ebrgr/TuneTrail/engine/middleware"
 	"github.com/ebrgr/TuneTrail/internal/db"
-	"github.com/ebrgr/TuneTrail/internal/models"
+	"github.com/ebrgr/TuneTrail/internal/listenbrainz"
 	"github.com/ebrgr/TuneTrail/internal/utils"
 )
 
@@ -25,7 +25,7 @@ func lbzTimeframe(value string, now time.Time) (db.Timeframe, error) {
 	var from, to time.Time
 	switch value {
 	case "all_time":
-		return db.Timeframe{Period: db.PeriodAllTime, From: time.Time{}, To: now, Resolved: true}, nil
+		return db.Timeframe{From: time.Date(2002, 1, 1, 0, 0, 0, 0, time.UTC), To: now, Resolved: true}, nil
 	case "this_week":
 		from, to = monday, monday.AddDate(0, 0, 7)
 	case "week":
@@ -50,148 +50,83 @@ func lbzTimeframe(value string, now time.Time) (db.Timeframe, error) {
 	return db.Timeframe{From: from, To: to.Add(-time.Second), Resolved: true}, nil
 }
 
-// lbzInteger rejects ambiguous and excessive pagination before issuing any ranking query.
-func lbzInteger(r *http.Request, name string, fallback, max int) (int, error) {
+// lbzInteger follows Python int parsing and saturates huge positive values before SQL pagination.
+// Flask takes the first repeated argument; values above the requested cap are clamped.
+func lbzInteger(r *http.Request, name string, fallback int64, cap int64) (int64, error) {
 	values, present := r.URL.Query()[name]
 	if !present {
 		return fallback, nil
 	}
-	if len(values) != 1 || values[0] == "" {
-		return 0, fmt.Errorf("invalid %s", name)
+	n, ok := new(big.Int).SetString(strings.TrimSpace(values[0]), 10)
+	if !ok || n.Sign() < 0 {
+		return 0, fmt.Errorf("'%s' should be a non-negative integer", name)
 	}
-	for _, c := range values[0] {
-		if c < '0' || c > '9' {
-			return 0, fmt.Errorf("invalid %s", name)
-		}
+	if !n.IsInt64() || n.Int64() > cap {
+		return cap, nil
 	}
-	n, err := strconv.Atoi(values[0])
-	if err != nil || n > max {
-		return 0, fmt.Errorf("invalid %s", name)
-	}
-	return n, nil
+	return n.Int64(), nil
 }
 
-// LbzListenCountHandler counts only the resolved profile, including undated listens.
-func LbzListenCountHandler(store db.ProfileStore) http.HandlerFunc {
+// LbzListenCountHandler counts dated history in the resolved profile, without touching web totals.
+func LbzListenCountHandler(store db.ListenBrainzStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		n, err := store.ProfileListenCount(r.Context(), db.ProfileID(r.Context()))
+		n, err := store.ListenBrainzListenCount(r.Context())
 		if err != nil {
-			utils.WriteError(w, "failed to count listens", 500)
+			listenbrainz.WriteError(w, "Cannot fetch user listen count right now.", 503)
 			return
 		}
 		utils.WriteJSON(w, 200, map[string]any{"payload": map[string]any{"count": n}})
 	}
 }
 
-type lbzStatsStore interface {
-	GetTopArtistsPaginated(context.Context, db.GetItemsOpts) (*db.PaginatedResponse[db.RankedItem[*models.Artist]], error)
-	GetTopTracksPaginated(context.Context, db.GetItemsOpts) (*db.PaginatedResponse[db.RankedItem[*models.Track]], error)
-}
-
-// LbzStatsHandler adapts existing profile-scoped rankings to the two supported LB resources.
-func LbzStatsHandler(store lbzStatsStore, entity string) http.HandlerFunc {
+// LbzStatsHandler calculates a local snapshot before emitting upstream pagination and bounds.
+func LbzStatsHandler(store db.ListenBrainzStore, entity string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		now := time.Now().UTC()
 		value := "all_time"
 		if values, ok := r.URL.Query()["range"]; ok {
-			if len(values) != 1 {
-				utils.WriteError(w, "invalid range", 400)
-				return
-			}
 			value = values[0]
 		}
-		tf, err := lbzTimeframe(value, now)
+		tf, err := lbzTimeframe(value, time.Now().UTC())
 		if err != nil {
-			utils.WriteError(w, "invalid range", 400)
+			listenbrainz.WriteError(w, "Invalid range: "+value, 400)
 			return
 		}
 		count, err := lbzInteger(r, "count", 25, 1000)
 		if err != nil {
-			utils.WriteError(w, "invalid count (0-1000)", 400)
+			listenbrainz.WriteError(w, err.Error(), 400)
 			return
 		}
-		offset, err := lbzInteger(r, "offset", 0, 10000)
+		// SQLite offsets are signed int64; retain the original integer in the JSON response.
+		offset, err := lbzInteger(r, "offset", 0, 1<<63-1)
 		if err != nil {
-			utils.WriteError(w, "invalid offset (0-10000)", 400)
+			listenbrainz.WriteError(w, err.Error(), 400)
 			return
 		}
-		opts := db.GetItemsOpts{Limit: count, Page: 1, Offset: &offset, Timeframe: tf}
-		// count=0 still needs a total; stores reserve limit=0 for their default page size.
-		if count == 0 {
-			opts.Limit = 1
-		}
-		items := make([]map[string]any, 0)
-		var total int64
-		if entity == "artists" {
-			page, e := store.GetTopArtistsPaginated(r.Context(), opts)
-			err = e
-			if e == nil {
-				total = page.TotalCount
-				if len(page.Items) == 0 && offset > 0 {
-					first := opts
-					first.Offset = nil
-					first.Limit = 1
-					p, e := store.GetTopArtistsPaginated(r.Context(), first)
-					err = e
-					if e == nil {
-						total = p.TotalCount
-					}
-				}
-				if count > 0 {
-					for _, row := range page.Items {
-						a := row.Item
-						item := map[string]any{"artist_name": a.Name, "listen_count": a.ListenCount}
-						if a.MbzID != nil {
-							item["artist_mbid"] = a.MbzID.String()
-						}
-						items = append(items, item)
-					}
-				}
-			}
-		} else {
-			page, e := store.GetTopTracksPaginated(r.Context(), opts)
-			err = e
-			if e == nil {
-				total = page.TotalCount
-				if len(page.Items) == 0 && offset > 0 {
-					first := opts
-					first.Offset = nil
-					first.Limit = 1
-					p, e := store.GetTopTracksPaginated(r.Context(), first)
-					err = e
-					if e == nil {
-						total = p.TotalCount
-					}
-				}
-				if count > 0 {
-					for _, row := range page.Items {
-						t := row.Item
-						names := make([]string, 0, len(t.Artists))
-						for _, a := range t.Artists {
-							names = append(names, a.Name)
-						}
-						item := map[string]any{"artist_name": strings.Join(names, ", "), "artist_mbids": []string{}, "track_name": t.Title, "release_name": t.AlbumTitle, "listen_count": t.ListenCount}
-						if t.MbzID != nil {
-							item["recording_mbid"] = t.MbzID.String()
-						}
-						items = append(items, item)
-					}
-				}
+		var reportedOffset any = offset
+		if raw := r.URL.Query().Get("offset"); raw != "" {
+			if n, ok := new(big.Int).SetString(strings.TrimSpace(raw), 10); ok && !n.IsInt64() {
+				reportedOffset = json.Number(n.String())
 			}
 		}
+
+		snapshot, err := store.ListenBrainzStatistics(r.Context(), entity, tf, int(count), offset)
 		if err != nil {
-			utils.WriteError(w, "failed to read statistics", 500)
+			listenbrainz.WriteError(w, "failed to read statistics", 503)
 			return
 		}
-		from, to := db.TimeframeToTimeRange(tf)
-		fromUnix := from.Unix()
-		if value == "all_time" {
-			fromUnix = 0
+		if snapshot.Total == 0 {
+			w.WriteHeader(http.StatusNoContent)
+			return
 		}
 		totalKey := "total_artist_count"
 		if entity == "recordings" {
 			totalKey = "total_recording_count"
 		}
-		utils.WriteJSON(w, 200, map[string]any{"payload": map[string]any{entity: items, "count": len(items), totalKey: total, "offset": offset, "range": value, "from_ts": fromUnix, "to_ts": to.Unix(), "last_updated": now.Unix(), "user_id": middleware.ProfileFromContext(r.Context()).Slug}})
+		// The SQL range is inclusive; upstream snapshot to_ts is the exclusive boundary.
+		to := tf.To.Unix() + 1
+		if value == "all_time" {
+			to = tf.To.Unix()
+		}
+		utils.WriteJSON(w, 200, map[string]any{"payload": map[string]any{entity: snapshot.Items, "count": len(snapshot.Items), totalKey: snapshot.Total, "offset": reportedOffset, "range": value, "from_ts": tf.From.Unix(), "to_ts": to, "last_updated": snapshot.LastUpdated, "source": "sqlite", "user_id": middleware.ProfileFromContext(r.Context()).Slug}})
 	}
 }

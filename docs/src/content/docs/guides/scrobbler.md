@@ -116,20 +116,149 @@ three routes is an assumption based on its documentation, pending the device
 check. Feedback, recommendations, history, playing-now reads, releases,
 listening activity and deletion are unavailable (404, with no effect).
 
-Statistics accept `range` (`all_time` by default), `count` (25 by default,
-0–1000), and `offset` (0 by default, 0–10000). Invalid or excessive values return
-400. Following ListenBrainz, `week`, `month`, `year`, `quarter` and `half_yearly`
-mean the previous complete calendar period in UTC; `this_week`, `this_month`
-and `this_year` select the current calendar period. Empty results are JSON arrays,
-since TuneTrail computes statistics on demand. All-time includes undated
-listens; its `from_ts: 0` is a sentinel, not a date assigned to them.
+Statistics accept `range` (`all_time` by default), `count` (25 by default) and
+`offset` (0 by default). A count above 1000 is reduced to 1000; a count of zero
+returns an empty array with the total. Offsets have no 10000-item ceiling.
+Invalid negative or non-integer values return 400. Repeated parameters use the
+first value, following ListenBrainz.
 
-Public profiles allow anonymous statistics reads. A supplied Authorization header
-must contain a valid key for the requested profile; invalid or cross-profile
-credentials never fall back to public access or a browser session. Private and
-missing profiles both return 404 when access is denied. Responses use
-`Cache-Control: private, no-store`. Token validation uses an Authorization header
-and returns HTTP 200 with `valid: false` for an invalid/revoked key, HTTP 400
-without a token; submission still returns 401 for an invalid key. This follows
-the [ListenBrainz validation contract](https://listenbrainz.readthedocs.io/en/latest/users/api/core.html#get--1-validate-token),
-except that query-string tokens are deliberately unsupported.
+`week`, `month`, `year`, `quarter` and `half_yearly` select the previous complete
+calendar period in UTC; `this_week`, `this_month` and `this_year` select the
+current period. Snapshot `to_ts` is the exclusive period boundary. All-time
+starts at 2002-01-01 UTC and ends at calculation time. Undated legacy events
+remain in the web history and web totals, but are excluded from these rankings
+and the ListenBrainz listen count.
+
+## ListenBrainz API contract
+
+The implemented subset is based on the [official server at
+`f332f815`](https://github.com/metabrainz/listenbrainz-server/tree/f332f815fba7779aa5e433ab33ca695ba1e06651).
+Use `/apis/listenbrainz/1` as the prefix. History reads, playing-now reads,
+releases, deletion and feedback remain unavailable; this is not the complete
+ListenBrainz API.
+
+| Method and path | Success | Authentication |
+| --- | --- | --- |
+| `POST /submit-listens` | `200 {"status":"ok"}`; optional derived MSID for playing_now | Profile key |
+| `GET /validate-token` | `200 {"code":200,"message":"Token valid.","valid":true,"user_name":"casa"}` | Key in header, or legacy `?token=` |
+| `GET /user/{slug}/listen-count` | `200 {"payload":{"count":123}}` | Public anonymously; private with its own key |
+| `GET /stats/user/{slug}/artists` | `200` with `payload.artists`, pagination and snapshot fields | Same as listen-count |
+| `GET /stats/user/{slug}/recordings` | `200` with `payload.recordings`, pagination and snapshot fields | Same as listen-count |
+
+Examples use fictional names and keys. A submission looks like:
+
+```json
+{"listen_type":"single","payload":[{"listened_at":1700000000,"track_metadata":{"artist_name":"Fictional artist","track_name":"Fictional song","release_name":"Fictional album","additional_info":{"duration":180}}}]}
+```
+
+Send it with `Authorization: Token YOUR_PROFILE_KEY` and
+`Content-Type: application/json`. Single and import listens require a timestamp
+from 2002-10-01 onward, below the server time plus one hour. A request accepts
+at most 1000 listens and 10,240,000 raw bytes, including whitespace; the raw
+size must also fit 10,240 bytes multiplied by its listen count. Exceeding these
+limits returns **400**. All items are validated before admitting the batch.
+Unknown metadata still follows TuneTrail's existing ingestion allowlist;
+acknowledgement means durable admission, followed by asynchronous resolution.
+
+For example, `GET /stats/user/casa/artists?count=1` returns this shape:
+
+```json
+{"payload":{"artists":[{"artist_name":"Fictional artist","artist_mbid":null,"listen_count":12}],"count":1,"total_artist_count":3,"offset":0,"range":"all_time","from_ts":1009843200,"to_ts":1700003600,"last_updated":1700003600,"source":"sqlite","user_id":"casa"}}
+```
+
+Recordings include `artist_name`, `artist_mbids`, `track_name`,
+`recording_mbid`, `release_name`, `release_mbid` and `listen_count`. Unavailable
+optional identifiers and cover-art fields are null, and artist IDs are an array.
+The total field is `total_recording_count` instead of `total_artist_count`.
+Rankings group by names and available identities rather than occurrence IDs.
+TuneTrail calculates a consistent SQLite snapshot on demand and reports
+`source: "sqlite"`, never `clickhouse`. `last_updated` is the completed
+calculation time. No dated data for the selected range returns **204 with an
+empty body**; an offset beyond an existing ranking returns **200 with an empty
+array and its total**. TuneTrail does not maintain the upstream's delayed,
+persisted statistics jobs or remote MusicBrainz artist/cover-art caches.
+
+### Authentication, errors and transport
+
+Public profile reads ignore Authorization, including another profile's key or
+an invalid key, as the upstream public API does. Private profiles still require
+a valid key belonging to the requested profile; another key, no key or a browser
+session alone returns **404**, matching an unknown profile. This privacy rule is
+a deliberate TuneTrail deviation (decision-026). The key never grants access to
+another private profile.
+
+Token validation returns **200** with `valid: false` for an unknown or revoked
+key. A missing/empty token returns **400**. A header starting with `Token `,
+case-insensitively, takes precedence; otherwise `?token=` supplies the legacy
+fallback. TuneTrail's request loggers omit query strings and Authorization.
+Prefer the header: an external reverse proxy or browser history can still retain
+a query token. Accepting `?token=` is an approved change under decision-026,
+matching the official contract rather than adding a new authentication scope.
+
+Errors use JSON with `code` and `error`, for example:
+
+```json
+{"code":404,"error":"Cannot find user: casa"}
+```
+
+Invalid submissions and parameters return 400; absent/invalid submission keys
+return 401; denied/missing read targets return 404; temporary history/statistics
+storage failures return 503. Unexpected server failures return 500. HTTP 204
+has no JSON envelope.
+
+All five routes use `Cache-Control: private, no-store`; profile reads also vary
+by Authorization. This protects private and token-bearing responses. CORS allows
+`*`, Authorization and Content-Type, with a 21600-second preflight lifetime.
+`OPTIONS` succeeds without a token or rate-limit charge.
+
+The default request budget is **30 per IP per fixed 10-second window**, shared
+by the five routes. Responses include `X-RateLimit-Limit`, `Remaining`, `Reset`
+(Unix seconds) and `Reset-In` (seconds), with CORS exposure headers. Exceeding
+the budget returns **429** in the same JSON error envelope. Follow `Reset-In`
+before retrying. As with the official server's defaults, ordinary keys do not
+change the IP budget. TuneTrail has no upstream token whitelist or Redis counter
+service: counters are local to the server process and reset on restart. Separate
+processes do not share a budget. `TUNETRAIL_DISABLE_RATE_LIMIT=true` disables
+both this limit and the login limiter.
+
+### Derived recording MSIDs
+
+For `playing_now`, any nonempty `return_msid` value returns
+`{"status":"ok","recording_msid":"…"}`. This matches the upstream's query
+presence behavior, including `return_msid=false`. Without the parameter, the
+response is only `{"status":"ok"}`. Historical submissions do not return an MSID.
+
+The user-approved TuneTrail deviation is a **calculated UUID v5**, rather than
+an upstream-assigned random UUID stored in a submissions table. It requires no
+schema change and writes neither history nor ingestion receipts for playing_now.
+It is stable across requests, processes, restarts and backups/restores.
+
+Version 1 uses namespace `99cd567d-43e0-59da-81df-dfc0f6da557e` and a JSON array
+of `[track_name, artist_name, release_name, track_number, duration]`, encoded in
+UTF-8 without extra whitespace. Names and track number are trimmed and
+lowercased. Optional absent/null values are distinct from explicitly empty
+strings. Duration is whole seconds (`duration_ms` is divided by 1000); track
+number retains its textual form, so `01` differs from `1`. Changing normalization
+requires a new namespace. These IDs belong to TuneTrail; they do not identify
+the same submission in the public ListenBrainz/MessyBrainz registry.
+
+Two existing client extensions remain: explicit playback-start timestamps in
+playing_now (ISSUE-189), and empty artist-MBID slots preserving Navidrome's
+positional credits. No history, playing-now read, feedback or deletion route is
+added by this delivery.
+
+### Client compatibility
+
+Pano sends its key on listen-count and chart requests, so its own private profile
+continues to work. Requests for other public profiles now work with that key;
+other private profiles remain hidden. Its releases/activity features still need
+routes outside this subset. Server-side request replay does not establish
+compatibility on an actual phone.
+
+multi-scrobbler's `koito` client continues to read `/apis/web/v1/stats` and
+`/apis/web/v1/listens` with its key (decision-025). Its `listenbrainz` client uses
+history reads outside this subset and detects this server as Koito; use the
+`koito` configuration described in the collectors guide. Navidrome and the
+Jellyfin ListenBrainz plugin submit plays and validate keys; the inspected
+versions do not request these count/ranking routes. None of these clients
+requires making a private profile public.

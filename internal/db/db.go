@@ -131,6 +131,7 @@ type ExportStore interface {
 }
 
 type DB interface {
+	ListenBrainzStore
 	AdmitOccurrence(context.Context, ingest.Batch) ([]ingest.Result, error)
 	ProfileStore
 	ArtistStore

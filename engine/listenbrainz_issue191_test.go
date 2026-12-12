@@ -2,11 +2,13 @@ package engine
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 )
 
@@ -78,7 +80,7 @@ func panoBody191(kind string, entries []panoListen191) string {
 		if e.album != "" {
 			album = fmt.Sprintf(`"release_name":%q,`, e.album)
 		}
-		items[i] = fmt.Sprintf(`{%s%s"track_metadata":{"artist_name":%q,"track_name":%q,"additional_info":{%s}}}`,
+		items[i] = fmt.Sprintf(`{%s"track_metadata":{%s"artist_name":%q,"track_name":%q,"additional_info":{%s}}}`,
 			timestamp, album, e.artist, e.track, strings.Join(info, ","))
 	}
 	return fmt.Sprintf(`{"listen_type":%q,"payload":[%s]}`, kind, strings.Join(items, ","))
@@ -144,11 +146,14 @@ func TestIssue191PanoPlayingNowReturnMsid(t *testing.T) {
 	}})
 	w := panoRequest191(a, "POST", "/apis/listenbrainz/1/submit-listens?return_msid=true", body, "first-key", "")
 	require.Equal(t, 200, w.Code, w.Body.String())
-	require.JSONEq(t, `{"status":"ok"}`, w.Body.String())
-	// Contract gap evidence: the response carries no recording_msid even when
-	// requested. Client-side features that need an msid (delete, feedback
-	// without MBID) degrade; Pano deserialization itself is tolerant.
-	require.NotContains(t, w.Body.String(), "recording_msid")
+	var result map[string]string
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &result))
+	require.Equal(t, "ok", result["status"])
+	msid, err := uuid.Parse(result["recording_msid"])
+	require.NoError(t, err)
+	require.Equal(t, uuid.Version(5), msid.Version())
+	repeated := panoRequest191(a, "POST", "/apis/listenbrainz/1/submit-listens?return_msid=true", body, "first-key", "")
+	require.JSONEq(t, w.Body.String(), repeated.Body.String())
 	np := getJSON(t, a, "/apis/web/v1/profiles/default/now-playing")
 	require.Equal(t, true, np["currently_playing"])
 	require.Equal(t, "Pano Track", np["track"].(map[string]interface{})["title"])

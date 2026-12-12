@@ -8,6 +8,7 @@ import (
 	"github.com/ebrgr/TuneTrail/internal/adminweb"
 	"github.com/ebrgr/TuneTrail/internal/catalog"
 	"github.com/ebrgr/TuneTrail/internal/i18n"
+	"github.com/ebrgr/TuneTrail/internal/listenbrainz"
 	"github.com/ebrgr/TuneTrail/internal/webui"
 	"net/http"
 	"strings"
@@ -35,10 +36,21 @@ func bindRoutes(
 	streams ...context.Context, // ISSUE-084: ends live streams on shutdown.
 ) {
 	if !(len(cfg.AllowedOrigins()) == 0) && !(cfg.AllowedOrigins()[0] == "") {
-		r.Use(cors.Handler(cors.Options{
+		handler := cors.Handler(cors.Options{
 			AllowedOrigins: cfg.AllowedOrigins(),
 			AllowedMethods: []string{"GET", "OPTIONS", "HEAD"},
-		}))
+		})
+		r.Use(func(next http.Handler) http.Handler {
+			corsNext := handler(next)
+			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				// The ListenBrainz namespace owns its permissive CORS contract, including POST preflight.
+				if strings.HasPrefix(r.URL.Path, "/apis/listenbrainz/1/") {
+					next.ServeHTTP(w, r)
+					return
+				}
+				corsNext.ServeHTTP(w, r)
+			})
+		})
 	}
 	r.Use(chimiddleware.GetHead)
 
@@ -163,19 +175,23 @@ func bindRoutes(
 
 	r.Route("/apis/listenbrainz/1", func(r chi.Router) {
 		r.Use(middleware.ListenBrainzRequests)
-		r.Use(cors.Handler(cors.Options{
-			AllowedOrigins: []string{"*"},
-			AllowedHeaders: []string{"Content-Type", "Authorization"},
-		}))
-
-		r.With(middleware.IngestionKey(db)).
+		r.Use(middleware.ListenBrainzProtocol)
+		lbLimit := func(h http.Handler) http.Handler { return h }
+		if !cfg.RateLimitDisabled() {
+			lbLimit = middleware.ListenBrainzRateLimit(30, 10*time.Second)
+		}
+		for _, path := range []string{"/submit-listens", "/validate-token", "/user/{user}/listen-count", "/stats/user/{user}/artists", "/stats/user/{user}/recordings"} {
+			r.Options(path, func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) })
+		}
+		r.With(lbLimit, middleware.ListenBrainzIngestion(db)).
 			Post("/submit-listens", handlers.LbzSubmitListenHandler(db, mbz))
-		r.Get("/validate-token", handlers.LbzValidateTokenHandler(db))
-		r.With(middleware.ListenBrainzStats(db)).Get("/user/{user}/listen-count", handlers.LbzListenCountHandler(db))
-		r.With(middleware.ListenBrainzStats(db)).Get("/stats/user/{user}/artists", handlers.LbzStatsHandler(db, "artists"))
-		r.With(middleware.ListenBrainzStats(db)).Get("/stats/user/{user}/recordings", handlers.LbzStatsHandler(db, "recordings"))
+		r.With(lbLimit).Get("/validate-token", handlers.LbzValidateTokenHandler(db))
+		r.With(lbLimit, middleware.ListenBrainzStats(db)).Get("/user/{user}/listen-count", handlers.LbzListenCountHandler(db))
+		r.With(lbLimit, middleware.ListenBrainzStats(db)).Get("/stats/user/{user}/artists", handlers.LbzStatsHandler(db, "artists"))
+		r.With(lbLimit, middleware.ListenBrainzStats(db)).Get("/stats/user/{user}/recordings", handlers.LbzStatsHandler(db, "recordings"))
 		// Unsupported machine routes must never reach HTML actions or ingestion.
-		r.NotFound(func(w http.ResponseWriter, r *http.Request) { http.NotFound(w, r) })
+		r.NotFound(func(w http.ResponseWriter, r *http.Request) { listenbrainz.WriteError(w, "Not Found", 404) })
+		r.MethodNotAllowed(func(w http.ResponseWriter, r *http.Request) { listenbrainz.WriteError(w, "Method Not Allowed", 405) })
 	})
 
 	// Serve Go documents and the external asset snapshot independently of the working directory.

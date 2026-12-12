@@ -7,9 +7,9 @@ import (
 
 	"github.com/ebrgr/TuneTrail/internal/admin"
 	"github.com/ebrgr/TuneTrail/internal/db"
+	"github.com/ebrgr/TuneTrail/internal/listenbrainz"
 	"github.com/ebrgr/TuneTrail/internal/logger"
 	"github.com/ebrgr/TuneTrail/internal/models"
-	"github.com/ebrgr/TuneTrail/internal/utils"
 	"github.com/go-chi/chi/v5"
 )
 
@@ -40,36 +40,33 @@ func ListenBrainzRequests(next http.Handler) http.Handler {
 	})
 }
 
-// ListenBrainzStats keeps public anonymity separate from explicit machine authorization.
+// ListenBrainzStats reads public profiles independently of credentials, as upstream does.
 // Every denied target is hidden alike, including missing profiles and insufficient credentials.
 func ListenBrainzStats(store db.ProfileStore) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Cache-Control", "private, no-store")
 			w.Header().Add("Vary", "Authorization")
+			notFound := func() { listenbrainz.WriteError(w, "Cannot find user: "+chi.URLParam(r, "user"), 404) }
 			p, err := store.GetListeningProfile(r.Context(), chi.URLParam(r, "user"))
 			if err != nil {
 				if !errors.Is(err, db.ErrNotFound) {
-					utils.WriteError(w, "failed to resolve profile", 500)
+					listenbrainz.WriteError(w, "failed to resolve profile", 500)
 				} else {
-					listeningNotFound(w)
+					notFound()
 				}
 				return
 			}
-			if _, present := r.Header["Authorization"]; present {
+			if admin.AuthorizeAction(nil, admin.ReadListening, p) != nil {
 				principal, err := ResolveAPIKey(r, store)
 				if err != nil && !errors.Is(err, db.ErrNotFound) {
-					utils.WriteError(w, "failed to validate API key", 500)
+					listenbrainz.WriteError(w, "failed to validate API key", 500)
 					return
 				}
 				if err != nil || principal.ID != p.ID {
-					listeningNotFound(w)
+					notFound()
 					return
 				}
-			} else if admin.AuthorizeAction(nil, admin.ReadListening, p) != nil {
-				// Anonymous reads follow the same policy as the web pages, so the two cannot drift apart.
-				listeningNotFound(w)
-				return
 			}
 			next.ServeHTTP(w, r.WithContext(withProfile(r.Context(), p)))
 		})

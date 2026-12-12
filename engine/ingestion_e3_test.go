@@ -136,22 +136,17 @@ func TestOccurrenceHTTPFixture(t *testing.T) {
 	require.Equal(t, 2, count)
 }
 
-// TestOccurrenceHTTPZeroTimestamp keeps estimated time and the missing-time digest across modes.
+// TestOccurrenceHTTPZeroTimestamp rejects invalid upstream timestamps before durable admission.
 func TestOccurrenceHTTPZeroTimestamp(t *testing.T) {
 	app := newProfileTestApp(t)
-
-	for _, tc := range []struct{ key, stamp string }{{"first-key", "0"}, {"second-key", "0"}, {"second-key", "0.25"}} {
-		raw := `{"listen_type":"single","payload":[{"listened_at":` + tc.stamp + `,"track_metadata":{"artist_name":"Artist","track_name":"Track","release_name":"Album"}}]}`
-		resp := app.request(http.MethodPost, "/apis/listenbrainz/1/submit-listens", raw, tc.key, false)
-		require.Equal(t, http.StatusOK, resp.Code, resp.Body.String())
+	for _, stamp := range []string{"0", "0.25"} {
+		raw := `{"listen_type":"single","payload":[{"listened_at":` + stamp + `,"track_metadata":{"artist_name":"Artist","track_name":"Track","release_name":"Album"}}]}`
+		response := app.request(http.MethodPost, "/apis/listenbrainz/1/submit-listens", raw, "first-key", false)
+		require.Equal(t, http.StatusBadRequest, response.Code, response.Body.String())
 	}
-	count, err := app.store.Count(`SELECT count(*) FROM ingest_events WHERE time_precision='estimated' AND original_time IS NULL AND json_extract(original_snapshot,'$.original_time') IS NULL
-		AND substr(listened_at,1,4)<>'1970'`)
+	count, err := app.store.Count(`SELECT count(*) FROM ingest_events`)
 	require.NoError(t, err)
-	require.Equal(t, 3, count)
-	count, err = app.store.Count(`SELECT count(DISTINCT snapshot_digest) FROM ingest_events`)
-	require.NoError(t, err)
-	require.Equal(t, 1, count)
+	require.Zero(t, count)
 }
 
 // TestOccurrenceZIPZeroTimestamp leaves zero seconds absent in archive receipts.

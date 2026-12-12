@@ -31,6 +31,7 @@ func (p *LbzSubmitListenPayload) UnmarshalJSON(data []byte) error {
 }
 
 type LbzTrackMeta struct {
+	ReleasePresent bool              `json:"-"`
 	ArtistName     string            `json:"artist_name"` // required
 	TrackName      string            `json:"track_name"`  // required
 	ReleaseName    string            `json:"release_name,omitempty"`
@@ -72,4 +73,45 @@ type LbzAdditionalInfo struct {
 	Duration                 int32           `json:"duration,omitempty"`
 	Tags                     []string        `json:"tags,omitempty"`
 	AlbumArtist              string          `json:"albumartist,omitempty"`
+}
+
+// UnmarshalJSON retains release presence so empty and absent releases have distinct derived MSIDs.
+func (m *LbzTrackMeta) UnmarshalJSON(data []byte) error {
+	type metadata LbzTrackMeta
+	var value metadata
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(data, &fields); err != nil {
+		return err
+	}
+	*m = LbzTrackMeta(value)
+	raw, ok := fields["release_name"]
+	m.ReleasePresent = ok && string(raw) != "null"
+	return nil
+}
+
+// RecordingMSIDInput adapts validated ListenBrainz metadata without persisting now-playing events.
+func (m LbzTrackMeta) RecordingMSIDInput() MSIDInput {
+	input := MSIDInput{Recording: m.TrackName, ArtistCredit: m.ArtistName}
+	if m.ReleasePresent || m.ReleaseName != "" {
+		input.Release = &m.ReleaseName
+	}
+	raw := m.AdditionalInfo.TrackNumber
+	if len(raw) > 0 && string(raw) != "null" {
+		var number string
+		if json.Unmarshal(raw, &number) != nil {
+			number = string(raw)
+		}
+		input.TrackNumber = &number
+	}
+	if m.AdditionalInfo.Duration != 0 {
+		n := int64(m.AdditionalInfo.Duration)
+		input.Duration = &n
+	} else if m.AdditionalInfo.DurationMs != 0 {
+		n := int64(m.AdditionalInfo.DurationMs / 1000)
+		input.Duration = &n
+	}
+	return input
 }

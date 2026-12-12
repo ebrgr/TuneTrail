@@ -55,7 +55,7 @@ def seed_server(binary,root,mode,large=False):
 
 def scrobble(track,stamp,kind='single'):
     """Build a fictional ListenBrainz payload with a conflicting claimed profile."""
-    return {'listen_type':kind,'profile_id':2,'payload':[{'listened_at':stamp,'profile_id':2,
+    return {'listen_type':kind,'profile_id':2,'payload':[{'listened_at':stamp,
       'track_metadata':{'artist_name':'Artista comum','release_name':'Álbum comum',
                         'track_name':track,'additional_info':{'duration':180}}}]}
 

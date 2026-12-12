@@ -366,7 +366,7 @@ streaks use local calendar days. Weekly activity begins on Monday.
 ##### TUNETRAIL_DISABLE_RATE_LIMIT
 
 - Default: `false`
-- Description: When enabled, disables the rate limiter that TuneTrail has on the `/apis/web/v1/login` endpoint.
+- Description: When enabled, disables the login rate limiter and the ListenBrainz API request limiter.
 
 ##### TUNETRAIL_THROTTLE_IMPORTS_MS
 
