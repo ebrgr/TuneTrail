@@ -121,6 +121,8 @@ func (s *Sqlite) SearchMetadataReview(ctx context.Context, profile int32, item d
 	}
 	suggestions := db.MetadataReview{Fields: candidates}
 	consolidateMetadataReview(&suggestions, nil)
+	// Keep saved provenance in Summary and expose fresh suggestions in their own bounded panel.
+	review.SearchResults = suggestions.Fields
 	for i := range review.Fields {
 		field := &review.Fields[i]
 		// Keep original fingerprints so Save records the reviewed suggestion as an explicit edit.

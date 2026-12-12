@@ -1,4 +1,10 @@
 {
+  "metadata.search.network_failed": "Não foi possível carregar a resposta. Feche e abra esta revisão para tentar novamente.",
+  "metadata.review.overview": "Metadados atuais",
+  "metadata.review.search": "Buscar em um serviço",
+  "metadata.review.fields": "Editar valores",
+  "metadata.review.results": "Resultados da busca",
+  "metadata.review.results_empty": "Busque em um serviço para conferir os resultados aqui.",
   "metadata.search.service": "Serviço",
   "metadata.search.query": "Texto da busca",
   "metadata.search.button": "Buscar",

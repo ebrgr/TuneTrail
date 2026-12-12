@@ -1,36 +1,10 @@
 /* Progressive form enhancements; ordinary GET/POST remains available without JavaScript. */
 (() => {
- // REVIEW is a normal page link; capable browsers enhance it into a native modal.
- let metadataLoading = false;
- document.addEventListener('click', async event => {
-   const link = event.target.closest('[data-metadata-review]');
-   if (!link || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || !window.HTMLDialogElement) return;
-   event.preventDefault();
-   if (metadataLoading) return;
-   metadataLoading = true;
-   const href = link.dataset.reviewUrl;
-   try {
-     const response = await fetch(href, {credentials:'same-origin', headers:{Accept:'text/html'}});
-     if (!response.ok) throw new Error('review unavailable');
-     const documentView = new DOMParser().parseFromString(await response.text(), 'text/html');
-     const content = documentView.querySelector('#metadata-review');
-     if (!content) throw new Error('review unavailable');
-     const dialog = document.createElement('dialog');
-     dialog.className = 'metadata-review-dialog admin-main';
-     dialog.setAttribute('aria-labelledby','metadata-review-title');
-     dialog.append(content);
-     content.querySelectorAll('[data-metadata-close]').forEach(button => button.addEventListener('click', closeEvent => {closeEvent.preventDefault();dialog.close();}));
-     dialog.addEventListener('close', () => {dialog.remove();link.focus();}, {once:true});
-     document.body.append(dialog);
-     dialog.showModal();
-   } catch { location.assign(href); }
-   finally { metadataLoading = false; }
- });
  const section=new URLSearchParams(location.search).get('section');if(['keys','relay','import','export'].includes(section))requestAnimationFrame(()=>document.getElementById(section==='export'?'import':section)?.scrollIntoView());
  // Preserve a visible avatar when a profile image cannot be loaded (shared sidebar avatar, ISSUE-122).
  document.querySelectorAll('[data-avatar-image]').forEach(image=>{const fallback=image.parentElement.querySelector('[data-avatar-fallback]');const fail=()=>{image.hidden=true;if(fallback)fallback.hidden=false;};image.addEventListener('error',fail);if(image.complete&&!image.naturalWidth)fail();});
  // Enhanced forms (ISSUE-124) are serialized by enhance.js instead.
- document.addEventListener('submit',event=>{const form=event.target;if(!(form instanceof HTMLFormElement)||form.method.toLowerCase()!=='post'||form.matches('[data-enhance]'))return;if(form.dataset.pending){event.preventDefault();return;}form.dataset.pending='1';setTimeout(()=>form.querySelectorAll('button').forEach(button=>button.disabled=true),0);});
+ document.addEventListener('submit',event=>{const form=event.target;if(event.defaultPrevented||!(form instanceof HTMLFormElement)||form.method.toLowerCase()!=='post'||form.matches('[data-enhance]'))return;if(form.dataset.pending){event.preventDefault();return;}form.dataset.pending='1';setTimeout(()=>form.querySelectorAll('button').forEach(button=>button.disabled=true),0);});
  // Do not restore expired sessions or old CSRF/submission forms from the browser heap.
  addEventListener('pagehide', () => { document.body.hidden = true; });
  addEventListener('pageshow', event => {

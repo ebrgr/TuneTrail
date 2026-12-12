@@ -72,7 +72,7 @@ func TestMetadataReview336(t *testing.T) {
  INSERT INTO track_aliases VALUES(901,'Example Track','fixture',1);
  INSERT INTO occurrence_credits VALUES(901,0,'Example Artist',901);
  INSERT INTO listens(profile_id,track_id,listened_at) VALUES(1,901,1700000000);
- INSERT INTO metadata_sources(id,source,instance) VALUES(901,'fixture','fixture');
+ INSERT INTO metadata_sources(id,source,instance) VALUES(901,'fixture','fixture'),(902,'musicbrainz-search','test'),(903,'manual','local'),(904,'navidrome-subsonic','test');
  INSERT INTO descriptive_metadata(profile_id,occurrence_id,source_id,kind,value,observed_at) VALUES
  (1,901,901,'genre','Hidden track genre','2026'),(1,901,901,'tag','Hidden track tag','2026'),
  (1,901,901,'recording_year','2000','2026'),(1,901,901,'first_recording_date','1980-05-01','2026');
@@ -80,7 +80,8 @@ func TestMetadataReview336(t *testing.T) {
  (1,901,901,'genre','Hidden album genre','2026'),(1,901,901,'tag','Hidden album tag','2026'),
  (1,901,901,'release_date','2001','2026'),(1,901,901,'first_release_date','1981','2026');
  INSERT INTO descriptive_metadata(profile_id,artist_id,source_id,kind,value,observed_at) VALUES
- (1,901,901,'genre','Artist genre','2026'),(1,901,901,'tag','Artist tag','2026'),(1,901,901,'artist_origin_country','BR','2026');`))
+ (1,901,902,'genre','Artist genre','2026'),(1,901,903,'artist_origin_country','BR','2026');
+ UPDATE descriptive_metadata SET source_id=904 WHERE occurrence_id=901 AND kind IN ('recording_year','first_recording_date');`))
 	catalog, err := i18n.Load("../../langs")
 	require.NoError(t, err)
 	h, err := adminui.New(s, adminui.Options{Languages: catalog, DisableRateLimit: true, RequireSubmissionToken: true})
@@ -121,6 +122,32 @@ func TestMetadataReview336(t *testing.T) {
 				page := call("GET", entry.path, lang, nil)
 				require.Equal(t, 200, page.Code, page.Body.String())
 				body := page.Body.String()
+				// The saved overview remains above search, fields and the persistent footer.
+				summaryStart := strings.Index(body, `class="account-card metadata-overview"`)
+				searchStart := strings.Index(body, `class="account-card metadata-search"`)
+				fieldsStart := strings.Index(body, `class="metadata-review-editor"`)
+				footerStart := strings.Index(body, `class="metadata-review-actions"`)
+				require.Positive(t, summaryStart)
+				require.Greater(t, searchStart, summaryStart)
+				require.Greater(t, fieldsStart, searchStart)
+				require.Greater(t, footerStart, fieldsStart)
+				summary := body[summaryStart:searchStart]
+				require.Contains(t, summary, `class="metadata-source"`)
+				if entry.kind != "release" {
+					require.Contains(t, summary, "MusicBrainz")
+					require.Contains(t, summary, `class="metadata-missing"`)
+					missing, manual := "Not found", "Manual"
+					if lang == "pt-BR" {
+						missing, manual = "Não encontrado", "Manual"
+					}
+					require.Contains(t, summary, missing)
+					require.Contains(t, summary, manual)
+				}
+				if entry.kind == "track" {
+					require.Contains(t, summary, "Navidrome")
+				}
+				require.Contains(t, body, `form="metadata-save"`)
+				require.Contains(t, body, `class="metadata-results-content"`)
 				values := formValues(body, "metadata-review-form")
 				require.Len(t, regexp.MustCompile(`type="text" name="(?:track|release|artist):`).FindAllString(body, -1), entry.fields)
 				require.NotContains(t, body, "Hidden track")
@@ -151,6 +178,14 @@ func TestMetadataReview336(t *testing.T) {
 				require.Equal(t, 200, searched.Code, searched.Body.String())
 				require.Equal(t, "edited query "+entry.kind, p.calls[len(p.calls)-1])
 				require.Contains(t, searched.Body.String(), `role="status"`)
+				resultStart := strings.Index(searched.Body.String(), `class="account-card metadata-search-results"`)
+				require.Positive(t, resultStart)
+				results := searched.Body.String()[resultStart:]
+				require.Contains(t, results, "MusicBrainz")
+				// Searching fills the editor but preserves the saved value/source in the top overview.
+				searchedSummary := searched.Body.String()[strings.Index(searched.Body.String(), `class="account-card metadata-overview"`):strings.Index(searched.Body.String(), `class="account-card metadata-search"`)]
+				require.NotContains(t, searchedSummary, "1970-02")
+				require.NotContains(t, searchedSummary, "Suggested genre")
 				// A search does not persist anything until the owner submits Save.
 				current, err := s.MetadataReview(t.Context(), 1, db.EnrichmentAbsenceRef{Kind: db.EnrichmentAbsenceKind(entry.kind), ID: 901})
 				require.NoError(t, err)

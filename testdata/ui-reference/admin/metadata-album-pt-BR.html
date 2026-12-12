@@ -14,10 +14,11 @@
       <script src="/web-assets/theme.js?v=d2e8f104a00769aef3b1392f645eebba05e480f08b12f6624e902680d0fc3c40"></script>
       <link rel="stylesheet" href="/web-assets/ui.css?v=eb190225759b565e57c7075b0e838100fb2841823176cef68d35948f0e4d7f17">
       <script defer src="/web-assets/theme-picker.js?v=367a52f916f122851f2fae80ff56f2c4144edd69eb62d8277e72ce7cf1d0e4c2"></script>
-      <link rel="stylesheet" href="/web-assets/admin.css?v=087bc4ff79653a38ac4db68734b427546bc7188001a0f45c671aeb6e024821a1">
+      <link rel="stylesheet" href="/web-assets/admin.css?v=dfedd6f27640e387eb79e254922c6e6b996c771cfde98132b7cbc3991f5a3cd4">
       
       <link rel="stylesheet" href="/web-assets/media-dialog.css?v=65116a51f296648b7fa36e28b68972ddc72ffa82d643ebfe680a804e2caca669">
-      <script defer src="/web-assets/admin.js?v=6e661b5ae7cad5e4ab5b0d67082849438a43c53d06acf1e19fa8263be609c4d6"></script>
+      <script defer src="/web-assets/media-metadata.js?v=15c679779a5a36190b03c08579acf05a9ccbc744e297601e55e65d76bef22640"></script>
+      <script defer src="/web-assets/admin.js?v=a87c9bdad95a8b8373d148f0ee43fc0d00079808c6393337b1202be8e160a840"></script>
       <script defer src="/web-assets/enhance.js?v=f1fa6eab3a7b1c753aae17941eb317575d91d92cf80f91b2fdc98010847728c6"></script>
       
       <script defer src="/web-assets/ui.js?v=ea8325bf79b4abd89126396760b6fa381531ad2c1a4d7e8284514ebdaa5b65a1"></script>
@@ -731,20 +732,49 @@
 <section id="metadata-review" aria-labelledby="metadata-review-title">
  <button type="submit" form="metadata-cancel" class="close-dialog" data-metadata-close
   aria-label="Fechar janela">×</button>
- 
-  
-
  <header class="metadata-review-heading">
  <h2 id="metadata-review-title">Shared Album</h2>
  
  </header>
+ <div class="metadata-review-body">
  
- <form class="metadata-review-form" method="post" action="/alpha/manage/album/1/descriptive">
+  
+
+ 
+ <section class="account-card metadata-overview" aria-labelledby="metadata-overview-title">
+ <h3 id="metadata-overview-title">Metadados atuais</h3>
+ <dl class="metadata-review-summary">
+ 
+ <div>
+ <dt>
+ Data de lançamento
+ 
+</dt>
+ <dd>1985-03<span class="metadata-source">
+ MusicBrainz
+ 
+ ·
+ 
+ Álbum
+ 
+</span>
+ </dd>
+ </div>
+ </dl>
+ </section>
+ <section class="account-card metadata-search" aria-labelledby="metadata-search-title">
+ <h3 id="metadata-search-title">Buscar em um serviço</h3>
+ <p class="form-help">Nenhum serviço de busca por texto está ativo para este item.</p>
+ </section>
+ <div class="metadata-review-workspace">
+ <section class="metadata-review-editor" aria-labelledby="metadata-fields-title">
+ <h3 id="metadata-fields-title">Editar valores</h3>
+ <form class="metadata-review-form" id="metadata-save" method="post" action="/alpha/manage/album/1/descriptive">
  <input type="hidden" name="csrf_token" value="REFERENCE_TOKEN">
  <input type="hidden" name="submission_token" value="REFERENCE_TOKEN">
  <input type="hidden" name="item" value="release:1">
  
- <fieldset><legend>
+ <fieldset class="account-card"><legend>
  Álbum
  
  <span>Shared Album</span></legend>
@@ -765,14 +795,22 @@
  </div></fieldset>
  
  <p class="form-help">Datas: AAAA, AAAA-MM ou AAAA-MM-DD. País: código de duas letras.</p>
+ </form>
+ </section>
+ <section class="account-card metadata-search-results" aria-labelledby="metadata-results-title">
+ <h3 id="metadata-results-title">Resultados da busca</h3>
+ <div class="metadata-results-content" tabindex="0" aria-labelledby="metadata-results-title">
+ <p class="form-help">Busque em um serviço para conferir os resultados aqui.</p>
+ 
+ </div>
+ </section>
+ </div>
+ 
+ </div>
  <footer class="metadata-review-actions">
  <button type="submit" form="metadata-cancel" class="account-secondary" data-metadata-close>Cancelar</button>
- <button type="submit" class="account-action admin-button">Salvar</button>
+ <button type="submit" form="metadata-save" class="account-action admin-button">Salvar</button>
  </footer>
- </form>
- <p class="form-help">Nenhum serviço de busca por texto está ativo para este item.</p>
- 
- 
  <form id="metadata-cancel" method="get" action="/alpha/album/1" hidden>
  
  </form>

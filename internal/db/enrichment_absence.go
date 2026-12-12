@@ -93,6 +93,7 @@ type MetadataSearchProvider struct{ ID, Name string }
 // MetadataReview carries native search controls alongside the editable fields.
 type MetadataReview struct {
 	SearchProviders                          []MetadataSearchProvider
+	SearchResults                            []MetadataReviewField
 	SearchText, SearchProvider, SearchStatus string
 	Artist                                   string
 	Groups                                   []MetadataReviewGroup

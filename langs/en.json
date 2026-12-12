@@ -1,4 +1,10 @@
 {
+  "metadata.search.network_failed": "The response could not be loaded. Close and reopen this review to try again.",
+  "metadata.review.overview": "Current metadata",
+  "metadata.review.search": "Search a service",
+  "metadata.review.fields": "Edit values",
+  "metadata.review.results": "Search results",
+  "metadata.review.results_empty": "Search a service to review its results here.",
   "metadata.search.service": "Service",
   "metadata.search.query": "Search text",
   "metadata.search.button": "Search",

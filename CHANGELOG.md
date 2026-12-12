@@ -4,7 +4,7 @@
 
 ### Changed
 
-- Metadata review now keeps genres and tags on artists, consolidates dates and offers editable service searches in health and media editors (ISSUE-336).
+- Metadata review keeps artist labels and consolidated dates, shows missing values and sources, and offers service searches in a stable, responsive dialog (ISSUE-336).
 
 ## [0.0.187] - 2026-12-11
 

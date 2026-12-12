@@ -11,15 +11,17 @@
 </main></div></body></html>
 {{end}}
 
+{{/* One native editor and one progressively enhanced dialog share the same content and actions. */}}
 {{define "media/metadata-editor"}}
 <section id="metadata-review" aria-labelledby="metadata-review-title">
  <button type="submit" form="metadata-cancel" class="close-dialog" data-metadata-close
   aria-label="{{tr "ui.close_dialog" "Close dialog"}}">×</button>
- {{template "admin/message" (msg "error" "metadata-error" .Error)}}
  <header class="metadata-review-heading">
  <h2 id="metadata-review-title">{{if .MetadataReview.Title}}{{.MetadataReview.Title}}{{else}}{{tr "admin.health.review_metadata" "Review metadata"}}{{end}}</h2>
  {{if .MetadataReview.Artist}}<p>{{.MetadataReview.Artist}}</p>{{end}}
  </header>
+ <div class="metadata-review-body">
+ {{template "admin/message" (msg "error" "metadata-error" .Error)}}
  {{if not .MetadataReview.Item.ID}}
  <dl class="metadata-review-summary">
  <div> <dt>{{tr "media.track" "Track"}}</dt>
@@ -31,12 +33,46 @@
   {{tr "admin.health.metadata_unidentified" "This receipt has no identified listen in this profile. Metadata can be edited after identification."}}
  </p>
  {{else}}
- <form class="metadata-review-form" method="post" action="{{.Action}}">
+ <section class="account-card metadata-overview" aria-labelledby="metadata-overview-title">
+ <h3 id="metadata-overview-title">{{tr "metadata.review.overview" "Current metadata"}}</h3>
+ <dl class="metadata-review-summary">
+ {{range .MetadataReview.Summary}}
+ <div{{if not .Value}} class="metadata-missing"{{end}}>
+ <dt>{{template "admin/metadata-field" .Kind}}</dt>
+ <dd>{{if .Value}}{{.Value}}<span class="metadata-source">{{template "admin/metadata-source" .Source}} ·
+ {{template "admin/metadata-level" .Entity.Kind}}</span>
+ {{else}}<strong>{{tr "admin.health.not_found" "Not found"}}</strong>{{end}}</dd>
+ </div>{{end}}
+ </dl>
+ </section>
+ <section class="account-card metadata-search" aria-labelledby="metadata-search-title">
+ <h3 id="metadata-search-title">{{tr "metadata.review.search" "Search a service"}}</h3>
+ {{if .MetadataReview.SearchProviders}}
+ <form class="metadata-search-form metadata-review-form"
+ data-search-error="{{tr "metadata.search.network_failed"
+ "The response could not be loaded. Close and reopen this review to try again."}}" method="post" action="{{.Action}}">
+ <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+ {{if .Submission}}<input type="hidden" name="submission_token" value="{{.Submission}}">{{end}}
+ <input type="hidden" name="item" value="{{.MetadataReview.Item.Kind}}:{{.MetadataReview.Item.ID}}">
+ <input type="hidden" name="operation" value="search">
+ <label>{{tr "metadata.search.service" "Service"}}
+ <select name="provider">{{range
+ .MetadataReview.SearchProviders}}<option value="{{.ID}}"{{if eq .ID
+ $.MetadataReview.SearchProvider}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+ <label>{{tr "metadata.search.query" "Search text"}}<input type="text" name="query" value="{{.MetadataReview.SearchText}}" maxlength="500" required></label>
+ <button type="submit" class="account-action admin-button">{{tr "metadata.search.button" "Search"}}</button>
+ </form>
+ {{else}}<p class="form-help">{{tr "metadata.search.unavailable" "No text search service is enabled for this item."}}</p>{{end}}
+ </section>
+ <div class="metadata-review-workspace">
+ <section class="metadata-review-editor" aria-labelledby="metadata-fields-title">
+ <h3 id="metadata-fields-title">{{tr "metadata.review.fields" "Edit values"}}</h3>
+ <form class="metadata-review-form" id="metadata-save" method="post" action="{{.Action}}">
  <input type="hidden" name="csrf_token" value="{{.CSRF}}">
  {{if .Submission}}<input type="hidden" name="submission_token" value="{{.Submission}}">{{end}}
  <input type="hidden" name="item" value="{{.MetadataReview.Item.Kind}}:{{.MetadataReview.Item.ID}}">
  {{range .MetadataReview.Groups}}
- <fieldset><legend>{{template "admin/metadata-level" .Entity.Kind}} <span>{{.Name}}</span></legend>
+ <fieldset class="account-card"><legend>{{template "admin/metadata-level" .Entity.Kind}} <span>{{.Name}}</span></legend>
  <div class="metadata-review-fields">
  {{range .Fields}}
  {{$list := or (eq .Kind "genre") (eq .Kind "tag")}}
@@ -52,28 +88,27 @@
  {{end}}</div></fieldset>
  {{end}}
  <p class="form-help">{{tr "admin.health.review_help" "Dates: YYYY, YYYY-MM or YYYY-MM-DD. Country: two-letter code."}}</p>
+ </form>
+ </section>
+ <section class="account-card metadata-search-results" aria-labelledby="metadata-results-title">
+ <h3 id="metadata-results-title">{{tr "metadata.review.results" "Search results"}}</h3>
+ <div class="metadata-results-content" tabindex="0" aria-labelledby="metadata-results-title">
+ {{if .MetadataReview.SearchStatus}}{{template "media/metadata-search-status" .MetadataReview.SearchStatus}}
+ {{else}}<p class="form-help">{{tr "metadata.review.results_empty" "Search a service to review its results here."}}</p>{{end}}
+ {{if .MetadataReview.SearchResults}}
+ <dl class="metadata-review-summary">{{range .MetadataReview.SearchResults}}
+ <div><dt>{{template "admin/metadata-field" .Kind}}</dt><dd>{{.Value}}
+ <span class="metadata-source">{{template "admin/metadata-source" .Source}}</span></dd></div>
+ {{end}}</dl>{{end}}
+ </div>
+ </section>
+ </div>
+ {{end}}
+ </div>
  <footer class="metadata-review-actions">
  <button type="submit" form="metadata-cancel" class="account-secondary" data-metadata-close>{{tr "admin.text.cancel" "Cancel"}}</button>
- <button type="submit" class="account-action admin-button">{{tr "admin.text.save" "Save"}}</button>
+ {{if .MetadataReview.Item.ID}}<button type="submit" form="metadata-save" class="account-action admin-button">{{tr "admin.text.save" "Save"}}</button>{{end}}
  </footer>
- </form>
- {{if .MetadataReview.SearchProviders}}
- <form class="metadata-search-form metadata-review-form" method="post" action="{{.Action}}">
- <input type="hidden" name="csrf_token" value="{{.CSRF}}">
- {{if .Submission}}<input type="hidden" name="submission_token" value="{{.Submission}}">{{end}}
- <input type="hidden" name="item" value="{{.MetadataReview.Item.Kind}}:{{.MetadataReview.Item.ID}}">
- <input type="hidden" name="operation" value="search">
- <label>{{tr "metadata.search.service" "Service"}}
- <select name="provider">{{range
- .MetadataReview.SearchProviders}}<option value="{{.ID}}"{{if eq .ID
- $.MetadataReview.SearchProvider}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>
- <label>{{tr "metadata.search.query" "Search text"}}<input type="text" name="query" value="{{.MetadataReview.SearchText}}" maxlength="500" required></label>
- <button type="submit" class="account-action admin-button">{{tr "metadata.search.button" "Search"}}</button>
- <p class="form-help">{{tr "metadata.search.help" "Search fills the fields for review. Save to keep the changes."}}</p>
- </form>
- {{else}}<p class="form-help">{{tr "metadata.search.unavailable" "No text search service is enabled for this item."}}</p>{{end}}
- {{if .MetadataReview.SearchStatus}}{{template "media/metadata-search-status" .MetadataReview.SearchStatus}}{{end}}
- {{end}}
  <form id="metadata-cancel" method="get" action="{{.Back}}" hidden>
  {{if .HealthContext}}<input type="hidden" name="profile" value="{{.Profile.ID}}"><input type="hidden" name="tab" value="metadata">{{end}}
  </form>
