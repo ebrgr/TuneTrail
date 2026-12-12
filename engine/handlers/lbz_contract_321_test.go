@@ -34,6 +34,12 @@ func TestListenBrainz321Unavailable(t *testing.T) {
 		{"artists", func(w *httptest.ResponseRecorder) {
 			LbzStatsHandler(unavailableLB321{}, "artists").ServeHTTP(w, httptest.NewRequest("GET", "/stats/user/casa/artists", nil))
 		}},
+		{"releases", func(w *httptest.ResponseRecorder) {
+			LbzStatsHandler(unavailableLB321{}, "releases").ServeHTTP(w, httptest.NewRequest("GET", "/stats/user/casa/releases", nil))
+		}},
+		{"listening-activity", func(w *httptest.ResponseRecorder) {
+			LbzActivityHandler(unavailableLB321{}).ServeHTTP(w, httptest.NewRequest("GET", "/stats/user/casa/listening-activity", nil))
+		}},
 		{"recordings", func(w *httptest.ResponseRecorder) {
 			LbzStatsHandler(unavailableLB321{}, "recordings").ServeHTTP(w, httptest.NewRequest("GET", "/stats/user/casa/recordings", nil))
 		}},

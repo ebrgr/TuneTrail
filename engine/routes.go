@@ -198,7 +198,7 @@ func bindRoutes(
 		if !cfg.RateLimitDisabled() {
 			lbLimit = middleware.ListenBrainzRateLimit(30, 10*time.Second)
 		}
-		for _, path := range []string{"/submit-listens", "/validate-token", "/user/{user}/listen-count", "/user/{user}/playing-now", "/user/{user}/listens", "/stats/user/{user}/artists", "/stats/user/{user}/recordings"} {
+		for _, path := range []string{"/submit-listens", "/validate-token", "/user/{user}/listen-count", "/user/{user}/playing-now", "/user/{user}/listens", "/stats/user/{user}/artists", "/stats/user/{user}/recordings", "/stats/user/{user}/releases", "/stats/user/{user}/listening-activity"} {
 			r.Options(path, func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) })
 		}
 		r.With(lbLimit, middleware.ListenBrainzIngestion(db)).
@@ -210,6 +210,9 @@ func bindRoutes(
 		r.With(lbLimit, middleware.ListenBrainzStats(db)).Get("/user/{user}/listens", handlers.LbzListensHandler(db))
 		r.With(lbLimit, middleware.ListenBrainzStats(db)).Get("/stats/user/{user}/artists", handlers.LbzStatsHandler(db, "artists"))
 		r.With(lbLimit, middleware.ListenBrainzStats(db)).Get("/stats/user/{user}/recordings", handlers.LbzStatsHandler(db, "recordings"))
+		// Additional statistics reuse the same profile gate and shared request budget.
+		r.With(lbLimit, middleware.ListenBrainzStats(db)).Get("/stats/user/{user}/releases", handlers.LbzStatsHandler(db, "releases"))
+		r.With(lbLimit, middleware.ListenBrainzStats(db)).Get("/stats/user/{user}/listening-activity", handlers.LbzActivityHandler(db))
 		// Unsupported machine routes must never reach HTML actions or ingestion.
 		r.NotFound(func(w http.ResponseWriter, r *http.Request) { listenbrainz.WriteError(w, "Not Found", 404) })
 		r.MethodNotAllowed(func(w http.ResponseWriter, r *http.Request) { listenbrainz.WriteError(w, "Method Not Allowed", 405) })

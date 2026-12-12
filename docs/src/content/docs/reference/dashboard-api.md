@@ -59,6 +59,8 @@ All examples and numbers are fictional.
 | 1 | `GET /user/{u}/listen-count` | `{payload:{count:123}}`; only dated history, private-profile key gate |
 | 1 | `GET /stats/user/{u}/artists` | `payload.artists[]` with `artist_name, artist_mbid, listen_count`, count/offset/total and snapshot bounds; 204 without dated data |
 | 1 | `GET /stats/user/{u}/recordings` | `payload.recordings[]` with track/artist/release names, available MBIDs and listen_count, pagination/snapshot fields; 204 without dated data |
+| 1 | `GET /stats/user/{u}/releases` | `payload.releases[]` with release/artist names, available MBIDs, listen_count and total_release_count; same ranking pagination and 204 policy |
+| 1 | `GET /stats/user/{u}/listening-activity` | `payload.listening_activity[]` with from_ts, to_ts, time_range and listen_count; UTC comparison periods, no pagination; 204 without dated data |
 | 1 | `GET /user/{u}/playing-now` | `{payload:{count:0,user_id:"casa",playing_now:true,listens:[]}}`; at most one transient catalog projection; no listened_at or MSID |
 | 1 | `GET /user/{u}/listens` | `payload.listens[]`, count, user_id, latest_listen_ts and oldest_listen_ts; catalog metadata, derived recording_msid, inserted_at=0 (unknown); only dated history |
 | 2 | `GET /apis/tunetrail/v1/stats` | Flat object below, no LB payload wrapper; key selects profile; legacy 401/409/404/500 statuses retained, advisory rate headers |
@@ -195,3 +197,63 @@ slugless `GET /apis/web/v1/listens` return 404 without redirects. Stop
 multi-scrobbler before updating, then switch to its `listenbrainz` client.
 Homepage, Glance and scripts must use the new URLs. Scrobblet needs no change.
 The browser pages `/listens` and `/{profile}/listens` are unchanged.
+
+## Legacy route equivalents
+
+This table describes reads only. Existing profile-scoped web routes remain
+available in this release. A ListenBrainz equivalent changes the parameters
+and response shape; it is not a drop-in redirect. ListenBrainz paths below
+are relative to `/apis/listenbrainz/1`.
+
+| Old route under `/apis/web/v1` | ListenBrainz equivalent or TuneTrail status |
+| --- | --- |
+| `/stats`, `/listens` (without profile slug) | Already moved to `/apis/tunetrail/v1/stats` and `/apis/tunetrail/v1/listens` in ISSUE-342 |
+| `/profiles/{u}/stats` | Dated total: `/user/{u}/listen-count`; minutes and other local metrics: key-based `/apis/tunetrail/v1/stats` |
+| `/profiles/{u}/listens` | `/user/{u}/listens` (timestamp pagination, different shape) |
+| `/profiles/{u}/now-playing`, `/now-playing` | `/user/{u}/playing-now` |
+| `/profiles/{u}/top/artists` | `/stats/user/{u}/artists` |
+| `/profiles/{u}/top/tracks` | `/stats/user/{u}/recordings` |
+| `/profiles/{u}/top/albums` | `/stats/user/{u}/releases` |
+| `/profiles/{u}/listen-activity` | `/stats/user/{u}/listening-activity` (UTC calendar counts, no minutes) |
+| `/profiles/{u}/first-activity` | No exact equivalent; oldest_listen_ts in `/user/{u}/listens` provides a dated timestamp, not the legacy shape |
+| `/profiles`, `/profiles/{u}` | No ListenBrainz equivalent; retained pending ISSUE-345 |
+| `/profiles/{u}/summary`, `/profiles/{u}/search` | No ListenBrainz equivalent; retained pending ISSUE-345 |
+| `/profiles/{u}/{artist,album,track}/{id}/interest` | No ListenBrainz equivalent; retained pending ISSUE-345 |
+| `/profiles/{u}/{artist,album,track}/{id}`, child artists/aliases reads | No ListenBrainz equivalent; retained pending ISSUE-345 |
+
+The same equivalents apply to existing single-profile forms of profile reads.
+The reads without an equivalent will move to the TuneTrail namespace in
+ISSUE-345. Their future addresses are not available yet; keep using the current
+routes until that migration is released.
+
+### Activity and album snapshot limitations
+
+Both new reads calculate snapshots on demand using SELECTs against SQLite.
+They exclude undated legacy events. Releases with no album name are omitted;
+local occurrence credits stand in for upstream's enriched album artist credits.
+Unavailable cover-art and enriched artist fields are null, and unknown MBIDs
+are never fabricated.
+
+All nine ranking ranges are accepted: `all_time`, `week`, `this_week`,
+`month`, `this_month`, `quarter`, `half_yearly`, `year`, `this_year`.
+Releases use count (25 default, 1000 maximum) and non-negative offset.
+
+Activity follows upstream's distinct comparison windows: week/month/year and
+quarter/half_yearly compare the two previous periods; “this” ranges start in
+the previous period and end at today's UTC midnight. Week/month/quarter buckets
+are days, year/half_yearly buckets are months, and all_time buckets are years
+with dated listens. Labels use English calendar names. Bucket to_ts is inclusive;
+the snapshot to_ts is exclusive except for the all_time calculation timestamp.
+Like upstream, activity ignores count and offset and has no count or total field.
+
+The local calculation clock replaces Spark's latest ingested listen timestamp.
+Thus bounds and last_updated can differ from upstream's delayed persisted
+snapshots. Empty local data produces 204 rather than claiming a remote job
+has run. A page beyond an existing release ranking returns 200 with an empty
+array and its unchanged total.
+
+`daily-activity` and `genre-activity` remain unavailable. Daily activity can
+be derived from dated UTC events as weekday/hour counts without schema changes.
+Genre activity needs reliable recording-to-genre metadata; local catalog labels
+do not establish parity with ListenBrainz's genre dataset. Assessment is tracked
+in ISSUE-347; neither route is promised here.

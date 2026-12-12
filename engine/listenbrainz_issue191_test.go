@@ -307,7 +307,6 @@ func TestIssue191UnsupportedPanoSurfaces404(t *testing.T) {
 	// History is supported since ISSUE-338; the remaining Pano surfaces stay unavailable.
 	a := newProfileTestApp(t)
 	for _, path := range []string{
-		"stats/user/second/releases", "stats/user/second/listening-activity",
 		"feedback/recording-feedback", "delete-listen",
 		"user/second/following", "metadata/lookup",
 	} {

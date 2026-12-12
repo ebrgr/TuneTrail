@@ -30,7 +30,7 @@ func (s *Sqlite) ListenBrainzStatistics(ctx context.Context, entity string, tf d
  FROM OccurrenceCounts c JOIN CreditRows rel ON rel.track_id=c.track_id LEFT JOIN artists a ON a.id=rel.artist_id
  GROUP BY lower(rel.name),a.musicbrainz_id)`
 	selectItems := `SELECT json_object('artist_name',artist_name,'artist_mbid',artist_mbid,'listen_count',listen_count) FROM Entities ORDER BY listen_count DESC,id LIMIT ? OFFSET ?`
-	if entity == "recordings" {
+	if entity == "recordings" || entity == "releases" {
 		// Rank the upstream tuple, not occurrence IDs. Two occurrences with the same
 		// title, identity, release and credits contribute to one recording row.
 		cte = `WITH OccurrenceCounts AS MATERIALIZED (
@@ -48,7 +48,9 @@ func (s *Sqlite) ListenBrainzStatistics(ctx context.Context, entity string, tf d
    FROM OccurrenceCounts c JOIN occurrences o ON o.id=c.track_id
    JOIN recordings rec ON rec.id=o.recording_id LEFT JOIN tracks_with_title t ON t.id=o.legacy_track_id
    LEFT JOIN releases r ON r.id=o.release_id
-  ), Entities AS (
+  )`
+		details := cte
+		cte += `, Entities AS (
    SELECT min(id) AS id,track_name,recording_mbid,release_name,release_mbid,artist_name,artist_mbids,sum(listen_count) AS listen_count
    FROM Details GROUP BY lower(track_name),recording_mbid,lower(release_name),release_mbid,lower(artist_name),artist_mbids
   )`
@@ -56,6 +58,31 @@ func (s *Sqlite) ListenBrainzStatistics(ctx context.Context, entity string, tf d
     'artist_name',artist_name,'artist_mbids',json(artist_mbids),'listen_count',listen_count,
     'caa_id',NULL,'caa_release_mbid',NULL,'artists',NULL)
     FROM Entities ORDER BY listen_count DESC,id LIMIT ? OFFSET ?`
+		if entity == "releases" {
+			// Group album tuples across recordings; unnamed releases are not albums.
+			cte = details + `, Entities AS (
+              SELECT min(id) AS id,release_name,release_mbid,artist_name,artist_mbids,sum(listen_count) AS listen_count
+              FROM Details WHERE release_name IS NOT NULL AND release_name != ''
+              GROUP BY lower(release_name),release_mbid,lower(artist_name),artist_mbids
+            )`
+			selectItems = `SELECT json_object('release_name',release_name,'release_mbid',release_mbid,
+              'artist_name',artist_name,'artist_mbids',json(artist_mbids),'listen_count',listen_count,
+              'caa_id',NULL,'caa_release_mbid',NULL,'artists',NULL)
+              FROM Entities ORDER BY listen_count DESC,id LIMIT ? OFFSET ?`
+		}
+	} else if entity == "activity_day" || entity == "activity_month" || entity == "activity_year" {
+		// Aggregate UTC timestamps once; the handler supplies zero-filled calendar buckets.
+		format := "%Y-%m-%d"
+		if entity == "activity_month" {
+			format = "%Y-%m"
+		}
+		if entity == "activity_year" {
+			format = "%Y"
+		}
+		cte = `WITH Entities AS (SELECT strftime('` + format + `',listened_at,'unixepoch') AS bucket,
+          count(*) AS listen_count FROM listens WHERE profile_id=? AND listened_at BETWEEN ? AND ? GROUP BY bucket)`
+		selectItems = `SELECT json_object('bucket',bucket,'listen_count',listen_count) FROM Entities ORDER BY bucket LIMIT ? OFFSET ?`
+
 	} else if entity != "artists" {
 		return nil, fmt.Errorf("unsupported ListenBrainz entity %q", entity)
 	}

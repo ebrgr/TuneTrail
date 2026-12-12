@@ -54,3 +54,30 @@ func TestListenBrainz321Statistics(t *testing.T) {
 	require.NoError(t, err)
 	require.EqualValues(t, 3, count)
 }
+
+// TestListenBrainz347Aggregation checks album tuple grouping and dated UTC buckets using SELECT only.
+func TestListenBrainz347Aggregation(t *testing.T) {
+	s := mergeFixture(t)
+	execSQL(t, s, `UPDATE listens SET listened_at=1704067199;
+ INSERT INTO tracks(id,release_id,duration) VALUES(3,1,180);
+ INSERT INTO track_aliases VALUES(3,'Other song','User',1);
+ INSERT INTO artist_tracks VALUES(1,3,1);
+ INSERT INTO listens(profile_id,track_id,listened_at) VALUES(1,1,1704067200),(1,1,0),(1,3,1704067199);`)
+	ctx := db.WithProfile(t.Context(), 1)
+	tf := db.Timeframe{From: time.Date(2002, 1, 1, 0, 0, 0, 0, time.UTC), To: time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC), Resolved: true}
+	albums, err := s.ListenBrainzStatistics(ctx, "releases", tf, 1000, 0)
+	require.NoError(t, err)
+	require.EqualValues(t, 2, albums.Total)
+	require.EqualValues(t, 3, albums.Items[0]["listen_count"])
+	page, err := s.ListenBrainzStatistics(ctx, "releases", tf, 1, 2)
+	require.NoError(t, err)
+	require.Equal(t, albums.Total, page.Total)
+	require.Empty(t, page.Items)
+	buckets, err := s.ListenBrainzStatistics(ctx, "activity_year", tf, 1000, 0)
+	require.NoError(t, err)
+	require.Len(t, buckets.Items, 2)
+	require.Equal(t, "2023", buckets.Items[0]["bucket"])
+	require.EqualValues(t, 3, buckets.Items[0]["listen_count"])
+	require.Equal(t, "2024", buckets.Items[1]["bucket"])
+	require.EqualValues(t, 1, buckets.Items[1]["listen_count"])
+}

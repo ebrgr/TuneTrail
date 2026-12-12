@@ -118,7 +118,11 @@ func LbzStatsHandler(store db.ListenBrainzStore, entity string) http.HandlerFunc
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
+		// Release rankings use the upstream release total key.
 		totalKey := "total_artist_count"
+		if entity == "releases" {
+			totalKey = "total_release_count"
+		}
 		if entity == "recordings" {
 			totalKey = "total_recording_count"
 		}

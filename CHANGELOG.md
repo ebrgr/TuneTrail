@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- ListenBrainz top releases and listening activity reads, with profile privacy, UTC calendar ranges and the shared read budget; documented legacy route equivalents and local snapshot limitations (ISSUE-347).
+
 ## [0.0.195] - 2026-12-12
 
 ### Added
