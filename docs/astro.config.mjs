@@ -59,6 +59,7 @@ export default defineConfig({
           items: [
             { label: "Configuration Options", slug: "reference/configuration" },
             { label: "Now-playing API", slug: "reference/now-playing" },
+            { label: "Recording MSID", slug: "reference/recording-msid" },
           ],
         },
       ],

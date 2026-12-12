@@ -30,7 +30,8 @@ the ones Pano sends.
   `user_name`, so Pano reports an invalid token, and every submission with it
   receives 401 immediately.
 - **Now playing** posts `listen_type: "playing_now"` with `?return_msid=true`
-  and no timestamp. TuneTrail answers `{"status": "ok"}`, shows the track in the
+  and no timestamp. TuneTrail answers `{"status": "ok", "recording_msid": "…"}`
+  (a [derived MSID](/reference/recording-msid)), shows the track in the
   profile's now-playing view, and stores nothing in history.
 - **Single listens** and **import batches** from the offline queue are accepted
   with their original timestamps. Resending the same listen never creates a
@@ -42,10 +43,11 @@ the ones Pano sends.
 
 ## Known limitations
 
-- TuneTrail never returns a `recording_msid`, even when `return_msid=true` is
-  requested. Pano tolerates the missing field for submission, but features that
-  need an msid degrade: deleting a listen is ignored and love/unlove is skipped
-  when the track has no MusicBrainz ID. Returning msids is not implemented yet.
+- TuneTrail returns a **derived** `recording_msid` for `playing_now` with
+  `return_msid=true` (see [Recording MSID](/reference/recording-msid)), but it
+  does not store MSIDs. Features that depend on an msid the server remembers
+  still degrade: deleting a listen is ignored, and love/unlove is skipped when
+  the track has no MusicBrainz ID.
 - With the same key, the server answers the listen count
   (`user/{user}/listen-count`) and the top artists and tracks
   (`stats/user/{user}/artists` and `recordings`) of that key's own profile.
