@@ -3,6 +3,8 @@ title: Editing Data
 description: How to edit artist, album, and track information in your TuneTrail instance.
 ---
 
+Legacy REST editing routes under `/apis/web/v1` now return 404 without redirects. Sign in through `/login` or `/admin` and use the administration forms for catalog edits, aliases, images and merges.
+
 Catalog metadata, images and merges are shared across profiles. Editing them requires an administrator session; a player API key cannot authorize edits. Profile history operations belong to the selected profile in Administration.
 
 In order to start editing information on your TuneTrail instance, you need to be logged in. See the [Setting up the Scrobber](/guides/scrobbler) guide if you need to log in for the first time.
@@ -65,9 +67,7 @@ that had moved with that earlier merge can no longer be undone. An
 expired or already undone merge is no longer listed, and a page that was left
 open says so. Other metadata edits
 preserve the undo window. Deleting an occurrence removes its entry from the undo
-history. Later track merge and undo operations prune expired entries. The JSON
-endpoint `POST /apis/web/v1/track/{destination_id}/merge/undo` still accepts
-`{"merge_from_id": source_id}`, but is scheduled for removal.
+history. Later track merge and undo operations prune expired entries. The legacy JSON merge and undo endpoints have been removed; use these administration tasks instead.
 
 Artist and album merges move catalog associations into the destination and cannot
 be undone.

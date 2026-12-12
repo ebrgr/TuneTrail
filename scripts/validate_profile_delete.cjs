@@ -1,3 +1,4 @@
+const {adminLogin} = require('./admin_login.cjs');
 /* Exercise personal deletion in real Chrome against a new serve_roadmap06 fixture only. */
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const fs = require('node:fs');
@@ -17,8 +18,8 @@ fs.mkdirSync(out, {recursive: true});
   try {
     const context = await browser.newContext({locale: 'pt-BR', viewport: {width: 1440, height: 1000}});
     const login = async () => {
-      const result = await context.request.post(origin + '/apis/web/v1/login', {data: {username: 'validation-admin', password: 'validation-password'}, headers: {Origin: origin}});
-      assert.equal(result.status(), 204);
+      const result = await adminLogin(context, origin, 'validation-admin', 'validation-password');
+      assert.equal(result.status(), 303);
     };
     await login();
     const page = await context.newPage();
@@ -128,8 +129,8 @@ fs.mkdirSync(out, {recursive: true});
     assert.deepEqual(errors, []);
     await context.close();
     const plain = await browser.newContext({javaScriptEnabled: false, locale: 'en-US'});
-    const auth = await plain.request.post(origin + '/apis/web/v1/login', {data: {username: 'validation-admin', password: 'validation-password'}, headers: {Origin: origin}});
-    assert.equal(auth.status(), 204);
+    const auth = await adminLogin(plain, origin, 'validation-admin', 'validation-password');
+    assert.equal(auth.status(), 303);
     const fallback = await plain.newPage();
     await fallback.goto(origin + '/alpha/manage/track/1/delete');
     await fallback.locator('.profile-delete button[type=submit]').click();

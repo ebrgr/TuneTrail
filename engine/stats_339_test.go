@@ -91,8 +91,8 @@ func TestStats339AdvisoryBudget(t *testing.T) {
 // TestStats339LegacyFallback keeps public, private and session behavior without a header.
 func TestStats339LegacyFallback(t *testing.T) {
 	a := newProfileTestApp(t)
-	require.Equal(t, 204, a.request("DELETE", "/apis/web/v1/profiles/empty", `{"display_name":"Empty","listen_count":0}`, "", true).Code)
-	require.Equal(t, 204, a.request("DELETE", "/apis/web/v1/profiles/second", `{"display_name":"Second","listen_count":0}`, "", true).Code)
+	require.NoError(t, a.store.Exec("DELETE FROM listening_profiles WHERE slug='empty'"))
+	require.NoError(t, a.store.Exec("DELETE FROM listening_profiles WHERE slug='second'"))
 	require.Equal(t, 200, a.request("GET", "/apis/tunetrail/v1/stats", "", "", false).Code)
 	private := true
 	p, err := a.store.GetListeningProfileByID(context.Background(), 1)
@@ -113,7 +113,7 @@ func TestStats339LegacyFallback(t *testing.T) {
 		require.JSONEq(t, `{"code":401,"error":"invalid API key"}`, w.Body.String())
 	}
 	// Removing one consumer's credential leaves the other credential valid.
-	require.Equal(t, 204, a.request("DELETE", "/apis/web/v1/profiles/default/user/apikeys/1", "", "", true).Code)
+	require.NoError(t, a.store.Exec("DELETE FROM api_keys WHERE key='first-key'"))
 	require.Equal(t, 401, a.request("GET", "/apis/tunetrail/v1/stats", "", "first-key", false).Code)
 	require.Equal(t, 200, a.request("GET", "/apis/tunetrail/v1/stats", "", "phone-key", false).Code)
 }

@@ -13,6 +13,7 @@ import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+import admin_actions as actions
 
 from roadmap05_fixture import BASE, disposable_fixture
 from validate_multiuser import LBZ, WEB, Server
@@ -138,7 +139,7 @@ def run_fixture(binary,root,mode):
             csrf=re.search(rb'name="csrf_token" value="([^"]+)"',page)[1].decode()
             ticket=re.search(rb'name="submission_token" value="([^"]+)"',page)[1].decode()
             stale=urllib.parse.urlencode({'csrf_token':csrf,'submission_token':ticket,'profile_slug':'alpha','display_name':'Wrong','slug':'alpha'}).encode()
-        server.request('PATCH',WEB+'/profiles/alpha',{'display_name':'Alpha Renamed','slug':'alpha-new'},admin=True)
+        actions.save_profile(server,'alpha',{'display_name':'Alpha Renamed','slug':'alpha-new'})
         if stale is not None:
             forms.request('POST','/admin/profile/1/save',stale,expected=409,headers={'Content-Type':'application/x-www-form-urlencoded'})
             assert checked_json(server,'alpha-new','')['display_name']=='Alpha Renamed'
@@ -192,7 +193,7 @@ def run_import_relay_and_cache(binary,root):
         assert checked_json(server,'alpha','')['display_name']=='Alpha Tab'
         assert checked_json(server,'beta','')['display_name']=='Beta Tab'
         exported=server.request('GET',WEB+'/profiles/alpha/export',admin=True)
-        server.upload(WEB+'/profiles/empty/import','koito',json.dumps(exported).encode())
+        server.upload('empty','koito',json.dumps(exported).encode())
         assert checked_json(server,'empty','/stats')['listen_count']==3
         assert checked_json(server,'alpha','/stats')['listen_count']==3
         assert checked_json(server,'beta','/stats')['listen_count']==2
@@ -213,16 +214,26 @@ def run_import_relay_and_cache(binary,root):
             assert msg_a.empty() and msg_b.empty()
             server.request('DELETE',WEB+'/profiles/alpha/relay',admin=True,expected=204)
             server.request('DELETE',WEB+'/profiles/beta/relay',admin=True,expected=204)
-        # A deleted global track is lazily removed from that profile's cache only.
+        # Personal deletion uses the administration review. A stale global cache is tested below with a disposable fixture deletion.
         server.request('POST',LBZ+'/submit-listens',scrobble('Faixa comum',0,'playing_now'),token='fixture-beta-key')
         server.request('POST',LBZ+'/submit-listens',scrobble('Outra Alpha',0,'playing_now'),token='fixture-alpha-key')
         assert checked_json(server,'alpha','/now-playing')['track']['id']==4
         assert checked_json(server,'beta','/now-playing')['track']['id']==1
-        server.request('DELETE',WEB+'/track/4',admin=True,expected=204)
+        before_personal=checked_json(server,'alpha','/stats')['listen_count']
+        actions.catalog_confirm(server,'alpha','track',4,'delete')
+        assert checked_json(server,'alpha','/stats')['listen_count'] < before_personal
+        assert checked_json(server,'beta','/now-playing')['track']['id']==1
+        # The removed global DELETE had no HTML equivalent: model a stale cache with fixture SQL,
+        # retaining the original lazy invalidation assertion as well as the HTML personal-delete check.
+        with sqlite3.connect(server.directory/'tunetrail.db') as db:
+            db.execute('PRAGMA foreign_keys=ON')
+            # The fixture has no submitted artist-name payloads; SQLite still resolves this generated-column function during cascading deletion.
+            db.create_function('tt_received_artist_names',1,lambda _: '[]',deterministic=True)
+            db.execute('DELETE FROM tracks WHERE id=4')
         assert not checked_json(server,'alpha','/now-playing')['currently_playing']
         assert checked_json(server,'beta','/now-playing')['track']['id']==1
         # Revocation affects the player's own profile without invalidating the other key.
-        server.request('DELETE',WEB+'/profiles/alpha/user/apikeys/1',admin=True,expected=204)
+        actions.revoke_key(server,'alpha',1)
         assert server.request('GET',LBZ+'/validate-token',token='fixture-alpha-key')['valid'] is False
         assert server.request('GET',LBZ+'/validate-token',token='fixture-beta-key')['valid']
         with sqlite3.connect(server.directory/'tunetrail.db') as db:
@@ -238,12 +249,16 @@ def run_legacy_and_merge(binary,root):
     server=seed_server(binary,root/'legacy','go')
     try:
         server.start();server.login()
-        # Both now-playing occurrences stay valid after a recording reconciliation.
+        # A reviewed administration merge invalidates affected now-playing entries and preserves both occurrences.
         server.request('POST',LBZ+'/submit-listens',scrobble('Outra Alpha',0,'playing_now'),token='fixture-alpha-key')
         server.request('POST',LBZ+'/submit-listens',scrobble('Faixa comum',0,'playing_now'),token='fixture-beta-key')
-        server.request('POST',WEB+'/track/1/merge',{'merge_from_id':4},admin=True,expected=204)
-        assert checked_json(server,'alpha','/now-playing')['track']['id']==4
-        assert checked_json(server,'beta','/now-playing')['track']['id']==1
+        actions.catalog_confirm(server,'alpha','track',4,'merge',to=1)
+        assert checked_json(server,'alpha','/now-playing')['currently_playing'] is False
+        assert checked_json(server,'beta','/now-playing')['currently_playing'] is False
+        with sqlite3.connect(server.directory/'tunetrail.db') as db:
+            rows=db.execute('SELECT id,recording_id FROM occurrences WHERE id IN (1,4) ORDER BY id').fetchall()
+            assert len(rows)==2 and rows[0][1]==rows[1][1]
+            assert db.execute('SELECT profile_id,count(*) FROM listens GROUP BY profile_id ORDER BY profile_id').fetchall()==[(1,3),(2,2)]
         server.request('POST',LBZ+'/submit-listens',scrobble('Faixa comum',0,'playing_now'),token='fixture-alpha-key')
         forms=Forms(server);page=forms.request('GET','/admin?profile=2')[0]
         csrf=re.search(rb'name="csrf_token" value="([^"]+)"',page)[1].decode()
@@ -255,14 +270,14 @@ def run_legacy_and_merge(binary,root):
             slug=profile['slug']
             if slug=='alpha':continue
             count=checked_json(server,slug,'/stats')['listen_count']
-            server.request('DELETE',WEB+'/profiles/'+slug,{'display_name':profile['display_name'],'listen_count':count},admin=True,expected=204)
+            actions.delete_profile(server,slug,{'display_name':profile['display_name'],'listen_count':count})
         server.request('GET',WEB+'/profiles/beta/stats',expected=404)
         forms.request('POST','/admin/profile/2/save',stale,expected=404,headers={'Content-Type':'application/x-www-form-urlencoded'})
         assert server.request('GET',LBZ+'/validate-token',token='fixture-beta-key')['valid'] is False
         assert checked_json(server,'alpha','/now-playing')['currently_playing']
         assert server.request('GET',"/apis/tunetrail/v1/stats")['listen_count']==3
-        server.request('POST',WEB+'/profiles',{'display_name':'Reserved','slug':'admin'},admin=True,expected=400)
-        server.request('DELETE',WEB+'/profiles/alpha',{'display_name':'Alpha','listen_count':3},admin=True,expected=409)
+        actions.create_profile(server,{'display_name':'Reserved','slug':'admin'},expected=400)
+        actions.delete_profile(server,'alpha',{'display_name':'Alpha','listen_count':3},expected=409)
         assert server.request('GET',"/apis/tunetrail/v1/stats")['listen_count']==3
         assert len(server.request('GET',WEB+'/profiles'))==1
         with sqlite3.connect(server.directory/'tunetrail.db') as db:

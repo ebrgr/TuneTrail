@@ -73,16 +73,15 @@ func TestListeningVisibility161(t *testing.T) {
 		api + "/track/12", api + "/search?q=Source", api + "/now-playing", scopedImage,
 	}
 	other := ordinarySession161(t, a)
-	for _, field := range []string{`"role":"admin"`, `"user_id":1`} {
-		patch := `{"require_login":true,` + field + `}`
-		require.Equal(t, 400, json160(a, "PATCH", api+"/", patch, owner, "").Code)
+	for _, field := range []string{"role", "user_id"} {
+		require.Equal(t, 400, profileForm332(t, a, owner, p.ID, url.Values{field: {"1"}, "require_login_present": {"1"}, "require_login": {"1"}}).Code)
 		profile, err := a.store.GetListeningProfile(ctx, p.Slug)
 		require.NoError(t, err)
 		require.Equal(t, p.UserID, profile.UserID)
 		require.False(t, profile.RequireLogin)
 	}
-	require.Equal(t, 401, json160(a, "PATCH", api+"/", `{"require_login":true}`, "", "").Code)
-	require.Equal(t, 403, json160(a, "PATCH", api+"/", `{"require_login":true}`, other, "").Code)
+	require.Equal(t, 401, taskRequest139(a, "POST", fmt.Sprintf("/admin/profile/%d/save", p.ID), "", url.Values{}, nil).Code)
+	require.Equal(t, 403, taskRequest139(a, "POST", fmt.Sprintf("/admin/profile/%d/save", p.ID), other, url.Values{}, nil).Code)
 	for _, protected := range []bool{false, true} {
 		if protected {
 			pagePath := "/account"
@@ -201,7 +200,7 @@ func TestListeningVisibility161(t *testing.T) {
 	require.NoError(t, a.store.Exec("INSERT INTO listens(profile_id,track_id,listened_at) VALUES(2,12,100)"))
 	require.Equal(t, 200, taskRequest139(a, "GET", legacyImage, "", nil, nil).Code)
 	require.Equal(t, 404, taskRequest139(a, "GET", scopedImage, "", nil, nil).Code)
-	require.Equal(t, 200, json160(a, "PATCH", api+"/", `{"require_login":false}`, a.cookie, "").Code)
+	require.Equal(t, 303, profileForm332(t, a, a.cookie, p.ID, url.Values{"require_login_present": {"1"}}).Code)
 	require.Equal(t, 200, taskRequest139(a, "GET", scopedImage, "", nil, map[string]string{"If-None-Match": protectedTag}).Code)
 }
 
@@ -219,7 +218,7 @@ func ordinarySession161(t *testing.T, a *profileTestApp) string {
 func TestProtectedIngestionAndRelay161(t *testing.T) {
 	a := newProfileTestApp(t)
 	api := "/apis/web/v1/profiles/default"
-	require.Equal(t, 200, json160(a, "PATCH", api+"/", `{"require_login":true}`, a.cookie, "").Code)
+	require.Equal(t, 303, profileForm332(t, a, a.cookie, 1, url.Values{"require_login_present": {"1"}, "require_login": {"1"}}).Code)
 	type relayRequest struct{ token, path, title string }
 	received := make(chan relayRequest, 1)
 	relay := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -256,9 +255,7 @@ func TestProtectedIngestionAndRelay161(t *testing.T) {
 	require.Equal(t, 200, response.Code)
 	require.Contains(t, response.Body.String(), "Protected Relay Track")
 
-	for slug, name := range map[string]string{"second": "Second", "empty": "Empty"} {
-		require.Equal(t, 204, json160(a, "DELETE", "/apis/web/v1/profiles/"+slug+"/", fmt.Sprintf(`{"display_name":%q,"listen_count":0}`, name), a.cookie, "").Code)
-	}
+	require.NoError(t, a.store.Exec("DELETE FROM listening_profiles WHERE id IN (2,3)"))
 	// Transitional routes also enforce the gate when only one profile is available.
 	require.Equal(t, 404, json160(a, "GET", "/listens", "", "", "").Code)
 	require.Equal(t, 404, json160(a, "GET", "/apis/tunetrail/v1/listens", "", "", "").Code)

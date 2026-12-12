@@ -43,7 +43,7 @@ func TestSharedIdentity269(t *testing.T) {
 	require.Contains(t, page, "owner160")
 	require.Contains(t, page, `id="profile-avatar"`)
 	require.Contains(t, page, `name="current_password"`)
-	require.Equal(t, 200, json160(a, "PATCH", "/apis/web/v1/profiles/"+p.Slug+"/", `{"display_name":"Only Name"}`, owner, "").Code)
+	require.NoError(t, a.store.UpdateListeningProfile(ctx, p.ID, "Only Name", nil, nil))
 	username, slug := names269(t, a, p.ID)
 	require.Equal(t, []string{"owner160", p.Slug}, []string{username, slug})
 
@@ -69,11 +69,11 @@ func TestSharedIdentity269(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, p.ID, byKey.ID)
 
-	// The account API renames the address too, with the same rules.
-	require.Equal(t, 400, json160(a, "PATCH", "/apis/web/v1/user", `{"username":"Everton Berger"}`, owner, "").Code)
-	require.Equal(t, 400, json160(a, "PATCH", "/apis/web/v1/user", `{"username":"admin"}`, owner, "").Code)
-	require.Equal(t, 409, json160(a, "PATCH", "/apis/web/v1/user", `{"username":"second"}`, owner, "").Code)
-	require.Equal(t, 204, json160(a, "PATCH", "/apis/web/v1/user", `{"username":"berger"}`, owner, "").Code)
+	// The administration identity form applies the same username rules.
+	require.Equal(t, 400, profileForm332(t, a, owner, p.ID, url.Values{"slug": {"Everton Berger"}}).Code)
+	require.Equal(t, 400, profileForm332(t, a, owner, p.ID, url.Values{"slug": {"admin"}}).Code)
+	require.Equal(t, 409, profileForm332(t, a, owner, p.ID, url.Values{"slug": {"second"}}).Code)
+	require.Equal(t, 303, profileForm332(t, a, owner, p.ID, url.Values{"slug": {"berger"}}).Code)
 	username, slug = names269(t, a, p.ID)
 	require.Equal(t, []string{"berger", "berger"}, []string{username, slug})
 	// A save that keeps the identity still swaps only its card.

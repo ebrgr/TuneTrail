@@ -1,13 +1,11 @@
 package handlers
 
 import (
-	"errors"
+	"net/http"
+
 	"github.com/ebrgr/TuneTrail/engine/middleware"
-	"github.com/ebrgr/TuneTrail/internal/admin"
-	"github.com/ebrgr/TuneTrail/internal/adminweb"
 	"github.com/ebrgr/TuneTrail/internal/db"
 	"github.com/ebrgr/TuneTrail/internal/utils"
-	"net/http"
 )
 
 func ListProfilesHandler(store db.ProfileStore) http.HandlerFunc {
@@ -23,36 +21,5 @@ func ListProfilesHandler(store db.ProfileStore) http.HandlerFunc {
 func GetProfileHandler() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		utils.WriteJSON(w, 200, middleware.ProfileFromContext(r.Context()))
-	}
-}
-
-// UpdateProfileHandler preserves profile identity while using the shared update service.
-func UpdateProfileHandler(store db.ProfileStore) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		p := middleware.ProfileFromContext(r.Context())
-		body, err := adminweb.DecodeManagementJSON[struct {
-			DisplayName  *string `json:"display_name"`
-			Slug         *string `json:"slug"`
-			RequireLogin *bool   `json:"require_login"`
-		}](r)
-		if err != nil || (body.DisplayName == nil && body.Slug == nil && body.RequireLogin == nil) {
-			utils.WriteError(w, "display_name, slug or require_login required", 400)
-			return
-		}
-		name := p.DisplayName
-		if body.DisplayName != nil {
-			name = *body.DisplayName
-		}
-		// Omitted identity and visibility retain their current values; a slug is also the username (ISSUE-269).
-		updated, err := admin.UpdateProfile(r.Context(), store, middleware.GetUserFromContext(r.Context()), p.ID, p.Slug, name, body.Slug, body.RequireLogin)
-		if err != nil {
-			status := adminweb.ErrorStatus(err)
-			if errors.Is(err, db.ErrConflict) {
-				status = 400
-			}
-			utils.WriteError(w, adminweb.PublicError(err), status)
-			return
-		}
-		utils.WriteJSON(w, 200, updated)
 	}
 }

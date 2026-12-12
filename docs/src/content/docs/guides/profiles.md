@@ -53,10 +53,7 @@ light gray and white). The initials and the icon switch between light and dark
 by themselves so they stay readable (at least 4.5:1 contrast) on every color, and
 a photo covers the background. **Theme default** keeps the colors of the active
 theme, and **Use initials** clears the photo and icon but keeps the background.
-The color is saved with the profile in the database, not in `conf.toml`. The
-profile avatar API (`PUT /apis/web/v1/profiles/{slug}/avatar`) accepts an optional
-`color` field with one of those values; leaving it out keeps the current color
-and sending it empty returns to the theme default.
+The color is saved with the profile in the database, not in `conf.toml`. Use the avatar form in **My account** or the selected account in `/admin` to change or clear this color.
 
 Each profile starts with an API key. Create additional labelled keys for players,
 copy them into the appropriate player's settings, or revoke them to stop future
@@ -102,7 +99,7 @@ key rather than from a profile supplied in the payload.
 Web reads use `/apis/web/v1/profiles/<slug>/...`. Legacy unscoped read routes
 resolve only when exactly one profile exists; otherwise they return `409` asking
 for explicit profile selection. Management requires a signed-in owner or administrator, depending on the
-action.
+action. The legacy JSON login, logout, account, profile management, API-key, avatar, import and listen editing routes now return 404. Sign in at `/login` or `/admin` and use the protected administration forms instead. Export and the seven authenticated relay routes remain available.
 
 In the Go interface, profile selection and personal search also work without
 JavaScript. Appearance settings require JavaScript.
@@ -116,5 +113,5 @@ server. Sessions expire after 24 hours or 30 days with Remember me. Changing the
 password asks for the current one and revokes all sessions; changing the username
 also changes the profile address and keeps the sessions open.
 
-The HTML and JSON login endpoints share the existing global limit of ten attempts
+The HTML login endpoint keeps the global limit of ten attempts
 per minute. Administrative pages and downloads are marked `no-store`.

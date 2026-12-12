@@ -13,9 +13,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// asUser requests /apis/web/v1/user with a raw Cookie header.
+// asUser requests /apis/web/v1/profiles/default/relay with a raw Cookie header.
 func asUser(a *profileTestApp, cookie string) int {
-	r := httptest.NewRequest("GET", "http://koito.test/apis/web/v1/user", nil)
+	r := httptest.NewRequest("GET", "http://koito.test/apis/web/v1/profiles/default/relay", nil)
 	r.Header.Set("Cookie", cookie)
 	w := httptest.NewRecorder()
 	a.router.ServeHTTP(w, r)
@@ -30,13 +30,8 @@ func TestOnlyCurrentSessionCookieAuthenticates(t *testing.T) {
 
 func TestLoginSetsOnlyCurrentCookie(t *testing.T) {
 	a := newProfileTestApp(t)
-	r := httptest.NewRequest("POST", "http://koito.test/apis/web/v1/login", strings.NewReader(`{"username":"administrator","password":"test-password"}`))
-	r.Header.Set("Content-Type", "application/json")
-	w := httptest.NewRecorder()
-	a.router.ServeHTTP(w, r)
-	require.Equal(t, http.StatusNoContent, w.Code)
-	cookies := w.Result().Cookies()
-	require.Len(t, cookies, 1)
-	require.Equal(t, "tunetrail_session", cookies[0].Name)
+	w := signIn128(t, a, "administrator", "test-password", "")
+	require.Equal(t, http.StatusSeeOther, w.Code)
+	require.Equal(t, "tunetrail_session", sessionCookie332(t, w).Name)
 	require.NotContains(t, strings.Join(w.Result().Header.Values("Set-Cookie"), ";"), "koito")
 }

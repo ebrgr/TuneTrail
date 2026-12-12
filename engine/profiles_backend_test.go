@@ -4,18 +4,16 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/ebrgr/TuneTrail/internal/cfg"
-	"github.com/ebrgr/TuneTrail/internal/memkv"
-	"github.com/ebrgr/TuneTrail/internal/testfixtures"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/ebrgr/TuneTrail/internal/memkv"
+	"github.com/ebrgr/TuneTrail/internal/testfixtures"
 
 	"github.com/ebrgr/TuneTrail/internal/db"
 	"github.com/ebrgr/TuneTrail/internal/db/sqlite"
@@ -167,81 +165,21 @@ func TestProfileBackendIsolationAndIngestion(t *testing.T) {
 	require.Equal(t, 200, w.Code)
 	require.NotContains(t, w.Body.String(), "first-key")
 	// Deleting a single profile's shared listen cannot erase the other's.
-	w = a.request("DELETE", fmt.Sprintf("/apis/web/v1/profiles/default/listens?track_id=%d&unix=%d", sharedID, ts), "", "", true)
-	require.Equal(t, 204, w.Code)
+	w = removeListen332(t, a, a.cookie, "default", int(sharedID), ts, "")
+	require.Equal(t, 303, w.Code)
 	require.Equal(t, float64(1), getJSON(t, a, "/apis/web/v1/profiles/default/stats")["listen_count"])
 	require.Equal(t, float64(2), getJSON(t, a, "/apis/web/v1/profiles/second/stats")["listen_count"])
-}
-func TestProfileBackendAdminAndSlugChanges(t *testing.T) {
-	a := newProfileTestApp(t)
-	// Vite preserves the browser Host so same-origin admin login works through its proxy.
-	loginRequest := httptest.NewRequest("POST", "http://localhost:5173/apis/web/v1/login", strings.NewReader(`{"username":"administrator","password":"test-password"}`))
-	loginRequest.Header.Set("Origin", "http://localhost:5173")
-	loginResponse := httptest.NewRecorder()
-	a.router.ServeHTTP(loginResponse, loginRequest)
-	require.Equal(t, 204, loginResponse.Code, loginResponse.Body.String())
-	require.Equal(t, http.SameSiteStrictMode, loginResponse.Result().Cookies()[0].SameSite)
-	for _, path := range []string{"/apis/web/v1/data", "/apis/web/v1/artist/1", "/apis/web/v1/profiles/default/user/apikeys/1"} {
-		require.Equal(t, 401, a.request("DELETE", path, "", "first-key", false).Code)
-		require.Equal(t, 401, a.request("DELETE", path, "", "", false).Code)
-	}
-	require.Equal(t, 401, a.request("GET", "/apis/web/v1/profiles/default/export", "", "first-key", false).Code)
-	req := httptest.NewRequest("PATCH", "http://koito.test/apis/web/v1/profiles/default", strings.NewReader(`{"slug":"stolen"}`))
-	req.Header.Set("Origin", "https://evil.test")
-	req.AddCookie(&http.Cookie{Name: "tunetrail_session", Value: a.cookie})
-	w := httptest.NewRecorder()
-	a.router.ServeHTTP(w, req)
-	require.Equal(t, 403, w.Code)
-	for _, body := range []string{`{"slug":"admin"}`, `{"slug":"assets"}`, `{"slug":"second"}`, `{"slug":"Invalid_Name"}`} {
-		require.Equal(t, 400, a.request("PATCH", "/apis/web/v1/profiles/default", body, "", true).Code)
-	}
-	w = a.request("PATCH", "/apis/web/v1/profiles/default", `{"slug":"everton","display_name":"Everton \"Music\""}`, "", true)
-	require.Equal(t, 200, w.Code, w.Body.String())
-	require.Equal(t, 404, a.request("GET", "/apis/web/v1/profiles/default", "", "", false).Code)
-	p := getJSON(t, a, "/apis/web/v1/profiles/everton")
-	require.Equal(t, float64(1), p["id"])
-	ts := time.Now().Add(-time.Hour).Unix()
-	w = a.request("POST", "/apis/listenbrainz/1/submit-listens", listenBody("single", "Shared Track", ts), "first-key", false)
-	require.Equal(t, 200, w.Code, w.Body.String())
-	resolveFixtureHistory(t, a)
-	require.Equal(t, float64(1), getJSON(t, a, "/apis/web/v1/profiles/everton/stats")["listen_count"])
-	w = a.request("GET", "/apis/web/v1/profiles/everton/export", "", "", true)
-	require.Equal(t, 200, w.Code, w.Body.String())
-	var exported map[string]any
-	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &exported))
-	require.Equal(t, `Everton "Music"`, exported["user"])
-	require.Len(t, exported["listens"], 1)
-	w = a.request("GET", "/apis/web/v1/profiles/second/export", "", "", true)
-	require.Equal(t, 200, w.Code)
-	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &exported))
-	require.Len(t, exported["listens"], 0)
-	// A key can only be revoked through its own selected profile.
-	require.Equal(t, 404, a.request("DELETE", "/apis/web/v1/profiles/second/user/apikeys/1", "", "", true).Code)
-	require.Equal(t, 204, a.request("DELETE", "/apis/web/v1/profiles/everton/user/apikeys/1", "", "", true).Code)
-	require.Equal(t, 401, a.request("POST", "/apis/listenbrainz/1/submit-listens", listenBody("single", "Shared Track", ts+1), "first-key", false).Code)
-	require.Equal(t, float64(1), getJSON(t, a, "/apis/web/v1/profiles/everton/stats")["listen_count"])
 }
 
 func TestProfileImportAndRelay(t *testing.T) {
 	a := newProfileTestApp(t)
 
-	dir := filepath.Join(cfg.ConfigDir(), "import", "2")
-	require.NoError(t, os.MkdirAll(dir, 0744))
-	name := "maloja_profile_backend_test.json"
-	file := filepath.Join(dir, name)
 	body := fmt.Sprintf(`{"scrobbles":[{"time":%d,"track":{"artists":["Imported Artist"],"title":"Imported Track","album":{"albumtitle":"Imported Album"}}}]}`, time.Now().Add(-time.Hour).Unix())
-	require.NoError(t, os.WriteFile(file, []byte(body), 0600))
-	t.Cleanup(func() { os.Remove(file); os.Remove(filepath.Join(cfg.ConfigDir(), "import_complete", "2", name)) })
-	reqBody := `{"filename":"` + name + `"}`
-	require.Equal(t, 401, a.request("POST", "/apis/web/v1/profiles/second/import", reqBody, "second-key", false).Code)
-	require.Equal(t, 400, a.request("POST", "/apis/web/v1/profiles/second/import", `{"filename":"../secret"}`, "", true).Code)
-	w := a.request("POST", "/apis/web/v1/profiles/second/import", reqBody, "", true)
-	require.Equal(t, 200, w.Code, w.Body.String())
+	w := a.adminUpload(t, "POST", "/admin/profile/2/import", map[string]string{"format": "maloja"}, "file", "history.json", []byte(body), true)
+	require.Equal(t, 303, w.Code, w.Body.String())
 	resolveFixtureHistory(t, a)
 	require.Equal(t, float64(0), getJSON(t, a, "/apis/web/v1/profiles/default/stats")["listen_count"])
 	require.Equal(t, float64(1), getJSON(t, a, "/apis/web/v1/profiles/second/stats")["listen_count"])
-	_, err := os.Stat(filepath.Join(cfg.ConfigDir(), "import_complete", "2", name))
-	require.NoError(t, err)
 	received := make(chan string, 4)
 	relay := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		received <- r.Header.Get("Authorization")

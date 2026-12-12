@@ -216,7 +216,7 @@ func TestOccurrenceNativeAliases(t *testing.T) {
 func TestManualListenUsesAcceptedOccurrence(t *testing.T) {
 	app := newProfileTestApp(t)
 
-	const stamp = 1780000010
+	const stamp = 1780000020
 	received := app.request(http.MethodPost, "/apis/listenbrainz/1/submit-listens", listenBody("single", "Fixture manual", stamp), "second-key", false)
 	require.Equal(t, http.StatusOK, received.Code)
 	progress, err := app.store.ResolveNextIngest(t.Context(), nil)
@@ -224,10 +224,9 @@ func TestManualListenUsesAcceptedOccurrence(t *testing.T) {
 	require.True(t, progress)
 	var id int
 	require.NoError(t, app.store.QueryRow(`SELECT track_id FROM listens WHERE profile_id=2 AND listened_at=?`, stamp).Scan(&id))
-	for _, second := range []int{stamp, stamp + 1, stamp + 1} {
-		body := fmt.Sprintf(`{"track_id":%d,"unix":%d,"client":"Fixture manual"}`, id, second)
-		response := app.request(http.MethodPost, "/apis/web/v1/profiles/second/listens", body, "", true)
-		require.Equal(t, http.StatusCreated, response.Code, response.Body.String())
+	for _, second := range []int{stamp, stamp + 60, stamp + 60} {
+		response := manualListen332(t, app, "second", id, int64(second))
+		require.Equal(t, http.StatusSeeOther, response.Code, response.Body.String())
 	}
 	count, err := app.store.Count(`SELECT count(*) FROM listens WHERE profile_id=2 AND track_id=?`, id)
 	require.NoError(t, err)

@@ -50,7 +50,7 @@ func TestSessionTransitionMatrix164(t *testing.T) {
 
 			require.Equal(t, state.read, taskRequest139(a, "GET", "/"+owner.Slug, a.cookie, nil, nil).Code)
 			require.Equal(t, state.read, json160(a, "GET", path+"/stats", "", a.cookie, "").Code)
-			require.Equal(t, state.manage, json160(a, "GET", path+"/management", "", a.cookie, "").Code)
+			require.Equal(t, state.manage, json160(a, "GET", path+"/relay", "", a.cookie, "").Code)
 
 			var archive bytes.Buffer
 			err := admin.ExportHistory(ctx, a.store, root.User, owner.ID, &archive)
@@ -65,14 +65,14 @@ func TestSessionTransitionMatrix164(t *testing.T) {
 	}
 }
 
-// TestSharedLoginLimit164 verifies that HTML and JSON consume the same
+// TestSharedLoginLimit164 verifies that HTML attempts consume the same
 // existing allowance across different account names.
 func TestSharedLoginLimit164(t *testing.T) {
 	a := newProfileTestApp(t)
 	for range 5 {
 		html := signIn128(t, a, "missing-html-user", "wrong-password", "")
 		require.Equal(t, http.StatusUnauthorized, html.Code)
-		api := json160(a, "POST", "/apis/web/v1/login", `{"username":"missing-api-user","password":"wrong-password"}`, "", "")
+		api := signIn128(t, a, "another-missing-user", "wrong-password", "")
 		require.Equal(t, http.StatusUnauthorized, api.Code)
 	}
 	blocked := signIn128(t, a, "missing-eleventh-user", "wrong-password", "")

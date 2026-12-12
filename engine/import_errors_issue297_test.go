@@ -1,16 +1,11 @@
 package engine
 
 import (
-	"bytes"
 	"context"
-	"mime/multipart"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
 
-	"github.com/ebrgr/TuneTrail/internal/cfg"
 	"github.com/ebrgr/TuneTrail/internal/importer"
 	"github.com/ebrgr/TuneTrail/internal/mbz"
 	"github.com/stretchr/testify/require"
@@ -80,34 +75,8 @@ func TestImportErrorContract297(t *testing.T) {
 		require.Equal(t, "missing_artist=1, missing_title=1, bad_date=1", result.ReasonSummary())
 	})
 
-	t.Run("manual folder reports the reason and quarantines the file", func(t *testing.T) {
-		dir := filepath.Join(cfg.ConfigDir(), "import", "1")
-		require.NoError(t, os.MkdirAll(dir, 0700))
-		name := "Streaming_History_Audio_297.json"
-		require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte(`[{"endTime":"2023-11-14 22:13","artistName":"A","trackName":"T"}]`), 0600))
-		w := a.request("POST", "/apis/web/v1/profiles/default/import", `{"filename":"`+name+`"}`, "", true)
-		require.Equal(t, 400, w.Code, w.Body.String())
-		require.Contains(t, w.Body.String(), "not_trackdone=1")
-		require.NotContains(t, w.Body.String(), "some records may have been saved")
-		failed, err := filepath.Glob(filepath.Join(cfg.ConfigDir(), "import_failed", "1", "*"+name))
-		require.NoError(t, err)
-		require.Len(t, failed, 1)
-	})
-
 	t.Run("admin upload reports the reason when nothing was admitted", func(t *testing.T) {
-		var body bytes.Buffer
-		writer := multipart.NewWriter(&body)
-		require.NoError(t, writer.WriteField("format", "spotify"))
-		part, err := writer.CreateFormFile("file", "wrong.json")
-		require.NoError(t, err)
-		_, err = part.Write([]byte(`[{"endTime":"2023-11-14 22:13","artistName":"A","trackName":"T"}]`))
-		require.NoError(t, err)
-		require.NoError(t, writer.Close())
-		r := httptest.NewRequest("POST", "http://koito.test/apis/web/v1/profiles/default/import", bytes.NewReader(body.Bytes()))
-		r.Header.Set("Content-Type", writer.FormDataContentType())
-		r.AddCookie(&http.Cookie{Name: "tunetrail_session", Value: a.cookie})
-		w := httptest.NewRecorder()
-		a.router.ServeHTTP(w, r)
+		w := a.adminUpload(t, "POST", "/admin/profile/1/import", map[string]string{"format": "spotify"}, "file", "wrong.json", []byte(`[{"endTime":"2023-11-14 22:13","artistName":"A","trackName":"T"}]`), true)
 		require.Equal(t, 400, w.Code, w.Body.String())
 		require.Contains(t, w.Body.String(), "not_trackdone=1")
 		require.NotContains(t, w.Body.String(), "some records may have been saved")

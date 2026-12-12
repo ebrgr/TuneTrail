@@ -55,7 +55,7 @@ func export103(t *testing.T, a *profileTestApp, query string) ([]byte, export.Ko
 
 func import103(t *testing.T, a *profileTestApp, data []byte, status int) {
 	t.Helper()
-	w := a.upload(t, "POST", archivePath103+"import", map[string]string{"format": "tunetrail"}, "file", "history.json", data, true)
+	w := a.adminUpload(t, "POST", "/admin/profile/1/import", map[string]string{"format": "tunetrail"}, "file", "history.json", data, true)
 	require.Equal(t, status, w.Code, w.Body.String())
 }
 
@@ -82,7 +82,7 @@ func TestArchiveMetadataRoundTrip103(t *testing.T) {
 	require.NotContains(t, string(data), "private-instance")
 
 	target := newProfileTestApp(t)
-	import103(t, target, data, 204)
+	import103(t, target, data, 303)
 	const values = `SELECT count(*) FROM descriptive_metadata WHERE profile_id=1`
 	require.Equal(t, 5, count103(t, target, values))
 	_, restored := export103(t, target, "")
@@ -93,7 +93,7 @@ func TestArchiveMetadataRoundTrip103(t *testing.T) {
 	require.Equal(t, 1, count103(t, target, `SELECT count(*) FROM artists WHERE image IS NOT NULL AND image_source LIKE '`+cover103+`%'`))
 	require.Zero(t, count103(t, target, `SELECT count(*) FROM releases WHERE image IS NOT NULL OR image_source IS NOT NULL`))
 
-	import103(t, target, data, 204)
+	import103(t, target, data, 303)
 	require.Equal(t, 5, count103(t, target, values))
 	require.Equal(t, 1, count103(t, target, `SELECT count(*) FROM listens WHERE profile_id=1`))
 	require.Zero(t, count103(t, target, `SELECT count(*) FROM descriptive_metadata WHERE profile_id<>1`))
@@ -108,7 +108,7 @@ func TestArchiveMetadataRoundTrip103(t *testing.T) {
 	}
 	changed, err := json.Marshal(doc)
 	require.NoError(t, err)
-	import103(t, target, changed, 204)
+	import103(t, target, changed, 303)
 	require.Equal(t, 2, count103(t, target, `SELECT count(*) FROM listens WHERE profile_id=1`))
 	require.Equal(t, 5, count103(t, target, values))
 	require.Zero(t, count103(t, target, `SELECT count(*) FROM descriptive_metadata WHERE value='theirs'`))
@@ -121,7 +121,7 @@ func TestArchiveVersions103(t *testing.T) {
 	require.Equal(t, "2", doc.Version)
 	require.NotContains(t, string(old), `"metadata"`)
 	target := newProfileTestApp(t)
-	import103(t, target, old, 204)
+	import103(t, target, old, 303)
 	require.Equal(t, 1, count103(t, target, `SELECT count(*) FROM listens WHERE profile_id=1`))
 	require.Zero(t, count103(t, target, `SELECT count(*) FROM descriptive_metadata`))
 
@@ -162,7 +162,7 @@ func TestArchiveKeepsCredentialsAtHome103(t *testing.T) {
 	data, err := json.Marshal(doc)
 	require.NoError(t, err)
 	target := newProfileTestApp(t)
-	import103(t, target, data, 204)
+	import103(t, target, data, 303)
 	require.Zero(t, count103(t, target, `SELECT (SELECT count(*) FROM artists WHERE image IS NOT NULL OR image_source IS NOT NULL)
 		+(SELECT count(*) FROM releases WHERE image IS NOT NULL OR image_source IS NOT NULL)`))
 }
@@ -190,8 +190,8 @@ func TestArchiveStandaloneAndOwnerMetadata103(t *testing.T) {
 	target := newProfileTestApp(t)
 	cookie, owner := owner160(t, target)
 	actor := &profileTestApp{store: target.store, router: target.router, cookie: cookie}
-	w := actor.upload(t, "POST", "/apis/web/v1/profiles/"+owner.Slug+"/import", map[string]string{"format": "tunetrail"}, "file", "history.json", data, true)
-	require.Equal(t, 204, w.Code, w.Body.String())
+	w := actor.adminUpload(t, "POST", fmt.Sprintf("/admin/profile/%d/import", owner.ID), map[string]string{"format": "tunetrail"}, "file", "history.json", data, true)
+	require.Equal(t, 303, w.Code, w.Body.String())
 	require.Equal(t, len(doc.Listens[0].Artists[0].Metadata), count103(t, target,
 		fmt.Sprintf(`SELECT count(*) FROM descriptive_metadata WHERE profile_id=%d AND artist_id IS NOT NULL`, owner.ID)))
 	require.Zero(t, count103(t, target, fmt.Sprintf(`SELECT count(*) FROM descriptive_metadata WHERE profile_id<>%d`, owner.ID)))

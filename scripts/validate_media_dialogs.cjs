@@ -1,3 +1,4 @@
+const {adminLogin} = require('./admin_login.cjs');
 /* Verify media dialogs against a disposable fixture; the optional Koito context is read-only. */
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const fs = require('node:fs');
@@ -12,8 +13,8 @@ const entries = [];
   const browser = await chromium.launch({headless: true, executablePath: process.env.CHROME_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'});
   try {
     const context = await browser.newContext({viewport: {width: 1440, height: 1000}, locale: 'en-US'});
-    const login = await context.request.post(origin + '/apis/web/v1/login', {data: {username: 'validation-admin', password: 'validation-password'}, headers: {Origin: origin}});
-    assert.equal(login.status(), 204);
+    const login = await adminLogin(context, origin, 'validation-admin', 'validation-password');
+    assert.equal(login.status(), 303);
     const page = await context.newPage();
     page.setDefaultTimeout(10000);
     const errors = [];
@@ -195,7 +196,7 @@ const entries = [];
     assert.equal(await page.locator('[data-media-task]').count(), 0);
     checks.push('Missing session cookie leaves no form; bfcache revalidation removes all administrator actions');
     const nojs = await browser.newContext({javaScriptEnabled:false, locale:'en-US'});
-    await nojs.request.post(origin+'/apis/web/v1/login', {data:{username:'validation-admin',password:'validation-password'},headers:{Origin:origin}});
+    await adminLogin(nojs, origin, 'validation-admin', 'validation-password');
     const np = await nojs.newPage();
     await np.goto(origin+'/alpha/track/1');
     await np.locator('[data-media-task][href$="/edit"]').click();
@@ -207,8 +208,8 @@ const entries = [];
     await context.close();
     if (process.env.REFERENCE_USER && process.env.REFERENCE_PASSWORD) {
       const reference = await browser.newContext({locale:'en-US'});
-      const result = await reference.request.post('http://127.0.0.1:4111/apis/web/v1/login', {data:{username:process.env.REFERENCE_USER,password:process.env.REFERENCE_PASSWORD},headers:{Origin:'http://127.0.0.1:4111'}});
-      assert.equal(result.status(),204);
+      const result = await adminLogin(reference, 'http://127.0.0.1:4111', process.env.REFERENCE_USER, process.env.REFERENCE_PASSWORD);
+      assert.equal(result.status(),303);
       const rp = await reference.newPage();
       for (const [size,viewport] of Object.entries({desktop:{width:1440,height:1000},mobile:{width:390,height:844}})) {
         await rp.setViewportSize(viewport);

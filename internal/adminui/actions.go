@@ -2,6 +2,11 @@ package adminui
 
 import (
 	"errors"
+	"io"
+	"net/http"
+	"strconv"
+	"strings"
+
 	"github.com/ebrgr/TuneTrail/internal/admin"
 	"github.com/ebrgr/TuneTrail/internal/adminweb"
 	"github.com/ebrgr/TuneTrail/internal/db"
@@ -11,10 +16,6 @@ import (
 	"github.com/ebrgr/TuneTrail/internal/logger"
 	"github.com/ebrgr/TuneTrail/internal/models"
 	"github.com/ebrgr/TuneTrail/internal/webassets"
-	"io"
-	"net/http"
-	"strconv"
-	"strings"
 )
 
 // action validates the complete body, including CSRF, before calling any service.
@@ -215,6 +216,10 @@ func (h *Handler) action(w http.ResponseWriter, r *http.Request, identity admin.
 			if errors.Is(e, importer.ErrPackageUpload) {
 				// Nothing was saved: the package is refused before it is read (ISSUE-103).
 				detail = adminText(i18n.ViewOf(w), "admin.import.packageUpload", "Image packages are not uploaded here. Copy the file to the server's import folder.")
+			}
+			// A wholly refused file saved no records; preserve its reason counters in the HTML replacement.
+			if errors.Is(e, importer.ErrNothingAdmitted) {
+				detail = e.Error()
 			}
 			if errors.Is(e, importer.ErrRequiredTextTooLarge) {
 				detail = adminText(i18n.ViewOf(w), "admin.import.requiredTextTooLarge", importer.ErrRequiredTextTooLarge.Error())

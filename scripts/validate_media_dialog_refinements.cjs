@@ -1,3 +1,4 @@
+const {adminLogin} = require('./admin_login.cjs');
 /* Exercise ISSUE-140 refinements on a fresh disposable roadmap06 fixture. Optional Koito session stays in memory. */
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
@@ -6,7 +7,7 @@ const origin=process.argv[2],out=path.resolve(process.argv[3]);fs.mkdirSync(out,
  const checks=[],captures=[],errors=[];
  try {
   const context=await browser.newContext({locale:'en-US',viewport:{width:1440,height:1000},reducedMotion:'reduce'});
-  assert.equal((await context.request.post(origin+'/apis/web/v1/login',{data:{username:'validation-admin',password:'validation-password'},headers:{Origin:origin}})).status(),204);
+  assert.equal((await adminLogin(context, origin, 'validation-admin', 'validation-password')).status(),303);
   const page=await context.newPage();page.setDefaultTimeout(10000);page.on('pageerror',e=>errors.push(e.message));
   const go=async(kind='track')=>{await page.goto(origin+'/alpha/'+kind+'/1');await page.locator('[data-media-task]').first().waitFor();};
   const open=async task=>{await page.locator(`[data-media-task][href$="/${task}"]`).click();await page.locator('#task').waitFor();await page.waitForFunction(()=>!document.querySelector('#media-task-dialog').hasAttribute('aria-busy'));};
@@ -98,7 +99,7 @@ const origin=process.argv[2],out=path.resolve(process.argv[3]);fs.mkdirSync(out,
   checks.push('Outlined buttons, inputs and selects follow every shipped palette with measured text contrast at least 4.5:1, including Pearl');
   // Pair both viewport sizes and the dark/light themes with the observed reference tasks.
   let reference=null,rp=null;
-  if(process.env.REFERENCE_USER&&process.env.REFERENCE_PASSWORD){reference=await browser.newContext({locale:'en-US',reducedMotion:'reduce'});assert.equal((await reference.request.post('http://127.0.0.1:4111/apis/web/v1/login',{data:{username:process.env.REFERENCE_USER,password:process.env.REFERENCE_PASSWORD},headers:{Origin:'http://127.0.0.1:4111'}})).status(),204);rp=await reference.newPage();}
+  if(process.env.REFERENCE_USER&&process.env.REFERENCE_PASSWORD){reference=await browser.newContext({locale:'en-US',reducedMotion:'reduce'});assert.equal((await adminLogin(reference, 'http://127.0.0.1:4111', process.env.REFERENCE_USER, process.env.REFERENCE_PASSWORD)).status(),303);rp=await reference.newPage();}
   for(const theme of ['yuu','pearl']) for(const [size,viewport] of Object.entries({desktop:{width:1440,height:1000},mobile:{width:390,height:844}})) {
    await page.setViewportSize(viewport);if(rp)await rp.setViewportSize(viewport);
    for(const kind of ['track','album','artist']) for(const task of (kind==='track'?['edit','merge','add-listen']:['edit','merge','image','delete'])) {

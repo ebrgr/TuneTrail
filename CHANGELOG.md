@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Removed
+
+- **Breaking:** removed legacy REST authentication, account/profile management, API keys, avatar/import and listen editing, catalog edits/aliases/images/merges, and `DELETE /data` under `/apis/web/v1`; use the administration forms at `/admin` (sign in via `/login` or `/admin/login` with CSRF protection), including Undo merge; reads, export and the seven authenticated relay routes remain available (ISSUE-332).
+
 ## [0.0.197] - 2026-12-12
 
 ### Fixed

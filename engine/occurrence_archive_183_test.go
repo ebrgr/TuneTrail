@@ -77,19 +77,17 @@ func TestOccurrenceHTTPCompatibility183(t *testing.T) {
 	require.Len(t, old.Listens, 2)
 	require.Nil(t, old.Listens[0].Identity)
 
-	merge := "/apis/web/v1/track/2/merge"
-	const pair = `{"merge_from_id":1}`
-	require.Equal(t, 204, a.request("POST", merge, pair, "", true).Code)
-	require.Equal(t, 204, a.request("POST", merge+"/undo", pair, "", true).Code)
+	mergeForm332(t, a, "default", "track", 1, 2)
+	require.Equal(t, 303, undoForm332(t, a, "default", 1, 2).Code)
 	require.Equal(t, before, read("default"))
 	require.Equal(t, other, read("second"))
 
-	deleted := a.request("DELETE", prefix+"default/listens?event_id=first", "", "", true)
-	require.Equal(t, 204, deleted.Code, deleted.Body.String())
+	deleted := removeListen332(t, a, a.cookie, "default", 1, 1700000000, "first")
+	require.Equal(t, 303, deleted.Code, deleted.Body.String())
 	require.Equal(t, other, read("second"))
 	for range 2 {
-		upload := a.upload(t, "POST", prefix+"default/import", map[string]string{"format": "tunetrail"}, "file", "history.json", backup.Body.Bytes(), true)
-		require.Equal(t, 204, upload.Code, upload.Body.String())
+		upload := a.adminUpload(t, "POST", "/admin/profile/1/import", map[string]string{"format": "tunetrail"}, "file", "history.json", backup.Body.Bytes(), true)
+		require.Equal(t, 303, upload.Code, upload.Body.String())
 	}
 	require.Equal(t, before, read("default"))
 	require.Equal(t, other, read("second"))
@@ -127,8 +125,10 @@ func TestOccurrenceArchiveLocalNamespaceScope(t *testing.T) {
 		original.OccurrenceID, original.EventID = id, event
 		data, err := json.Marshal(doc)
 		require.NoError(t, err)
-		w := who.upload(t, "POST", target+"/import", map[string]string{"format": "tunetrail"}, "file", "history.json", data, true)
-		require.Equal(t, 204, w.Code, w.Body.String())
+		p, err := a.store.GetListeningProfile(t.Context(), target)
+		require.NoError(t, err)
+		w := who.adminUpload(t, "POST", fmt.Sprintf("/admin/profile/%d/import", p.ID), map[string]string{"format": "tunetrail"}, "file", "history.json", data, true)
+		require.Equal(t, 303, w.Code, w.Body.String())
 	}
 	importedTrack := func(profile int32, event string) int32 {
 		t.Helper()
@@ -138,20 +138,20 @@ func TestOccurrenceArchiveLocalNamespaceScope(t *testing.T) {
 		return track
 	}
 
-	importArchive(actor, prefix, 1, "owner-known")
+	importArchive(actor, owner.Slug, 1, "owner-known")
 	require.EqualValues(t, 1, importedTrack(owner.ID, "owner-known"))
-	importArchive(actor, prefix, otherTrack, "owner-edited")
+	importArchive(actor, owner.Slug, otherTrack, "owner-edited")
 	created := importedTrack(owner.ID, "owner-edited")
 	require.Greater(t, created, int32(otherTrack))
 	require.Equal(t, 404, actor.request("GET", otherPage, "", "", true).Code)
 	require.Equal(t, 404, actor.request("GET", prefix+"/track/2", "", "", true).Code)
 
 	// The existing profile mapping remains valid even if its first listen is removed.
-	require.Equal(t, 204, actor.request("DELETE", prefix+"/listens?event_id=owner-edited", "", "", true).Code)
-	importArchive(actor, prefix, otherTrack, "owner-mapped")
+	require.Equal(t, 303, removeListen332(t, a, cookie, owner.Slug, int(created), 1700000000, "owner-edited").Code)
+	importArchive(actor, owner.Slug, otherTrack, "owner-mapped")
 	require.Equal(t, created, importedTrack(owner.ID, "owner-mapped"))
 	require.Equal(t, 404, actor.request("GET", otherPage, "", "", true).Code)
 
-	importArchive(a, "/apis/web/v1/profiles/empty", otherTrack, "root-edited")
+	importArchive(a, "empty", otherTrack, "root-edited")
 	require.EqualValues(t, otherTrack, importedTrack(3, "root-edited"))
 }

@@ -126,8 +126,8 @@ func TestStandaloneMergeAdmin244(t *testing.T) {
 					require.Equal(t, "Shared Artist", rank.Items[0].Item.Artists[0].Name)
 				}
 				require.Equal(t, 409, call("POST", base+"/confirm", confirm, a.cookie).Code)
-				undo := a.request("POST", fmt.Sprintf("/apis/web/v1/track/%d/merge/undo", to), fmt.Sprintf(`{"merge_from_id":%d}`, from), "", true)
-				require.Equal(t, 204, undo.Code, undo.Body.String())
+				undo := undoForm332(t, a, "second", int(from), int(to))
+				require.Equal(t, 303, undo.Code, undo.Body.String())
 				require.NoError(t, a.store.QueryRow(`SELECT (SELECT recording_id FROM occurrences WHERE id=10)=(SELECT recording_id FROM occurrences WHERE id=60)`).Scan(&joined))
 				require.False(t, joined)
 			})

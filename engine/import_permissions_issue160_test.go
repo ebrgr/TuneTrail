@@ -3,53 +3,29 @@ package engine
 import (
 	"bytes"
 	"fmt"
-	"github.com/ebrgr/TuneTrail/internal/cfg"
-	"github.com/google/uuid"
-	"github.com/stretchr/testify/require"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/require"
 )
 
-// TestOwnerHTTPImportProvenance160 covers every human upload path and the later anonymous lazy image fetch.
+// TestOwnerHTTPImportProvenance160 covers HTML upload, replay and the later anonymous lazy image fetch.
 func TestOwnerHTTPImportProvenance160(t *testing.T) {
-	for _, mode := range []string{"json-file", "json-upload", "html-upload"} {
+	for _, mode := range []string{"html-upload"} {
 		t.Run(mode, func(t *testing.T) {
 			a := newProfileTestApp(t)
 			cookie, p := owner160(t, a)
-			actor := &profileTestApp{store: a.store, router: a.router, cookie: cookie}
 			var hits atomic.Int32
 			target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { hits.Add(1); _, _ = w.Write([]byte("internal service")) }))
 			defer target.Close()
 			artistMBID, albumMBID, trackMBID := uuid.NewString(), uuid.NewString(), uuid.NewString()
 			data := fmt.Sprintf(`{"version":"1","listens":[{"listened_at":"2023-11-14T22:13:20Z","track":{"mbid":%q,"aliases":[{"alias":"HTTP Track","is_primary":true}]},"album":{"mbid":%q,"aliases":[{"alias":"HTTP Album","is_primary":true}],"image_url":%q},"artists":[{"mbid":%q,"aliases":[{"alias":"HTTP Artist","is_primary":true}]}]}]}`, trackMBID, albumMBID, target.URL, artistMBID)
-			path := "/apis/web/v1/profiles/" + p.Slug + "/import"
 			switch mode {
-			case "json-file":
-				dir := filepath.Join(cfg.ConfigDir(), "import", fmt.Sprint(p.ID))
-				require.NoError(t, os.MkdirAll(dir, 0700))
-				file := filepath.Join(dir, "tunetrail-160.json")
-				require.NoError(t, os.WriteFile(file, []byte(data), 0600))
-				t.Cleanup(func() { os.Remove(file) })
-				response := json160(a, "POST", path, `{"filename":"tunetrail-160.json"}`, cookie, "")
-				require.Equal(t, 200, response.Code, response.Body.String())
-			case "json-upload":
-				response := actor.upload(t, "POST", path, map[string]string{"format": "koito"}, "file", "history.json", []byte(data), true)
-				require.Equal(t, 204, response.Code, response.Body.String())
-				// A replay reuses the original receipt and its declared identities.
-				duplicate := actor.upload(t, "POST", path, map[string]string{"format": "koito"}, "file", "history.json", []byte(data), true)
-				require.Equal(t, 204, duplicate.Code, duplicate.Body.String())
-				resolveFixtureHistory(t, a)
-				for _, table := range []string{"artists", "releases", "tracks", "listens"} {
-					var count int
-					require.NoError(t, a.store.QueryRow(`SELECT COUNT(*) FROM `+table).Scan(&count))
-					require.Equal(t, 1, count, table)
-				}
 			case "html-upload":
 				page := taskRequest139(a, "GET", "/account/history", cookie, nil, nil)
 				require.Equal(t, 200, page.Code)
@@ -77,7 +53,16 @@ func TestOwnerHTTPImportProvenance160(t *testing.T) {
 				require.Equal(t, 200, followed.Code, followed.Body.String())
 				require.Contains(t, followed.Body.String(), "Pending: 1")
 			}
+			// Replaying the owner's HTML upload must reuse its receipt and declared identities.
+			actor := &profileTestApp{store: a.store, router: a.router, cookie: cookie}
+			duplicate := actor.adminUpload(t, "POST", fmt.Sprintf("/admin/profile/%d/import", p.ID), map[string]string{"format": "koito"}, "file", "history.json", []byte(data), true)
+			require.Equal(t, 303, duplicate.Code, duplicate.Body.String())
 			resolveFixtureHistory(t, a)
+			for _, table := range []string{"artists", "releases", "tracks", "listens"} {
+				var count int
+				require.NoError(t, a.store.QueryRow(`SELECT COUNT(*) FROM `+table).Scan(&count))
+				require.Equal(t, 1, count, table)
+			}
 			var source, imageID string
 			require.NoError(t, a.store.QueryRow(`SELECT image_source,image FROM releases WHERE image IS NOT NULL LIMIT 1`).Scan(&source, &imageID))
 			require.Equal(t, target.URL+"#tunetrail-public-only", source)

@@ -20,6 +20,7 @@ import time
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+import admin_actions as actions
 
 from validate_admin_webui import NoRedirect
 from validate_multiuser import LBZ, WEB, PASSWORD, Server, clean_environment, scrobble
@@ -145,9 +146,9 @@ def main():
         server.start()
         try:
             server.login()
-            server.request('POST', WEB + '/profiles', {'display_name': 'log-check', 'slug': 'log-check',
-                                                       'avatar_icon': 'headphones'}, admin=True, expected=201)
-            key = server.request('GET', WEB + '/profiles/log-check/user/apikeys', admin=True)[0]['key']
+            actions.create_profile(server, {'display_name': 'log-check', 'slug': 'log-check',
+                                                       'icon': 'headphones'})
+            key = actions.keys(server, 'log-check')[0]['key']
             with socket.socket() as sock:
                 sock.bind(('127.0.0.1', 0))
                 dead_port = sock.getsockname()[1]

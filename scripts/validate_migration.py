@@ -202,9 +202,9 @@ def route_matrix(server):
                 assert 'text/css' in headers.get('Content-Type','')
             if path == '/listens': assert headers.get('Location') == '/default/listens'
             rows.append({'method':method,'path':path,'status':status,'content_type':headers.get('Content-Type','').split(';')[0]})
-    status, _, _ = http(server, 'POST', WEB+'/profiles')
+    status, _, _ = http(server, 'POST', '/admin/profile/create')
     assert status in (401,403), ('unauthorized profile create',status)
-    rows.append({'method':'POST','path':WEB+'/profiles','status':status,'actor':'visitor'})
+    rows.append({'method':'POST','path':'/admin/profile/create','status':status,'actor':'visitor'})
     return rows
 
 

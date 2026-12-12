@@ -25,6 +25,8 @@ import (
 	"github.com/ebrgr/TuneTrail/internal/db/sqlite"
 	"github.com/ebrgr/TuneTrail/internal/export"
 	"github.com/ebrgr/TuneTrail/internal/importer"
+	"github.com/ebrgr/TuneTrail/internal/mbz"
+	"github.com/ebrgr/TuneTrail/internal/models"
 	"github.com/google/uuid"
 	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/require"
@@ -83,21 +85,29 @@ func members103(t *testing.T, data []byte) (map[string][]byte, export.PackageMan
 // folder103 restores a package the supported way: from the profile's import folder on the server.
 func folder103(t *testing.T, a *profileTestApp, data []byte, status int) {
 	t.Helper()
-	folderFor103(t, a, 1, archivePath103+"import", data, status)
+	folderFor103(t, a, 1, data, status)
 }
 
-func folderFor103(t *testing.T, a *profileTestApp, profile int32, url string, data []byte, status int) {
+func folderFor103(t *testing.T, a *profileTestApp, profile int32, data []byte, status int) {
 	t.Helper()
 	dir := filepath.Join(cfg.ConfigDir(), "import", fmt.Sprint(profile))
 	require.NoError(t, os.MkdirAll(dir, 0700))
 	name := "tunetrail_" + uuid.NewString() + ".zip"
 	require.NoError(t, os.WriteFile(filepath.Join(dir, name), data, 0600))
-	w := a.request("POST", url, `{"filename":"`+name+`"}`, "", true)
-	// The folder route answers 200 with the import counters instead of 204 (ISSUE-297).
-	if status == 204 {
-		status = 200
+	// Image packages remain supported by the boot folder importer, rather than the removed HTTP filename adapter.
+	ctx := importer.WithFolderImport(db.WithProfile(t.Context(), profile))
+	user, err := sessionUser160(a)
+	require.NoError(t, err)
+	if user.Role != models.UserRoleAdmin {
+		ctx = importer.WithUntrustedImport(ctx)
 	}
-	require.Equal(t, status, w.Code, w.Body.String())
+	_, err = importProfileFile(ctx, a.store, &mbz.MbzErrorCaller{}, fmt.Sprintf("%d/%s", profile, name))
+	if status == 204 {
+		require.NoError(t, err)
+	} else {
+		require.ErrorIs(t, err, importer.ErrInvalidFile)
+	}
+
 }
 
 func zip103(t *testing.T, members map[string][]byte, extra ...string) []byte {
@@ -200,7 +210,7 @@ func TestPackageOwnerImport103(t *testing.T) {
 	fresh := newProfileTestApp(t)
 	cookie, owner := owner160(t, fresh)
 	actor := &profileTestApp{store: fresh.store, router: fresh.router, cookie: cookie}
-	folderFor103(t, actor, owner.ID, "/apis/web/v1/profiles/"+owner.Slug+"/import", data, 204)
+	folderFor103(t, actor, owner.ID, data, 204)
 	for _, id := range imageIDs103(t, fresh) {
 		require.True(t, exists103(id), "owner restore did not fill a new item's cover")
 		t.Cleanup(func() { _ = imagecache.DeleteImage(uuid.MustParse(id)) })
@@ -211,12 +221,12 @@ func TestPackageOwnerImport103(t *testing.T) {
 	history, _ := members103(t, data)
 	cookie, owner = owner160(t, shared)
 	actor = &profileTestApp{store: shared.store, router: shared.router, cookie: cookie}
-	url := "/apis/web/v1/profiles/" + owner.Slug + "/import"
-	w := actor.upload(t, "POST", url, map[string]string{"format": "tunetrail"}, "file", "history.json", history[export.PackageHistoryFile], true)
-	require.Equal(t, 204, w.Code, w.Body.String())
+	url := fmt.Sprintf("/admin/profile/%d/import", owner.ID)
+	w := actor.adminUpload(t, "POST", url, map[string]string{"format": "tunetrail"}, "file", "history.json", history[export.PackageHistoryFile], true)
+	require.Equal(t, 303, w.Code, w.Body.String())
 	require.NoError(t, shared.store.Exec(`UPDATE releases SET image=NULL,image_source=NULL`))
 	require.NoError(t, shared.store.Exec(`UPDATE artists SET image=NULL,image_source=NULL`))
-	folderFor103(t, actor, owner.ID, url, data, 204)
+	folderFor103(t, actor, owner.ID, data, 204)
 	require.Equal(t, []string{"", ""}, imageIDs103(t, shared), "owner restore changed existing items")
 }
 
@@ -370,7 +380,7 @@ func TestPackageUploadRefused103(t *testing.T) {
 	data, _ := package103(t)
 	target := newProfileTestApp(t)
 	for _, format := range []string{"tunetrail", "koito"} {
-		w := target.upload(t, "POST", archivePath103+"import", map[string]string{"format": format}, "file", "images.zip", data, true)
+		w := target.adminUpload(t, "POST", "/admin/profile/1/import", map[string]string{"format": format}, "file", "images.zip", data, true)
 		require.Equal(t, 400, w.Code, w.Body.String())
 		require.Contains(t, w.Body.String(), "import folder")
 	}
@@ -383,7 +393,7 @@ func TestPackageUploadRefused103(t *testing.T) {
 
 	// The history sent first and the package placed on the server later still brings the covers.
 	history, _ := members103(t, data)
-	import103(t, target, history[export.PackageHistoryFile], 204)
+	import103(t, target, history[export.PackageHistoryFile], 303)
 	require.NoError(t, target.store.Exec(`UPDATE releases SET image=NULL,image_source=NULL`))
 	folder103(t, target, data, 204)
 	id := imageIDs103(t, target)[1]

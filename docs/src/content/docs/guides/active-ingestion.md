@@ -433,3 +433,7 @@ timezone defines its calendar boundaries; the UTC cutoff also applies, and an
 ongoing period ends at the captured current time. Another profile’s history has
 no effect. Retroactive imports, deletions and identity merges may change these
 results. This differs from “New” in rankings, which compares the previous period.
+
+## Administration API removal
+
+The legacy `POST /apis/web/v1/profiles/{slug}/import` and manual listen editing routes have been removed and return 404. Import and edit history through `/admin` or **My account → History**. ListenBrainz submissions, file imports at startup, export and authenticated relay routes keep their existing behavior.

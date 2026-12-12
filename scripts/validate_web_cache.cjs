@@ -179,8 +179,26 @@ async function run(driver, origin) {
   // In-page fetches get a hard deadline: page.evaluate has no navigation timeout,
   // so a stalled request would hang the whole validation instead of failing.
   const timed = expression => `Promise.race([${expression},new Promise((_,reject)=>setTimeout(()=>reject(Error('browser fetch timeout')),10000))])`;
-  const login = () => evaluate(timed(`fetch('/apis/web/v1/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:${JSON.stringify(admin)},password:'validation-password'})}).then(r=>r.status)`));
-  const logout = () => evaluate(timed(`fetch('/apis/web/v1/logout',{method:'POST'}).then(r=>r.status)`));
+  // Read the protected HTML forms inside the real browser, preserving its cookie jar.
+  const login = () => evaluate(timed(`(async()=>{
+    const page=await fetch('/login');
+    const doc=new DOMParser().parseFromString(await page.text(),'text/html');
+    const form=doc.querySelector('form[action="/admin/login"]');
+    if(!form){if(!doc.querySelector('a[href*="sign-out"]'))throw Error('missing account state');return page.status;}
+    const body=new URLSearchParams({csrf_token:form.querySelector('[name=csrf_token]').value,username:${JSON.stringify(admin)},password:'validation-password'});
+    const result=await fetch('/admin/login',{method:'POST',body});
+    if(!result.redirected||new URL(result.url).pathname!='/account')throw Error('HTML login failed');
+    return result.status;
+  })()`));
+  const logout = () => evaluate(timed(`(async()=>{
+    const page=await fetch('/admin/sign-out');
+    const doc=new DOMParser().parseFromString(await page.text(),'text/html');
+    const form=doc.querySelector('form[action="/admin/logout"]');if(!form)throw Error('missing logout form');
+    const body=new URLSearchParams();for(const name of ['csrf_token','submission_token'])body.set(name,form.querySelector('[name='+name+']').value);
+    const result=await fetch('/admin/logout',{method:'POST',body});
+    if(!result.redirected||new URL(result.url).pathname!='/')throw Error('HTML logout failed');
+    return result.status;
+  })()`));
   const results = {mode, browser: driver.version, fixtureOnly: true, checks: []};
   const check = name => results.checks.push(name);
   // The app reloads once after a history navigation when the session state changed
@@ -257,7 +275,7 @@ async function run(driver, origin) {
   await driver.evaluate(`document.cookie='tz=UTC; Path=/'`);
   check('unknown timezone preference uses the server fallback without restore loops');
 
-  assert.equal(await login(), 204);
+  assert.equal(await login(), 200);
   await goto(home);
   await wait(`${controls} === ${rows} && ${rows}>0`, 'authenticated controls');
   // Authenticated documents are served "private, no-store" (ISSUE-106 contract):
@@ -274,7 +292,7 @@ async function run(driver, origin) {
 
   await goto(search);
   const logoutSearchID = await driver.evaluate('window.__cacheDoc');
-  assert.equal(await logout(), 204);
+  assert.equal(await logout(), 200);
   await driver.back();
   await wait(`window.__cacheDoc !== ${JSON.stringify(logoutSearchID)} && document.readyState === "complete"`, 'logout restore');
   await wait(`${controls} === 0`, 'logout removed controls');
@@ -282,7 +300,7 @@ async function run(driver, origin) {
   assert.equal(await driver.evaluate(controls), 0);
   check('logout while away removes restored mutation controls');
 
-  assert.equal(await login(), 204);
+  assert.equal(await login(), 200);
   await goto(home);
   await wait(`${controls}>0`, 'controls before expiry');
   await goto(search);
@@ -295,7 +313,7 @@ async function run(driver, origin) {
   assert.equal(await driver.evaluate(controls), 0);
   check('server-side expiry without client cookie change removes controls');
 
-  assert.equal(await login(), 204);
+  assert.equal(await login(), 200);
   await goto(home);
   const count = await driver.evaluate(rows);
   await wait(`${controls}>0`, 'delete controls');
@@ -313,7 +331,7 @@ async function run(driver, origin) {
   check('Confirmed listen deletion works after restoration with fresh authorization');
 
   if (driver.offline) {
-    assert.equal(await login(), 204);
+    assert.equal(await login(), 200);
     await goto(home);
     await wait(`${controls}>0`, 'controls before offline restore');
     await goto(search);
@@ -341,7 +359,7 @@ async function run(driver, origin) {
   assert.equal(resetLanguage, 200);
   check('restored locale mismatch reloads with the current HttpOnly language preference');
 
-  assert.equal(await login(), 204);
+  assert.equal(await login(), 200);
   await goto('/admin?profile='+profileID);
   const adminID = await driver.evaluate('window.__cacheDoc');
   await goto(search);

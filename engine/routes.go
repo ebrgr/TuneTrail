@@ -3,6 +3,11 @@ package engine
 import (
 	"context"
 	"fmt"
+	"net/http"
+	"strings"
+	"sync/atomic"
+	"time"
+
 	"github.com/ebrgr/TuneTrail/internal/admin"
 	"github.com/ebrgr/TuneTrail/internal/adminui"
 	"github.com/ebrgr/TuneTrail/internal/adminweb"
@@ -10,10 +15,6 @@ import (
 	"github.com/ebrgr/TuneTrail/internal/i18n"
 	"github.com/ebrgr/TuneTrail/internal/listenbrainz"
 	"github.com/ebrgr/TuneTrail/internal/webui"
-	"net/http"
-	"strings"
-	"sync/atomic"
-	"time"
 
 	"github.com/ebrgr/TuneTrail/engine/handlers"
 	"github.com/ebrgr/TuneTrail/engine/middleware"
@@ -61,7 +62,7 @@ func bindRoutes(
 	r.With(chimiddleware.RequestSize(5<<20), handlers.ImageAccess(db)).
 		Get("/image/profile/{profile_id}/{image_id}/{filename}", image)
 
-	// The same global limiter instance counts HTML and JSON login attempts together.
+	// The administration login keeps the global brute-force budget.
 	loginLimit := func(h http.Handler) http.Handler { return h }
 	if !cfg.RateLimitDisabled() {
 		loginLimit = httprate.Limit(10, time.Minute, httprate.WithLimitHandler(func(w http.ResponseWriter, r *http.Request) {
@@ -70,11 +71,22 @@ func bindRoutes(
 		}))
 	}
 	r.Route("/apis/web/v1", func(r chi.Router) {
-		r.Use(middleware.SameOrigin)
+		// Removed methods return 404 even when a surviving GET shares the path.
+		r.MethodNotAllowed(http.NotFound)
+		r.Use(func(next http.Handler) http.Handler {
+			protected := middleware.SameOrigin(next)
+			return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+				// Read policies remain unchanged; only surviving relay mutations need origin protection.
+				if req.Method == http.MethodGet || req.Method == http.MethodHead || req.Method == http.MethodOptions {
+					protected.ServeHTTP(w, req)
+					return
+				}
+				next.ServeHTTP(w, req)
+			})
+		})
 		r.Get("/config", handlers.GetCfgHandler())
 
 		r.Get("/profiles", handlers.ListProfilesHandler(db))
-		r.With(middleware.RequireAdmin(db)).Post("/profiles", handlers.CreateProfileHandler(db))
 		r.Route("/profiles/{slug}", func(r chi.Router) {
 			r.Use(middleware.ProfileScope(db))
 			r.Get("/", handlers.GetProfileHandler())
@@ -82,13 +94,7 @@ func bindRoutes(
 			bindProfileReads(r.With(middleware.RequireListening(db)), db)
 			bindProfileHistoryReads(r.With(middleware.RequireListening(db)), db)
 			r.Group(func(r chi.Router) {
-				r.Use(middleware.RequireManagement(db, admin.ManageProfile))
-				r.Patch("/", handlers.UpdateProfileHandler(db))
-				r.Get("/management", handlers.ProfileManagementHandler(db))
-				r.With(middleware.RequireAdmin(db)).Delete("/", handlers.DeleteProfileHandler(db))
-				r.Put("/avatar", handlers.ProfileAvatarHandler(db))
-				r.Delete("/avatar", handlers.ProfileAvatarHandler(db))
-				r.Post("/import", profileImportHandler(db, mbz))
+				r.Use(middleware.SameOrigin, middleware.RequireManagement(db, admin.ManageProfile))
 				r.Get("/relay", handlers.GetProfileRelayHandler(db))
 				if management, ok := db.(handlers.RelayManagementStore); ok {
 					r.With(middleware.RequireAdmin(db)).Put("/relay/permissions", handlers.RelayManagementHandler(management, "permission"))
@@ -98,12 +104,6 @@ func bindRoutes(
 				r.Post("/relay/test", handlers.TestProfileRelayHandler(db))
 				r.Put("/relay", handlers.SetProfileRelayHandler(db))
 				r.Delete("/relay", handlers.SetProfileRelayHandler(db))
-				r.Post("/listens", handlers.SubmitListenWithIDHandler(db))
-				r.Delete("/listens", handlers.DeleteListenHandler(db))
-				r.Get("/user/apikeys", handlers.GetApiKeysHandler(db))
-				r.Post("/user/apikeys", handlers.GenerateApiKeyHandler(db))
-				r.Patch("/user/apikeys/{id}", handlers.UpdateApiKeyLabelHandler(db))
-				r.Delete("/user/apikeys/{id}", handlers.DeleteApiKeyHandler(db))
 			})
 		})
 		// Transitional endpoints only resolve an unambiguous single profile.
@@ -111,13 +111,10 @@ func bindRoutes(
 			r.Use(middleware.ProfileScope(db))
 			bindProfileReads(r.With(middleware.RequireListening(db)), db)
 		})
-		// Retired reads must be 404 even while POST and DELETE still own this path.
+		// Retired machine reads keep their explicit 404 contract.
 		r.Get("/listens", http.NotFound)
 		r.Get("/stats", http.NotFound)
 		r.Options("/stats", http.NotFound)
-
-		r.Post("/logout", handlers.LogoutHandler(db))
-		r.With(loginLimit).Post("/login", handlers.LoginHandler(db))
 
 		r.Get("/health", func(w http.ResponseWriter, r *http.Request) {
 			if !ready.Load() {
@@ -127,52 +124,9 @@ func bindRoutes(
 			w.WriteHeader(http.StatusOK)
 		})
 
-		// Personal routes resolve their profile before authorizing the session.
-		r.With(middleware.ProfileScope(db), middleware.RequireManagement(db, admin.ManageProfile)).Post("/listens", handlers.SubmitListenWithIDHandler(db))
-		r.With(middleware.ProfileScope(db), middleware.RequireManagement(db, admin.ManageProfile)).Delete("/listens", handlers.DeleteListenHandler(db))
-
-		r.With(middleware.ProfileScope(db), middleware.RequireManagement(db, admin.ManageProfile)).Get("/user/apikeys", handlers.GetApiKeysHandler(db))
-		r.With(middleware.ProfileScope(db), middleware.RequireManagement(db, admin.ManageProfile)).Post("/user/apikeys", handlers.GenerateApiKeyHandler(db))
-		r.With(middleware.ProfileScope(db), middleware.RequireManagement(db, admin.ManageProfile)).Patch("/user/apikeys/{id}", handlers.UpdateApiKeyLabelHandler(db))
-		r.With(middleware.ProfileScope(db), middleware.RequireManagement(db, admin.ManageProfile)).Delete("/user/apikeys/{id}", handlers.DeleteApiKeyHandler(db))
-
-		r.With(middleware.RequireManagement(db, admin.ManageAccount)).Get("/user", handlers.MeHandler())
-		r.With(middleware.RequireManagement(db, admin.ManageAccount)).Patch("/user", handlers.UpdateUserHandler(db))
-
+		// Export keeps its existing profile and session authorization.
 		r.With(middleware.ProfileScope(db), middleware.RequireExport(db)).Get("/export", handlers.ExportHandler(db))
-		r.Group(func(r chi.Router) {
-			r.Use(middleware.RequireAdmin(db))
 
-			r.Delete("/artist/{id}", handlers.DeleteArtistHandler(db))
-			r.Delete("/artist/{id}/aliases", handlers.DeleteArtistAliasHandler(db))
-			r.Post("/artist/{id}/merge", handlers.MergeArtistsHandler(db))
-			r.Post("/artist/{id}/aliases", handlers.CreateArtistAliasHandler(db))
-			r.Patch("/artist/{id}", handlers.UpdateArtistHandler(db))
-			r.Patch("/artist/{id}/image", handlers.ReplaceArtistImageHandler(db))
-			r.Patch("/artist/{id}/aliases/primary", handlers.SetPrimaryArtistAliasHandler(db))
-
-			r.Delete("/album/{id}", handlers.DeleteAlbumHandler(db))
-			r.Delete("/album/{id}/aliases", handlers.DeleteAlbumAliasHandler(db))
-			r.Post("/album/{id}/merge", handlers.MergeAlbumsHandler(db))
-			r.Post("/album/{id}/aliases", handlers.CreateAlbumAliasHandler(db))
-			r.Patch("/album/{id}", handlers.UpdateAlbumHandler(db))
-			r.Patch("/album/{id}/image", handlers.ReplaceAlbumImageHandler(db))
-			r.Patch("/album/{id}/aliases/primary", handlers.SetPrimaryAlbumAliasHandler(db))
-			r.Patch("/album/{id}/artists/{artist_id}", handlers.SetPrimaryAlbumArtistHandler(db))
-
-			r.Delete("/track/{id}", handlers.DeleteTrackHandler(db))
-			r.Delete("/track/{id}/aliases", handlers.DeleteTrackAliasHandler(db))
-			r.Delete("/track/{id}/artists/{artist_id}", handlers.DeleteTrackArtistHandler(db))
-			r.Post("/track/{id}/merge", handlers.MergeTracksHandler(db))
-			r.Post("/track/{id}/merge/undo", handlers.UndoTrackMergeHandler(db))
-			r.Post("/track/{id}/aliases", handlers.CreateTrackAliasHandler(db))
-			r.Post("/track/{id}/artists", handlers.AddTrackArtistsHandler(db))
-			r.Patch("/track/{id}", handlers.UpdateTrackHandler(db))
-			r.Patch("/track/{id}/aliases/primary", handlers.SetPrimaryTrackAliasHandler(db))
-			r.Patch("/track/{id}/artists/{artist_id}", handlers.SetPrimaryTrackArtistHandler(db))
-
-			r.Delete("/data", handlers.PurgeAllDataHandler(db))
-		})
 	})
 
 	r.Route("/apis/tunetrail/v1", func(r chi.Router) {

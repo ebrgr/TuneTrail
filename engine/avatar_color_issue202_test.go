@@ -79,26 +79,3 @@ func TestAvatarColorForm202(t *testing.T) {
 	body = page("/admin?profile=2")
 	require.False(t, strings.Contains(body, `data-avatar-color="#abcdef"`))
 }
-
-// TestAvatarColorAPI202 gives the multipart avatar API the same rules: an absent field keeps the colour.
-func TestAvatarColorAPI202(t *testing.T) {
-	a := newProfileTestApp(t)
-	put := func(fields map[string]string) (int, string) {
-		w := a.upload(t, "PUT", "/apis/web/v1/profiles/second/avatar", fields, "", "", nil, true)
-		return w.Code, w.Body.String()
-	}
-	code, body := put(map[string]string{"icon": "music", "color": "#be185d"})
-	require.Equal(t, 200, code)
-	require.Contains(t, body, `"avatar_color":"#be185d"`)
-
-	code, body = put(map[string]string{"icon": "disc"})
-	require.Equal(t, 200, code)
-	require.Contains(t, body, `"avatar_color":"#be185d"`, "an absent colour field keeps the background")
-
-	code, _ = put(map[string]string{"icon": "disc", "color": "#abcdef"})
-	require.Equal(t, 400, code)
-
-	code, body = put(map[string]string{"icon": "disc", "color": ""})
-	require.Equal(t, 200, code)
-	require.NotContains(t, body, "avatar_color")
-}

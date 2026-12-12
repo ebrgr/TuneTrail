@@ -6,6 +6,7 @@
 import argparse
 import json
 from pathlib import Path
+import admin_actions as actions
 import re
 import signal
 import sqlite3
@@ -16,19 +17,25 @@ from validate_multiuser import LATEST_SCHEMA_VERSION, Server, WEB, LBZ, ROOT
 
 
 def upload_image(server, path, data):
-    boundary = uuid.uuid4().hex
-    body = (f'--{boundary}\r\nContent-Disposition: form-data; name="image"; filename="fixture.webp"\r\nContent-Type: image/webp\r\n\r\n').encode() + data + f'\r\n--{boundary}--\r\n'.encode()
-    server.request('PATCH', path, body, admin=True, headers={'Content-Type': f'multipart/form-data; boundary={boundary}'})
+    from validate_admin_webui import Forms, multipart
+    kind, item_id = path.split('/')[-3:-1]
+    base = f'/mara/manage/{kind}/{item_id}'
+    f = Forms(server)
+    profile = actions.profile(server, 'mara')
+    fields = dict(csrf_token=f.token(base+'/image'), submission_token=f.ticket(),
+                  profile_id=profile['id'], profile_slug='mara')
+    body, content_type = multipart(fields, data, field='image', name='fixture.webp')
+    f.request('POST', base+'/artwork', body, expected=303, headers={'Content-Type':content_type})
 
 
 def seed(server):
     server.login()
     profile = server.request('GET', WEB + '/profiles')[0]
-    server.request('PATCH', WEB + f'/profiles/{profile["slug"]}', {'display_name': 'Mara Silva', 'slug': 'mara'}, admin=True)
+    actions.save_profile(server, profile["slug"], {"display_name":"Mara Silva", "slug":"mara"})
     for name, slug in [('Luna Paz', 'luna'), ('Iara Costa', 'iara')]:
-        server.request('POST', WEB + '/profiles', {'display_name': name, 'slug': slug, 'avatar_icon': 'music'}, admin=True, expected=201)
-    key = server.request('GET', WEB + '/profiles/mara/user/apikeys', admin=True)[0]['key']
-    now = int(time.time()) - 3600
+        actions.create_profile(server, {'display_name':name,'slug':slug,'icon':'music'})
+    key = actions.keys(server, 'mara')[0]['key']
+    now = int(time.time()) // 60 * 60 - 3600
     artists = ['Estação Azul', 'Maré Baixa', 'Órbita', '花と光', 'Entre Rios']
     titles = ['Primeira Luz', 'Mar Aberto', 'Dança Lenta', 'Um Lugar', 'Ao Longe', 'Brisa', 'Horizonte', 'Noite Clara', 'Caminhos', 'Chuva', 'Satélite', '花と光']
     payload = []
@@ -36,7 +43,7 @@ def seed(server):
         age = i * 1800 if i < 140 else (40 + i - 140) * 86400
         payload.append({'listened_at': now - age, 'track_metadata': {'artist_name': artists[i % 5], 'release_name': ['Horizonte', 'Depois da Chuva', 'Satélite', '夜の色', 'Caminhos'][i % 5], 'track_name': titles[i % 12], 'additional_info': {'duration': 180}}})
     server.request('POST', LBZ + '/submit-listens', {'listen_type': 'import', 'payload': payload}, token=key)
-    second = server.request('GET', WEB + '/profiles/luna/user/apikeys', admin=True)[0]['key']
+    second = actions.keys(server, 'luna')[0]['key']
     server.request('POST', LBZ + '/submit-listens', {'listen_type': 'single', 'payload': [{'listened_at': now, 'track_metadata': {'artist_name': 'Luna Artist', 'release_name': 'Luna Album', 'track_name': 'Exclusive Luna Song'}}]}, token=second)
     server.wait_listens(WEB + '/profiles/mara', 152)
     server.wait_listens(WEB + '/profiles/luna', 1)
@@ -104,12 +111,14 @@ def validate(server, key):
     listen = server.request('GET', WEB + '/profiles/mara/listens?limit=1')['items'][0]
     from datetime import datetime
     timestamp = int(datetime.fromisoformat(listen['time'].replace('Z', '+00:00')).timestamp())
-    suffix = '?track_id=' + str(listen['track']['id']) + '&unix=' + str(timestamp)
-    target = WEB + '/profiles/mara/listens' + suffix
-    server.request('DELETE', target, token=key, expected=401)
-    server.request('DELETE', target, admin=True, headers={'Origin': 'https://elsewhere.invalid'}, expected=403)
-    server.request('DELETE', target, admin=True, expected=204)
-    server.request('POST', WEB + '/profiles/mara/listens', {'track_id': listen['track']['id'], 'unix': timestamp, 'client': 'UI validation'}, admin=True, expected=201)
+    target = f'/mara/manage/track/{listen["track"]["id"]}/listen-delete'
+    server.request('POST', target, token=key, expected=401)
+    values = dict(unix=str(timestamp), confirm='1')
+    actions.media(server, 'mara', 'track', listen['track']['id'], 'listen-delete', values,
+                  expected=403, headers={'Origin':'https://elsewhere.invalid'})
+    actions.media(server, 'mara', 'track', listen['track']['id'], 'listen-delete', values)
+    actions.media(server, 'mara', 'track', listen['track']['id'], 'listen-add',
+                  dict(local_time=datetime.fromtimestamp(timestamp, __import__('datetime').timezone.utc).strftime('%Y-%m-%dT%H:%M'),timezone='UTC'))
     # The application database is tunetrail.db since ISSUE-046; koito.db is only the legacy source.
     with sqlite3.connect(server.directory / 'tunetrail.db') as conn:
         assert conn.execute('PRAGMA integrity_check').fetchone()[0] == 'ok'

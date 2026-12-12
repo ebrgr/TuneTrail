@@ -3,12 +3,6 @@ package engine
 import (
 	"context"
 	"fmt"
-	"github.com/ebrgr/TuneTrail/internal/admin"
-	"github.com/ebrgr/TuneTrail/internal/adminweb"
-	"github.com/ebrgr/TuneTrail/internal/db"
-	"github.com/ebrgr/TuneTrail/internal/models"
-	"github.com/google/uuid"
-	"github.com/stretchr/testify/require"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -16,6 +10,13 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/ebrgr/TuneTrail/internal/admin"
+	"github.com/ebrgr/TuneTrail/internal/adminweb"
+	"github.com/ebrgr/TuneTrail/internal/db"
+	"github.com/ebrgr/TuneTrail/internal/models"
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/require"
 )
 
 // owner160 returns a real ordinary session and its canonical profile.
@@ -50,105 +51,6 @@ func json160(a *profileTestApp, method, path, body, cookie, key string) *httptes
 	w := httptest.NewRecorder()
 	a.router.ServeHTTP(w, r)
 	return w
-}
-
-// TestJSONManagementMatrix160 covers every existing personal route, plus global
-// catalog/server boundaries, API-key separation and unknown-route rejection.
-func TestJSONManagementMatrix160(t *testing.T) {
-	a := taskApp139(t)
-	cookie, p := owner160(t, a)
-	own := "/apis/web/v1/profiles/" + p.Slug
-	tests := []struct {
-		method, path, body string
-		rootOnly           bool
-	}{
-		{"PATCH", own + "/", `{"display_name":"Owner"}`, false},
-		{"GET", own + "/management", "", false},
-		{"DELETE", own + "/", `{}`, true},
-		{"PUT", own + "/avatar", `{}`, false},
-		{"DELETE", own + "/avatar", "", false},
-		{"GET", own + "/export", "", false},
-		{"POST", own + "/import", `{}`, false},
-		{"GET", own + "/relay", "", false},
-		{"POST", own + "/relay/test", `{}`, false},
-		{"PUT", own + "/relay", `{}`, false},
-		{"DELETE", own + "/relay", "", false},
-		{"POST", own + "/listens", `{"track_id":12,"unix":1600000000}`, false},
-		{"DELETE", own + "/listens?track_id=12&unix=1600000000", "", false},
-		{"GET", own + "/user/apikeys", "", false},
-		{"POST", own + "/user/apikeys", `{"label":"owner key"}`, false},
-		{"PATCH", own + "/user/apikeys/999", `{"label":"missing"}`, false},
-		{"DELETE", own + "/user/apikeys/999", "", false},
-		{"POST", "/apis/web/v1/profiles", `{}`, true},
-	}
-	for _, tc := range tests {
-		t.Run(tc.method+tc.path, func(t *testing.T) {
-			require.Equal(t, 401, json160(a, tc.method, tc.path, tc.body, "", "").Code)
-			require.Equal(t, 401, json160(a, tc.method, tc.path, tc.body, "", "first-key").Code)
-			response := json160(a, tc.method, tc.path, tc.body, cookie, "")
-			if tc.rootOnly {
-				require.Equal(t, 403, response.Code)
-			} else {
-				require.NotContains(t, []int{401, 403, 500}, response.Code, response.Body.String())
-				other := strings.Replace(tc.path, "/profiles/"+p.Slug, "/profiles/default", 1)
-				require.Equal(t, 403, json160(a, tc.method, other, tc.body, cookie, "").Code)
-			}
-			root := json160(a, tc.method, tc.path, tc.body, a.cookie, "")
-			require.NotContains(t, []int{401, 403, 500}, root.Code, root.Body.String())
-		})
-	}
-	// Catalog operations are global regardless of which profile's history contains the item.
-	for _, kind := range []string{"artist", "album", "track"} {
-		for _, op := range []struct{ method, suffix string }{{"DELETE", ""}, {"PATCH", ""}, {"POST", "/merge"}, {"POST", "/aliases"}, {"DELETE", "/aliases"}, {"PATCH", "/aliases/primary"}} {
-			path := "/apis/web/v1/" + kind + "/12" + op.suffix
-			require.Equal(t, 403, json160(a, op.method, path, `{}`, cookie, "").Code, path)
-			require.Equal(t, 401, json160(a, op.method, path, `{}`, "", "first-key").Code, path)
-		}
-	}
-	require.Equal(t, 403, json160(a, "DELETE", "/apis/web/v1/data", "", cookie, "").Code)
-	for _, actor := range []string{"", cookie, a.cookie} {
-		require.Equal(t, 404, json160(a, "POST", own+"/unlisted", `{}`, actor, "").Code)
-		require.Equal(t, 404, json160(a, "POST", "/admin/profile/1/unlisted", `{}`, actor, "").Code)
-	}
-}
-
-// TestMassAssignmentAndCurrentRole160 proves role/status/owner cannot be supplied
-// through either JSON endpoint, and a demoted cookie loses global access immediately.
-func TestMassAssignmentAndCurrentRole160(t *testing.T) {
-	a := taskApp139(t)
-	cookie, p := owner160(t, a)
-	for _, field := range []string{`"role":"admin"`, `"status":"pending"`, `"user_id":1`, `"id":1`} {
-		require.Equal(t, 400, json160(a, "PATCH", "/apis/web/v1/user", `{"username":"owner160",`+field+`}`, cookie, "").Code)
-		require.Equal(t, 400, json160(a, "PATCH", "/apis/web/v1/profiles/"+p.Slug+"/", `{"display_name":"Owner",`+field+`}`, cookie, "").Code)
-	}
-	var role, status string
-	var owner int32
-	require.NoError(t, a.store.QueryRow(`SELECT role,status FROM users WHERE id=?`, p.UserID).Scan(&role, &status))
-	require.Equal(t, "user", role)
-	require.Equal(t, "active", status)
-	require.NoError(t, a.store.QueryRow(`SELECT user_id FROM listening_profiles WHERE id=?`, p.ID).Scan(&owner))
-	require.Equal(t, p.UserID, owner)
-	// A foreign key ID cannot be renamed or revoked through an authorized own URL.
-	var foreignKey int32
-	require.NoError(t, a.store.QueryRow(`SELECT id FROM api_keys WHERE key='first-key'`).Scan(&foreignKey))
-	keyPath := fmt.Sprintf("/apis/web/v1/profiles/%s/user/apikeys/%d", p.Slug, foreignKey)
-	require.Equal(t, 404, json160(a, "PATCH", keyPath, `{"label":"stolen"}`, cookie, "").Code)
-	require.Equal(t, 404, json160(a, "DELETE", keyPath, "", cookie, "").Code)
-	require.NoError(t, a.store.QueryRow(`SELECT COUNT(*) FROM api_keys WHERE id=? AND key='first-key'`, foreignKey).Scan(&owner))
-	require.EqualValues(t, 1, owner)
-	// A body-selected destination is ignored: only the server-resolved own profile receives the listen.
-	ownListen := "/apis/web/v1/profiles/" + p.Slug + "/listens"
-	require.Equal(t, 201, json160(a, "POST", ownListen, `{"track_id":12,"unix":1600000000,"profile_id":1}`, cookie, "").Code)
-	var foreignListens int
-	require.NoError(t, a.store.QueryRow(`SELECT COUNT(*) FROM listens WHERE profile_id=1 AND listened_at=1600000000`).Scan(&foreignListens))
-	require.Zero(t, foreignListens)
-	// Keep another active admin before demoting the original actor.
-	require.NoError(t, a.store.Exec(`UPDATE users SET role='admin' WHERE id=?`, p.UserID))
-	require.NoError(t, a.store.Exec(`UPDATE users SET role='user' WHERE username='administrator'`))
-	require.Equal(t, 403, json160(a, "POST", "/apis/web/v1/track/12/aliases", `{"alias":"stale root"}`, a.cookie, "").Code)
-	require.Equal(t, 200, json160(a, "GET", "/apis/web/v1/profiles/default/user/apikeys", "", a.cookie, "").Code)
-	require.Equal(t, 403, json160(a, "GET", "/apis/web/v1/profiles/second/user/apikeys", "", a.cookie, "").Code)
-	require.Equal(t, 200, json160(a, "GET", "/apis/web/v1/user", "", cookie, "").Code)
 }
 
 // TestHTMLManagementMatrix160 uses real forms/tickets rather than bypassing CSRF.

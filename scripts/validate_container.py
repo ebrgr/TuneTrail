@@ -3,6 +3,8 @@
 import argparse
 import http.cookiejar
 import json
+import re
+import urllib.parse
 import sqlite3
 import subprocess
 import tempfile
@@ -73,15 +75,24 @@ def main():
             raise RuntimeError('unexpected profiles')
         # Persist an extra fictional profile so a recreated database cannot pass.
         client = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
-        def post(path, payload):
-            req = urllib.request.Request(origin + path, data=json.dumps(payload).encode(), method='POST',
-                                         headers={'Content-Type': 'application/json', 'Origin': origin})
+        def post(page, path, payload):
+            # Submit the live HTML form with its preauth/session tokens.
+            with client.open(origin + page, timeout=5) as response:
+                document = response.read()
+            fields = dict(payload)
+            for name in ('csrf_token', 'submission_token'):
+                match = re.search(('name="'+name+'" value="([^"]+)"').encode(), document)
+                if match: fields[name] = match[1].decode()
+            req = urllib.request.Request(origin + path, data=urllib.parse.urlencode(fields).encode(), method='POST',
+                                         headers={'Content-Type': 'application/x-www-form-urlencoded', 'Origin': origin})
             with client.open(req, timeout=5) as response:
+                assert response.url != origin + path, 'HTML action did not redirect'
                 return response.status, response.read()
-        login_status, _ = post('/apis/web/v1/login', {'username': 'default', 'password': 'fictional-validation-password'})
-        if login_status != 204: raise AssertionError('login failed')
-        create_status, body = post('/apis/web/v1/profiles', {'display_name': 'Persistence marker', 'slug': 'persistence-marker', 'avatar_icon': 'music'})
-        if create_status != 201: raise AssertionError('profile creation failed')
+        login_status, _ = post('/login', '/admin/login', {'username': 'default', 'password': 'fictional-validation-password'})
+        if login_status != 200: raise AssertionError('login failed')
+        create_status, _ = post('/admin', '/admin/profile/create', {'display_name': 'Persistence marker', 'slug': 'persistence-marker', 'icon': 'music'})
+        if create_status != 200: raise AssertionError('profile creation failed')
+        _, body = request_json(origin, '/apis/web/v1/profiles/persistence-marker')
         marker_id = json.loads(body)['id']
         docker('exec', container, 'sh', '-c', '! dpkg-query -W libvips42 >/dev/null 2>&1 && test -s /etc/ssl/certs/ca-certificates.crt && test -f /usr/share/zoneinfo/America/Sao_Paulo')
         zone = docker('exec', '-e', 'TZ=America/Sao_Paulo', container, 'date', '-d', '@1550367000', '+%Y-%m-%d %H:%M %z').stdout.strip()

@@ -14,6 +14,7 @@ import http.cookiejar
 import json
 import os
 from pathlib import Path
+import admin_actions as actions
 import re
 import signal
 import socket
@@ -188,19 +189,21 @@ class Server:
             row = conn.execute("SELECT username FROM users WHERE role='admin' LIMIT 1").fetchone()
         return row[0] if row else "default"
 
-    def login(self, username=None, password=PASSWORD, expected=204):
-        if username is None:
-            username = self.admin_username()
-        return self.request("POST", WEB + "/login", {"username": username, "password": password},
-                            admin=True, expected=expected)
+    def login(self, username=None, password=PASSWORD, expected=303):
+        """Sign in using the HTML preauth cookie and CSRF token."""
+        from validate_admin_webui import Forms
+        # A validation can sign in again after a server restart with a still-valid cookie.
+        for cookie in list(self.cookies):
+            if cookie.name == 'tunetrail_session':
+                self.cookies.clear(cookie.domain, cookie.path, cookie.name)
+        f = Forms(self)
+        return f.request('POST', '/admin/login', {'csrf_token': f.token('/login'),
+                         'username': username or self.admin_username(), 'password': password}, expected=expected)
 
-    def upload(self, path, format_name, data):
-        boundary = uuid.uuid4().hex
-        body = (f"--{boundary}\r\nContent-Disposition: form-data; name=\"format\"\r\n\r\n{format_name}\r\n"
-                f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"history.json\"\r\n"
-                f"Content-Type: application/json\r\n\r\n").encode() + data + f"\r\n--{boundary}--\r\n".encode()
-        return self.request("POST", path, body, admin=True, expected=204,
-                            headers={"Content-Type": f"multipart/form-data; boundary={boundary}"})
+    def upload(self, slug, format_name, data):
+        """Import through the confirmed administration upload form."""
+        import admin_actions
+        return admin_actions.upload(self, slug, format_name, data)
 
 
 def scrobble(timestamp, kind="single"):
@@ -217,13 +220,13 @@ def validate_journey(server):
     originals = {p["id"]: server.request("GET", WEB + f'/profiles/{p["slug"]}/stats')["listen_count"] for p in before}
     profiles, keys = [], []
     for slug in ["validation-alpha", "validation-beta"]:
-        p = server.request("POST", WEB + "/profiles", {"display_name": slug, "slug": slug, "avatar_icon": "headphones"}, admin=True, expected=201)
+        p = actions.create_profile(server, {"display_name": slug, "slug": slug, "icon": "headphones"})
         profiles.append(p)
-        k = server.request("GET", WEB + f"/profiles/{slug}/user/apikeys", admin=True)
+        k = actions.keys(server, slug)
         assert len(k) == 1 and k[0]["profile_id"] == p["id"]
         keys.append(k[0])
     alpha, beta = [WEB + f'/profiles/{p["slug"]}' for p in profiles]
-    second_key = server.request("POST", alpha + "/user/apikeys", {"label": "Phone"}, admin=True, expected=201)
+    second_key = actions.create_key(server, "validation-alpha", "Phone")
     timestamp = int(time.time()) - 3600
     # Identical song and timestamp from different players must produce two rows.
     with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
@@ -267,37 +270,36 @@ def validate_journey(server):
     assert server.request("GET", beta + "/now-playing")["currently_playing"] is True
     assert server.request("GET", alpha + "/now-playing")["currently_playing"] is False
     # Ingestion keys never stand in for an administrator's session.
-    for route, method in [("/user/apikeys", "GET"), ("/export", "GET"), ("/import", "POST"), ("", "DELETE")]:
-        server.request(method, alpha + route, token=keys[0]["key"], expected=401)
-    server.request("POST", WEB + "/profiles", {}, token=keys[0]["key"], expected=401)
-    server.request("PATCH", alpha, {"display_name": "Stolen"}, admin=True,
-                   headers={"Origin": "http://external.invalid"}, expected=403)
+    for path in [f'/admin/profile/{profiles[0]["id"]}/export', f'/admin/profile/{profiles[0]["id"]}/keys/create', '/admin/profile/create']:
+        server.request('GET' if path.endswith('/export') else 'POST', path, token=keys[0]['key'], expected=401)
+    actions.save_profile(server, 'validation-alpha', {'display_name':'Stolen'}, expected=403,
+                         headers={'Origin':'http://external.invalid'})
     metadata = json.dumps(server.request("GET", WEB + "/profiles"))
     assert all(k["key"] not in metadata for k in keys + [second_key])
     exported = server.request("GET", alpha + "/export", admin=True)
     assert len(exported["listens"]) == 2
     assert exported["version"] == "3"
     for _ in range(2):
-        server.upload(beta + "/import", "tunetrail", json.dumps(exported).encode())
+        server.upload("validation-beta", "tunetrail", json.dumps(exported).encode())
         assert server.request("GET", beta + "/stats")["listen_count"] == 3
-    renamed = server.request("PATCH", alpha, {"display_name": "Alpha renamed", "slug": "validation-renamed"}, admin=True)
+    renamed = actions.save_profile(server, "validation-alpha", {"display_name": "Alpha renamed", "slug": "validation-renamed"})
     assert renamed["id"] == profiles[0]["id"]
     server.request("GET", alpha + "/stats", expected=404)
     alpha = WEB + "/profiles/validation-renamed"
     assert server.request("GET", LBZ + "/validate-token", token=keys[0]["key"])["user_name"] == "validation-renamed"
-    server.request("DELETE", alpha + f'/user/apikeys/{keys[0]["id"]}', admin=True, expected=204)
+    actions.revoke_key(server, "validation-renamed", keys[0]["id"])
     server.request("POST", LBZ + "/submit-listens", scrobble(timestamp + 2), token=keys[0]["key"], expected=401)
     assert server.request("GET", alpha + "/stats")["listen_count"] == 2
     server.request("POST", LBZ + "/submit-listens", scrobble(timestamp + 20), token=second_key["key"])
     server.wait_listens(alpha, 3)
-    server.request("DELETE", beta, {"display_name": profiles[1]["display_name"], "listen_count": 3}, admin=True, expected=204)
+    actions.delete_profile(server, "validation-beta", {"display_name": profiles[1]["display_name"], "listen_count": 3})
     server.request("GET", beta + "/stats", expected=404)
     assert server.request("GET", alpha + "/stats")["listen_count"] == 3
     for p in before:
         assert server.request("GET", WEB + f'/profiles/{p["slug"]}/stats')["listen_count"] == originals[p["id"]]
     # Account updates are separate from the public profile's display name and slug.
-    server.request("PATCH", WEB + "/user", {"username": "validation-renamed-admin"}, admin=True, expected=204)
-    server.request("PATCH", WEB + "/user", {"password": "validation-new-password"}, admin=True, expected=204)
+    actions.save_profile(server, next(p["slug"] for p in before if p["id"]==1), {"slug":"validation-renamed-admin"})
+    actions.action(server, "/account", "/admin/account/password", {"current_password":PASSWORD, "password":"validation-new-password", "confirm_password":"validation-new-password"})
     server.login("validation-renamed-admin", "validation-new-password")
     assert server.request("GET", alpha)["display_name"] == "Alpha renamed"
     server.request("POST", LBZ + "/submit-listens", scrobble(0, "playing_now"), token=second_key["key"])
@@ -401,7 +403,8 @@ def run(binary, root, example=None):
             sample.start()
             sample.login(username, password.group(1))
             # Normalize only the copied admin credentials so the same journey is reusable.
-            sample.request("PATCH", WEB + "/user", {"username": "validation-admin", "password": PASSWORD}, admin=True, expected=204)
+            actions.save_profile(sample, next(p["slug"] for p in sample.request("GET",WEB+"/profiles") if p["id"]==1), {"slug":"validation-admin"})
+            actions.action(sample, "/account", "/admin/account/password", {"current_password":password.group(1), "password":PASSWORD, "confirm_password":PASSWORD})
             validate_journey(sample)
             sample.stop()
             assert snapshot(example) == original, "Example source changed during validation"

@@ -2,6 +2,7 @@
 """Exercise real cache and history behavior against fictional disposable data only."""
 import argparse
 from pathlib import Path
+import admin_actions as actions
 import subprocess
 import tempfile
 import time
@@ -23,10 +24,10 @@ def main():
         try:
             server.start()
             server.login()
-            profile = server.request('POST', WEB+'/profiles', {
-                'display_name': 'Cache Study', 'slug': 'cache-study', 'avatar_icon': 'headphones',
-            }, admin=True, expected=201)
-            keys = server.request('GET', WEB+'/profiles/cache-study/user/apikeys', admin=True)
+            profile = actions.create_profile(server, {
+                'display_name': 'Cache Study', 'slug': 'cache-study', 'icon': 'headphones',
+            })
+            keys = actions.keys(server, 'cache-study')
             # Ingest collapses identical tracks into one listen, so name each scrobble
             # differently: the browser checks need several rows and delete exactly one.
             for offset in range(3):

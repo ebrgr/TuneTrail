@@ -1,13 +1,11 @@
 package engine
 
 import (
-	"bytes"
-	"github.com/ebrgr/TuneTrail/internal/testfixtures"
-	"mime/multipart"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/ebrgr/TuneTrail/internal/testfixtures"
 
 	"github.com/ebrgr/TuneTrail/internal/cfg"
 	"github.com/stretchr/testify/require"
@@ -30,19 +28,7 @@ func TestUploadClassifiesArchiveFailure(t *testing.T) {
 		{"archive failure", `[{"ts":"2023-11-14T22:13:20Z","master_metadata_track_name":"Archive Track","master_metadata_album_artist_name":"Archive Artist","reason_end":"trackdone"}]`, 500},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			var body bytes.Buffer
-			mw := multipart.NewWriter(&body)
-			require.NoError(t, mw.WriteField("format", "spotify"))
-			file, err := mw.CreateFormFile("file", "fictional.json")
-			require.NoError(t, err)
-			_, err = file.Write([]byte(tc.contents))
-			require.NoError(t, err)
-			require.NoError(t, mw.Close())
-			r := httptest.NewRequest("POST", "http://koito.test/apis/web/v1/profiles/archive-fail/import", &body)
-			r.Header.Set("Content-Type", mw.FormDataContentType())
-			r.Header.Set("Cookie", "tunetrail_session="+a.cookie)
-			w := httptest.NewRecorder()
-			a.router.ServeHTTP(w, r)
+			w := a.adminUpload(t, "POST", "/admin/profile/99/import", map[string]string{"format": "spotify"}, "file", "fictional.json", []byte(tc.contents), true)
 			require.Equal(t, tc.status, w.Code)
 			require.NotContains(t, w.Body.String(), block)
 		})

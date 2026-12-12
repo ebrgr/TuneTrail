@@ -5,12 +5,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"github.com/ebrgr/TuneTrail/internal/export"
-	"github.com/ebrgr/TuneTrail/internal/testfixtures"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
+
+	"github.com/ebrgr/TuneTrail/internal/export"
+	"github.com/ebrgr/TuneTrail/internal/testfixtures"
 
 	"github.com/ebrgr/TuneTrail/internal/cfg"
 	"github.com/ebrgr/TuneTrail/internal/importer"
@@ -151,30 +151,6 @@ func TestUploadArchiveFailureReportsPartial(t *testing.T) {
 	count, err := a.store.ProfileListenCount(ctx, 99)
 	require.NoError(t, err)
 	require.EqualValues(t, 1, count)
-}
-
-func TestManualImportFailureLeavesBootQueue(t *testing.T) {
-	a := newProfileTestApp(t)
-	dir := filepath.Join(cfg.ConfigDir(), "import", "2")
-	require.NoError(t, os.MkdirAll(dir, 0700))
-	source := filepath.Join(dir, "koito_invalid_manual.json")
-	require.NoError(t, os.WriteFile(source, []byte(`{"version":"1","listens":[{"artists":[]}]}`), 0600))
-	defer os.Remove(source)
-	w := a.request("POST", "/apis/web/v1/profiles/second/import", `{"filename":"koito_invalid_manual.json"}`, "", true)
-	require.Equal(t, 400, w.Code)
-	_, err := os.Stat(source)
-	require.True(t, os.IsNotExist(err))
-	failedDir := filepath.Join(cfg.ConfigDir(), "import_failed", "2")
-	entries, err := os.ReadDir(failedDir)
-	require.NoError(t, err)
-	found := false
-	for _, entry := range entries {
-		if strings.HasSuffix(entry.Name(), "-koito_invalid_manual.json") {
-			found = true
-			t.Cleanup(func() { _ = os.Remove(filepath.Join(failedDir, entry.Name())) })
-		}
-	}
-	require.True(t, found)
 }
 
 // Koito PR #373: ListenBrainz exports may carry a decimal listened_at; keep the whole seconds.

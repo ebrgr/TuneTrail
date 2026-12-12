@@ -9,6 +9,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
+import admin_actions as actions
 
 from validate_multiuser import Server,WEB,LBZ,scrobble
 
@@ -33,7 +34,7 @@ def main():
         with tempfile.TemporaryDirectory(prefix='koito-shutdown-020-') as root:
             server=Server(args.binary.resolve(),Path(root)/'data')
             try:
-                server.start();server.login();key=server.request('GET',WEB+'/profiles/default/user/apikeys',admin=True)[0]['key']
+                server.start();server.login();key=actions.keys(server, 'default')[0]['key']
                 path=WEB+'/profiles/default'
                 host=f'127.0.0.1:{relay.server_port}'
                 server.request('PUT',path+'/relay/permissions',{'host_port':host,'allow_http':True},admin=True,expected=204)

@@ -36,6 +36,31 @@ class Client:
         with response:
             return response.status, response.headers, response.read()
 
+    def login(self, username='default', password=PASSWORD, headers=None):
+        """Use a fresh preauth cookie, then return only the resulting session cookie."""
+        fields = dict(headers or {})
+        status, response, body = self.request('GET', '/login', headers=fields)
+        expect(status, 200, 'HTML login form')
+        preauth = '; '.join(v.split(';',1)[0] for v in response.get_all('Set-Cookie', []))
+        csrf = re.search(rb'name="csrf_token" value="([^"]+)"',body)[1].decode()
+        fields['Content-Type'] = 'application/x-www-form-urlencoded'
+        status, response, _ = self.request('POST', '/admin/login',cookie=preauth,
+            data=urllib.parse.urlencode(dict(csrf_token=csrf,username=username,password=password)).encode(),headers=fields)
+        expect(status,303,'HTML login')
+        session = next(v for v in response.get_all('Set-Cookie',[]) if v.startswith('tunetrail_session='))
+        assert 'HttpOnly' in session and 'SameSite=Strict' in session
+        assert ('Secure' in session) == (fields.get('X-Forwarded-Proto') == 'https')
+        return session.split(';',1)[0]
+
+    def logout(self, cookie, headers=None):
+        """Sign out using the confirmation page's CSRF and submission tokens."""
+        status, _, body = self.request('GET','/admin/sign-out',cookie=cookie,headers=headers)
+        expect(status,200,'HTML sign-out form')
+        values={name:re.search(('name="'+name+'" value="([^"]+)"').encode(),body)[1].decode()
+                for name in ('csrf_token','submission_token')}
+        fields=dict(headers or {}, **{'Content-Type':'application/x-www-form-urlencoded'})
+        expect(self.request('POST','/admin/logout',cookie=cookie,data=urllib.parse.urlencode(values).encode(),headers=fields)[0],303,'HTML logout')
+
 
 def expect(status, wanted, what):
     """Report only route and status, never body or credentials."""
@@ -69,13 +94,8 @@ def run_mode(binary, root, mode):
     try:
         server.start()
         c = Client(server)
-        raw = json.dumps({'username': 'default', 'password': PASSWORD}).encode()
-        status, headers, _ = c.request('POST', WEB+'/login', data=raw, headers={'Content-Type':'application/json'})
-        expect(status, 204, 'login')
-        admin_cookie = headers['Set-Cookie'].split(';', 1)[0]
+        admin_cookie = c.login()
         session = admin_cookie.split('=', 1)[1]
-        assert 'HttpOnly' in headers['Set-Cookie'] and 'SameSite=Strict' in headers['Set-Cookie']
-        assert 'Secure' not in headers['Set-Cookie']
         with sqlite3.connect(server.directory/'tunetrail.db') as db:
             db.execute("INSERT INTO users(username,role,password) VALUES('fictional-user','user',x'00')")
             db.execute("INSERT INTO listening_profiles(user_id,slug,display_name,created_at) SELECT id,'fictional-user','Fictional user',0 FROM users WHERE username='fictional-user'")
@@ -101,23 +121,9 @@ def run_mode(binary, root, mode):
             ('non-admin', 'tunetrail_session='+nonadmin_session, None, 403),
         ]
         prefix = WEB+'/profiles/default'
-        routes = [
-            ('POST', WEB+'/profiles'), ('PATCH',prefix), ('DELETE',prefix), ('GET',prefix+'/management'),
-            ('PUT',prefix+'/avatar'), ('DELETE',prefix+'/avatar'), ('GET',prefix+'/export'), ('HEAD',prefix+'/export'),
-            ('POST',prefix+'/import'), ('GET',prefix+'/relay'), ('PUT',prefix+'/relay'),
-            ('DELETE',prefix+'/relay'), ('POST',prefix+'/relay/test'), ('POST',prefix+'/listens'),
-            ('DELETE',prefix+'/listens'), ('GET',prefix+'/user/apikeys'), ('POST',prefix+'/user/apikeys'),
-            ('PATCH',prefix+'/user/apikeys/1'), ('DELETE',prefix+'/user/apikeys/1'),
-            ('GET',WEB+'/user'), ('PATCH',WEB+'/user'), ('DELETE',WEB+'/data'),
-        ]
-        for kind in ('artist','album','track'):
-            base=WEB+'/'+kind+'/1'
-            routes += [('DELETE',base),('PATCH',base),('POST',base+'/merge'),
-                       ('GET',WEB+'/user') ,('POST',base+'/aliases'),('DELETE',base+'/aliases'),
-                       ('PATCH',base+'/aliases/primary')]
-            if kind != 'track': routes.append(('PATCH',base+'/image'))
-        routes += [('PATCH',WEB+'/album/1/artists/1'),('POST',WEB+'/track/1/artists'),
-                   ('PATCH',WEB+'/track/1/artists/1'),('DELETE',WEB+'/track/1/artists/1')]
+        routes = [('GET',prefix+'/export'),('HEAD',prefix+'/export'),('GET',prefix+'/relay'),
+                  ('PUT',prefix+'/relay'),('DELETE',prefix+'/relay'),('POST',prefix+'/relay/test'),
+                  ('PUT',prefix+'/relay/permissions'),('DELETE',prefix+'/relay/permissions'),('POST',prefix+'/relay/resume')]
         if mode == 'go':
             routes += [('GET','/admin/profile/1/export'),('HEAD','/admin/profile/1/export'),
                        ('POST','/admin/profile/create'),('POST','/admin/profile/1/save'),
@@ -137,8 +143,6 @@ def run_mode(binary, root, mode):
                 status, headers, body = c.request(method,path,cookie=cookie,token=token)
                 # ISSUE-160 grants self-account access; an empty PATCH is still invalid.
                 expected = want
-                if actor == 'non-admin' and path == WEB+'/user':
-                    expected = 200 if method == 'GET' else 400
                 if actor == 'non-admin' and path == '/admin/account/password':
                     expected = 400  # Missing form content type is rejected before CSRF parsing.
                 expect(status,expected,f'{mode} {actor} {method} {path}')
@@ -148,7 +152,7 @@ def run_mode(binary, root, mode):
         assert full_snapshot(server.directory/'tunetrail.db') == baseline, 'negative request mutated SQLite'
         assert staged_files(server.directory) == file_baseline, 'negative request left files behind'
         # The valid session remains administrative even with a conflicting player key.
-        status,headers,_=c.request('GET',WEB+'/user',cookie=admin_cookie,token='fixture-second-player')
+        status,headers,_=c.request('GET',prefix+'/relay',cookie=admin_cookie,token='fixture-second-player')
         expect(status,200,'admin session plus another player key')
         assert 'no-store' in headers.get('Cache-Control','')
         # Origin absent is accepted; malformed, mismatched and cross-site requests are rejected first.
@@ -160,17 +164,13 @@ def run_mode(binary, root, mode):
             hdr={'Content-Type':'application/json'}
             if origin: hdr['Origin']=origin
             if site: hdr['Sec-Fetch-Site']=site
-            status,headers,_=c.request('PATCH',WEB+'/user',data=b'{}',headers=hdr)
+            status,headers,_=c.request('PUT',prefix+'/relay',data=b'{}',headers=hdr)
             expect(status,want,'origin/fetch-metadata')
             assert 'no-store' in headers.get('Cache-Control','')
             checks += 1
         # Secure cookies follow the documented trusted-proxy X-Forwarded-Proto contract.
-        status,headers,_=c.request('POST',WEB+'/login',data=raw,
-                                   headers={'Content-Type':'application/json','X-Forwarded-Proto':'https'})
-        expect(status,204,'proxy login')
-        assert 'Secure' in headers['Set-Cookie'] and 'HttpOnly' in headers['Set-Cookie']
-        proxy_cookie=headers['Set-Cookie'].split(';',1)[0]
-        expect(c.request('POST',WEB+'/logout',cookie=proxy_cookie,headers={'X-Forwarded-Proto':'https'})[0],204,'proxy logout')
+        proxy_cookie=c.login(headers={'X-Forwarded-Proto':'https'})
+        c.logout(proxy_cookie,headers={'X-Forwarded-Proto':'https'})
         form_payload = None
         if mode == 'go':
             # A form is bound to the session that rendered it, and duplicate tokens fail.
@@ -180,9 +180,7 @@ def run_mode(binary, root, mode):
             ticket=re.search(rb'name="submission_token" value="([^"]+)"',body)[1].decode()
             form_payload=urllib.parse.urlencode({'csrf_token':csrf,'submission_token':ticket,
                                                   'display_name':'Denied','slug':'denied'}).encode()
-            status,headers,_=c.request('POST',WEB+'/login',data=raw,headers={'Content-Type':'application/json'})
-            expect(status,204,'second login')
-            second_cookie=headers['Set-Cookie'].split(';',1)[0]
+            second_cookie=c.login()
             form_headers={'Content-Type':'application/x-www-form-urlencoded'}
             before_csrf=full_snapshot(server.directory/'tunetrail.db')
             before_csrf_files=staged_files(server.directory)
@@ -190,7 +188,7 @@ def run_mode(binary, root, mode):
             expect(c.request('POST','/admin/profile/create',cookie=admin_cookie,data=form_payload+b'&csrf_token='+csrf.encode(),headers=form_headers)[0],400,'duplicate CSRF')
             assert full_snapshot(server.directory/'tunetrail.db') == before_csrf
             assert staged_files(server.directory) == before_csrf_files
-            expect(c.request('POST',WEB+'/logout',cookie=second_cookie)[0],204,'second logout')
+            c.logout(second_cookie)
             checks += 2
         # Login/logout deliberately mutate sessions; reset the baseline afterwards.
         baseline = full_snapshot(server.directory/'tunetrail.db')

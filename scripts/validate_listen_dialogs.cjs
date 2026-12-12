@@ -1,3 +1,4 @@
+const {adminLogin} = require('./admin_login.cjs');
 /* Exercise listen confirmation with real Chrome and a fresh disposable roadmap fixture. */
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const fs = require('node:fs');
@@ -13,7 +14,7 @@ const checks = [];
   const browser = await chromium.launch({headless:true, executablePath:process.env.CHROME_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'});
   try {
     const context = await browser.newContext({viewport:{width:1440,height:1000}, locale:'pt-BR'});
-    const login = async () => assert.equal((await context.request.post(origin+'/apis/web/v1/login', {data:{username:'validation-admin',password:'validation-password'},headers:{Origin:origin}})).status(),204);
+    const login = async () => assert.equal((await adminLogin(context, origin, 'validation-admin', 'validation-password')).status(),303);
     await login();
     const page = await context.newPage();
     page.setDefaultTimeout(10000);

@@ -15,7 +15,7 @@ async function signIn(page, username) {
   const form = page.locator('form[action="/admin/login"]');
   await form.locator('[name=username]').fill(username);
   await form.locator('[name=password]').fill(password);
-  const destination = username === 'validation-admin' ? '/admin' : '/account';
+  const destination = username === 'default' ? '/admin' : '/account';
   await Promise.all([page.waitForURL(origin + destination), form.locator('button').click()]);
 }
 
@@ -34,7 +34,7 @@ async function exercise(browser, javaScriptEnabled) {
     await visit(visitor, '/', 200);
     await visit(visitor, '/listener', 200);
     await signIn(owner, 'listener');
-    await signIn(root, 'validation-admin');
+    await signIn(root, 'default');
     await visit(owner, '/default', 200);
     await visit(owner, '/admin/settings', 403);
     await visit(root, '/admin/settings', 200);
@@ -54,30 +54,30 @@ async function exercise(browser, javaScriptEnabled) {
     await visit(root, '/other', 200);
     await visit(owner, '/other', 404);
     assert.equal((await context.request.get(origin + '/apis/web/v1/profiles/other/stats')).status(), 404);
-    assert.equal((await context.request.get(origin + '/apis/web/v1/profiles/listener/management')).status(), 200);
+    assert.equal((await context.request.get(origin + '/admin/profile/2/export')).status(), 200);
 
     // Use the live cookies on either side of a server-side role/session change.
     execFileSync('python3', ['-c', `
 import sqlite3, sys
 with sqlite3.connect(sys.argv[1]) as conn:
     conn.execute("UPDATE users SET role='admin' WHERE username='other'")
-    conn.execute("UPDATE users SET role='user' WHERE username='validation-admin'")
+    conn.execute("UPDATE users SET role='user' WHERE username='default'")
     conn.execute("UPDATE sessions SET expires_at=1 WHERE user_id=(SELECT id FROM users WHERE username='listener')")
 `, database]);
     await visit(root, '/admin/settings', 403);
     await visit(root, '/other', 404);
     await visit(owner, '/account', 200);
     assert.equal(await owner.locator('form[action="/admin/login"]').count(), 1);
-    assert.equal((await context.request.get(origin + '/apis/web/v1/profiles/listener/management')).status(), 401);
+    assert.equal((await context.request.get(origin + '/admin/profile/2/export')).status(), 401);
     await visit(owner, '/listener', 404);
 
     await visit(root, '/admin/sign-out', 200);
-    assert.equal((await rootContext.request.get(origin + '/apis/web/v1/user')).status(), 200);
+    assert.equal((await rootContext.request.get(origin + '/admin/profile/1/export')).status(), 200);
     await Promise.all([
       root.waitForURL(origin + '/'),
       root.locator('form[action="/admin/logout"] button[type=submit]').click(),
     ]);
-    assert.equal((await rootContext.request.get(origin + '/apis/web/v1/user')).status(), 401);
+    assert.equal((await rootContext.request.get(origin + '/admin/profile/1/export')).status(), 401);
     console.log(`PASS browser JavaScript ${javaScriptEnabled ? 'on' : 'off'}`);
   } finally {
     await Promise.all([context.close(), visitorContext.close(), rootContext.close()]);

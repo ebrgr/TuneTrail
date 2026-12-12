@@ -1,11 +1,12 @@
 package engine
 
 import (
-	"github.com/stretchr/testify/require"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 )
 
-// TestRetiredReads342 keeps the Koito probe retired without removing history pages or mutations.
+// TestRetiredReads342 keeps the Koito probe retired without removing browser history pages.
 func TestRetiredReads342(t *testing.T) {
 	a := newProfileTestApp(t)
 	for _, method := range []string{"GET", "OPTIONS"} {
@@ -17,7 +18,7 @@ func TestRetiredReads342(t *testing.T) {
 	require.Equal(t, 404, w.Code)
 	require.Empty(t, w.Header().Get("Location"))
 	for _, method := range []string{"POST", "DELETE"} {
-		require.Equal(t, 409, a.request(method, "/apis/web/v1/listens", "{}", "first-key", false).Code)
+		require.Equal(t, 404, a.request(method, "/apis/web/v1/listens", "{}", "first-key", false).Code)
 	}
 	for _, path := range []string{"/default/listens", "/second/listens"} {
 		page := a.request("GET", path, "", "", false)

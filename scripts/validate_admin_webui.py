@@ -16,6 +16,7 @@ import uuid
 import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+import admin_actions as actions
 from validate_multiuser import Server, WEB, LBZ, PASSWORD
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -108,7 +109,7 @@ def validate(server):
     f.request('POST',prefix+'save',dict(common,display_name='Mara Fictional',slug='mara'),expected=303)
     # Keys remain personal; repeated or cross-profile revocation is rejected.
     f.request('POST',prefix+'keys/create',dict(common,label='Fictional player'),expected=303)
-    keys=server.request('GET',WEB+'/profiles/mara/user/apikeys',admin=True);key=keys[-1]
+    keys=actions.keys(server, 'mara');key=keys[-1]
     f.request('POST',prefix+f'keys/{key["id"]}/label',dict(common,label='Renamed fictional player'),expected=303)
     f.request('POST',f'/admin/profile/{other["id"]}/keys/{key["id"]}/revoke',{'csrf_token':token,'profile_slug':'luna','confirm':'1'},expected=404)
     f.request('POST',prefix+f'keys/{key["id"]}/revoke',common,expected=400)
@@ -214,15 +215,11 @@ def rate_limit(binary,root,html_first):
     server=Server(binary,root,environment={'KOITO_WEB_UI':'go','TUNETRAIL_DISABLE_RATE_LIMIT':'false'})
     try:
         server.start();f=Forms(server);token=f.token()
-        order=['html']*6+['json']*4 if html_first else ['json']*4+['html']*6
-        for mode in order:
-            if mode=='html':f.request('POST','/admin/login',{'csrf_token':token,'username':'default','password':'wrong-password'},expected=401)
-            else:server.request('POST',WEB+'/login',{'username':'default','password':'wrong-password'},expected=401)
-        f.request('POST','/admin/login',{'csrf_token':token,'username':'default','password':'wrong-password'},expected=429)
-        req=urllib.request.Request(server.origin+WEB+'/login',json.dumps({'username':'default','password':'wrong-password'}).encode(),{'Content-Type':'application/json'},method='POST')
-        try:response=urllib.request.urlopen(req)
-        except urllib.error.HTTPError as e:response=e
-        with response:assert response.status==429;assert 'no-store' in response.headers.get('Cache-Control','')
+        # Distinct usernames still consume the single global ten-attempt allowance.
+        for i in range(10):
+            f.request('POST','/admin/login',{'csrf_token':token,'username':f'missing-{i}','password':'wrong-password'},expected=401)
+        _, headers = f.request('POST','/admin/login',{'csrf_token':token,'username':'default','password':'wrong-password'},expected=429)
+        assert 'no-store' in headers.get('Cache-Control','')
     finally:server.stop()
 
 def main():

@@ -26,7 +26,7 @@ func TestAccountTokenRoutes162(t *testing.T) {
 	digest := sha256.Sum256(raw)
 	root, err := a.store.GetAdminUser(ctx)
 	require.NoError(t, err)
-	for _, path := range []string{"/apis/web/v1/profiles", "/apis/web/v1/profiles/second/", "/apis/web/v1/profiles/second/management"} {
+	for _, path := range []string{"/apis/web/v1/profiles", "/apis/web/v1/profiles/second/"} {
 		rec := a.request("GET", path, "", "", true)
 		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 		for _, secret := range []string{token, hex.EncodeToString(digest[:]), base64.StdEncoding.EncodeToString(digest[:]), string(root.Password), base64.StdEncoding.EncodeToString(root.Password), "test-password"} {
