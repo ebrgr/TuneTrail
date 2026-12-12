@@ -150,3 +150,19 @@ func TestSeparationInChain349(t *testing.T) {
 	require.Equal(t, []int{separated, original[1], original[2]}, recordings349(t, s, a, b, c))
 	require.NoError(t, checkDatabase(s.db))
 }
+
+// TestSeparatingMiddleOfChain349 separates the middle track of a chain: the later undo still
+// returns the first track to where it was, without moving the separated one.
+func TestSeparatingMiddleOfChain349(t *testing.T) {
+	s, ids := remergeFixture349(t, "")
+	a, b, c := ids[0], ids[1], ids[2]
+	original := recordings349(t, s, a, b, c)
+	merge349(t, s, a, b)
+	merge349(t, s, b, c)
+	split349(t, s, b)
+	separated := recordingOf(t, s, b)
+	undo349(t, s, b, c)
+	require.Equal(t, []int{original[1], separated, original[2]}, recordings349(t, s, a, b, c))
+	undo349(t, s, a, b)
+	require.Equal(t, []int{original[0], separated, original[2]}, recordings349(t, s, a, b, c))
+}

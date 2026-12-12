@@ -60,7 +60,8 @@ button. There is nothing to type, and the button also works without JavaScript.
 If a later merge moved the same occurrences, the undo is refused and nothing
 changes; undo the later merge first. Separating a track removes it from the undo
 history, so no undo moves it back; the other tracks of that merge can still be
-undone. Merging the same two tracks again replaces their earlier entry. An
+undone. Merging the same two tracks again replaces their earlier entry, so other tracks
+that had moved with that earlier merge can no longer be undone. An
 expired or already undone merge is no longer listed, and a page that was left
 open says so. Other metadata edits
 preserve the undo window. Deleting an occurrence removes its entry from the undo

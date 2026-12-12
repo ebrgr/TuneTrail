@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/ebrgr/TuneTrail/internal/adminui"
+	"github.com/ebrgr/TuneTrail/internal/db"
 	"github.com/ebrgr/TuneTrail/internal/i18n"
 	"github.com/stretchr/testify/require"
 )
@@ -186,4 +187,21 @@ func TestMergeUndoAdmin346(t *testing.T) {
 	restored := call("POST", strings.Replace(action, "/60/", "/10/", 1), values, a.cookie)
 	require.Equal(t, 303, restored.Code, restored.Body.String())
 	require.NotContains(t, page(10).Body.String(), "/merge-undo")
+
+	// Merge, separate and merge the same pair again, then undo it with the control (ISSUE-349).
+	split := func(id int32) {
+		t.Helper()
+		plan, err := a.store.PreviewCatalogMutation(t.Context(), db.CatalogPlan{Action: "split", Kind: "track", From: id})
+		require.NoError(t, err)
+		require.NoError(t, a.store.ApplyCatalogMutation(t.Context(), plan))
+	}
+	split(10)
+	merge(10, 60)
+	split(10)
+	merge(10, 60)
+	action, values = form(page(60).Body.String(), 10, 60)
+	again := call("POST", action, values, a.cookie)
+	require.Equal(t, 303, again.Code, again.Body.String())
+	require.False(t, joined(10, 60))
+	require.NotContains(t, page(60).Body.String(), "/merge-undo")
 }
