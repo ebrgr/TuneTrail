@@ -129,10 +129,6 @@ func (h *Pages) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			p.Section = strings.Join(parts[1:], "/")
 		}
 	}
-	if p.Profile != nil && p.Section == "favorites" {
-		h.serveFavorites(w, r, p)
-		return
-	}
 	// An anonymous tab can outlive a login in another tab. Never speculate with account cookies.
 	if sessionErr != http.ErrNoCookie && strings.Contains(r.Header.Get("Sec-Purpose"), "prefetch") {
 		w.WriteHeader(http.StatusNoContent)
@@ -176,6 +172,11 @@ func (h *Pages) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if n, e := strconv.Atoi(c.Value); e == nil && n >= 0 && n <= 6 {
 			p.WeekStart = n
 		}
+	}
+	// Favorites need the complete account navigation and prefetch policy.
+	if p.Profile != nil && p.Section == "favorites" {
+		h.serveFavorites(w, r, p)
+		return
 	}
 	// Dispatch scoped media pages after resolving the profile.
 	if len(parts) >= 2 && isMediaKind(parts[1]) {
@@ -369,8 +370,7 @@ func (h *Pages) render(w http.ResponseWriter, r *http.Request, p LivePage) {
 	if p.Profile != nil && p.Error == "" && p.Section != "favorites" {
 		if err := h.markFavorites(r.Context(), &p); err != nil {
 			logger.FromContext(r.Context()).Err(err).Msg("Favorite markers unavailable")
-			http.Error(w, "Unable to load favorites", 503)
-			return
+			// Optional markers must never make the listening document unavailable.
 		}
 	}
 	p.prepareActions()

@@ -4,7 +4,7 @@
 
 ### Added
 
-- Favorite tracks in the web interface or through ListenBrainz recording feedback, with profile privacy and archive export/restore support (ISSUE-310).
+- Favorite tracks in the web interface or through ListenBrainz recording feedback, with profile privacy and archive export/restore support; exports now use version 4 and cannot be restored by earlier TuneTrail releases (ISSUE-310).
 
 ## [0.0.203] - 2026-12-13
 

@@ -1,8 +1,11 @@
 package engine
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/ebrgr/TuneTrail/internal/export"
 	"net/url"
 	"strings"
 	"testing"
@@ -216,4 +219,31 @@ func TestFeedbackPagination310(t *testing.T) {
 	w = a.request("GET", read+"?score=-1", "", "", false)
 	require.Equal(t, 200, w.Code)
 	require.Contains(t, w.Body.String(), `"feedback":[]`)
+}
+
+// TestArchiveV3Compatibility310 restores pre-feedback JSON and package histories with metadata.
+func TestArchiveV3Compatibility310(t *testing.T) {
+	source := sourceApp103(t)
+	data, doc := export103(t, source, "?version=3")
+	require.Equal(t, "3", doc.Version)
+	require.NotEmpty(t, doc.Listens[0].Track.Metadata)
+	for _, packaged := range []bool{false, true} {
+		t.Run(fmt.Sprintf("package=%t", packaged), func(t *testing.T) {
+			target := newProfileTestApp(t)
+			if packaged {
+				digest := sha256.Sum256(data)
+				manifest := export.PackageManifest{Format: export.PackageFormat, Version: export.PackageVersion, History: export.PackageFile{File: export.PackageHistoryFile, Size: int64(len(data)), SHA256: hex.EncodeToString(digest[:])}, Images: []export.PackageImage{}}
+				raw, err := json.Marshal(manifest)
+				require.NoError(t, err)
+				folder103(t, target, zip103(t, map[string][]byte{export.PackageHistoryFile: data, export.PackageManifestFile: raw}), 204)
+			} else {
+				import103(t, target, data, 303)
+			}
+			_, restored := export103(t, target, "")
+			require.Len(t, restored.Listens, 1)
+			require.Equal(t, doc.Listens[0].Track.Metadata, restored.Listens[0].Track.Metadata)
+			require.Equal(t, doc.Listens[0].ListenedAt, restored.Listens[0].ListenedAt)
+			require.Empty(t, restored.Favorites)
+		})
+	}
 }

@@ -35,6 +35,7 @@ func LbzFeedbackWriteHandler(store db.FeedbackStore) http.HandlerFunc {
 			Score *int   `json:"score"`
 		}
 		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
+		// Upstream recording_feedback rejects every other top-level key (feedback_api.py).
 		decoder.DisallowUnknownFields()
 		err := decoder.Decode(&body)
 		var extra any
