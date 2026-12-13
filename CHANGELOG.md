@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.0.203] - 2026-12-13
+
 ### Removed
 
 - **Breaking:** scoped summary, search, first-activity and catalog/interest/aliases/credits reads, plus relay GET/PUT/DELETE and POST test under `/apis/tunetrail/v1/profiles/{slug}`, now return 404; use browser rewind/search/entity pages, administration edit/relay forms and ListenBrainz history `payload.oldest_listen_ts` instead; relay permissions and resume remain available (ISSUE-351).
