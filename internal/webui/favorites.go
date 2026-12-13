@@ -166,6 +166,12 @@ func (h *Pages) markFavorites(ctx context.Context, p *LivePage) error {
 	for i := range p.Listens {
 		mark(&p.Listens[i].Item)
 	}
+	// The rediscovery list of the Home shows the same heart as every other list (ISSUE-301).
+	if p.Rediscovery != nil {
+		for i := range p.Rediscovery.Items {
+			mark(&p.Rediscovery.Items[i].Item)
+		}
+	}
 	for i := range p.Sessions {
 		for j := range p.Sessions[i].Listens {
 			mark(&p.Sessions[i].Listens[j].Item)

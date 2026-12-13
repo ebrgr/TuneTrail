@@ -379,5 +379,6 @@ html:has(.home .period-selector) { scroll-padding-top: calc(var(--space-2) + 8re
 .rediscovery-list li:last-child { border-bottom:0; }
 .rediscovery-list img { flex:0 0 40px; width:40px; height:40px; object-fit:cover; border-radius:4px; }
 .rediscovery-text { flex:1; min-width:0; display:flex; flex-direction:column; overflow-wrap:anywhere; }
-.rediscovery-text .media-title { overflow-wrap:anywhere; word-break:break-word; }
+/* The shared title line truncates; this list shows complete names beside the favorite heart. */
+.rediscovery-text .track-title .media-title { overflow:visible; white-space:normal; overflow-wrap:anywhere; word-break:break-word; }
 .rediscovery-meta { color:var(--color-fg-tertiary); font-size:.75rem; }

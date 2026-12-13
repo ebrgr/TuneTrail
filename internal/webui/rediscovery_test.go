@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ebrgr/TuneTrail/internal/db"
+	feedbackview "github.com/ebrgr/TuneTrail/internal/feedback"
 	"github.com/ebrgr/TuneTrail/internal/i18n"
 )
 
@@ -60,6 +62,37 @@ func TestRediscoveryHome(t *testing.T) {
 	}
 	if pt := get("/beta", "pt-BR"); !strings.Contains(pt, "Para redescobrir") || !strings.Contains(pt, "nenhuma desde ") || !strings.Contains(pt, "última em ") {
 		t.Fatal("pt-BR texts missing")
+	}
+	// A favorite of this profile gets the shared heart, placed before the title (ISSUE-357).
+	rediscovery := func() string {
+		page := get("/beta", "en")
+		page = page[strings.Index(page, `<section class="rediscovery">`):]
+		return page[:strings.Index(page, `</section>`)]
+	}
+	if strings.Contains(rediscovery(), `class="favorite-marker"`) {
+		t.Fatal("heart without a favorite")
+	}
+	beta := db.WithProfile(t.Context(), 2)
+	tracks, err := feedbackview.FeedbackCatalog(beta, s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, track := range tracks {
+		if track.OccurrenceID != 20 {
+			continue
+		}
+		f := db.RecordingFeedback{RecordingMBID: track.RecordingMBID, Score: 1, Created: 100}
+		if f.RecordingMBID == "" {
+			f.RecordingMSID = track.RecordingMSID
+		}
+		if err := s.SetRecordingFeedback(beta, f, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	marked := rediscovery()
+	marker, title := strings.Index(marked, `class="favorite-marker"`), strings.Index(marked, `class="media-title"`)
+	if marker < 0 || title < marker {
+		t.Fatalf("favorite heart missing or after the title: %d %d", marker, title)
 	}
 	// Alpha never accumulates ten old plays, so nothing of beta leaks into its page.
 	if other := get("/alpha", "en"); strings.Contains(other, `class="rediscovery"`) || strings.Contains(other, "Forgotten Beta Song") {
