@@ -35,6 +35,9 @@ func (h *Pages) loadHome(ctx context.Context, p *LivePage) {
 			fail("metadata", h.loadMetadataGraphs(ctx, p, periodListens))
 		}
 	}
+	// ISSUE-302: the client distribution reads listens.client directly and is independent
+	// of enrichment and of the KPI result; a private profile keeps its own slice only.
+	fail("software", h.loadClientDistribution(ctx, p))
 	// The fingerprint replaces the clock read, adding no SQL statements to Home.
 	aggregates, fingerprintErr := h.store.GetListeningFingerprint(ctx, p.Options.Timeframe, true)
 	if !fail("hours", fingerprintErr) {

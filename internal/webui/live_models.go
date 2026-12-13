@@ -88,6 +88,7 @@ type LivePage struct {
 	MetadataDisabled                           bool
 	MetadataGraphs                             []MetadataGraph
 	MetadataRanking                            *MetadataRanking
+	Software                                   SoftwareDistribution
 	Hours                                      *HourGraph
 	Fingerprint                                *ListeningFingerprint
 

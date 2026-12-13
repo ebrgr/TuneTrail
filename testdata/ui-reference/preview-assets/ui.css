@@ -1978,6 +1978,50 @@ html:has(.home .period-selector) { scroll-padding-top: calc(var(--space-2) + 8re
 .home-kpi-peak .home-kpi-value>strong { font-size:3.75rem; line-height:1; letter-spacing:-2px; }
 .home-kpi-date { display:block; margin-top:var(--space-3); font-size:var(--step-0); line-height:1.5; }
 .home-kpi-date>span { display:block; color:var(--color-fg-secondary); font-size:.875rem; }
+
+/* ISSUE-302: declared-client distribution beside the metadata graphs, as ONE stacked bar with
+   an always-visible legend; color is never the only cue, and no text sits inside tiny slices. */
+.software-informed { min-width:0; }
+.sw-subtitle { margin:0 0 var(--space-3); color:var(--color-fg-secondary); font-size:.875rem; }
+.sw-card { padding:var(--space-5); }
+.sw-total { margin:0 0 var(--space-4); display:flex; flex-wrap:wrap; align-items:baseline; column-gap:var(--space-2); }
+.sw-total strong { font-family:'League Spartan',sans-serif; font-weight:700; font-size:var(--step-2); line-height:1.15; }
+.sw-total span { color:var(--color-fg-secondary); }
+.sw-bar { display:block; width:100%; height:.75rem; border-radius:4px; overflow:hidden; }
+/* Five categorical hues plus two neutral grays; all derive from theme tokens so every
+   palette keeps distinguishable segments on light and dark surfaces. The rects reuse the
+   legend classes, so bar and legend can never disagree. */
+.sw-bar rect.sw-c0 { fill:var(--color-primary); }
+.sw-bar rect.sw-c1 { fill:var(--color-accent); }
+.sw-bar rect.sw-c2 { fill:var(--color-success); }
+.sw-bar rect.sw-c3 { fill:var(--color-warning); }
+.sw-bar rect.sw-c4 { fill:color-mix(in srgb,var(--color-primary) 45%,var(--color-accent)); }
+.sw-bar rect.sw-others { fill:color-mix(in srgb,var(--color-fg-tertiary) 62%,var(--color-bg-secondary)); }
+.sw-bar rect.sw-none { fill:color-mix(in srgb,var(--color-fg-tertiary) 42%,var(--color-bg-secondary)); }
+.sw-legend { list-style:none; margin:var(--space-4) 0 0; padding:0; display:grid; gap:var(--space-3); }
+.sw-legend li { display:flex; align-items:baseline; gap:var(--space-3); flex-wrap:wrap; }
+.sw-swatch { width:.75rem; height:.75rem; border-radius:3px; flex:0 0 .75rem; align-self:center; }
+.sw-c0 .sw-swatch { background:var(--color-primary); }
+.sw-c1 .sw-swatch { background:var(--color-accent); }
+.sw-c2 .sw-swatch { background:var(--color-success); }
+.sw-c3 .sw-swatch { background:var(--color-warning); }
+.sw-c4 .sw-swatch { background:color-mix(in srgb,var(--color-primary) 45%,var(--color-accent)); }
+.sw-others .sw-swatch { background:color-mix(in srgb,var(--color-fg-tertiary) 62%,var(--color-bg-secondary)); }
+.sw-none .sw-swatch { background:color-mix(in srgb,var(--color-fg-tertiary) 42%,var(--color-bg-secondary)); }
+.sw-legend li>span:nth-child(2) { flex:1; min-width:0; overflow-wrap:anywhere; }
+.sw-legend strong { font-weight:600; }
+.sw-legend .sw-none { color:var(--color-fg-secondary); }
+.sw-sub { font-size:.6875rem; color:var(--color-fg-tertiary); font-weight:400; }
+/* The complete table reuses the graph-values contract; only numeric columns align right. */
+.sw-values .num { text-align:right; font-variant-numeric:tabular-nums; }
+.sw-values tfoot th,.sw-values tfoot td { font-weight:700; }
+.sw-rounding { margin:8px 0 0; font-size:.75rem; color:var(--color-fg-tertiary); }
+.sw-note { margin:var(--space-3) 0 0; font-size:12px; color:var(--color-fg-secondary); }
+.sw-empty { margin:0; padding:var(--space-4) 0; color:var(--color-fg-secondary); }
+@media (forced-colors:active) {
+ .sw-bar { forced-color-adjust:none; }
+ .sw-bar rect { stroke:CanvasText; stroke-width:1; }
+}
 /* Pages: profile selection. */
 @layer pages {
 

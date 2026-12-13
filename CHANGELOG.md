@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- Home: a "Reported software" distribution groups the selected period by the player/client declared on each listen, as one stacked bar with an always-visible legend (Top 5, Others and a neutral "Not informed") and a complete values table with percentages; unknown client names stay as plain escaped text and no schema or configuration change is required (ISSUE-302).
+
 ## [0.0.201] - 2026-12-13
 
 - No user-visible changes (ISSUE-343).

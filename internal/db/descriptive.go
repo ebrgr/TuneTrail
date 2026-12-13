@@ -13,3 +13,9 @@ type MetadataChartRow struct {
 	Count, Covered int64
 	Album          *models.Album
 }
+
+// ClientCount is one declared listening client weighted by final listen count.
+type ClientCount struct {
+	Client string
+	Count  int64
+}

@@ -301,6 +301,14 @@
         {{else}}
           {{range .MetadataGraphs}}{{template "partial/metadata-graph" .}}{{end}}
         {{end}}
+        <section class="software-informed">
+          <h2 class="section-title">{{tr "software.title" "Reported software"}}</h2>
+          {{if index .Errors "software"}}
+            <p class="error">{{tr "ui.statistics_unavailable_please_retry" "Statistics unavailable. Please retry."}}</p>
+          {{else}}
+            {{template "partial/software-informed" .Software}}
+          {{end}}
+        </section>
         <section class="last-played">
           <h2 class="section-title"><a href="/{{.Profile.Slug}}/listens?period=all_time">{{tr "ui.last_played_arrow" "Last played →"}}</a></h2>
           {{if index .Errors "listens"}}
@@ -668,4 +676,54 @@
 {{define "partial/metadata-disabled"}}
   <p class="metadata-notice">{{tr "metadata.disabled" "Genres, decades and countries appear when metadata enrichment is enabled."}}
     {{if .Admin}}<a href="/admin/settings/enrichment">{{tr "admin.settings.card.enrichment" "Metadata sources"}}</a>{{end}}</p>
+{{end}}
+
+{{/* ISSUE-302: one stacked bar of the declared clients plus an always-visible legend;
+   the complete table stays inside a native details element, so nothing requires JS. */}}
+{{define "partial/software-informed"}}
+  <p class="sw-subtitle">{{tr "software.subtitle" "Player or client declared on the listen"}}</p>
+  {{if eq .Total 0}}
+    <p class="sw-empty">{{tr "ui.nothing_to_show_for_this_profile_and_period" "Nothing to show for this profile and period."}}</p>
+  {{else}}
+    <div class="card sw-card">
+      <p class="sw-total"><strong>{{number .Total}}</strong> <span>{{unit "unit.plays" .Total}}</span></p>
+      <svg class="sw-bar" viewBox="0 0 100 12" preserveAspectRatio="none" aria-hidden="true">
+        {{- range .Slices}}<rect class="{{.Class}}" x="{{.X}}" width="{{.Width}}" height="12"/>{{end -}}
+      </svg>
+      <ul class="sw-legend">
+        {{- range .Slices}}
+        <li class="{{.Class}}">
+          <span class="sw-swatch" aria-hidden="true"></span>
+          <span>{{if .NotInformed}}
+            {{- tr "software.not_informed" "Not informed"}} <span class="sw-sub">{{tr "software.not_informed_hint" "(no declared client)"}}</span>
+          {{- else if .OthersNames}}{{tr1 "software.others" "Others ({{.N}} names)" "N" .OthersNames}}{{else}}{{.Label}}{{end}}</span>
+          <strong>{{number .Count}} · {{decimal .Percent}}%</strong>
+        </li>
+        {{- end}}
+      </ul>
+    </div>
+    <details class="graph-values sw-values">
+      <summary>{{tr "metadata.values" "Values"}}</summary>
+      <div class="graph-table-scroll"><table>
+        <caption>{{tr "software.table_caption" "Reported software — all rows in the period"}}</caption>
+        <thead><tr><th scope="col">{{tr "software.category" "Software"}}</th>
+          <th scope="col" class="num">{{tr "ui.plays" "Plays"}}</th>
+          <th scope="col" class="num">{{tr "software.pct_total" "% of total"}}</th></tr></thead>
+        <tbody>
+        {{- range .Table}}
+          <tr{{if .NotInformed}} class="sw-none"{{end}}>
+            <th scope="row">{{if .NotInformed}}
+              {{- tr "software.not_informed" "Not informed"}} <span class="sw-sub">{{tr "software.not_informed_hint" "(no declared client)"}}</span>
+            {{- else}}{{.Label}}{{end}}</th><td class="num">{{number .Count}}</td><td class="num">{{decimal .Percent}}%</td>
+          </tr>
+        {{- end}}
+        </tbody>
+        <tfoot><tr><th scope="row">{{tr "software.total" "Total"}}</th><td class="num">{{number .Total}}</td>
+          <td class="num">{{decimal .TotalPercent}}%</td></tr></tfoot>
+      </table></div>
+      <p class="sw-rounding">{{tr "software.rounding" "Percentages use the period total before the Top 5 cut; rounding may change the sum by 0.1 pp."}}</p>
+    </details>
+    <p class="sw-note">{{tr "software.note" "The value records the player or client that submitted the listen, not the open app or the media server."}}
+      {{- if .AllTime}} {{tr "software.note_all_time" "In All, listens without a reliable date are excluded."}}{{end}}</p>
+  {{end}}
 {{end}}
