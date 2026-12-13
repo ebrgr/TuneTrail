@@ -2,6 +2,7 @@ package adminweb
 
 import (
 	"github.com/ebrgr/TuneTrail/internal/admin"
+	"github.com/ebrgr/TuneTrail/internal/httpx"
 	"github.com/ebrgr/TuneTrail/internal/models"
 	"github.com/google/uuid"
 	"net/http"
@@ -9,7 +10,7 @@ import (
 
 // SecureRequest preserves the existing TLS/proxy deployment contract.
 func SecureRequest(r *http.Request) bool {
-	return r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https"
+	return httpx.SecureRequest(r)
 }
 
 // SessionCookie identifies the authenticated account independently of its role. Renamed from koito_session

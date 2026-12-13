@@ -14,7 +14,7 @@ import (
 	"syscall"
 	"text/template"
 
-	"github.com/ebrgr/TuneTrail/internal/adminweb"
+	"github.com/ebrgr/TuneTrail/internal/httpx"
 	goi18n "github.com/nicksnyder/go-i18n/v2/i18n"
 	"golang.org/x/text/language"
 )
@@ -240,7 +240,7 @@ func (c *Catalog) Resolve(r *http.Request) *View {
 	if parsed, _, err := language.ParseAcceptLanguage(request); err == nil && len(parsed) > 0 {
 		_, index, _ = c.matcher.Match(parsed...)
 	}
-	v := &View{Tag: tags[index].String(), Return: adminweb.SafeLanguageReturn(r.URL.RequestURI()), Choice: choice}
+	v := &View{Tag: tags[index].String(), Return: httpx.SafeLanguageReturn(r.URL.RequestURI()), Choice: choice}
 	if v.Return == "" {
 		v.Return = "/"
 	}
@@ -289,12 +289,12 @@ func (c *Catalog) SetLanguage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid language", http.StatusBadRequest)
 		return
 	}
-	next := adminweb.SafeLanguageReturn(r.PostForm.Get("return_to"))
+	next := httpx.SafeLanguageReturn(r.PostForm.Get("return_to"))
 	if next == "" {
 		http.Error(w, "invalid return", http.StatusBadRequest)
 		return
 	}
-	cookie := &http.Cookie{Name: cookieName, Value: choice, Path: "/", HttpOnly: true, Secure: adminweb.SecureRequest(r), SameSite: http.SameSiteLaxMode, MaxAge: 31536000}
+	cookie := &http.Cookie{Name: cookieName, Value: choice, Path: "/", HttpOnly: true, Secure: httpx.SecureRequest(r), SameSite: http.SameSiteLaxMode, MaxAge: 31536000}
 	if choice == "auto" {
 		cookie.Value = ""
 		cookie.MaxAge = -1

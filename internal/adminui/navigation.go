@@ -33,7 +33,7 @@ func (h *Handler) navigation(r *http.Request, identity admin.Identity, profile *
 		}
 		// A failure to load optional navigation does not replace the page response.
 	}
-	nav.NavAccess = webassets.AccessNavigation(identity.User, own, profile, section)
+	nav.NavAccess = adminweb.AccessNavigation(identity.User, own, profile, section)
 	// Offer a return only for allowlisted read URLs. The confirmation checks actor access.
 	nav.SignOutFor(adminweb.SafeReturn(r.URL.RequestURI()))
 	nav.PeriodLinks = nav.DefaultPeriods()

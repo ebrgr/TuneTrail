@@ -485,7 +485,7 @@ func (h *Handler) render(w http.ResponseWriter, status int, data view) {
 		if data.Login {
 			section = "login"
 		}
-		data.Nav = webassets.Nav{Kind: "admin", Version: version.Current, NavAccess: webassets.AccessNavigation(nil, nil, nil, section)}
+		data.Nav = webassets.Nav{Kind: "admin", Version: version.Current, NavAccess: adminweb.AccessNavigation(nil, nil, nil, section)}
 		// ISSUE-128: an error document offers the entries of the session that asked, so a signed-in
 		// user is not told to sign in. The links never depend on why the request was refused.
 		if req := requestOf(w); req != nil && data.Error != "" && !data.Login {

@@ -149,7 +149,7 @@ func (h *Pages) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, p, 500)
 		return
 	}
-	p.access = webassets.AccessNavigation(p.identity.User, webassets.OwnProfile(p.identity.User, all), visited, "")
+	p.access = adminweb.AccessNavigation(p.identity.User, webassets.OwnProfile(p.identity.User, all), visited, "")
 	// Both entry links use only destinations allowed by the read-route policy.
 	destination := adminweb.SafeReturn(p.CurrentURL)
 	p.access.LoginFor(destination)
@@ -335,7 +335,7 @@ func (h *Pages) basePage(w http.ResponseWriter, r *http.Request) LivePage {
 			logger.FromContext(r.Context()).Error().Msg("session lookup failed")
 		}
 	}
-	p.access = webassets.AccessNavigation(p.identity.User, nil, nil, "")
+	p.access = adminweb.AccessNavigation(p.identity.User, nil, nil, "")
 	// Only the directory has a return URL in the neutral shell.
 	if r.URL.Path == "/" {
 		p.access.SignOutFor(adminweb.SafeReturn(r.URL.RequestURI()))
@@ -414,7 +414,7 @@ func (h *Pages) fail(w http.ResponseWriter, r *http.Request, p LivePage, status 
 		p.Profile, p.Profiles, p.Next = nil, nil, ""
 		p.Media = nil
 		p.Section, p.Timezone, p.WeekStart = "profiles", "", 0
-		p.access = webassets.AccessNavigation(p.identity.User, nil, nil, "")
+		p.access = adminweb.AccessNavigation(p.identity.User, nil, nil, "")
 		if p.Locale != nil {
 			p.Locale.Return = "/"
 		}

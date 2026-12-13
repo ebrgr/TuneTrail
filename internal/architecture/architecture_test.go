@@ -35,6 +35,9 @@ const (
 	pkgEngine    = "engine"
 	pkgHandlers  = "engine/handlers"
 	pkgImageURL  = "internal/imageurl"
+	pkgI18n      = "internal/i18n"
+	pkgHTTPX     = "internal/httpx"
+	pkgAdmin     = "internal/admin"
 )
 
 const (
@@ -45,12 +48,14 @@ const (
 	ruleDomain       = "domain-without-interface"
 	ruleSQLiteImport = "sqlite-without-new-business-imports"
 	ruleLeaf         = "leaf-stays-narrow"
+	ruleWebLayer     = "web-without-inverted-dependencies"
 )
 
 // sqlStatement is the target of a violation caused by SQL text in a string.
 const sqlStatement = "SQL statement"
 
 var ruleText = map[string]string{
+	ruleWebLayer:     "i18n and webassets must not import admin packages; webui must not import adminui",
 	ruleWeb:          "the web packages must not reach internal/db/sqlite, directly or through another package",
 	ruleSQLiteOwner:  "only engine, which assembles the program, imports internal/db/sqlite",
 	ruleSQL:          "SQL statements and SQL drivers stay inside internal/db/sqlite",
@@ -75,9 +80,10 @@ var sqliteBase = []string{
 	"internal/utils",
 }
 
-// leafImports limits packages that sqliteBase lets the storage adapter use, so
-// that they cannot bring a business package in behind it. Direct imports only.
+// leafImports keeps technical helpers independent of unlisted application packages.
+// Direct imports only; httpx must remain a leaf with no module dependencies.
 var leafImports = map[string][]string{
+	pkgHTTPX:    {},
 	pkgImageURL: {"imagecache", pkgDB, pkgModels},
 }
 
@@ -232,6 +238,12 @@ func check(files []sourceFile) []violation {
 	}
 	for _, file := range files {
 		for _, target := range file.imports {
+			// Shared presentation helpers cannot depend on authorization or UI adapters.
+			if (within(file.pkg, pkgI18n) || within(file.pkg, pkgWebAssets)) &&
+				(within(target, pkgAdmin) || within(target, pkgAdminWeb) || within(target, pkgAdminUI)) ||
+				within(file.pkg, pkgWebUI) && within(target, pkgAdminUI) {
+				report(ruleWebLayer, file.pkg, target, file.path)
+			}
 			inSQLite := within(file.pkg, pkgSQLite)
 			if within(target, pkgSQLite) && !inSQLite && file.pkg != pkgEngine {
 				report(ruleSQLiteOwner, file.pkg, target, file.path)
@@ -288,7 +300,7 @@ func check(files []sourceFile) []violation {
 
 // isInterface reports whether pkg belongs to the layer that serves users and
 // assembles the program. Every other package, new ones included, is domain.
-// webui importing adminui is therefore allowed; ISSUE-232 studies it.
+// The web-layer rule separately keeps public documents independent of adminui.
 func isInterface(pkg string) bool {
 	return within(pkg, pkgEngine) || pkg == pkgAdminUI || pkg == pkgWebUI || within(pkg, "cmd")
 }
@@ -412,7 +424,7 @@ func TestRulesRejectForbiddenImports(t *testing.T) {
 			[]string{ruleCore + " internal/models"}},
 		{"core reaches the interface indirectly", []sourceFile{
 			imports(pkgIngest, "internal/i18n"), imports("internal/i18n", pkgAdminWeb)},
-			[]string{ruleCore + " internal/ingest"}},
+			[]string{ruleCore + " internal/ingest", ruleWebLayer + " internal/i18n"}},
 		{"domain imports the interface", []sourceFile{imports("internal/catalog", pkgAdminUI, pkgWebUI, pkgHandlers)},
 			[]string{ruleDomain + " internal/catalog", ruleDomain + " internal/catalog", ruleDomain + " internal/catalog"}},
 		{"sqlite gains a business import", []sourceFile{
@@ -421,8 +433,16 @@ func TestRulesRejectForbiddenImports(t *testing.T) {
 		{"leaf gains an import", []sourceFile{
 			imports(pkgImageURL, "internal/catalog", pkgModels), imports("internal/catalog"), imports(pkgModels)},
 			[]string{ruleLeaf + " internal/imageurl"}},
+		{"i18n imports administration", []sourceFile{imports(pkgI18n, pkgAdminWeb, pkgAdmin)},
+			[]string{ruleWebLayer + " internal/i18n", ruleWebLayer + " internal/i18n"}},
+		{"assets import administration", []sourceFile{imports(pkgWebAssets, pkgAdmin, pkgAdminWeb, pkgAdminUI)},
+			[]string{ruleWebLayer + " internal/webassets", ruleWebLayer + " internal/webassets", ruleWebLayer + " internal/webassets", ruleDomain + " internal/webassets"}},
+		{"public UI imports administration UI", []sourceFile{imports(pkgWebUI, pkgAdminUI)},
+			[]string{ruleWebLayer + " internal/webui"}},
+		{"HTTP leaf imports application policy", []sourceFile{imports(pkgHTTPX, pkgAdmin), imports(pkgAdmin)},
+			[]string{ruleLeaf + " internal/httpx"}},
 		{"allowed imports", []sourceFile{
-			imports(pkgEngine, pkgSQLite, pkgWebUI), imports(pkgWebUI, pkgAdminUI),
+			imports(pkgEngine, pkgSQLite, pkgWebUI), imports(pkgWebUI, pkgAdminWeb),
 			imports(pkgSQLite, "database/sql", pkgModels, "github.com/pressly/goose/v3"), imports(pkgModels),
 			{pkg: pkgSQLite, path: "q.go", sql: []int{1}}},
 			nil},

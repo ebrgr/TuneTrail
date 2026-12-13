@@ -1,8 +1,8 @@
 package webui
 
 import (
-	"github.com/ebrgr/TuneTrail/internal/adminui"
 	"github.com/ebrgr/TuneTrail/internal/adminweb"
+	"github.com/ebrgr/TuneTrail/internal/httpx"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -14,7 +14,7 @@ var reserved = map[string]bool{"admin": true, "account": true, "login": true, "a
 
 // IsPage defines the Go document dispatcher boundary.
 func IsPage(path string) bool {
-	if adminui.IsPage(path) {
+	if httpx.IsAdminPage(path) {
 		return true
 	}
 	if !strings.HasPrefix(path, "/") || strings.HasPrefix(path, "//") {

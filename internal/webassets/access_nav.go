@@ -4,15 +4,15 @@ import (
 	"fmt"
 	"net/url"
 
-	"github.com/ebrgr/TuneTrail/internal/admin"
+	"github.com/ebrgr/TuneTrail/internal/httpx"
 	"github.com/ebrgr/TuneTrail/internal/models"
 )
 
 // AccountDestination is the account document open to every authenticated session (ISSUE-125).
-const AccountDestination = "/account"
+const AccountDestination = httpx.AccountDestination
 
 // LoginDestination is the neutral sign-in document for every role (ISSUE-128).
-const LoginDestination = "/login"
+const LoginDestination = httpx.LoginDestination
 
 // NavLink describes a translated destination already authorized by the server.
 type NavLink struct {
@@ -29,10 +29,16 @@ type NavAccess struct {
 	AdminBadge                      bool
 }
 
-// AccessNavigation derives links from the same policy used at the destination.
-func AccessNavigation(actor *models.User, own, visited *models.ListeningProfile, section string) NavAccess {
+// NavPermissions carries decisions from the destination's authorization policy.
+type NavPermissions struct {
+	Account, Catalog, Accounts, Server bool
+	ManageProfile                      func(*models.ListeningProfile) bool
+}
+
+// AccessNavigation renders links using the caller's authorization decisions.
+func AccessNavigation(actor *models.User, own, visited *models.ListeningProfile, section string, permissions NavPermissions) NavAccess {
 	var nav NavAccess
-	if admin.AuthorizeAction(actor, admin.ManageAccount, nil) != nil {
+	if !permissions.Account {
 		nav.Login = &NavLink{LoginDestination, "ui.sign_in", "Sign in", "KeyRound", section == "login"}
 		return nav
 	}
@@ -41,7 +47,7 @@ func AccessNavigation(actor *models.User, own, visited *models.ListeningProfile,
 	// The confirmation page validates any requested return for the current actor.
 	nav.SignOut = &NavLink{"/admin/sign-out", "nav.sign_out", "Sign out", "LogOut", section == "sign-out"}
 	// ISSUE-126: there is no separate "My profile" entry; the profile is a tab of My account.
-	if admin.AuthorizeAction(actor, admin.ManageProfile, visited) == nil {
+	if permissions.ManageProfile(visited) {
 		nav.ManageListening = true
 		// The own profile has a single address; only a root visiting another profile uses the context URL.
 		isOwn := own != nil && visited.UserID == own.UserID
@@ -50,15 +56,15 @@ func AccessNavigation(actor *models.User, own, visited *models.ListeningProfile,
 	// ISSUE-083: ingestion health targets the visited profile when manageable, otherwise the actor's own profile.
 	var health *NavLink
 	healthProfile := own
-	if visited != nil && admin.AuthorizeAction(actor, admin.ManageProfile, visited) == nil {
+	if visited != nil && permissions.ManageProfile(visited) {
 		healthProfile = visited
 	}
-	if healthProfile != nil && admin.AuthorizeAction(actor, admin.ManageProfile, healthProfile) == nil {
+	if healthProfile != nil && permissions.ManageProfile(healthProfile) {
 		health = &NavLink{fmt.Sprintf("/admin/health?profile=%d", healthProfile.ID), "nav.health", "Health", "HeartPulse", section == "health"}
 	}
-	nav.ManageCatalog = admin.AuthorizeAction(actor, admin.ManageCatalog, nil) == nil
+	nav.ManageCatalog = permissions.Catalog
 	nav.AdminBadge = nav.ManageCatalog && visited != nil && visited.UserID == actor.ID
-	if admin.AuthorizeAction(actor, admin.ManageAccounts, nil) == nil {
+	if permissions.Accounts {
 		nav.RootLinks = append(nav.RootLinks, NavLink{"/admin?section=profiles", "ui.manage_profiles", "Manage profiles", "UserRoundCog", section == "profiles"})
 		// Root sees Health in the Administration group, above server configuration.
 		if health != nil {
@@ -70,7 +76,7 @@ func AccessNavigation(actor *models.User, own, visited *models.ListeningProfile,
 	if health != nil {
 		nav.AccountLinks = append(nav.AccountLinks, *health)
 	}
-	if admin.AuthorizeAction(actor, admin.ManageServer, nil) == nil {
+	if permissions.Server {
 		// ISSUE-294: server logs belong to the administration group.
 		nav.RootLinks = append(nav.RootLinks, NavLink{"/admin/logs", "nav.logs", "Logs", "ListChecks", section == "logs"})
 		settings := "/admin/settings"
@@ -186,11 +192,4 @@ const LegacyProfilePath = AccountDestination + "/profile"
 
 // IsAccountPath reports whether p is the account document or one of its own-profile tabs.
 // These documents take no query and are valid login return targets (ISSUE-125, ISSUE-126).
-func IsAccountPath(p string) bool {
-	switch p {
-	case AccountDestination, LegacyProfilePath, AccountDestination + "/" + TabKeys,
-		AccountDestination + "/" + TabHistory, AccountDestination + "/" + TabRelay, AccountDestination + "/" + TabReconciliation, LegacyRulesPath:
-		return true
-	}
-	return false
-}
+func IsAccountPath(p string) bool { return httpx.IsAccountPath(p) }

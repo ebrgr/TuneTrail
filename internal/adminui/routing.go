@@ -4,38 +4,13 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/ebrgr/TuneTrail/internal/adminweb"
-	"github.com/ebrgr/TuneTrail/internal/webassets"
+	"github.com/ebrgr/TuneTrail/internal/httpx"
 )
 
 var routeSlug = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 
-// IsPage identifies administrative documents; authorization remains in Handler.
-func IsPage(path string) bool {
-	if !strings.HasPrefix(path, "/") || strings.HasPrefix(path, "//") {
-		return false
-	}
-	// The ingestion health document shares the protected administration dispatcher.
-	// ISSUE-294: the logs document does too; its download is a query on the same path.
-	if adminweb.SettingsTab(path) != "" || path == "/admin/health" || path == logsPath || path == "/admin" || webassets.IsAccountPath(path) || path == "/admin/settings" || path == "/admin/redeem" || path == "/admin/sign-out" || path == webassets.LoginDestination {
-		return true
-	}
-	p := strings.Split(strings.Trim(path, "/"), "/")
-	if reconciliationContextPath(path) {
-		return true
-	}
-	if len(p) == 4 && p[0] == "admin" && p[1] == "profile" && (p[3] == "export" || p[3] == "delete-review") {
-		return true
-	}
-	if (len(p) == 4 || len(p) == 5 && (p[4] == "review" || adminweb.MediaTaskAllowed(p[2], p[4]))) && routeSlug.MatchString(p[0]) && p[1] == "manage" && (p[2] == "artist" || p[2] == "album" || p[2] == "track") {
-		switch p[0] {
-		case "apis", "image", "assets", "public", "web-assets", "preview-assets", "admin", "account", "login", "theme-helper", "artist", "album", "track", "chart", "listens", "rewind":
-			return false
-		}
-		return true
-	}
-	return false
-}
+// IsPage delegates document recognition without moving authorization out of Handler.
+func IsPage(path string) bool { return httpx.IsAdminPage(path) }
 
 // IsAction identifies known POST endpoints, including profile-scoped descriptive edits, before body parsing.
 func IsAction(path string) bool {
@@ -102,11 +77,4 @@ func isHealthAction(path string) bool {
 }
 
 // reconciliationContextPath recognizes the account tab of an administrator-operated profile.
-func reconciliationContextPath(path string) bool {
-	p := strings.Split(strings.Trim(path, "/"), "/")
-	if len(p) != 4 || p[0] != "admin" || p[1] != "profile" || p[3] != "reconciliation" {
-		return false
-	}
-	_, err := parseID(p[2])
-	return err == nil
-}
+func reconciliationContextPath(path string) bool { return httpx.IsReconciliationContextPath(path) }
