@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.0.206] - 2026-12-13
+
 - Favorite hearts now precede track names, and listening menus can add or remove favorites while keeping the current list and filters (ISSUE-357).
 
 ## [0.0.205] - 2026-12-13
