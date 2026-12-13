@@ -25,7 +25,7 @@ import (
 
 // cacheStore258 lets any image through the gate and fails source lookups with a chosen error.
 type cacheStore258 struct {
-	db.DB
+	imageAccessStore
 	db.ListeningImageStore
 	sourceErr error
 }

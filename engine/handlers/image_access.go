@@ -14,8 +14,16 @@ import (
 	"github.com/google/uuid"
 )
 
+// imageAccessStore covers profile resolution, session authorization and image association.
+// Listening eligibility stays an optional capability, checked per request.
+type imageAccessStore interface {
+	db.ProfileStore
+	db.UserStore
+	db.ImageStore
+}
+
 // ImageAccess denies before the handler can inspect disk, redownload, or handle validators.
-func ImageAccess(store db.DB) func(http.Handler) http.Handler {
+func ImageAccess(store imageAccessStore) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Cache-Control", "private, no-store")
