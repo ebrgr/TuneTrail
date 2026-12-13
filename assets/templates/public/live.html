@@ -681,7 +681,6 @@
 {{/* ISSUE-302: one stacked bar of the declared clients plus an always-visible legend;
    the complete table stays inside a native details element, so nothing requires JS. */}}
 {{define "partial/software-informed"}}
-  <p class="sw-subtitle">{{tr "software.subtitle" "Player or client declared on the listen"}}</p>
   {{if eq .Total 0}}
     <p class="sw-empty">{{tr "ui.nothing_to_show_for_this_profile_and_period" "Nothing to show for this profile and period."}}</p>
   {{else}}
@@ -722,8 +721,9 @@
           <td class="num">{{decimal .TotalPercent}}%</td></tr></tfoot>
       </table></div>
       <p class="sw-rounding">{{tr "software.rounding" "Percentages use the period total before the Top 5 cut; rounding may change the sum by 0.1 pp."}}</p>
+      {{/* The explanatory note stays collapsed with the values table. */}}
+      <p class="sw-note">{{tr "software.note" "The value records the player or client that submitted the listen, not the open app or the media server."}}
+        {{- if .AllTime}} {{tr "software.note_all_time" "In All, listens without a reliable date are excluded."}}{{end}}</p>
     </details>
-    <p class="sw-note">{{tr "software.note" "The value records the player or client that submitted the listen, not the open app or the media server."}}
-      {{- if .AllTime}} {{tr "software.note_all_time" "In All, listens without a reliable date are excluded."}}{{end}}</p>
   {{end}}
 {{end}}

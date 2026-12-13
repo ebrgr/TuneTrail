@@ -213,7 +213,6 @@ func TestSoftwareHome302(t *testing.T) {
 	for _, fragment := range []string{
 		`<section class="software-informed">`,
 		`Reported software`,
-		`Player or client declared on the listen`,
 		`<svg class="sw-bar" viewBox="0 0 100 12"`,
 		`class="sw-c0"`, `class="sw-c1"`, `class="sw-c4"`, `class="sw-others"`, `class="sw-none"`,
 		`Others (2 names)`,
@@ -232,6 +231,10 @@ func TestSoftwareHome302(t *testing.T) {
 		if !strings.Contains(body, fragment) {
 			t.Fatal("missing", fragment)
 		}
+	}
+	// The explanatory note is only visible after opening the values table.
+	if note := strings.Index(body, "not the open app"); note < strings.Index(body, "sw-values") || note > strings.Index(body[strings.Index(body, "sw-values"):], "</details>")+strings.Index(body, "sw-values") {
+		t.Fatal("the note must stay inside the collapsed values block")
 	}
 	if strings.Contains(body, `x<script>alert(1)</script>y`) {
 		t.Fatal("unknown client name must be escaped")
@@ -263,7 +266,6 @@ func TestSoftwareHome302Portuguese(t *testing.T) {
 	body := w.Body.String()
 	for _, fragment := range []string{
 		`Software informado`,
-		`Reprodutor ou cliente declarado na escuta`,
 		`Outros (2 nomes)`,
 		`Não informado <span class="sw-sub">(sem cliente declarado)</span>`,
 		`618 · 49,1%`,

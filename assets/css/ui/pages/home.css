@@ -331,7 +331,6 @@ html:has(.home .period-selector) { scroll-padding-top: calc(var(--space-2) + 8re
 /* ISSUE-302: declared-client distribution beside the metadata graphs, as ONE stacked bar with
    an always-visible legend; color is never the only cue, and no text sits inside tiny slices. */
 .software-informed { min-width:0; }
-.sw-subtitle { margin:0 0 var(--space-3); color:var(--color-fg-secondary); font-size:.875rem; }
 .sw-card { padding:var(--space-5); }
 .sw-total { margin:0 0 var(--space-4); display:flex; flex-wrap:wrap; align-items:baseline; column-gap:var(--space-2); }
 .sw-total strong { font-family:'League Spartan',sans-serif; font-weight:700; font-size:var(--step-2); line-height:1.15; }

@@ -1311,7 +1311,6 @@
   "session.on_previous_page": "Continua na página anterior · os totais contam a sessão inteira",
   "session.outside_view": "Inclui escutas fora deste período · os totais contam a sessão inteira",
   "software.title": "Software informado",
-  "software.subtitle": "Reprodutor ou cliente declarado na escuta",
   "software.others": "Outros ({{.N}} nomes)",
   "software.not_informed": "Não informado",
   "software.not_informed_hint": "(sem cliente declarado)",

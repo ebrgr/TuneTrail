@@ -1311,7 +1311,6 @@
   "session.on_previous_page": "Continues on the previous page · totals count the whole session",
   "session.outside_view": "Includes listens outside this period · totals count the whole session",
   "software.title": "Reported software",
-  "software.subtitle": "Player or client declared on the listen",
   "software.others": "Others ({{.N}} names)",
   "software.not_informed": "Not informed",
   "software.not_informed_hint": "(no declared client)",
