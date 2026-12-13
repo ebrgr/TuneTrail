@@ -97,3 +97,6 @@ UUIDs must stay stable for clients that stored them. The code lives in
   duration share an MSID, as in the public service.
 - Editing a track's title, artist or release changes the MSID that new
   `playing_now` requests receive.
+
+[Recording feedback](/reference/recording-feedback) accepts this derived MSID. A preference
+stored by MSID can lose its catalog match after metadata edits; it remains saved.

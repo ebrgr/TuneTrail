@@ -125,12 +125,15 @@ type ImageStore interface {
 }
 
 type ExportStore interface {
+	// RecordingFeedback exports portable preferences, including orphan favorites.
+	RecordingFeedback(context.Context) ([]RecordingFeedback, error)
 	GetExportPage(ctx context.Context, opts GetExportPageOpts) ([]*ExportItem, error)
 	// ArchiveImages returns the covers of the "artist" or "album" items of a package (ISSUE-103).
 	ArchiveImages(ctx context.Context, kind string, ids []int32) (map[int32]ArchiveImage, error)
 }
 
 type DB interface {
+	FeedbackStore
 	// ListenBrainz history has a separate timestamp pagination contract.
 	ListenBrainzHistoryStore
 	ListenBrainzStore

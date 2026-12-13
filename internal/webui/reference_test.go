@@ -25,6 +25,7 @@ import (
 	"github.com/ebrgr/TuneTrail/internal/db"
 	"github.com/ebrgr/TuneTrail/internal/db/sqlite"
 	"github.com/ebrgr/TuneTrail/internal/enrichment"
+	feedbackview "github.com/ebrgr/TuneTrail/internal/feedback"
 	"github.com/ebrgr/TuneTrail/internal/i18n"
 	"github.com/ebrgr/TuneTrail/internal/ingest"
 	"github.com/ebrgr/TuneTrail/internal/models"
@@ -396,6 +397,35 @@ INSERT INTO descriptive_metadata(profile_id,artist_id,source_id,kind,value,obser
 	portugueseMedia := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { r.AddCookie(languageCookie); signedMedia.ServeHTTP(w, r) })
 	for _, kind := range []string{"track", "album", "artist"} {
 		save("public/metadata-"+kind+"-pt-BR", "/alpha/"+kind+"/1", portugueseMedia, session)
+	}
+
+	// Favorites references use the same fixed clock as every HTML comparison.
+	save("public/favorites-empty", "/alpha/favorites", live, nil)
+	feedbackCatalog, err := feedbackview.FeedbackCatalog(db.WithProfile(t.Context(), 1), s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, track := range feedbackCatalog {
+		if track.OccurrenceID == 1 {
+			f := db.RecordingFeedback{RecordingMBID: track.RecordingMBID, Score: 1, Created: 1714564800}
+			if f.RecordingMBID == "" {
+				f.RecordingMSID = track.RecordingMSID
+			}
+			if err := s.SetRecordingFeedback(db.WithProfile(t.Context(), 1), f, false); err != nil {
+				t.Fatal(err)
+			}
+			break
+		}
+	}
+	if err := s.SetRecordingFeedback(db.WithProfile(t.Context(), 1), db.RecordingFeedback{RecordingMBID: "00000000-0000-4000-8000-000000000099", Score: 1, Created: 1714564801}, false); err != nil {
+		t.Fatal(err)
+	}
+	save("public/favorites", "/alpha/favorites", live, nil)
+	save("public/favorites-pt-BR", "/alpha/favorites", localized, languageCookie)
+	save("public/track-favorite", "/alpha/track/1", signedMedia, session)
+	save("public/track-favorite-pt-BR", "/alpha/track/1", portugueseMedia, session)
+	if err := s.Exec(`DELETE FROM recording_feedback WHERE profile_id=1`); err != nil {
+		t.Fatal(err)
 	}
 
 	save("admin/listen", "/alpha/manage/track/1/listen?listen_at=1714564800&tz=UTC", admin, session)

@@ -303,6 +303,7 @@ func (s *Sqlite) PurgeAllData(ctx context.Context) error {
 	// Delete the events first so open relay work is discarded.
 	// The remaining cascades clean up junction and alias tables.
 	for _, stmt := range []string{
+		`DELETE FROM recording_feedback WHERE profile_id IN (SELECT id FROM listening_profiles)`,
 		`DELETE FROM listens`,
 		`DELETE FROM ingest_events`,
 		`DELETE FROM ingest_discards`,

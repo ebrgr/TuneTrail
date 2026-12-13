@@ -306,7 +306,7 @@ func TestPackageRejected103(t *testing.T) {
 		"repeated owner":  with(func(_ map[string][]byte, m *export.PackageManifest) { m.Images = append(m.Images, m.Images[0]) }),
 		"unknown version": with(func(_ map[string][]byte, m *export.PackageManifest) { m.Version = 2 }),
 		"old history": with(func(f map[string][]byte, m *export.PackageManifest) {
-			old := bytes.Replace(f[export.PackageHistoryFile], []byte(`"version": "3"`), []byte(`"version": "1"`), 1)
+			old := bytes.Replace(f[export.PackageHistoryFile], []byte(`"version": "4"`), []byte(`"version": "1"`), 1)
 			require.NotEqual(t, f[export.PackageHistoryFile], old)
 			history(f, m, old)
 		}),

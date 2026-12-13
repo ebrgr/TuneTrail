@@ -288,3 +288,5 @@ be derived from dated UTC events as weekday/hour counts without schema changes.
 Genre activity needs reliable recording-to-genre metadata; local catalog labels
 do not establish parity with ListenBrainz's genre dataset. Assessment is tracked
 in ISSUE-347; neither route is promised here.
+
+Recording feedback and favorites are also supported; see the [feedback contract](/reference/recording-feedback/).

@@ -30,7 +30,7 @@ import (
 	"github.com/google/uuid"
 )
 
-// This file restores TuneTrail packages: a version 3 history with its artist and album covers. The
+// This file restores TuneTrail packages: a versioned archive history with its artist and album covers. The
 // uploaded zip is untrusted; it is checked whole before anything is saved (ISSUE-103).
 
 // maxPackageManifestBytes bounds the manifest; the image count is shared with the exporter.

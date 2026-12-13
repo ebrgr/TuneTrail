@@ -550,6 +550,21 @@
     "Status": 200
   },
   {
+    "Name": "public/favorites",
+    "Route": "/alpha/favorites",
+    "Status": 200
+  },
+  {
+    "Name": "public/favorites-empty",
+    "Route": "/alpha/favorites",
+    "Status": 200
+  },
+  {
+    "Name": "public/favorites-pt-BR",
+    "Route": "/alpha/favorites",
+    "Status": 200
+  },
+  {
     "Name": "public/genres",
     "Route": "/alpha/chart/top/genres?period=all_time\u0026tz=UTC",
     "Status": 200
@@ -677,6 +692,16 @@
   {
     "Name": "public/track",
     "Route": "/alpha/track/1?tz=UTC",
+    "Status": 200
+  },
+  {
+    "Name": "public/track-favorite",
+    "Route": "/alpha/track/1",
+    "Status": 200
+  },
+  {
+    "Name": "public/track-favorite-pt-BR",
+    "Route": "/alpha/track/1",
     "Status": 200
   },
   {

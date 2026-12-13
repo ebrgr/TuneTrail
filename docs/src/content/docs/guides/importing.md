@@ -52,7 +52,7 @@ archived; failed HTTP uploads do not enter the startup import queue.
 ## TuneTrail archives
 
 Export the selected profile and import the file using the TuneTrail format.
-Version 3, the current format, preserves accepted event identities, occurrences,
+Version 4, the current format, preserves accepted event identities, occurrences,
 recording groups, release credits and listen provenance, including listens with
 no release. It also carries the profile's descriptive metadata (genres, tags,
 years and dates, artist country, ISRC and BPM) with the name of each value's
@@ -64,8 +64,9 @@ splitting the file. Existing catalog entries can be reused and are not overwritt
 Profile owners' uploads preserve presentation under the existing catalog policy.
 Assigning canonical MusicBrainz IDs requires an administrator.
 
-TuneTrail continues to import versions 1 and 2. Earlier releases cannot read
-version 3: add `?version=2` to the HTTP export endpoint for them. Use
+TuneTrail continues to import versions 1, 2 and 3. Releases before favorites cannot read
+version 4: add `?version=3` to the HTTP export endpoint for them (or `?version=2`
+for releases before descriptive metadata). Use
 `?version=1` for a Koito-compatible download; v1 omits release-less listens and
 lacks stable event identities.
 
@@ -87,7 +88,7 @@ themselves, including the ones you uploaded, use the package.
 The JSON file is the only thing the administration screen exports and imports.
 **Download this profile's images (.zip)**, or `images=1` on the HTTP export
 endpoint, produces a separate package: the artist and album covers of the
-profile's history, the version 3 history they belong to and a manifest with the
+profile's history, the version 4 history they belong to and a manifest with the
 size and SHA-256 of each file. The package has no size limit.
 
 **Restoring it is only possible from a folder on the server.** Neither the screen
@@ -159,7 +160,7 @@ window for existing track merges. Older binaries require the corresponding backu
 
 ### Restoring over an existing history
 
-Restoring a version 2 or 3 archive does not count a listen twice. A listen in the file
+Restoring a version 2, 3 or 4 archive does not count a listen twice. A listen in the file
 is already present, and is not saved again, when the destination profile has:
 
 - the same event, as above; or
@@ -338,3 +339,13 @@ snapshot linked to the existing event. Explicitly discarding an unresolved
 receipt deletes its snapshot and observations; the discard audit keeps only
 reasons and actor/time metadata. Keep the full database backup for future origin
 analysis. No chart is included in reconciliation.
+
+## Favorites in version 4
+
+Version 4 adds an optional `favorites` array. Each item has `recording_mbid` or
+`recording_msid`, `score` (1 or -1), and `created_at` (Unix seconds). Favorites
+without listens are included. Restore keeps the newer timestamp when an identity
+already has feedback in the destination profile. Versions 1–3 have no favorites;
+restoring them leaves existing favorites unchanged. Optional unknown fields are
+ignored, allowing later optional archive additions without another version bump.
+Whole-database backups also preserve feedback.

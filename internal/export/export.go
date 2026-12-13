@@ -16,17 +16,20 @@ import (
 )
 
 type KoitoExport struct {
-	Version    string        `json:"version"`
-	ExportedAt time.Time     `json:"exported_at"` // RFC3339
-	User       string        `json:"user"`        // username
-	Listens    []KoitoListen `json:"listens"`
+	Version    string                 `json:"version"`
+	ExportedAt time.Time              `json:"exported_at"` // RFC3339
+	User       string                 `json:"user"`        // username
+	Listens    []KoitoListen          `json:"listens"`
+	Favorites  []db.RecordingFeedback `json:"favorites,omitempty"`
 }
 
-// ArchiveVersion adds profile-scoped descriptive metadata to version 2 (ISSUE-103).
-const ArchiveVersion = "3"
+// ArchiveVersion adds optional portable feedback; future optional sections need no version bump.
+const ArchiveVersion = "4"
 
 // IsArchive reports the versions that carry stable identities and restore through the archive path.
-func IsArchive(version string) bool { return version == "2" || version == ArchiveVersion }
+func IsArchive(version string) bool {
+	return version == "2" || version == "3" || version == ArchiveVersion
+}
 
 // IsSupported reports the versions that can be exported and imported.
 func IsSupported(version string) bool { return version == "1" || IsArchive(version) }
@@ -206,7 +209,7 @@ func ExportVersion(ctx context.Context, profile *models.ListeningProfile, store 
 
 			exported := convertToExportFormat(r)
 			// Older versions keep their published shape, without descriptive metadata.
-			if version != ArchiveVersion {
+			if version == "1" || version == "2" {
 				exported.Track.Metadata, exported.Album.Metadata = nil, nil
 				for i := range exported.Artists {
 					exported.Artists[i].Metadata = nil
@@ -251,6 +254,21 @@ func ExportVersion(ctx context.Context, profile *models.ListeningProfile, store 
 		}
 	}
 
+	// Version 4 carries preferences even when the profile has no listens.
+	if version == ArchiveVersion {
+		favorites, err := store.RecordingFeedback(db.WithProfile(ctx, profile.ID))
+		if err != nil {
+			return err
+		}
+		if _, err = io.WriteString(out, "\n  ],\n  \"favorites\": "); err != nil {
+			return err
+		}
+		if err = json.NewEncoder(out).Encode(favorites); err != nil {
+			return err
+		}
+		_, err = io.WriteString(out, "}\n")
+		return err
+	}
 	// Write closing of the JSON array and object
 	_, err = out.Write([]byte("\n  ]\n}\n"))
 	if err != nil {

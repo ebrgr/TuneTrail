@@ -129,6 +129,10 @@ func (h *Pages) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			p.Section = strings.Join(parts[1:], "/")
 		}
 	}
+	if p.Profile != nil && p.Section == "favorites" {
+		h.serveFavorites(w, r, p)
+		return
+	}
 	// An anonymous tab can outlive a login in another tab. Never speculate with account cookies.
 	if sessionErr != http.ErrNoCookie && strings.Contains(r.Header.Get("Sec-Purpose"), "prefetch") {
 		w.WriteHeader(http.StatusNoContent)
@@ -359,6 +363,14 @@ func (h *Pages) render(w http.ResponseWriter, r *http.Request, p LivePage) {
 		key := map[string]string{"profiles": "page.profiles", "search": "page.search", "listens": "page.listens", "chart/top/artists": "page.top_artists", "chart/top/albums": "page.top_albums", "chart/top/tracks": "page.top_tracks", "chart/top/genres": "page.top_genres", "chart/top/decades": "page.top_decades", "chart/top/countries": "page.top_countries"}[p.Section]
 		if key != "" {
 			p.Title = translated(p.Locale, key, p.Title)
+		}
+	}
+	// Favorite markers follow the document's already-authorized profile context.
+	if p.Profile != nil && p.Error == "" && p.Section != "favorites" {
+		if err := h.markFavorites(r.Context(), &p); err != nil {
+			logger.FromContext(r.Context()).Err(err).Msg("Favorite markers unavailable")
+			http.Error(w, "Unable to load favorites", 503)
+			return
 		}
 	}
 	p.prepareActions()

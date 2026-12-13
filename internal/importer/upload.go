@@ -209,3 +209,14 @@ func Upload(ctx context.Context, store UploadStore, mbzc mbz.MusicBrainzCaller, 
 	}
 	return result, err
 }
+
+// SetRecordingFeedback forwards portable preferences through upload accounting.
+func (s countingStore) SetRecordingFeedback(ctx context.Context, f db.RecordingFeedback, restore bool) error {
+	store, ok := s.UploadStore.(interface {
+		SetRecordingFeedback(context.Context, db.RecordingFeedback, bool) error
+	})
+	if !ok {
+		return fmt.Errorf("feedback restore unavailable")
+	}
+	return store.SetRecordingFeedback(ctx, f, restore)
+}

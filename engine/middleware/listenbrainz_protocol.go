@@ -17,8 +17,11 @@ import (
 func ListenBrainzProtocol(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		methods := "GET, HEAD, OPTIONS"
-		if strings.HasSuffix(r.URL.Path, "/submit-listens") {
+		if strings.HasSuffix(r.URL.Path, "/submit-listens") || strings.HasSuffix(r.URL.Path, "/feedback/recording-feedback") {
 			methods = "POST, OPTIONS"
+		}
+		if strings.HasSuffix(r.URL.Path, "/get-feedback-for-recordings") {
+			methods = "GET, HEAD, POST, OPTIONS"
 		}
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		w.Header().Set("Access-Control-Allow-Methods", methods)

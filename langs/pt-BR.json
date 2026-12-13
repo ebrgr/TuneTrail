@@ -1,4 +1,10 @@
 {
+  "favorites.add": "Favoritar",
+  "favorites.remove": "Desfavoritar",
+  "favorites.favorite": "Favorito",
+  "favorites.title": "Favoritos",
+  "favorites.unheard": "Ainda sem escuta",
+  "favorites.empty": "Nenhum favorito ainda.",
   "metadata.search.network_failed": "Não foi possível carregar a resposta. Feche e abra esta revisão para tentar novamente.",
   "metadata.review.overview": "Metadados atuais",
   "metadata.review.search": "Buscar em um serviço",

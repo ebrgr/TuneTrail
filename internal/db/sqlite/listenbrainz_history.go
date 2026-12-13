@@ -11,6 +11,11 @@ import (
 
 // ListenBrainzHistory uses SELECTs in one snapshot; no receipt or original submission is exposed.
 func (s *Sqlite) ListenBrainzHistory(ctx context.Context, minTS, maxTS *int64, count int) (*db.ListenBrainzHistory, error) {
+	return s.listenBrainzHistory(ctx, minTS, maxTS, count, false)
+}
+
+// listenBrainzHistory also projects each heard occurrence once for feedback identity resolution.
+func (s *Sqlite) listenBrainzHistory(ctx context.Context, minTS, maxTS *int64, count int, catalog bool) (*db.ListenBrainzHistory, error) {
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return nil, err
@@ -22,6 +27,10 @@ func (s *Sqlite) ListenBrainzHistory(ctx context.Context, minTS, maxTS *int64, c
 	}
 	where := ` WHERE l.profile_id=? AND l.listened_at>=?`
 	args := []any{db.ProfileID(ctx), db.DatedListenStart}
+	if catalog {
+		where = ` WHERE l.profile_id=?`
+		args = []any{db.ProfileID(ctx)}
+	}
 	direction := "DESC"
 	if minTS != nil {
 		where += ` AND l.listened_at>?`
@@ -32,10 +41,15 @@ func (s *Sqlite) ListenBrainzHistory(ctx context.Context, minTS, maxTS *int64, c
 		where += ` AND l.listened_at<?`
 		args = append(args, *maxTS)
 	}
+
 	// Report the event duration even when its occurrence has no legacy track.
 	// Match the existing history's total order. min_ts selects the nearest newer page before reversal.
 	order := ` ORDER BY l.listened_at ` + direction + `,l.track_id ` + direction + `,l.event_id ` + direction
-	rows, err := tx.QueryContext(ctx, `SELECT l.listened_at,o.id,
+	projection := `SELECT l.listened_at,o.id,`
+	if catalog {
+		projection = `SELECT DISTINCT 0,o.id,`
+	}
+	rows, err := tx.QueryContext(ctx, projection+`
  COALESCE(o.presented_title,(SELECT alias FROM track_aliases WHERE track_id=o.legacy_track_id AND is_primary=1 ORDER BY alias LIMIT 1),''),
  rec.musicbrainz_id,`+listenDurationMS+`,
  (SELECT alias FROM release_aliases WHERE release_id=o.release_id AND is_primary=1 ORDER BY alias LIMIT 1),
@@ -125,7 +139,11 @@ func (s *Sqlite) ListenBrainzHistory(ctx context.Context, minTS, maxTS *int64, c
 			meta["release_name"] = e.release.String
 		}
 		// The local history has no insertion timestamp; upstream uses zero when it is unknown.
-		page.Listens = append(page.Listens, map[string]any{"listened_at": e.at, "inserted_at": int64(0), "track_metadata": meta})
+		item := map[string]any{"listened_at": e.at, "inserted_at": int64(0), "track_metadata": meta}
+		if catalog {
+			item["occurrence_id"] = e.id
+		}
+		page.Listens = append(page.Listens, item)
 	}
 	if minTS != nil {
 		slices.Reverse(page.Listens)

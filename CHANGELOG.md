@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- Favorite tracks in the web interface or through ListenBrainz recording feedback, with profile privacy and archive export/restore support (ISSUE-310).
+
 ## [0.0.203] - 2026-12-13
 
 ### Removed

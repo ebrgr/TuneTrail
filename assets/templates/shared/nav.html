@@ -31,6 +31,11 @@
           aria-label="{{tr "ui.rankings" "Rankings"}}" data-tip="{{tr "ui.rankings" "Rankings"}}">
           {{icon "Music2"}}<span class="nav-label">{{tr "ui.rankings" "Rankings"}}</span>
         </a>
+        <a class="nav-button" href="/{{.Profile.Slug}}/favorites"
+          {{if eq .Section "favorites"}}aria-current="page"{{end}}
+          aria-label="{{tr "favorites.title" "Favorites"}}" data-tip="{{tr "favorites.title" "Favorites"}}">
+          <span aria-hidden="true">♥</span><span class="nav-label">{{tr "favorites.title" "Favorites"}}</span>
+        </a>
         {{/* ISSUE-154: Rewind replaces History here; the listening history already sits on the home page. */}}
         <a class="nav-button" href="/{{.Profile.Slug}}/rewind"
           {{if eq .Section "rewind"}}aria-current="page"{{end}}

@@ -17,14 +17,15 @@ type TrackGroupLink struct {
 	Current bool
 }
 type Item struct {
-	ID          int32
-	Rank, Count int64
-	Title, URL  string
-	Image       models.ImageList
-	Artists     []Link
-	Various     bool
-	Release     string
-	ShowRelease bool
+	Favorite, Unheard bool
+	ID                int32
+	Rank, Count       int64
+	Title, URL        string
+	Image             models.ImageList
+	Artists           []Link
+	Various           bool
+	Release           string
+	ShowRelease       bool
 	// Change is nil when the ranking is not compared with a previous period.
 	Change *RankChange
 }

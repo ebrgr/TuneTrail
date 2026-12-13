@@ -1,4 +1,10 @@
 {
+  "favorites.add": "Add favorite",
+  "favorites.remove": "Remove favorite",
+  "favorites.favorite": "Favorite",
+  "favorites.title": "Favorites",
+  "favorites.unheard": "Not listened to yet",
+  "favorites.empty": "No favorites yet.",
   "metadata.search.network_failed": "The response could not be loaded. Close and reopen this review to try again.",
   "metadata.review.overview": "Current metadata",
   "metadata.review.search": "Search a service",

@@ -69,7 +69,7 @@ func count103(t *testing.T, a *profileTestApp, query string) int {
 // TestArchiveMetadataRoundTrip103 exports a profile and restores it into a new installation.
 func TestArchiveMetadataRoundTrip103(t *testing.T) {
 	data, doc := export103(t, sourceApp103(t), "")
-	require.Equal(t, "3", doc.Version)
+	require.Equal(t, export.ArchiveVersion, doc.Version)
 	require.Len(t, doc.Listens, 1)
 	listen := doc.Listens[0]
 	// One source answering from two instances is one value, dated by its first observation.

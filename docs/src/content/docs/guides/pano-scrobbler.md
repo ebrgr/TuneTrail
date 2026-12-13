@@ -43,11 +43,11 @@ the ones Pano sends.
 
 ## Known limitations
 
-- TuneTrail returns a **derived** `recording_msid` for `playing_now` with
-  `return_msid=true` (see [Recording MSID](/reference/recording-msid)), but it
-  does not store MSIDs. Features that depend on an msid the server remembers
-  still degrade: deleting a listen is ignored, and love/unlove is skipped when
-  the track has no MusicBrainz ID.
+- Love/unlove uses `feedback/recording-feedback` with `score: 1` or `0` and
+  a recording MBID or TuneTrail's [derived MSID](/reference/recording-msid).
+  If a heard MSID has an MBID, the preference is saved by MBID; otherwise it
+  remains an MSID preference. Metadata edits can change a derived MSID.
+- Deleting a listen through the ListenBrainz `delete-listen` route remains unavailable.
 - With the same key, the server answers the listen count
   (`user/{user}/listen-count`) and the top artists and tracks
   (`stats/user/{user}/artists` and `recordings`) of that key's own profile.
@@ -55,7 +55,6 @@ the ones Pano sends.
   releases and listening activity (`stats/user/{user}/releases` and
   `listening-activity`) are available through the ListenBrainz API. See the
   [dashboard API reference](/reference/dashboard-api/) for shapes and limitations.
-- These routes remain unavailable (404): `feedback/recording-feedback`,
-  `delete-listen`, `user/{user}/following` and `metadata/lookup`.
+- These routes remain unavailable (404): `delete-listen`, `user/{user}/following` and `metadata/lookup`.
 - The ISRC sent by Pano is currently ignored by the server; the listen is still
   recorded normally.

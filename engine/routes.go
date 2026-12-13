@@ -170,6 +170,11 @@ func bindRoutes(
 		// Playing-now and history share the existing profile privacy and transport contract.
 		r.With(lbLimit, middleware.ListenBrainzStats(db)).Get("/user/{user}/playing-now", handlers.LbzPlayingNowHandler(db))
 		r.With(lbLimit, middleware.ListenBrainzStats(db)).Get("/user/{user}/listens", handlers.LbzListensHandler(db))
+		// Feedback writes use the token profile; reads use the statistics privacy policy.
+		r.With(lbLimit, middleware.ListenBrainzIngestion(db)).Post("/feedback/recording-feedback", handlers.LbzFeedbackWriteHandler(db))
+		r.With(lbLimit, middleware.ListenBrainzStats(db)).Get("/feedback/user/{user}/get-feedback", handlers.LbzFeedbackHandler(db, false))
+		r.With(lbLimit, middleware.ListenBrainzStats(db)).Get("/feedback/user/{user}/get-feedback-for-recordings", handlers.LbzFeedbackHandler(db, true))
+		r.With(lbLimit, middleware.ListenBrainzStats(db)).Post("/feedback/user/{user}/get-feedback-for-recordings", handlers.LbzFeedbackHandler(db, true))
 		r.With(lbLimit, middleware.ListenBrainzStats(db)).Get("/stats/user/{user}/artists", handlers.LbzStatsHandler(db, "artists"))
 		r.With(lbLimit, middleware.ListenBrainzStats(db)).Get("/stats/user/{user}/recordings", handlers.LbzStatsHandler(db, "recordings"))
 		// Additional statistics reuse the same profile gate and shared request budget.
@@ -210,6 +215,7 @@ func bindRoutes(
 		if err != nil {
 			panic(fmt.Errorf("initialize Go pages: %w", err))
 		}
+		r.Post("/{slug}/favorite/{id}", pages.FavoriteAction)
 		r.Post("/admin/*", administration.ServeHTTP)
 		r.Post("/{slug}/manage/{kind}/{id}/{action}", administration.ServeHTTP)
 		r.Handle("/web-assets/*", http.StripPrefix("/web-assets", webui.Assets()))

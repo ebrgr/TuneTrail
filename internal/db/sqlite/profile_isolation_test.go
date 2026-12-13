@@ -98,6 +98,12 @@ func loadProfileTables(t *testing.T) map[string]profileTable {
 	if err != nil {
 		t.Fatalf("read consolidated schema: %v", err)
 	}
+	// Include authorized additive profile tables without editing the frozen consolidated schema.
+	feedbackSchema, err := os.ReadFile(filepath.Join(profileAuditRoot, "db/migrations_sqlite/006_recording_feedback.sql"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw = append(raw, feedbackSchema...)
 	tables := map[string]profileTable{}
 	create := regexp.MustCompile(`(?i)\bCREATE\s+TABLE\b`)
 	for i := 0; i < len(raw); {

@@ -33,6 +33,19 @@
         {{with $media.Album}}
           <p>{{tr "media.appears_on" "Appears on"}} <a class="text-link" href="{{.URL}}">{{.Label}}</a></p>
         {{end}}
+        {{if eq $media.Kind "track"}}
+          {{if .ManageListening}}
+            <form method="post" action="/{{.Profile.Slug}}/favorite/{{$media.ID}}">
+              <button class="favorite-toggle" type="submit" name="score"
+                value="{{if $media.Favorite}}0{{else}}1{{end}}" aria-pressed="{{$media.Favorite}}">
+                {{if $media.Favorite}}♥ {{tr "favorites.remove" "Remove favorite"}}
+                {{else}}♡ {{tr "favorites.add" "Add favorite"}}{{end}}
+              </button>
+            </form>
+          {{else if $media.Favorite}}
+            <span aria-label="{{tr "favorites.favorite" "Favorite"}}">♥</span>
+          {{end}}
+        {{end}}
         <p>{{quantity "quantity.plays" $media.Count}}</p>
         {{if $media.TimeListened}}
           <p>{{quantity "quantity.minutes" $media.MinutesListened}}</p>

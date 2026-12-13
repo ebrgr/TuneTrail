@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/ebrgr/TuneTrail/internal/cfg"
+	"github.com/ebrgr/TuneTrail/internal/db"
 	"github.com/ebrgr/TuneTrail/internal/export"
 	"github.com/ebrgr/TuneTrail/internal/logger"
 	"github.com/ebrgr/TuneTrail/internal/utils"
@@ -62,7 +63,7 @@ const (
 // fields and listens share the same per-value structural limits, so malformed
 // or hostile documents (deep nesting, oversized strings, giant items) are
 // still rejected before any value is used.
-func streamKoitoJSON(ctx context.Context, file *os.File, consume func(version string, ordinal int, listen *export.KoitoListen) error) (string, error) {
+func streamKoitoJSON(ctx context.Context, file *os.File, consume func(version string, ordinal int, listen *export.KoitoListen) error, feedback ...func(db.RecordingFeedback) error) (string, error) {
 	info, err := file.Stat()
 	if err != nil {
 		return "", err
@@ -106,6 +107,33 @@ func streamKoitoJSON(ctx context.Context, file *os.File, consume func(version st
 		case "version":
 			if err = dec.Decode(&version); err != nil {
 				return "", streamValueError(ctx, budget, err)
+			}
+		// Validate optional v4 preferences in the first pass, then stream them on restore.
+		case "favorites":
+			if version != "4" {
+				return "", invalidFile(fmt.Errorf("favorites require archive version 4"))
+			}
+			stream := &jsonStream{ctx: ctx, budget: budget, dec: dec}
+			n := 0
+			err = stream.elements("favorites", func() error {
+				n++
+				if n > MaxKoitoItems {
+					return invalidFile(fmt.Errorf("too many favorites"))
+				}
+				var f db.RecordingFeedback
+				if err := stream.item(&f); err != nil {
+					return err
+				}
+				if err := db.ValidateRecordingFeedback(f); err != nil {
+					return invalidFile(err)
+				}
+				if len(feedback) > 0 {
+					return feedback[0](f)
+				}
+				return nil
+			})
+			if err != nil {
+				return "", err
 			}
 		case "listens":
 			if version == "" {

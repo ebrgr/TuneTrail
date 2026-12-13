@@ -21,7 +21,7 @@ import (
 	"github.com/ebrgr/TuneTrail/internal/models"
 )
 
-// A package is a zip holding the version 3 history, the covers of its artists and albums, and a
+// A package is a zip holding the current archive history, the covers of its artists and albums, and a
 // manifest written last that gives the size and SHA-256 of every other member (ISSUE-103).
 const (
 	PackageFormat       = "tunetrail-package"

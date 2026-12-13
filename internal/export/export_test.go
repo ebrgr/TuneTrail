@@ -89,3 +89,8 @@ func TestExportCancellationDuringStreamDoesNotPretendCompletion(t *testing.T) {
 	require.NotEmpty(t, w.String())
 	require.False(t, json.Valid(w.Bytes()))
 }
+
+// RecordingFeedback supplies an empty optional archive section in stream tests.
+func (s *pages) RecordingFeedback(context.Context) ([]db.RecordingFeedback, error) {
+	return []db.RecordingFeedback{}, nil
+}

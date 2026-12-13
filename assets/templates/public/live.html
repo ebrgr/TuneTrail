@@ -55,6 +55,7 @@
             {{template "page/rewind-share" .}}
           {{else if .Rewind}}
             {{template "page/rewind" .}}
+          {{else if eq .Section "favorites"}}{{template "page/favorites" .}}
           {{else if eq .Section "search"}}
             <main class="listing">
               <h1>{{tr "ui.search" "Search"}}</h1>
@@ -349,7 +350,7 @@
               >
               <div class="hero-gradient"></div>
               <div class="hero-caption">
-                <h5><a href="{{.URL}}">{{.Title}}</a></h5>
+                <h5><a href="{{.URL}}">{{.Title}}</a>{{if .Favorite}} <span aria-label="{{tr "favorites.favorite" "Favorite"}}">♥</span>{{end}}</h5>
                 {{template "partial/artists" .}}
                 <div class="secondary">{{quantity "quantity.plays" .Count}}</div>
               </div>
@@ -385,7 +386,7 @@
     >
   </a>
   <div class="media-text">
-    <a class="media-title" href="{{.URL}}">{{.Title}}</a>
+    <a class="media-title" href="{{.URL}}">{{.Title}}</a>{{if .Favorite}} <span aria-label="{{tr "favorites.favorite" "Favorite"}}">♥</span>{{end}}
     {{template "partial/artists" .}}
     <div class="media-meta">{{quantity "quantity.plays" .Count}}</div>
   </div>
@@ -411,7 +412,7 @@
             >
           </a>
           <div class="media-text">
-            <a class="media-title" href="{{.URL}}">{{.Title}}</a>
+            <a class="media-title" href="{{.URL}}">{{.Title}}</a>{{if .Favorite}} <span aria-label="{{tr "favorites.favorite" "Favorite"}}">♥</span>{{end}}
             {{template "partial/artists" .}}
             {{- if .ShowRelease}}
               <span class="media-artist">{{if .Release}}{{.Release}}{{else}}{{tr "ranking.unknown_release" "Unknown release"}}{{end}}</span>
@@ -436,6 +437,7 @@
             <td><a href="{{.Item.URL}}"><img src="{{.Item.Image.Small}}" width="32" height="32" alt="{{.Item.Title}}" data-cover></a></td>
             <td class="listen-description">
               <a class="listen-title" title="{{.Item.Title}}" href="{{.Item.URL}}">{{.Item.Title}}</a>
+              {{if .Item.Favorite}} <span aria-label="{{tr "favorites.favorite" "Favorite"}}">♥</span>{{end}}
               {{template "partial/artists" .Item}}
             </td>
             <td class="listen-time">
@@ -585,7 +587,7 @@
       width="160" height="160" alt="{{.Title}}" data-cover></a>
     <div class="media-text">
       <span class="rank primary">{{printf "%02d" .Rank}}</span>
-      <a class="media-title" href="{{.URL}}">{{.Title}}</a>
+      <a class="media-title" href="{{.URL}}">{{.Title}}</a>{{if .Favorite}} <span aria-label="{{tr "favorites.favorite" "Favorite"}}">♥</span>{{end}}
       {{template "partial/artists" .}}
       {{if .ShowRelease}}<span class="media-artist">{{if .Release}}{{.Release}}{{else}}{{tr "ranking.unknown_release" "Unknown release"}}{{end}}</span>{{end}}
       <span class="plays">{{quantity "quantity.plays" .Count}}
@@ -726,4 +728,23 @@
         {{- if .AllTime}} {{tr "software.note_all_time" "In All, listens without a reliable date are excluded."}}{{end}}</p>
     </details>
   {{end}}
+{{end}}
+
+{{define "page/favorites"}}
+  <main class="listing">
+    <h1>{{tr "favorites.title" "Favorites"}}</h1>
+    <ul class="favorites-list">
+      {{range .Items}}
+        <li>
+          <span aria-hidden="true">♥</span>
+          {{if .URL}}<a class="text-link" href="{{.URL}}">{{.Title}}</a>{{else}}{{.Title}}{{end}}
+          {{range .Artists}} · {{.Label}}{{end}}
+          {{if .Unheard}} · <span>{{tr "favorites.unheard" "Not listened to yet"}}</span>{{end}}
+        </li>
+      {{else}}
+        <li>{{tr "favorites.empty" "No favorites yet."}}</li>
+      {{end}}
+    </ul>
+    {{template "partial/pager" .Pager}}
+  </main>
 {{end}}
