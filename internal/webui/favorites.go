@@ -93,7 +93,15 @@ func (h *Pages) favoriteAction(w http.ResponseWriter, r *http.Request) {
 				http.Error(w, "Unable to save favorite", 503)
 				return
 			}
-			http.Redirect(w, r, mediaURL(profile.Slug, "track", int32(id)), 303)
+			// Reuse the read-page allowlist and keep returns inside this profile.
+			destination := adminweb.SafeReturn(r.PostForm.Get("return"))
+			if !strings.HasPrefix(destination, "/"+profile.Slug+"/") && destination != "/"+profile.Slug && !strings.HasPrefix(destination, "/"+profile.Slug+"?") {
+				destination = ""
+			}
+			if destination == "" {
+				destination = mediaURL(profile.Slug, "track", int32(id))
+			}
+			http.Redirect(w, r, destination, http.StatusSeeOther)
 			return
 		}
 	}
@@ -119,7 +127,7 @@ func feedbackMatches(f db.RecordingFeedback, t db.FeedbackTrack) bool {
 	return f.RecordingMBID != "" && f.RecordingMBID == t.RecordingMBID || f.RecordingMSID != "" && f.RecordingMSID == t.RecordingMSID
 }
 
-// markFavorites modifies only view models and never offers list-level mutation controls.
+// markFavorites resolves favorite state for list markers and their mutation labels.
 func (h *Pages) markFavorites(ctx context.Context, p *LivePage) error {
 	feedback, catalog, err := h.favoriteData(ctx)
 	if err != nil {
@@ -148,6 +156,9 @@ func (h *Pages) markFavorites(ctx context.Context, p *LivePage) error {
 		if strings.Contains(item.URL, "/track/") {
 			item.Favorite = loved[item.ID]
 		}
+	}
+	if p.Playing != nil {
+		mark(p.Playing)
 	}
 	for i := range p.Items {
 		mark(&p.Items[i])

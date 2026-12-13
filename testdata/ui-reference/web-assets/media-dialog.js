@@ -92,13 +92,13 @@
     if (pendingArtworkFile) applyArtworkFile(pendingArtworkFile);
     if (pendingArtworkError) status.textContent = pendingArtworkError;
   }
-  // Enhance history inside its native disclosure, keeping the three-column mobile layout.
+  // Enhance history inside the shared action panel, including refreshed snapshots.
   function listenControls() {
     document.querySelectorAll('.listen-manage').forEach(link => {
       link.hidden = true;
       const row = link.closest('tr');
       if (row.querySelector('[data-listen-controls]')) return;
-      const menu = link.closest('.listen-actions');
+      const menu = link.closest('.listen-action-menu');
       if (!menu) return;
       const controls = document.createElement('span');
       controls.dataset.listenControls = '';

@@ -580,6 +580,11 @@
     "Status": 200
   },
   {
+    "Name": "public/home-favorites",
+    "Route": "/alpha?period=all_time\u0026tz=UTC",
+    "Status": 200
+  },
+  {
     "Name": "public/home-period",
     "Route": "/alpha?period=month\u0026tz=UTC",
     "Status": 200
@@ -596,6 +601,16 @@
   },
   {
     "Name": "public/listens",
+    "Route": "/alpha/listens?period=all_time\u0026tz=UTC",
+    "Status": 200
+  },
+  {
+    "Name": "public/listens-favorites",
+    "Route": "/alpha/listens?period=all_time\u0026tz=UTC",
+    "Status": 200
+  },
+  {
+    "Name": "public/listens-favorites-pt-BR",
     "Route": "/alpha/listens?period=all_time\u0026tz=UTC",
     "Status": 200
   },
@@ -722,6 +737,11 @@
   {
     "Name": "public/tracks-compare-pt-BR",
     "Route": "/alpha/chart/top/tracks?year=2024\u0026month=5\u0026tz=UTC",
+    "Status": 200
+  },
+  {
+    "Name": "public/tracks-favorites",
+    "Route": "/alpha/chart/top/tracks?period=all_time\u0026tz=UTC",
     "Status": 200
   },
   {

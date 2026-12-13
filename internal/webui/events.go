@@ -123,7 +123,7 @@ func (h *Pages) serveEvents(w http.ResponseWriter, r *http.Request, profile int3
 }
 
 // servePlayingFragment renders only the "now playing" element of the home or of
-// a media page, so a live update costs one lookup instead of a whole document.
+// a media page, including favorite state after each live replacement.
 func (h *Pages) servePlayingFragment(w http.ResponseWriter, r *http.Request, p LivePage, profile *models.ListeningProfile, parts []string) {
 	w.Header().Set("Cache-Control", "private, no-store")
 	w.Header().Add("Vary", "Cookie")
@@ -148,6 +148,10 @@ func (h *Pages) servePlayingFragment(w http.ResponseWriter, r *http.Request, p L
 		if playing.CurrentlyPlaying && (kind == "" || mediaMatchesPlaying(kind, int32(id), playing.Track)) {
 			item := trackItem(profile.Slug, &playing.Track, 0)
 			p.Playing = &item
+			// A live fragment must use the same favorite markers as the full document.
+			if markerErr := h.markFavorites(r.Context(), &p); markerErr != nil {
+				logger.FromContext(r.Context()).Err(markerErr).Msg("Favorite markers unavailable")
+			}
 		}
 		var tmpl *template.Template
 		if tmpl, err = localizedTemplates(h.templates, p.Locale); err == nil {

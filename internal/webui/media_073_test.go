@@ -58,7 +58,7 @@ func TestListenDisclosure073(t *testing.T) {
 		var out bytes.Buffer
 		require.NoError(t, tmpl.ExecuteTemplate(&out, "partial/listens", p))
 		body := out.String()
-		require.Contains(t, body, `class="listen-title"`)
+		require.Contains(t, body, `class="track-title"`)
 		require.Contains(t, body, "2 minutes ago")
 		require.NotContains(t, body, "<script>")
 		if admin {

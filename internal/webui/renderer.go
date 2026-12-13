@@ -185,6 +185,8 @@ func (p *LivePage) prepareActions() {
 	}
 	for i := range p.Listens {
 		row := &p.Listens[i]
+		row.FavoriteURL = fmt.Sprintf("/%s/favorite/%d", p.Profile.Slug, row.Item.ID)
+		row.ReturnURL = p.CurrentURL
 		row.ManageURL = fmt.Sprintf("/%s/manage/track/%d/listen?listen_at=%d&tz=%s&history_return=%s",
 			p.Profile.Slug, row.Item.ID, row.Unix, url.QueryEscape(p.Timezone), url.QueryEscape(p.CurrentURL))
 		if row.EventID != "" {

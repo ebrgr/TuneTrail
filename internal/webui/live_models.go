@@ -30,12 +30,14 @@ type Item struct {
 	Change *RankChange
 }
 type ListenView struct {
-	EventID   string
-	Item      Item
-	Time      time.Time
-	Unix      int64
-	Relative  string
-	ManageURL string
+	EventID     string
+	Item        Item
+	Time        time.Time
+	Unix        int64
+	Relative    string
+	ManageURL   string
+	FavoriteURL string
+	ReturnURL   string
 }
 type Card struct {
 	Kind       string

@@ -32,6 +32,14 @@
   overflow-wrap: anywhere
 }
 
+/* The heart keeps its width while long names truncate on the same line. */
+.track-title { display:flex; align-items:baseline; gap:.35em; min-width:0; max-width:100%; width:100%; }
+.favorite-marker { flex:none; }
+.track-title .media-title { display:block; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.listen-description .track-title { font-weight:600; }
+/* Grid items must shrink before their titles can ellipsize on narrow screens. */
+.favorites-list li { min-width:0; }
+
 /* Use the shared type scale at this reading size. */
 .media-meta,.media-artist {
   color: var(--color-fg-secondary);
@@ -190,8 +198,6 @@
 .listens col.listen-col-cover { width:32px; }
 .listens col.listen-col-time { width:6.5rem; }
 .listens td:first-child { width:40px; }
-/* Clamp very long names visually; the full title stays available on the link. */
-.listen-title { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; font-weight:600; overflow-wrap:anywhere; }
 .listen-description .media-artist { display:block; font-size:12px; }
 .listens td.listen-time { width:6.5rem; white-space:normal; font-size:12px; overflow-wrap:anywhere; }
 .listen-actions { position:relative; display:inline-block; vertical-align:middle; text-align:left; }
@@ -199,13 +205,22 @@
 .listen-actions summary::-webkit-details-marker { display:none; }
 .listen-actions summary span { font-size:24px; line-height:1; }
 .listen-actions[open] { z-index:2; }
-.listen-actions a {
+.listen-action-menu {
   position:absolute; right:0; top:100%; z-index:3;
   display:block; width:max-content; max-width:15rem; padding:12px;
   background:var(--color-bg-secondary); color:var(--color-fg); border:1px solid var(--color-border);
   border-radius:var(--border-radius); white-space:normal; box-shadow:0 4px 16px #0003; font-size:var(--step--1);
 }
-.listen-actions summary:focus-visible,.listen-actions a:focus-visible { outline:2px solid currentColor; outline-offset:2px; }
+.listen-action-menu a,.listen-action-menu button {
+  display:block; width:100%; padding:10px; min-height:44px; border:0;
+  background:transparent; color:inherit; font:inherit; text-align:left; cursor:pointer;
+}
+.listen-action-menu form { margin:0; }
+.listen-action-menu [hidden] { display:none; }
+.listen-action-menu a:hover,.listen-action-menu button:hover { background:var(--color-bg-tertiary); }
+.listen-actions summary:focus-visible,.listen-actions button:focus-visible,.listen-actions a:focus-visible {
+  outline:2px solid currentColor; outline-offset:2px;
+}
 /* ISSUE-095: session headers. The extra class outranks the cell rules for the cover column. */
 .listens .listen-session th {
   width:auto; padding:var(--space-6) 0 var(--space-2); text-align:left; font-weight:400;

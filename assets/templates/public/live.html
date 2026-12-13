@@ -165,7 +165,7 @@
             <div class="media small">
               <img src="{{.Playing.Image.Small}}" width="56" height="56" alt="" data-cover>
               <div class="media-text">
-                <a class="media-title" href="{{.Playing.URL}}">{{.Playing.Title}}</a>
+                {{template "partial/track-title" .Playing}}
                 {{template "partial/artists" .Playing}}
               </div>
             </div>
@@ -180,7 +180,7 @@
       <tr>
         <td><img src="{{.Playing.Image.Small}}" width="32" height="32" alt="" data-cover></td>
         <td class="listen-description">
-          <a class="listen-title" title="{{.Playing.Title}}" href="{{.Playing.URL}}">{{.Playing.Title}}</a>
+          {{template "partial/track-title" .Playing}}
           {{template "partial/artists" .Playing}}
         </td>
         <td class="listen-time"><span class="now-dot"></span>{{tr "ui.now_playing" "Now Playing"}}</td>
@@ -350,7 +350,7 @@
               >
               <div class="hero-gradient"></div>
               <div class="hero-caption">
-                <h5><a href="{{.URL}}">{{.Title}}</a>{{if .Favorite}} <span aria-label="{{tr "favorites.favorite" "Favorite"}}">♥</span>{{end}}</h5>
+                <h5>{{template "partial/track-title" .}}</h5>
                 {{template "partial/artists" .}}
                 <div class="secondary">{{quantity "quantity.plays" .Count}}</div>
               </div>
@@ -372,6 +372,15 @@
     {{- .Label}}</a>{{else}}{{.Label}}{{end}}{{end}}{{end}}</span>
 {{end}}
 
+{{/* Keep the marker outside the shrinking title in every list and card. */}}
+{{define "partial/track-title"}}
+  <span class="track-title">
+    {{if .Favorite}}<span class="favorite-marker" aria-label="{{tr "favorites.favorite" "Favorite"}}">♥</span>{{end}}
+    {{if .URL}}<a class="media-title" title="{{.Title}}" href="{{.URL}}">{{.Title}}</a>
+    {{else}}<span class="media-title" title="{{.Title}}">{{.Title}}</span>{{end}}
+  </span>
+{{end}}
+
 {{define "partial/media"}}
   <a href="{{.URL}}" class="art-button">
     <img
@@ -386,7 +395,7 @@
     >
   </a>
   <div class="media-text">
-    <a class="media-title" href="{{.URL}}">{{.Title}}</a>{{if .Favorite}} <span aria-label="{{tr "favorites.favorite" "Favorite"}}">♥</span>{{end}}
+    {{template "partial/track-title" .}}
     {{template "partial/artists" .}}
     <div class="media-meta">{{quantity "quantity.plays" .Count}}</div>
   </div>
@@ -412,7 +421,7 @@
             >
           </a>
           <div class="media-text">
-            <a class="media-title" href="{{.URL}}">{{.Title}}</a>{{if .Favorite}} <span aria-label="{{tr "favorites.favorite" "Favorite"}}">♥</span>{{end}}
+            {{template "partial/track-title" .}}
             {{template "partial/artists" .}}
             {{- if .ShowRelease}}
               <span class="media-artist">{{if .Release}}{{.Release}}{{else}}{{tr "ranking.unknown_release" "Unknown release"}}{{end}}</span>
@@ -436,8 +445,7 @@
           <tr data-track-id="{{.Item.ID}}" data-unix="{{.Unix}}">
             <td><a href="{{.Item.URL}}"><img src="{{.Item.Image.Small}}" width="32" height="32" alt="{{.Item.Title}}" data-cover></a></td>
             <td class="listen-description">
-              <a class="listen-title" title="{{.Item.Title}}" href="{{.Item.URL}}">{{.Item.Title}}</a>
-              {{if .Item.Favorite}} <span aria-label="{{tr "favorites.favorite" "Favorite"}}">♥</span>{{end}}
+              {{template "partial/track-title" .Item}}
               {{template "partial/artists" .Item}}
             </td>
             <td class="listen-time">
@@ -445,11 +453,19 @@
               {{if .ManageURL}}
                 <details class="listen-actions">
                   <summary aria-label="{{tr "ui.manage_this_listening_record" "Manage this listening record"}}"><span aria-hidden="true">⋯</span></summary>
-                  <a
-                    class="listen-manage"
-                    href="{{.ManageURL}}"
-                    aria-label="{{tr "ui.manage_this_listening_record" "Manage this listening record"}}"
-                  >{{tr "ui.manage_this_listening_record" "Manage this listening record"}}</a>
+                  <div class="listen-action-menu">
+                    <form method="post" action="{{.FavoriteURL}}">
+                      <input type="hidden" name="return" value="{{.ReturnURL}}">
+                      <input type="hidden" name="score" value="{{if .Item.Favorite}}0{{else}}1{{end}}">
+                      <button type="submit">{{if .Item.Favorite}}{{tr "favorites.remove" "Remove favorite"}}
+                        {{- else}}{{tr "favorites.add" "Add favorite"}}{{end}}</button>
+                    </form>
+                    <a
+                      class="listen-manage"
+                      href="{{.ManageURL}}"
+                      aria-label="{{tr "ui.manage_this_listening_record" "Manage this listening record"}}"
+                    >{{tr "ui.manage_this_listening_record" "Manage this listening record"}}</a>
+                  </div>
                 </details>
               {{end}}
             </td>
@@ -587,7 +603,7 @@
       width="160" height="160" alt="{{.Title}}" data-cover></a>
     <div class="media-text">
       <span class="rank primary">{{printf "%02d" .Rank}}</span>
-      <a class="media-title" href="{{.URL}}">{{.Title}}</a>{{if .Favorite}} <span aria-label="{{tr "favorites.favorite" "Favorite"}}">♥</span>{{end}}
+      {{template "partial/track-title" .}}
       {{template "partial/artists" .}}
       {{if .ShowRelease}}<span class="media-artist">{{if .Release}}{{.Release}}{{else}}{{tr "ranking.unknown_release" "Unknown release"}}{{end}}</span>{{end}}
       <span class="plays">{{quantity "quantity.plays" .Count}}
@@ -736,8 +752,7 @@
     <ul class="favorites-list">
       {{range .Items}}
         <li>
-          <span aria-hidden="true">♥</span>
-          {{if .URL}}<a class="text-link" href="{{.URL}}">{{.Title}}</a>{{else}}{{.Title}}{{end}}
+          {{template "partial/track-title" .}}
           {{range .Artists}} · {{.Label}}{{end}}
           {{if .Unheard}} · <span>{{tr "favorites.unheard" "Not listened to yet"}}</span>{{end}}
         </li>

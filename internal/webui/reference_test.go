@@ -399,14 +399,14 @@ INSERT INTO descriptive_metadata(profile_id,artist_id,source_id,kind,value,obser
 		save("public/metadata-"+kind+"-pt-BR", "/alpha/"+kind+"/1", portugueseMedia, session)
 	}
 
-	// Favorites references use the same fixed clock as every HTML comparison.
+	// Favorites and listening menus use the same fixed clock as every HTML comparison.
 	save("public/favorites-empty", "/alpha/favorites", live, nil)
 	feedbackCatalog, err := feedbackview.FeedbackCatalog(db.WithProfile(t.Context(), 1), s)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, track := range feedbackCatalog {
-		if track.OccurrenceID == 1 {
+		if track.OccurrenceID == 1 || strings.Contains(fmt.Sprint(track.Metadata["track_name"]), "beyond the horizon") {
 			f := db.RecordingFeedback{RecordingMBID: track.RecordingMBID, Score: 1, Created: 1714564800}
 			if f.RecordingMBID == "" {
 				f.RecordingMSID = track.RecordingMSID
@@ -414,12 +414,15 @@ INSERT INTO descriptive_metadata(profile_id,artist_id,source_id,kind,value,obser
 			if err := s.SetRecordingFeedback(db.WithProfile(t.Context(), 1), f, false); err != nil {
 				t.Fatal(err)
 			}
-			break
 		}
 	}
 	if err := s.SetRecordingFeedback(db.WithProfile(t.Context(), 1), db.RecordingFeedback{RecordingMBID: "00000000-0000-4000-8000-000000000099", Score: 1, Created: 1714564801}, false); err != nil {
 		t.Fatal(err)
 	}
+	save("public/listens-favorites", "/alpha/listens?period=all_time&tz=UTC", signedMedia, session)
+	save("public/listens-favorites-pt-BR", "/alpha/listens?period=all_time&tz=UTC", portugueseMedia, session)
+	save("public/home-favorites", "/alpha?period=all_time&tz=UTC", signedMedia, session)
+	save("public/tracks-favorites", "/alpha/chart/top/tracks?period=all_time&tz=UTC", signedMedia, session)
 	save("public/favorites", "/alpha/favorites", live, nil)
 	save("public/favorites-pt-BR", "/alpha/favorites", localized, languageCookie)
 	save("public/track-favorite", "/alpha/track/1", signedMedia, session)
