@@ -25,7 +25,11 @@ func TestListenBrainz338History(t *testing.T) {
 	require.EqualValues(t, 1700000000, page.Oldest)
 	require.EqualValues(t, 1700000001, page.Latest)
 	meta := page.Listens[0]["track_metadata"].(map[string]any)
-	require.Equal(t, map[string]any{"recording_mbid": "01234567-89ab-cdef-0123-456789abcdef"}, meta["mbid_mapping"])
+	require.Equal(t, map[string]any{
+		"recording_mbid": "01234567-89ab-cdef-0123-456789abcdef",
+		"release_mbid":   "11234567-89ab-cdef-1123-456789abcdef",
+		"artist_mbids":   []string{"31234567-89ab-cdef-3123-456789abcdef"},
+	}, meta["mbid_mapping"])
 	require.Equal(t, map[string]any{
 		"recording_mbid": "01234567-89ab-cdef-0123-456789abcdef",
 		"release_mbid":   "11234567-89ab-cdef-1123-456789abcdef",

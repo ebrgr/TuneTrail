@@ -131,9 +131,21 @@ func (s *Sqlite) listenBrainzHistory(ctx context.Context, minTS, maxTS *int64, c
 			info["discnumber"] = strconv.FormatInt(e.disc.Int64, 10)
 		}
 		meta := map[string]any{"track_name": e.title, "artist_name": artist, "additional_info": info}
-		// Upstream adds a mapping when a recording MBID is known, even without cache enrichment.
+		// The Pano client treats mbid_mapping as the primary source for the
+		// recording, release (album art) and artist MBIDs, so mirror what the
+		// submission adapter would have stored without exposing cached enrichment.
+		mapping := map[string]any{}
 		if e.recording.Valid {
-			meta["mbid_mapping"] = map[string]any{"recording_mbid": e.recording.String}
+			mapping["recording_mbid"] = e.recording.String
+		}
+		if e.releaseID.Valid {
+			mapping["release_mbid"] = e.releaseID.String
+		}
+		if len(ids) > 0 {
+			mapping["artist_mbids"] = ids
+		}
+		if len(mapping) > 0 {
+			meta["mbid_mapping"] = mapping
 		}
 		if e.release.Valid {
 			meta["release_name"] = e.release.String

@@ -45,7 +45,13 @@ func TestListenBrainz321Statistics(t *testing.T) {
 		if item["artist_name"] == "Fictional guest" {
 			found = true
 			require.Nil(t, item["artist_mbid"])
+			require.Nil(t, item["artist_mbids"])
 			require.Equal(t, float64(1), item["listen_count"])
+		}
+		if item["artist_name"] == "One" {
+			// The Pano client reads the plural list; the singular key stays for upstream parity.
+			require.Equal(t, "31234567-89ab-cdef-3123-456789abcdef", item["artist_mbid"])
+			require.Equal(t, []any{"31234567-89ab-cdef-3123-456789abcdef"}, item["artist_mbids"])
 		}
 	}
 	require.True(t, found)

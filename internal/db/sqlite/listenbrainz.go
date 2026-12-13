@@ -29,7 +29,11 @@ func (s *Sqlite) ListenBrainzStatistics(ctx context.Context, entity string, tf d
  SELECT min(c.track_id) AS id,rel.name AS artist_name,a.musicbrainz_id AS artist_mbid,sum(c.listen_count) AS listen_count
  FROM OccurrenceCounts c JOIN CreditRows rel ON rel.track_id=c.track_id LEFT JOIN artists a ON a.id=rel.artist_id
  GROUP BY lower(rel.name),a.musicbrainz_id)`
-	selectItems := `SELECT json_object('artist_name',artist_name,'artist_mbid',artist_mbid,'listen_count',listen_count) FROM Entities ORDER BY listen_count DESC,id LIMIT ? OFFSET ?`
+	// The Pano client reads the artist_mbids list; the singular key keeps the
+	// upstream user_artist_stat shape. Emit both from the same grouped value.
+	selectItems := `SELECT json_object('artist_name',artist_name,'artist_mbid',artist_mbid,
+  'artist_mbids',CASE WHEN artist_mbid IS NOT NULL THEN json_array(artist_mbid) END,'listen_count',listen_count)
+  FROM Entities ORDER BY listen_count DESC,id LIMIT ? OFFSET ?`
 	if entity == "recordings" || entity == "releases" {
 		// Rank the upstream tuple, not occurrence IDs. Two occurrences with the same
 		// title, identity, release and credits contribute to one recording row.

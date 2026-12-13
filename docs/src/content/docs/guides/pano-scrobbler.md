@@ -20,9 +20,9 @@ Each key sends to exactly one profile, so different people and devices stay sepa
 
 ## What the server accepts
 
-This setup has **not yet been tried with the Pano Scrobbler app on a device**.
-The behavior below was checked on the TuneTrail server with requests shaped like
-the ones Pano sends.
+The behavior below was verified against the Pano Scrobbler client code
+(commit `f87001c`, 09/12/2026) with contract tests that replay its exact
+requests; the device test itself is still pending.
 
 - **Login** calls `GET /apis/listenbrainz/1/validate-token` and requires a
   `user_name` in the response. TuneTrail returns the profile slug there for a
@@ -32,7 +32,10 @@ the ones Pano sends.
 - **Now playing** posts `listen_type: "playing_now"` with `?return_msid=true`
   and no timestamp. TuneTrail answers `{"status": "ok", "recording_msid": "…"}`
   (a [derived MSID](/reference/recording-msid)), shows the track in the
-  profile's now-playing view, and stores nothing in history.
+  profile's now-playing view, and stores nothing in history. Reading
+  `user/{user}/playing-now` returns the track with a `mbid_mapping` when the
+  catalog knows the MusicBrainz ID; the album name is not part of the
+  now-playing cache, so the recent-list row appears without it.
 - **Single listens** and **import batches** from the offline queue are accepted
   with their original timestamps. Resending the same listen never creates a
   duplicate in history: the repeat is decided as a duplicate or waits in the
@@ -41,20 +44,35 @@ the ones Pano sends.
 - **Profile isolation** is enforced by the key: the same music sent with two
   keys lands in two independent histories.
 
+## What Pano reads back
+
+With the same key, Pano also reads the profile through the ListenBrainz API;
+every route is scoped to the key's own profile and follows the profile's
+privacy rules (a private profile needs its own key).
+
+- **History** (`user/{user}/listens`) pages by exclusive `max_ts` and returns
+  `recording_msid`, `mbid_mapping` (`recording_mbid`, `release_mbid`,
+  `artist_mbids`) and `latest_listen_ts`/`oldest_listen_ts`. Album art in the
+  history list comes from `mbid_mapping.release_mbid`.
+- **Charts** (`stats/user/{user}/artists`, `releases`, `recordings`) answer
+  with `range`/`offset`/`count` pagination, the `total_*_count` and 204 when
+  there is nothing to rank. Artist rows carry both `artist_mbid` (upstream
+  shape) and `artist_mbids` (what Pano reads).
+- **Listening activity** (`stats/user/{user}/listening-activity`) returns
+  year/month/day buckets per `range`, as Pano expects.
+- The listen count in the side menu comes from `user/{user}/listen-count`.
+  See the [dashboard API reference](/reference/dashboard-api/) for the full
+  response shapes.
+
 ## Known limitations
 
 - Love/unlove uses `feedback/recording-feedback` with `score: 1` or `0` and
   a recording MBID or TuneTrail's [derived MSID](/reference/recording-msid).
   If a heard MSID has an MBID, the preference is saved by MBID; otherwise it
   remains an MSID preference. Metadata edits can change a derived MSID.
-- Deleting a listen through the ListenBrainz `delete-listen` route remains unavailable.
-- With the same key, the server answers the listen count
-  (`user/{user}/listen-count`) and the top artists and tracks
-  (`stats/user/{user}/artists` and `recordings`) of that key's own profile.
-- History (`user/{user}/listens`), playing-now (`user/{user}/playing-now`),
-  releases and listening activity (`stats/user/{user}/releases` and
-  `listening-activity`) are available through the ListenBrainz API. See the
-  [dashboard API reference](/reference/dashboard-api/) for shapes and limitations.
-- These routes remain unavailable (404): `delete-listen`, `user/{user}/following` and `metadata/lookup`.
+- Deleting a listen through the ListenBrainz `delete-listen` route remains
+  unavailable.
+- These routes remain unavailable (404): `delete-listen`,
+  `user/{user}/following` and `metadata/lookup`.
 - The ISRC sent by Pano is currently ignored by the server; the listen is still
   recorded normally.

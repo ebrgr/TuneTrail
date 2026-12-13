@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Pano Scrobbler reads more of the profile: artist charts now carry `artist_mbids` (the field the app reads), history listens include the full `mbid_mapping` so album art and artist MBIDs appear in the recent list, and the playing-now row carries the recording MBID (ISSUE-291).
+
 ## [0.0.204] - 2026-12-13
 
 ### Added

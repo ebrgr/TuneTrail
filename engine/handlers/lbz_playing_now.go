@@ -35,6 +35,10 @@ func LbzPlayingNowHandler(store db.TrackStore) http.HandlerFunc {
 			}
 			// The cache retains catalog identity, not the original submission metadata.
 			metadata := map[string]any{"artist_name": strings.Join(artists, ", "), "track_name": now.Track.Title, "additional_info": info}
+			if now.Track.MbzID != nil {
+				// The recents screen reads mbid_mapping first, as it does for history items.
+				metadata["mbid_mapping"] = map[string]any{"recording_mbid": now.Track.MbzID.String()}
+			}
 			listens = append(listens, map[string]any{"track_metadata": metadata, "user_name": user, "playing_now": true})
 		}
 		utils.WriteJSON(w, http.StatusOK, map[string]any{"payload": map[string]any{"count": len(listens), "user_id": user, "playing_now": true, "listens": listens}})
