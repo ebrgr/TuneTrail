@@ -152,9 +152,8 @@ def main():
             with socket.socket() as sock:
                 sock.bind(('127.0.0.1', 0))
                 dead_port = sock.getsockname()[1]
-            server.request('PUT', WEB + '/profiles/log-check/relay',
-                           {'url': f'http://127.0.0.1:{dead_port}/fixture', 'token': RELAY_TOKEN},
-                           admin=True, expected=204)
+            actions.relay(server, 'log-check', 'save',
+                          {'url': f'http://127.0.0.1:{dead_port}/fixture', 'token': RELAY_TOKEN})
             request_id = submit_playing_now(server, key)
             log_path = server.directory / 'server.log'
             relay_line = wait_for(log_path, 'ListenBrainz relay submission failed', 20)

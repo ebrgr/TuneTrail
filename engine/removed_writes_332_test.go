@@ -78,14 +78,12 @@ func TestAdminSessionRelay332(t *testing.T) {
 		method, suffix, body string
 		status               int
 	}{
-		{"GET", "", "", 200}, {"PUT", "", `{"url":"https://example.org/1","token":"fictional-token"}`, 204},
-		{"DELETE", "", "", 204}, {"PUT", "/permissions", `{"host_port":"example.org:80","allow_http":true}`, 204},
-		{"DELETE", "/permissions", `{"host_port":"example.org:80"}`, 204}, {"POST", "/test", `{}`, 400}, {"POST", "/resume", "", 204},
+		{"PUT", "/permissions", `{"host_port":"example.org:80","allow_http":true}`, 204},
+		{"DELETE", "/permissions", `{"host_port":"example.org:80"}`, 204}, {"POST", "/resume", "", 204},
 	} {
 		t.Run(tc.method+tc.suffix, func(t *testing.T) {
 			if tc.suffix == "/resume" {
-				configured := json160(a, "PUT", base, fmt.Sprintf(`{"url":%q,"token":"fictional-token"}`, relay.URL), cookie.Value, "")
-				require.Equal(t, 204, configured.Code)
+				require.Equal(t, 303, relayForm268(t, a, "/account/relay", cookie.Value, 1, "default", "save", relay.URL, "fictional-token", nil).Code)
 			}
 			request := func(withCookie bool, origin, site string) *httptest.ResponseRecorder {
 				r := httptest.NewRequest(tc.method, "http://koito.test"+base+tc.suffix, strings.NewReader(tc.body))

@@ -96,10 +96,10 @@ Players continue to submit to `/apis/listenbrainz/1/submit-listens` with
 `Authorization: Token YOUR_KEY`. The server resolves the destination from the
 key rather than from a profile supplied in the payload.
 
-History, playing-now, rankings and activity use the [ListenBrainz equivalents](/reference/dashboard-api/#legacy-route-equivalents). Their old JSON routes now return 404, with or without a profile slug. Scoped stats, summary, search, first-activity and catalog/interest/aliases reads use `/apis/tunetrail/v1/profiles/<slug>/...`; their slugless duplicates have been removed. Config, profile discovery, health, export and all seven relay routes use `/apis/tunetrail/v1` with unchanged contracts. All old `/apis/web/` addresses return 404 without redirects. Browser pages are unchanged.
+History, playing-now, rankings and activity use the [ListenBrainz equivalents](/reference/dashboard-api/#legacy-route-equivalents). Scoped stats remain at `/apis/tunetrail/v1/profiles/<slug>/stats`. Summary, search, first-activity and catalog/interest/aliases/child-artists JSON reads return 404; use the browser rewind, search and entity pages, administration edit forms, and ListenBrainz `payload.oldest_listen_ts` for the first dated listen. Config, profile discovery, health and export remain at `/apis/tunetrail/v1`. Relay viewing, saving, removal and testing use the account/admin forms; PUT/DELETE relay permissions and POST relay resume remain as administrator-only JSON operations. All old `/apis/web/` addresses return 404 without redirects. Browser pages are unchanged.
 
 Management requires a signed-in owner or administrator, depending on the
-action. The legacy JSON login, logout, account, profile management, API-key, avatar, import and listen editing routes now return 404. Sign in at `/login` or `/admin` and use the protected administration forms instead. Export and the seven authenticated relay routes remain available.
+action. The legacy JSON login, logout, account, profile management, API-key, avatar, import and listen editing routes now return 404. Sign in at `/login` or `/admin` and use the protected administration forms instead. Export and the three administrative relay operations remain available.
 
 In the Go interface, profile selection and personal search also work without
 JavaScript. Appearance settings require JavaScript.

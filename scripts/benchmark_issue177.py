@@ -117,7 +117,6 @@ def phase(binary, fixture, output, reverse, only, samples):
               'top_albums':'/apis/listenbrainz/1/stats/user/bench1/releases?range=all_time&count=25',
               'top_artists':'/apis/listenbrainz/1/stats/user/bench1/artists?range=all_time&count=25',
               'activity':'/apis/listenbrainz/1/stats/user/bench1/listening-activity?range=all_time',
-              'rewind_api':WEB+'/profiles/bench1/summary?year=2023',
               'rewind_html':'/bench1/rewind?year=2023',
               'home_all':'/bench1?period=all_time', 'home_week':'/bench1?period=week'}
     result = {'machine':platform.platform(), 'fixture':json.loads((fixture/'fixture.json').read_text()), 'binary':str(binary), 'reverse':reverse,'http':{}}

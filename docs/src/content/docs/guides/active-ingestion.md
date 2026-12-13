@@ -259,7 +259,8 @@ The dialer checks permissions in this order:
 The settings pages no longer edit exceptions. Relays saved before this version keep
 working, and a relay that was waiting for approval is on after the upgrade, under
 the same network rules. The root API still changes saved exceptions and resumes a
-paused relay under `/apis/tunetrail/v1/profiles/{slug}/relay`; it never turns on a relay
+paused relay with PUT/DELETE `/apis/tunetrail/v1/profiles/{slug}/relay/permissions`
+and POST `/apis/tunetrail/v1/profiles/{slug}/relay/resume`; it never turns on a relay
 that was turned off.
 
 Relay warnings include the configured scheme, host and port, a stable reason,
@@ -268,7 +269,9 @@ and credentials. The relay tab shows administrators the last pause reason and an
 instruction. Non-root users receive only the policy or network
 class.
 
-The saved token is omitted from the admin response and from the HTML field.
+Use the account/admin relay tab to view, save, remove and test a destination.
+GET/PUT/DELETE `/apis/tunetrail/v1/profiles/{slug}/relay` and POST `/relay/test`
+return 404. The tab displays the saved token to the owner and administrators.
 Leave it blank to keep the same credential for the displayed URL, or supply a
 new token when changing the URL.
 
@@ -278,8 +281,7 @@ relay token in plaintext, where present in the source schema. TuneTrail creates
 automatic backups alongside the database with owner-only permissions
 (`0600`), including `koito.db.pre-tunetrail-*.bak`. Preserve those permissions on copies. Keep
 backups out of shared locations, do not send them to third parties, and protect
-or delete them using the same procedures as the live database. History exports,
-the administrative relay GET, and relay diagnostics omit the token.
+or delete them using the same procedures as the live database. History exports and relay diagnostics omit the token.
 
 Deleting history removes the relay work for those events, including the record
 that a listen was sent.

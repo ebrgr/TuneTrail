@@ -76,8 +76,10 @@ def validate(binary, source, work):
                     expected = original.execute("SELECT COUNT(*) FROM listens WHERE user_id=?", mapped).fetchone()[0]
                 api_stats = server.request("GET", WEB + f'/profiles/{profile["slug"]}/stats')
                 assert api_stats["listen_count"] == expected
-                for route in ["/first-activity", "/summary?period=all_time"]:
-                    server.request("GET", WEB + f'/profiles/{profile["slug"]}' + route)
+                history = server.request("GET", LBZ + f'/user/{profile["slug"]}/listens')["payload"]
+                oldest = migrated.execute("SELECT COALESCE(MIN(listened_at),0) FROM listens WHERE profile_id=? AND listened_at>=31536000", (profile['id'],)).fetchone()[0]
+                assert history["oldest_listen_ts"] == oldest
+                server.request("GET", f'/{profile["slug"]}/rewind')
                 slug = profile["slug"]
                 dated = migrated.execute("SELECT count(*) FROM listens WHERE profile_id=? AND listened_at>=31536000", (profile["id"],)).fetchone()[0]
                 assert server.request("GET", LBZ + f'/user/{slug}/listen-count')["payload"]["count"] == dated

@@ -2,6 +2,7 @@ package engine
 
 import (
 	"fmt"
+	"github.com/ebrgr/TuneTrail/internal/db"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -69,7 +70,7 @@ func TestBrowserPages333(t *testing.T) {
 	require.Equal(t, 302, w.Code)
 	require.Equal(t, "/default/listens", w.Header().Get("Location"))
 	require.Contains(t, a.request("GET", "/default/listens?period=all_time", "", "", true).Body.String(), "Browser 333")
-	for _, path := range []string{"/apis/tunetrail/v1/profiles", "/apis/tunetrail/v1/profiles/default", "/apis/tunetrail/v1/config", "/apis/tunetrail/v1/health", "/apis/tunetrail/v1/profiles/default/stats", "/apis/tunetrail/v1/profiles/default/summary?period=all_time", "/apis/tunetrail/v1/profiles/default/search?q=Browser", "/apis/tunetrail/v1/profiles/default/first-activity", "/apis/listenbrainz/1/user/default/listens", "/apis/tunetrail/v1/listens?period=all_time", "/apis/tunetrail/v1/stats?period=all_time"} {
+	for _, path := range []string{"/apis/tunetrail/v1/profiles", "/apis/tunetrail/v1/profiles/default", "/apis/tunetrail/v1/config", "/apis/tunetrail/v1/health", "/apis/tunetrail/v1/profiles/default/stats", "/apis/listenbrainz/1/user/default/listens", "/apis/tunetrail/v1/listens?period=all_time", "/apis/tunetrail/v1/stats?period=all_time"} {
 		response := a.request("GET", path, "", "first-key", true)
 		require.Equal(t, 200, response.Code, path)
 	}
@@ -88,7 +89,7 @@ func TestUndatedHistory333(t *testing.T) {
 	require.Contains(t, a.request("GET", "/default/listens?period=all_time", "", "", false).Body.String(), "Undated 333")
 }
 
-// TestRetainedCatalog333 exercises every scoped catalog read that its slugless duplicate leaves behind.
+// TestRetainedCatalog333 keeps entity graphs, aliases and credits on their browser pages.
 func TestRetainedCatalog333(t *testing.T) {
 	a := newProfileTestApp(t)
 	require.Equal(t, 200, a.request("POST", "/apis/listenbrainz/1/submit-listens", listenBody("single", "Catalog 333", 1700000000), "first-key", false).Code)
@@ -97,14 +98,51 @@ func TestRetainedCatalog333(t *testing.T) {
 		var id int32
 		table := map[string]string{"artist": "artists", "album": "releases", "track": "tracks"}[kind]
 		require.NoError(t, a.store.QueryRow("SELECT id FROM "+table+" LIMIT 1").Scan(&id))
-		suffixes := []string{"", "/aliases", "/interest?buckets=16"}
-		if kind != "artist" {
-			suffixes = append(suffixes, "/artists")
-		}
-		for _, suffix := range suffixes {
-			path := fmt.Sprintf("/apis/tunetrail/v1/profiles/default/%s/%d%s", kind, id, suffix)
-			w := a.request("GET", path, "", "", false)
-			require.Equal(t, 200, w.Code, path+": "+w.Body.String())
+		path := fmt.Sprintf("/default/%s/%d", kind, id)
+		w := a.request("GET", path, "", "", false)
+		require.Equal(t, 200, w.Code)
+		require.Contains(t, w.Body.String(), `data-listen-count="1"`)
+		require.Contains(t, w.Body.String(), "Interest values")
+		edit := a.request("GET", fmt.Sprintf("/default/manage/%s/%d/edit", kind, id), "", "", true)
+		require.Equal(t, 200, edit.Code)
+		require.Contains(t, edit.Body.String(), "Shared Artist")
+		// Aliases and credits remain scoped in the store used by edit forms.
+		for _, profile := range []int32{1, 2} {
+			ctx := db.WithProfile(t.Context(), profile)
+			var err error
+			var count int
+			switch kind {
+			case "artist":
+				items, e := a.store.GetAllArtistAliases(ctx, id)
+				count, err = len(items), e
+			case "album":
+				items, e := a.store.GetAllAlbumAliases(ctx, id)
+				count, err = len(items), e
+			case "track":
+				items, e := a.store.GetAllTrackAliases(ctx, id)
+				count, err = len(items), e
+			}
+			if profile == 1 {
+				require.NoError(t, err)
+				require.Positive(t, count)
+			} else {
+				require.ErrorIs(t, err, db.ErrNotFound)
+			}
+			if kind != "artist" {
+				if kind == "album" {
+					items, e := a.store.GetArtistsForAlbum(ctx, id)
+					count, err = len(items), e
+				} else {
+					items, e := a.store.GetArtistsForTrack(ctx, id)
+					count, err = len(items), e
+				}
+				if profile == 1 {
+					require.NoError(t, err)
+					require.Positive(t, count)
+				} else {
+					require.ErrorIs(t, err, db.ErrNotFound)
+				}
+			}
 		}
 	}
 }

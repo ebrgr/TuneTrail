@@ -16,6 +16,7 @@ from pathlib import Path
 
 from roadmap06_fixture import FIXTURE_PASSWORD_HASH
 from validate_admin_webui import validate as validate_admin
+import admin_actions as actions
 from validate_multiuser import LATEST_SCHEMA_VERSION, Server, WEB, LBZ, create_legacy, snapshot, validate_journey
 from validate_schema_refusal import check, connect, copy_components
 
@@ -93,20 +94,20 @@ def removed_relay_upgrade(binary, directory):
     try:
         server.start()
         server.login()
-        path = WEB + '/profiles/default/relay'
-        assert server.request('GET', path, admin=True) == {'enabled': False, 'url': ''}
+        assert b'Not configured' in server.request('GET', actions.relay_page(server, 'default'), admin=True)
         database = directory / 'tunetrail.db'
         with sqlite3.connect(database) as conn:
             assert conn.execute('SELECT count(*) FROM relay_destinations WHERE url IS NOT NULL').fetchone() == (0,)
             assert conn.execute('SELECT count(*) FROM legacy_relay_binding').fetchone() == (0,)
-        server.request('PUT', path, {'url': 'https://saved.invalid/1', 'token': 'fictional-saved-token'}, admin=True, expected=204)
+        actions.relay(server, 'default', 'save', {'url': 'https://saved.invalid/1', 'token': 'fictional-saved-token'})
         with sqlite3.connect(database) as conn:
             saved = conn.execute('SELECT profile_id,url,token,config_version,awaiting_approval FROM relay_destinations WHERE url IS NOT NULL').fetchall()
         assert len(saved) == 1
         server.stop()
         server.start()
         server.login()
-        assert server.request('GET', path, admin=True) == {'enabled': True, 'url': 'https://saved.invalid/1'}
+        card = server.request('GET', actions.relay_page(server, 'default'), admin=True)
+        assert b'<strong>On</strong>' in card and b'https://saved.invalid/1' in card
         with sqlite3.connect(database) as conn:
             assert conn.execute('SELECT profile_id,url,token,config_version,awaiting_approval FROM relay_destinations WHERE url IS NOT NULL').fetchall() == saved
             assert conn.execute('SELECT count(*) FROM legacy_relay_binding').fetchone() == (0,)

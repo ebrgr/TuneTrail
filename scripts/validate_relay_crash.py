@@ -10,6 +10,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import admin_actions as actions
 from validate_multiuser import LBZ, WEB, Server, scrobble
 
 
@@ -60,9 +61,8 @@ def run_case(binary, directory, boundary):
         app.request('PUT', profile+'/relay/permissions', {'host_port':host,'allow_http':True}, admin=True, expected=204)
         app.request('PUT', profile+'/relay/permissions',
                     {'host_port':host,'cidr':'127.0.0.1/32','allow_private':True}, admin=True, expected=204)
-        app.request('PUT', profile+'/relay', {'url':'http://'+host,'token':'fictional-crash-token'},
-                    admin=True, expected=204)
-        key = app.request('GET', profile+'/user/apikeys', admin=True)[0]['key']
+        actions.relay(app,'default','save',{'url':'http://'+host,'token':'fictional-crash-token'})
+        key = actions.keys(app, 'default')[0]['key']
         if boundary == 'admission':
             with sqlite3.connect(path) as db:
                 db.execute("""CREATE TRIGGER test_relay_stop_resolution BEFORE UPDATE OF state ON ingest_events

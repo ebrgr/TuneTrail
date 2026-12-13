@@ -32,7 +32,7 @@ func TestOccurrenceHTTPCompatibility183(t *testing.T) {
 	read := func(slug string) map[string]any {
 		t.Helper()
 		result := map[string]any{}
-		paths := []string{"stats?period=all_time", "search?q=Intro", "track/1", "track/1/aliases", "album/1", "export?version=1", "export"}
+		paths := []string{"stats?period=all_time", "export?version=1", "export"}
 		for i := range paths {
 			paths[i] = prefix + slug + "/" + paths[i]
 		}
@@ -61,6 +61,13 @@ func TestOccurrenceHTTPCompatibility183(t *testing.T) {
 				}
 			}
 			result[path] = payload
+		}
+		// Local catalog/search parity is now checked through the owning documents.
+		for _, page := range []string{"search?q=Intro", "track/1", "album/1"} {
+			path := "/" + slug + "/" + page
+			w := a.request("GET", path, "", "", true)
+			require.Equal(t, 200, w.Code, path)
+			result[path] = w.Body.String()
 		}
 		return result
 	}
@@ -154,7 +161,7 @@ func TestOccurrenceArchiveLocalNamespaceScope(t *testing.T) {
 	created := importedTrack(owner.ID, "owner-edited")
 	require.Greater(t, created, int32(otherTrack))
 	require.Equal(t, 404, actor.request("GET", otherPage, "", "", true).Code)
-	require.Equal(t, 404, actor.request("GET", prefix+"/track/2", "", "", true).Code)
+	require.Equal(t, 404, actor.request("GET", "/"+owner.Slug+"/track/2", "", "", true).Code)
 
 	// The existing profile mapping remains valid even if its first listen is removed.
 	require.Equal(t, 303, removeListen332(t, a, cookie, owner.Slug, int(created), 1700000000, "owner-edited").Code)

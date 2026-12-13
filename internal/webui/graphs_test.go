@@ -2,21 +2,17 @@ package webui
 
 import (
 	"context"
-	"encoding/json"
 	"encoding/xml"
 	"errors"
 	"html"
 	"math"
-	"net/http"
 	"net/http/httptest"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/engine/handlers"
 	"github.com/ebrgr/TuneTrail/internal/db"
-	"github.com/go-chi/chi/v5"
 )
 
 func TestActivityCalendarTimezoneWeekStartAndThresholds(t *testing.T) {
@@ -274,47 +270,25 @@ func TestGraphFailuresPreserveHeadersWithoutFakeZeros(t *testing.T) {
 	}
 }
 
-func interestAPI(store db.ListenStore, profile int32, kind, id, query string) *httptest.ResponseRecorder {
-	route := chi.NewRouteContext()
-	route.URLParams.Add("id", id)
-	ctx := context.WithValue(db.WithProfile(context.Background(), profile), chi.RouteCtxKey, route)
-	req := httptest.NewRequest("GET", "/?"+query, nil).WithContext(ctx)
-	w := httptest.NewRecorder()
-	switch kind {
-	case "artist":
-		handlers.GetArtistInterestHandler(store)(w, req)
-	case "album":
-		handlers.GetAlbumInterestHandler(store)(w, req)
-	case "track":
-		handlers.GetTrackInterestHandler(store)(w, req)
-	}
-	return w
-}
-func TestInterestAPIValidationAndHTMLParity(t *testing.T) {
-	for _, kind := range []string{"artist", "album", "track"} {
-		for _, query := range []string{"", "buckets=0", "buckets=-1", "buckets=513", "buckets=999999999999999999999", "buckets=abc"} {
-			if got := interestAPI(nil, 1, kind, "1", query).Code; got != http.StatusBadRequest {
-				t.Fatalf("%s %s: %d", kind, query, got)
-			}
-		}
-		for _, id := range []string{"0", "-1", "abc", "2147483648"} {
-			if interestAPI(nil, 1, kind, id, "buckets=16").Code != 400 {
-				t.Fatal("invalid ID reached store")
-			}
-		}
-	}
+// TestInterestStoreAndHTMLParity preserves scoped graph totals after retiring JSON reads.
+func TestInterestStoreAndHTMLParity(t *testing.T) {
 	s := pageStore(t)
 	for _, kind := range []string{"artist", "album", "track"} {
 		for _, profile := range []struct {
 			slug string
 			id   int
 		}{{"alpha", 1}, {"beta", 2}} {
-			response := interestAPI(s, int32(profile.id), kind, "1", "buckets=16")
-			if response.Code != 200 {
-				t.Fatal(response.Body.String())
+			opts := db.GetInterestOpts{Buckets: 16}
+			switch kind {
+			case "artist":
+				opts.ArtistID = 1
+			case "album":
+				opts.AlbumID = 1
+			case "track":
+				opts.TrackID = 1
 			}
-			var items []db.InterestBucket
-			if err := json.Unmarshal(response.Body.Bytes(), &items); err != nil {
+			items, err := s.GetInterest(db.WithProfile(t.Context(), int32(profile.id)), opts)
+			if err != nil {
 				t.Fatal(err)
 			}
 			h, err := NewHandler(s, Options{})
@@ -331,13 +305,9 @@ func TestInterestAPIValidationAndHTMLParity(t *testing.T) {
 				unit = " play in 16 intervals"
 			}
 			if !strings.Contains(body, strconv.FormatInt(sum, 10)+unit) {
-				t.Fatal("HTML/API interest counts differ")
+				t.Fatal("HTML/store interest counts differ")
 			}
 		}
-	}
-	bad := interestAPI(brokenGraphs{ReadStore: s}, 1, "track", "1", "buckets=16")
-	if bad.Code != 500 || strings.Contains(bad.Body.String(), "private ") {
-		t.Fatal("interest API error leaked or hidden")
 	}
 }
 

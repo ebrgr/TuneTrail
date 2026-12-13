@@ -69,8 +69,8 @@ func TestListeningVisibility161(t *testing.T) {
 	readPaths := []string{
 		prefix, prefix + "/listens", prefix + "/chart/top/artists", prefix + "/chart/top/genres", prefix + "/chart/top/decades", prefix + "/chart/top/countries", prefix + "/track/12", prefix + "/rewind",
 		prefix + "/search?q=Source", prefix + "/search?partial=1&q=Source",
-		"/apis/listenbrainz/1/user/" + p.Slug + "/listens", api + "/stats", "/apis/listenbrainz/1/stats/user/" + p.Slug + "/listening-activity?range=all_time", api + "/summary",
-		api + "/track/12", api + "/search?q=Source", "/apis/listenbrainz/1/user/" + p.Slug + "/playing-now", scopedImage,
+		"/apis/listenbrainz/1/user/" + p.Slug + "/listens", api + "/stats", "/apis/listenbrainz/1/stats/user/" + p.Slug + "/listening-activity?range=all_time",
+		"/apis/listenbrainz/1/user/" + p.Slug + "/playing-now", scopedImage,
 	}
 	other := ordinarySession161(t, a)
 	for _, field := range []string{"role", "user_id"} {
@@ -182,7 +182,7 @@ func TestListeningVisibility161(t *testing.T) {
 	}
 
 	// A different public profile cannot expose protected-only artists, albums or tracks.
-	results := json160(a, "GET", "/apis/tunetrail/v1/profiles/default/search?q=Source", "", "", "")
+	results := json160(a, "GET", "/default/search?q=Source", "", "", "")
 	require.Equal(t, 200, results.Code)
 	require.NotContains(t, results.Body.String(), "Source Artist")
 	require.NotContains(t, results.Body.String(), "Source Album")
@@ -190,8 +190,7 @@ func TestListeningVisibility161(t *testing.T) {
 	require.Equal(t, 404, json160(a, "GET", "/apis/listenbrainz/1/user/"+p.Slug+"/playing-now", "", "", "").Code)
 	for _, cookie := range []string{"", other} {
 		for _, path := range []string{
-			prefix, api + "/stats", api + "/track/12/interest", api + "/track/12/aliases",
-			api + "/first-activity",
+			prefix, api + "/stats", prefix + "/track/12", prefix + "/search?q=Source", prefix + "/rewind",
 		} {
 			headers := map[string]string{"If-None-Match": "*", "Sec-Purpose": "prefetch"}
 			w := taskRequest139(a, "GET", path, cookie, nil, headers)
@@ -222,7 +221,6 @@ func ordinarySession161(t *testing.T, a *profileTestApp) string {
 // TestProtectedIngestionAndRelay161 verifies the complete machine entry and outgoing HTTP path.
 func TestProtectedIngestionAndRelay161(t *testing.T) {
 	a := newProfileTestApp(t)
-	api := "/apis/tunetrail/v1/profiles/default"
 	require.Equal(t, 303, profileForm332(t, a, a.cookie, 1, url.Values{"require_login_present": {"1"}, "require_login": {"1"}}).Code)
 	type relayRequest struct{ token, path, title string }
 	received := make(chan relayRequest, 1)
@@ -242,7 +240,7 @@ func TestProtectedIngestionAndRelay161(t *testing.T) {
 	}))
 	defer relay.Close()
 	startFixtureRelay(t, a, 1, relay.URL)
-	require.Equal(t, 204, json160(a, "PUT", api+"/relay", fmt.Sprintf(`{"url":%q,"token":"relay-key"}`, relay.URL), a.cookie, "").Code)
+	require.Equal(t, 303, relayForm268(t, a, "/account/relay", a.cookie, 1, "default", "save", relay.URL, "relay-key", nil).Code)
 	submit := "/apis/listenbrainz/1/submit-listens"
 	now := time.Now().Add(-time.Hour).Unix()
 	require.Equal(t, 200, a.request("POST", submit, listenBody("single", "Protected Relay Track", now), "first-key", false).Code)

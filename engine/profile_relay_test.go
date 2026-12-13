@@ -13,10 +13,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestProfileRelayAdministration covers the session-based relay contract at TuneTrail URLs.
+// TestProfileRelayAdministration exercises replacement forms, destination policy and upstream failures.
 func TestProfileRelayAdministration(t *testing.T) {
 	a := newProfileTestApp(t)
-	path := "/apis/tunetrail/v1/profiles/default/relay"
 	var calls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)
@@ -28,7 +27,7 @@ func TestProfileRelayAdministration(t *testing.T) {
 		case "Token external-token":
 			fmt.Fprint(w, `{"valid":true,"user_name":"external-user"}`)
 		case "Token redirect":
-			http.Redirect(w, r, serverURLPlaceholder, http.StatusFound)
+			http.Redirect(w, r, "https://example.invalid/never-forward-token", http.StatusFound)
 		case "Token invalid-json":
 			fmt.Fprint(w, `not json`)
 		default:
@@ -36,49 +35,30 @@ func TestProfileRelayAdministration(t *testing.T) {
 		}
 	}))
 	defer server.Close()
-	body := fmt.Sprintf(`{"url":%q,"token":"external-token"}`, server.URL+"/1/")
-	for _, method := range []string{"GET", "PUT", "DELETE"} {
-		require.Equal(t, 401, a.request(method, path, body, "first-key", false).Code)
+	post := func(op, raw, token string) *httptest.ResponseRecorder {
+		return relayForm268(t, a, "/account/relay", a.cookie, 1, "default", op, raw, token, nil)
 	}
-	require.Equal(t, 401, a.request("POST", path+"/test", body, "first-key", false).Code)
+	raw := server.URL + "/1/"
+	require.Equal(t, 422, post("test", raw, "external-token").Code)
+	require.Equal(t, 303, post("save", raw, "external-token").Code)
+	require.Equal(t, 422, post("test", raw, "external-token").Code)
 	require.Zero(t, calls.Load())
-	w := a.request("GET", path, "", "", true)
-	require.Equal(t, 200, w.Code)
-	require.Equal(t, "no-store", w.Header().Get("Cache-Control"))
-	require.JSONEq(t, `{"enabled":false,"url":""}`, w.Body.String())
-	// Without the global options, nothing reaches a local HTTP server, saved or not (ISSUE-268).
-	require.Equal(t, 502, a.request("POST", path+"/test", body, "", true).Code)
-	require.Equal(t, 204, a.request("PUT", path, body, "", true).Code)
-	require.Equal(t, 502, a.request("POST", path+"/test", body, "", true).Code)
-	require.Zero(t, calls.Load())
-	// A permission saved by an earlier version still applies.
 	host := strings.TrimPrefix(server.URL, "http://")
 	require.NoError(t, a.store.SetRelayPermission(t.Context(), 1, relay.Permission{HostPort: host, HTTP: true}))
 	require.NoError(t, a.store.SetRelayPermission(t.Context(), 1, relay.Permission{HostPort: host, Private: true, Prefix: netip.MustParsePrefix("127.0.0.1/32")}))
-	w = a.request("POST", path+"/test", body, "", true)
+	w := post("test", raw, "external-token")
 	require.Equal(t, 200, w.Code, w.Body.String())
-	require.Contains(t, w.Body.String(), "external-user")
-	require.NotContains(t, w.Body.String(), "external-token")
-	w = a.request("GET", path, "", "", true)
-	require.JSONEq(t, fmt.Sprintf(`{"enabled":true,"url":%q}`, server.URL+"/1"), w.Body.String())
-	require.NoError(t, a.store.DisableProfileRelay(t.Context(), 1))
-	w = a.request("GET", path, "", "", true)
-	require.JSONEq(t, fmt.Sprintf(`{"enabled":false,"url":%q}`, server.URL+"/1"), w.Body.String())
-	w = a.request("GET", "/apis/tunetrail/v1/profiles/second/relay", "", "", true)
-	require.JSONEq(t, `{"enabled":false,"url":""}`, w.Body.String())
+	require.EqualValues(t, 1, calls.Load())
 	for _, token := range []string{"invalid", "redirect", "invalid-json"} {
-		changed := strings.Replace(body, "external-token", token, 1)
-		require.Equal(t, 204, a.request("PUT", path, changed, "", true).Code)
-		w = a.request("POST", path+"/test", changed, "", true)
-		require.Equal(t, 502, w.Code, token)
+		require.Equal(t, 303, post("save", raw, token).Code)
+		require.Equal(t, 422, post("test", raw, token).Code)
 	}
-	for _, bad := range []string{`{`, `{"url":"file:///tmp/test","token":"x"}`, `{"url":"https://example.com/1?token=x","token":"x"}`, `{"url":"https://example.com/1","token":""}`} {
-		require.Equal(t, 400, a.request("PUT", path, bad, "", true).Code)
-		require.Equal(t, 400, a.request("POST", path+"/test", bad, "", true).Code)
+	for _, bad := range []string{"file:///tmp/test", "https://example.com/1?token=x"} {
+		require.Equal(t, 400, post("save", bad, "x").Code)
+		require.Equal(t, 400, post("test", bad, "x").Code)
 	}
-	require.Equal(t, 204, a.request("DELETE", path, "", "", true).Code)
-	w = a.request("GET", path, "", "", true)
-	require.JSONEq(t, `{"enabled":false,"url":""}`, w.Body.String())
+	require.Equal(t, 303, post("remove", "", "").Code)
+	page := taskRequest139(a, "GET", "/account/relay", a.cookie, nil, nil)
+	require.Contains(t, page.Body.String(), "Not configured")
+	require.NotContains(t, page.Body.String(), "external-token")
 }
-
-const serverURLPlaceholder = "https://example.invalid/never-forward-token"

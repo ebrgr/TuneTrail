@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"math"
 	"net/http/httptest"
-	"strings"
 	"testing"
 	"time"
 
@@ -246,7 +245,7 @@ func TestIssue176DSTAndTimezone(t *testing.T) {
 }
 
 // TestIssue176JSONCompatibility proves the public JSON keeps every current
-// field with its type, and that /stats and /summary agree on the average for
+// field with its type, and that /stats and the summary service agree on the average for
 // the same calendar recorte.
 func TestIssue176JSONCompatibility(t *testing.T) {
 	s := issue176Fixture(t)
@@ -254,11 +253,7 @@ func TestIssue176JSONCompatibility(t *testing.T) {
 	call := func(path string) map[string]any {
 		req := httptest.NewRequest("GET", path, nil).WithContext(ctx)
 		w := httptest.NewRecorder()
-		if strings.HasPrefix(path, "/stats") {
-			handlers.StatsHandler(s).ServeHTTP(w, req)
-		} else {
-			handlers.SummaryHandler(s).ServeHTTP(w, req)
-		}
+		handlers.StatsHandler(s).ServeHTTP(w, req)
 		if w.Code != 200 {
 			t.Fatalf("%s: %d %s", path, w.Code, w.Body.String())
 		}
@@ -280,26 +275,12 @@ func TestIssue176JSONCompatibility(t *testing.T) {
 	if got := stats["days_active"]; got != float64(3) {
 		t.Fatalf("days_active = %v", got)
 	}
-	sum := call("/summary?year=2023&month=1&tz=UTC")
-	for _, key := range []string{"minutes_listened", "avg_minutes_listened_per_day", "plays", "avg_plays_per_day", "unique_tracks", "unique_albums", "unique_artists", "new_tracks", "new_albums", "new_artists"} {
-		if _, ok := sum[key].(float64); !ok {
-			t.Fatalf("/summary field %s missing or not a JSON number: %#v", key, sum[key])
-		}
+	// The retained JSON statistics agree with the summary service used by rewind.
+	sum, err := summary.GenerateSummary(ctx, s, 1, db.Timeframe{Year: 2023, Month: 1, Timezone: time.UTC}, "", time.Now())
+	if err != nil {
+		t.Fatal(err)
 	}
-	for _, key := range []string{"top_artists", "top_albums", "top_tracks"} {
-		if _, ok := sum[key].([]any); !ok {
-			t.Fatalf("/summary field %s missing or not a JSON array: %#v", key, sum[key])
-		}
-	}
-	if got := sum["plays"]; got != float64(60) {
-		t.Fatalf("plays = %v", got)
-	}
-	if got := sum["avg_minutes_listened_per_day"]; got != float64(5) {
-		t.Fatalf("avg_minutes_listened_per_day = %v, want 5 (180 min / 31 days)", got)
-	}
-	// Parity: the two endpoints return the same daily average for the same recorte.
-	statsAvg, sumAvg := stats["avg_daily_plays"].(float64), sum["avg_plays_per_day"].(float64)
-	if math.Abs(statsAvg-60.0/31) > 1e-4 || statsAvg != sumAvg {
-		t.Fatalf("average parity: stats %v, summary %v", statsAvg, sumAvg)
+	if sum.Plays != 60 || sum.AvgMinutesPerDay != 5 || math.Abs(float64(sum.AvgPlaysPerDay)-stats["avg_daily_plays"].(float64)) > 1e-6 {
+		t.Fatalf("stats/summary parity: %+v %+v", stats, sum)
 	}
 }

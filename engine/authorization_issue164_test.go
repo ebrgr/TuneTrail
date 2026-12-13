@@ -36,7 +36,7 @@ func TestSessionTransitionMatrix164(t *testing.T) {
 		read, manage int
 		service      error
 	}{
-		{"root", http.StatusOK, http.StatusOK, nil},
+		{"root", http.StatusOK, http.StatusNoContent, nil},
 		{"demoted", http.StatusNotFound, http.StatusUnauthorized, admin.ErrUnauthorized},
 		{"expired", http.StatusNotFound, http.StatusUnauthorized, admin.ErrUnauthorized},
 	} {
@@ -50,7 +50,7 @@ func TestSessionTransitionMatrix164(t *testing.T) {
 
 			require.Equal(t, state.read, taskRequest139(a, "GET", "/"+owner.Slug, a.cookie, nil, nil).Code)
 			require.Equal(t, state.read, json160(a, "GET", path+"/stats", "", a.cookie, "").Code)
-			require.Equal(t, state.manage, json160(a, "GET", path+"/relay", "", a.cookie, "").Code)
+			require.Equal(t, state.manage, json160(a, "PUT", path+"/relay/permissions", `{"host_port":"example.org:80","allow_http":true}`, a.cookie, "").Code)
 
 			var archive bytes.Buffer
 			err := admin.ExportHistory(ctx, a.store, root.User, owner.ID, &archive)

@@ -2,7 +2,6 @@ package webui
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"github.com/ebrgr/TuneTrail/internal/i18n"
@@ -16,12 +15,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/engine/handlers"
 	"github.com/ebrgr/TuneTrail/internal/db"
 	"github.com/ebrgr/TuneTrail/internal/summary"
 )
 
-func TestRewindSQLiteAndSummaryAPI(t *testing.T) {
+func TestRewindSQLiteAndSummaryService(t *testing.T) {
 	s := pageStore(t)
 	for _, listen := range []struct {
 		profile, track int32
@@ -46,30 +44,13 @@ func TestRewindSQLiteAndSummaryAPI(t *testing.T) {
 		t.Fatalf("%d %s", w.Code, w.Body.String())
 	}
 	body := w.Body.String()
-	req := httptest.NewRequest("GET", "/?year=2026&month=1&tz=UTC", nil)
-	req = req.WithContext(db.WithProfile(req.Context(), 1))
-	api := httptest.NewRecorder()
-	handlers.SummaryHandler(s).ServeHTTP(api, req)
-	// ISSUE-261: HTML-only discovery details must never leak into the existing JSON contract.
-	var fields map[string]json.RawMessage
-	if err := json.Unmarshal(api.Body.Bytes(), &fields); err != nil {
+	// Compare the browser with the preserved summary service rather than the retired adapter.
+	data, err := summary.GenerateSummary(db.WithProfile(t.Context(), 1), s, 1, db.Timeframe{Year: 2026, Month: 1, Timezone: time.UTC}, "", time.Now())
+	if err != nil {
 		t.Fatal(err)
 	}
-	for _, key := range []string{"top_artists", "top_albums", "top_tracks", "minutes_listened", "avg_minutes_listened_per_day", "plays", "avg_plays_per_day", "unique_tracks", "unique_albums", "unique_artists", "new_tracks", "new_albums", "new_artists"} {
-		if _, ok := fields[key]; !ok {
-			t.Errorf("missing JSON field %s", key)
-		}
-		delete(fields, key)
-	}
-	if len(fields) != 0 {
-		t.Fatalf("summary JSON contract extended: %v", fields)
-	}
-	var data summary.Summary
-	if err := json.Unmarshal(api.Body.Bytes(), &data); err != nil {
-		t.Fatal(err)
-	}
-	if api.Code != 200 || data.Plays != 6 || data.MinutesListened != 15 || data.UniqueTracks != 2 || data.UniqueAlbums != 2 || data.UniqueArtists != 2 || data.NewTracks != 1 || data.NewAlbums != 1 || data.NewArtists != 1 || math.Abs(float64(data.AvgPlaysPerDay)-6.0/31) > 0.00001 {
-		t.Fatalf("unexpected API summary %d: %+v", api.Code, data)
+	if data.Plays != 6 || data.MinutesListened != 15 || data.UniqueTracks != 2 || data.UniqueAlbums != 2 || data.UniqueArtists != 2 || data.NewTracks != 1 || data.NewAlbums != 1 || data.NewArtists != 1 || math.Abs(float64(data.AvgPlaysPerDay)-6.0/31) > 0.00001 {
+		t.Fatalf("unexpected summary: %+v", data)
 	}
 	if len(data.TopTracks) != 2 || len(data.TopAlbums) != 2 || len(data.TopArtists) != 2 {
 		t.Fatalf("rankings: %+v", data)

@@ -39,7 +39,7 @@ func bindRoutes(
 	// Retired URLs bypass CORS preflight and the document wildcard's 405 fallback.
 	r.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-			if strings.HasPrefix(req.URL.Path, "/apis/web/") {
+			if strings.HasPrefix(req.URL.Path, "/apis/web/") || retiredProfileRoute351(req.URL.Path) {
 				http.NotFound(w, req)
 				return
 			}
@@ -114,19 +114,14 @@ func bindRoutes(
 				r.Use(middleware.ProfileScope(db))
 				r.Get("/", handlers.GetProfileHandler())
 				r.With(middleware.RequireExport(db)).Get("/export", handlers.ExportHandler(db))
-				bindProfileReads(r.With(middleware.RequireListening(db)), db)
 				r.With(middleware.RequireListening(db)).Get("/stats", handlers.StatsHandler(db))
 				r.Group(func(r chi.Router) {
 					r.Use(middleware.SameOrigin, middleware.RequireManagement(db, admin.ManageProfile))
-					r.Get("/relay", handlers.GetProfileRelayHandler(db))
 					if management, ok := db.(handlers.RelayManagementStore); ok {
 						r.With(middleware.RequireAdmin(db)).Put("/relay/permissions", handlers.RelayManagementHandler(management, "permission"))
 						r.With(middleware.RequireAdmin(db)).Delete("/relay/permissions", handlers.RelayManagementHandler(management, "permission"))
 						r.With(middleware.RequireAdmin(db)).Post("/relay/resume", handlers.RelayManagementHandler(management, "resume"))
 					}
-					r.Post("/relay/test", handlers.TestProfileRelayHandler(db))
-					r.Put("/relay", handlers.SetProfileRelayHandler(db))
-					r.Delete("/relay", handlers.SetProfileRelayHandler(db))
 				})
 			})
 
@@ -276,23 +271,26 @@ func publicServer(r chi.Router, path string, handler http.Handler) {
 	})
 }
 
-func bindProfileReads(r chi.Router, db dbstore.DB) {
-	// Scoped reads without a ListenBrainz equivalent retain their existing contracts.
-	r.Get("/artist/{id}", handlers.GetArtistHandler(db))                  // done
-	r.Get("/artist/{id}/aliases", handlers.GetArtistAliasesHandler(db))   // done
-	r.Get("/artist/{id}/interest", handlers.GetArtistInterestHandler(db)) // done
-
-	r.Get("/album/{id}", handlers.GetAlbumHandler(db))                   // done
-	r.Get("/album/{id}/artists", handlers.GetArtistsForAlbumHandler(db)) // done
-	r.Get("/album/{id}/aliases", handlers.GetAlbumAliasesHandler(db))    // done
-	r.Get("/album/{id}/interest", handlers.GetAlbumInterestHandler(db))  // done
-
-	r.Get("/track/{id}", handlers.GetTrackHandler(db))                   // done
-	r.Get("/track/{id}/artists", handlers.GetArtistsForTrackHandler(db)) // done
-	r.Get("/track/{id}/aliases", handlers.GetTrackAliasesHandler(db))    // done
-	r.Get("/track/{id}/interest", handlers.GetTrackInterestHandler(db))  // done
-
-	r.Get("/first-activity", handlers.FirstActivityHandler(db))
-	r.Get("/search", handlers.SearchHandler(db))
-	r.Get("/summary", handlers.SummaryHandler(db))
+// retiredProfileRoute351 rejects removed adapters before profile, origin and CORS middleware.
+func retiredProfileRoute351(path string) bool {
+	relative, ok := strings.CutPrefix(path, "/apis/tunetrail/v1/profiles/")
+	if !ok {
+		return false
+	}
+	parts := strings.Split(strings.TrimSuffix(relative, "/"), "/")
+	if len(parts) < 2 {
+		return false
+	}
+	switch parts[1] {
+	case "summary", "search", "first-activity", "relay":
+		return len(parts) == 2 || (parts[1] == "relay" && len(parts) == 3 && parts[2] == "test")
+	case "artist", "album", "track":
+		if len(parts) == 3 {
+			return true
+		}
+		if len(parts) == 4 {
+			return parts[3] == "aliases" || parts[3] == "interest" || (parts[1] != "artist" && parts[3] == "artists")
+		}
+	}
+	return false
 }

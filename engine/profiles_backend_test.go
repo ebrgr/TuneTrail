@@ -137,31 +137,29 @@ func TestProfileBackendIsolationAndIngestion(t *testing.T) {
 	require.Equal(t, float64(0), empty["avg_daily_plays"])
 	require.Equal(t, 409, a.request("GET", "/apis/tunetrail/v1/stats", "", "", false).Code)
 	require.Equal(t, 404, a.request("GET", "/apis/tunetrail/v1/profiles/missing/stats", "", "", false).Code)
-	for _, slug := range []string{"default", "second"} {
-		prefix := "/apis/tunetrail/v1/profiles/" + slug
-		for _, endpoint := range []string{"/first-activity", "/summary?year=" + fmt.Sprint(time.Now().Year())} {
-			w := a.request("GET", prefix+endpoint, "", "", false)
-			require.Equal(t, 200, w.Code, endpoint+" "+w.Body.String())
-		}
-	}
 	var sharedID, otherID int32
 	require.NoError(t, a.store.QueryRow(`SELECT track_id FROM track_aliases WHERE alias='Shared Track' AND is_primary=1`).Scan(&sharedID))
 	require.NoError(t, a.store.QueryRow(`SELECT track_id FROM track_aliases WHERE alias='Other Track' AND is_primary=1`).Scan(&otherID))
-	shared := getJSON(t, a, fmt.Sprintf("/apis/tunetrail/v1/profiles/default/track/%d", sharedID))
-	require.Equal(t, float64(2), shared["listen_count"])
-	require.Equal(t, float64(360), shared["time_listened"])
-	require.Equal(t, float64(1), getJSON(t, a, fmt.Sprintf("/apis/tunetrail/v1/profiles/second/track/%d", sharedID))["listen_count"])
-	require.Equal(t, 404, a.request("GET", fmt.Sprintf("/apis/tunetrail/v1/profiles/default/track/%d", otherID), "", "", false).Code)
-	require.Equal(t, float64(2), getJSON(t, a, "/apis/tunetrail/v1/profiles/default/summary?period=all_time")["plays"])
+	ctx := db.WithProfile(t.Context(), 1)
+	shared, err := a.store.GetTrack(ctx, db.GetTrackOpts{ID: sharedID})
+	require.NoError(t, err)
+	require.EqualValues(t, 2, shared.ListenCount)
+	require.EqualValues(t, 360, shared.TimeListened)
+	second, err := a.store.GetTrack(db.WithProfile(t.Context(), 2), db.GetTrackOpts{ID: sharedID})
+	require.NoError(t, err)
+	require.EqualValues(t, 1, second.ListenCount)
+	require.Equal(t, 404, a.request("GET", fmt.Sprintf("/default/track/%d", otherID), "", "", false).Code)
 	// A new playing-now track has no recorded listen yet, but must be visible only here.
 	w = a.request("POST", "/apis/listenbrainz/1/submit-listens", listenBody("playing_now", "Unplayed Track", 0), "second-key", false)
 	require.Equal(t, 200, w.Code, w.Body.String())
 	require.EqualValues(t, 1, getJSON(t, a, "/apis/listenbrainz/1/user/second/playing-now")["payload"].(map[string]any)["count"])
 	require.EqualValues(t, 0, getJSON(t, a, "/apis/listenbrainz/1/user/default/playing-now")["payload"].(map[string]any)["count"])
-	search := getJSON(t, a, "/apis/tunetrail/v1/profiles/default/search?q=Other")
-	require.Len(t, search["tracks"], 0)
-	search = getJSON(t, a, "/apis/tunetrail/v1/profiles/second/search?q=Other")
-	require.Len(t, search["tracks"], 1)
+	search := a.request("GET", "/default/search?q=Other", "", "", false)
+	require.Equal(t, 200, search.Code)
+	require.NotContains(t, search.Body.String(), "Other Track")
+	search = a.request("GET", "/second/search?q=Other", "", "", false)
+	require.Equal(t, 200, search.Code)
+	require.Contains(t, search.Body.String(), "Other Track")
 	// Public JSON contains metadata only, never ingest credentials.
 	w = a.request("GET", "/apis/tunetrail/v1/profiles", "", "", false)
 	require.Equal(t, 200, w.Code)
@@ -190,9 +188,8 @@ func TestProfileImportAndRelay(t *testing.T) {
 	}))
 	defer relay.Close()
 	startFixtureRelay(t, a, 1, relay.URL)
-	relayBody := fmt.Sprintf(`{"url":%q,"token":"external-token"}`, relay.URL)
-	require.Equal(t, 401, a.request("PUT", "/apis/tunetrail/v1/profiles/default/relay", relayBody, "first-key", false).Code)
-	require.Equal(t, 204, a.request("PUT", "/apis/tunetrail/v1/profiles/default/relay", relayBody, "", true).Code)
+	require.Equal(t, 401, taskRequest139(a, "POST", "/admin/profile/1/relay/save", "", nil, map[string]string{"Authorization": "Token first-key"}).Code)
+	require.Equal(t, 303, relayForm268(t, a, "/account/relay", a.cookie, 1, "default", "save", relay.URL, "external-token", nil).Code)
 	ts := time.Now().Add(-time.Hour).Unix()
 	require.Equal(t, 200, a.request("POST", "/apis/listenbrainz/1/submit-listens", listenBody("single", "Relay Track", ts), "first-key", false).Code)
 	resolveFixtureHistory(t, a)
@@ -209,5 +206,5 @@ func TestProfileImportAndRelay(t *testing.T) {
 		t.Fatal("another profile was forwarded to the relay")
 	case <-time.After(100 * time.Millisecond):
 	}
-	require.Equal(t, 204, a.request("DELETE", "/apis/tunetrail/v1/profiles/default/relay", "", "", true).Code)
+	require.Equal(t, 303, relayForm268(t, a, "/account/relay", a.cookie, 1, "default", "remove", "", "", nil).Code)
 }

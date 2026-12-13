@@ -241,25 +241,20 @@ def validate_journey(server):
     server.request("POST", LBZ + "/submit-listens", payload, token=second_key["key"])
     server.wait_listens(alpha, 2)
     server.wait_listens(beta, 1)
-    for prefix in [alpha, beta]:
-        for route in ["/first-activity", "/summary?period=all_time"]:
-            server.request("GET", prefix + route)
     for prefix, count in [(alpha, 2), (beta, 1)]:
         slug = prefix.rsplit('/', 1)[1]
         history = server.request("GET", LBZ + f"/user/{slug}/listens")["payload"]
         assert len(history["listens"]) == count
         assert server.request("GET", LBZ + f"/user/{slug}/listen-count")["payload"]["count"] == count
-        for group, item_type in [("artists", "artist"), ("recordings", "track"), ("releases", "album")]:
+        for group in ("artists", "recordings", "releases"):
             ranking = server.request("GET", LBZ + f"/stats/user/{slug}/{group}?range=all_time")["payload"]
             assert len(ranking[group]) == 1
             assert ranking[group][0]["listen_count"] == count
-            # Local numeric IDs are absent from upstream rankings; use the retained scoped search.
-            records = server.request("GET", prefix + "/search?q=Validation")[{"artist":"artists","track":"tracks","album":"albums"}[item_type]]
-            assert len(records) == 1
-            assert server.request("GET", prefix + f'/{item_type}/{records[0]["id"]}')["listen_count"] == count
         activity = server.request("GET", LBZ + f"/stats/user/{slug}/listening-activity?range=all_time")["payload"]
         assert sum(day["listen_count"] for day in activity["listening_activity"]) == count
-        assert len(server.request("GET", prefix + "/search?q=Shared%20validation")["tracks"]) == 1
+        assert b"Shared validation" in server.request("GET", f"/{slug}/search?q=Shared%20validation")
+        assert history["oldest_listen_ts"] == timestamp
+        server.request("GET", f"/{slug}/rewind")
     server.request("GET", "/apis/tunetrail/v1/stats", expected=409)
     # Check direct navigation in the selected UI instead of assuming an SPA.
     page = server.request("GET", "/")
@@ -270,8 +265,8 @@ def validate_journey(server):
         assert b'data-assets="/web-assets"' in server.request("GET", path)
     assert b'data-admin-ui="go"' in server.request("GET", "/admin")
     server.request("GET", "/theme-helper", expected=404)
-    assert server.request("GET", alpha + "/summary?period=all_time")["plays"] == 2
-    assert server.request("GET", beta + "/summary?period=all_time")["plays"] == 1
+    assert server.request("GET", alpha + "/stats?period=all_time")["listen_count"] == 2
+    assert server.request("GET", beta + "/stats?period=all_time")["listen_count"] == 1
     server.request("POST", LBZ + "/submit-listens", scrobble(0, "playing_now"), token=keys[1]["key"])
     assert server.request("GET", LBZ + "/user/" + beta.rsplit("/", 1)[1] + "/playing-now")["payload"]["count"] == 1
     assert server.request("GET", LBZ + "/user/" + alpha.rsplit("/", 1)[1] + "/playing-now")["payload"]["count"] == 0

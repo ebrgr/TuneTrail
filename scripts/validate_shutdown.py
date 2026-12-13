@@ -39,7 +39,7 @@ def main():
                 host=f'127.0.0.1:{relay.server_port}'
                 server.request('PUT',path+'/relay/permissions',{'host_port':host,'allow_http':True},admin=True,expected=204)
                 server.request('PUT',path+'/relay/permissions',{'host_port':host,'cidr':'127.0.0.1/32','allow_private':True},admin=True,expected=204)
-                server.request('PUT',path+'/relay',{'url':f'http://{host}','token':'fictional-relay-token'},admin=True,expected=204)
+                actions.relay(server,'default','save',{'url':f'http://{host}','token':'fictional-relay-token'})
                 stamp=int(time.time())-60;server.request('POST',LBZ+'/submit-listens',scrobble(stamp),token=key)
                 assert entered.wait(5),'relay request did not reach local receiver'
                 start=time.monotonic();server.process.send_signal(signal.SIGTERM)

@@ -121,8 +121,7 @@ def run_mode(binary, root, mode):
             ('non-admin', 'tunetrail_session='+nonadmin_session, None, 403),
         ]
         prefix = WEB+'/profiles/default'
-        routes = [('GET',prefix+'/export'),('HEAD',prefix+'/export'),('GET',prefix+'/relay'),
-                  ('PUT',prefix+'/relay'),('DELETE',prefix+'/relay'),('POST',prefix+'/relay/test'),
+        routes = [('GET',prefix+'/export'),('HEAD',prefix+'/export'),
                   ('PUT',prefix+'/relay/permissions'),('DELETE',prefix+'/relay/permissions'),('POST',prefix+'/relay/resume')]
         if mode == 'go':
             routes += [('GET','/admin/profile/1/export'),('HEAD','/admin/profile/1/export'),
@@ -152,7 +151,7 @@ def run_mode(binary, root, mode):
         assert full_snapshot(server.directory/'tunetrail.db') == baseline, 'negative request mutated SQLite'
         assert staged_files(server.directory) == file_baseline, 'negative request left files behind'
         # The valid session remains administrative even with a conflicting player key.
-        status,headers,_=c.request('GET',prefix+'/relay',cookie=admin_cookie,token='fixture-second-player')
+        status,headers,_=c.request('GET','/account/relay',cookie=admin_cookie,token='fixture-second-player')
         expect(status,200,'admin session plus another player key')
         assert 'no-store' in headers.get('Cache-Control','')
         # Origin absent is accepted; malformed, mismatched and cross-site requests are rejected first.
@@ -164,7 +163,7 @@ def run_mode(binary, root, mode):
             hdr={'Content-Type':'application/json'}
             if origin: hdr['Origin']=origin
             if site: hdr['Sec-Fetch-Site']=site
-            status,headers,_=c.request('PUT',prefix+'/relay',data=b'{}',headers=hdr)
+            status,headers,_=c.request('PUT',prefix+'/relay/permissions',data=b'{}',headers=hdr)
             expect(status,want,'origin/fetch-metadata')
             assert 'no-store' in headers.get('Cache-Control','')
             checks += 1
@@ -193,7 +192,7 @@ def run_mode(binary, root, mode):
         # Login/logout deliberately mutate sessions; reset the baseline afterwards.
         baseline = full_snapshot(server.directory/'tunetrail.db')
         # Existing user credentials in any query parameter must not enter the debug/access log.
-        for route in (WEB+'/profiles/default/search',):
+        for route in ('/default/search',):
             status,_,_ = c.request('GET',route+'?q=test&token=log-fixture-secret&next=%2F%3Fsecret%3Dnested-fixture-secret')
             expect(status,200,'search')
         if mode == 'go':

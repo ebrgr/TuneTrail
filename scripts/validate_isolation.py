@@ -81,7 +81,7 @@ def run_fixture(binary,root,mode):
             history=server.request('GET',LBZ+f'/user/{slug}/listens')['payload']
             assert len(history['listens'])==count
             assert server.request('GET',LBZ+f'/user/{slug}/listen-count')['payload']['count']==count
-            assert checked_json(server,slug,'/summary?period=all_time')['plays']==count
+            server.request('GET',f'/{slug}/rewind')
             for kind, name in [('artists','artist_name'),('releases','release_name'),('recordings','track_name')]:
                 result=server.request('GET',LBZ+f'/stats/user/{slug}/{kind}?range=all_time',expected=200 if count else 204)
                 if count:
@@ -92,33 +92,26 @@ def run_fixture(binary,root,mode):
             result=server.request('GET',LBZ+f'/stats/user/{slug}/listening-activity?range=all_time',expected=200 if count else 204)
             if count:
                 assert sum(x['listen_count'] for x in result['payload']['listening_activity'])==count
-        # Preserve the original local catalog totals alongside upstream tuple rankings.
+        # Entity pages retain local identity, per-profile counts and their graphs.
         for slug, groups in {'alpha':{'artist':{1:3,2:2},'album':{1:3},'track':{1:2,4:1}},
                              'beta':{'artist':{1:1,2:2},'album':{1:1,2:1},'track':{1:1,2:1}}}.items():
             for kind, items in groups.items():
                 for item_id, expected in items.items():
-                    assert checked_json(server,slug,f'/{kind}/{item_id}')['listen_count']==expected
+                    page = server.request('GET', f'/{slug}/{kind}/{item_id}')
+                    assert f'data-listen-count="{expected}"'.encode() in page
+                    server.request('GET', f'/{slug}/manage/{kind}/{item_id}/edit', admin=True)
         # Cookies and a player key for Beta do not override Alpha's URL scope.
         mixed=server.request('GET',WEB+'/profiles/alpha/stats?period=all_time',admin=True,token='fixture-beta-key')
         assert mixed['listen_count']==3
         assert sum(x['track_metadata']['track_name']=='Só Beta' for x in server.request('GET',LBZ+'/user/alpha/listens')['payload']['listens'])==0
         assert sum(x['track_metadata']['track_name']=='Só Beta' for x in server.request('GET',LBZ+'/user/beta/listens')['payload']['listens'])==1
-        # IDs 2/3 have no Alpha listens; unplayed catalog is never public search.
+        # Unplayed and other-profile catalog entries never become public reads.
         for kind,id_ in [('track',2),('track',3),('album',2),('album',3),('artist',3)]:
-            server.request('GET',WEB+f'/profiles/alpha/{kind}/{id_}',expected=404)
-        assert not checked_json(server,'alpha','/search?q=S%C3%B3%20Beta')['tracks']
-        assert len(checked_json(server,'beta','/search?q=S%C3%B3%20Beta')['tracks'])==1
-        assert not checked_json(server,'alpha','/search?q=id%3A2')['tracks']
-        assert not checked_json(server,'empty','/search?q=Faixa')['tracks']
-        for slug,expected in [('alpha',2),('beta',1)]:
-            track=checked_json(server,slug,'/track/1');assert track['listen_count']==expected
-            aliases=checked_json(server,slug,'/track/1/aliases');assert aliases
-            interest=checked_json(server,slug,'/track/1/interest?buckets=4')
-            assert sum(x['listen_count'] for x in interest)==expected
-            for suffix in ('/track/1/artists','/album/1/artists','/album/1/aliases','/artist/1/aliases'):
-                assert checked_json(server,slug,suffix)
-        for path in ['/track/2/artists','/track/2/aliases','/album/2/artists','/album/2/aliases','/artist/3/aliases']:
-            server.request('GET',WEB+'/profiles/alpha'+path,expected=404)
+            server.request('GET',f'/alpha/{kind}/{id_}',expected=404)
+        assert b'/alpha/track/2' not in server.request('GET','/alpha/search?q=S%C3%B3%20Beta')
+        assert b'/beta/track/2' in server.request('GET','/beta/search?q=S%C3%B3%20Beta')
+        assert b'/alpha/track/2' not in server.request('GET','/alpha/search?q=id%3A2')
+        assert not re.search(rb'href="/empty/track/[1-9][0-9]*', server.request('GET','/empty/search?q=Faixa'))
         if mode=='go':
             for slug,count in [('alpha',3),('beta',2),('empty',0)]:
                 home=server.request('GET',f'/{slug}?period=all_time')
@@ -127,8 +120,6 @@ def run_fixture(binary,root,mode):
                 page=server.request('GET',path);assert b'S\xc3\xb3 Beta' not in page
             assert b'S\xc3\xb3 Beta' in server.request('GET','/beta/listens')
             server.request('GET','/alpha/track/1?track_id=2',expected=400)
-            assert b'/alpha/track/2' not in server.request('GET','/alpha/search?q=S%C3%B3%20Beta')
-            assert b'/beta/track/2' in server.request('GET','/beta/search?q=S%C3%B3%20Beta')
             management='/alpha/manage/track/1?merge_query=S%C3%B3%20Beta'
             assert b'Review merge into' not in server.request('GET',management)
             assert b'Review merge into S\xc3\xb3 Beta' in server.request('GET',management,admin=True)
@@ -216,8 +207,8 @@ def run_import_relay_and_cache(binary,root):
                 host = urllib.parse.urlsplit(url).netloc
                 server.request('PUT', permissions, {'host_port': host, 'allow_http': True}, admin=True, expected=204)
                 server.request('PUT', permissions, {'host_port': host, 'cidr': '127.0.0.1/32', 'allow_private': True}, admin=True, expected=204)
-            server.request('PUT',WEB+'/profiles/alpha/relay',{'url':url_a,'token':'fictional-relay-alpha'},admin=True,expected=204)
-            server.request('PUT',WEB+'/profiles/beta/relay',{'url':url_b,'token':'fictional-relay-beta'},admin=True,expected=204)
+            actions.relay(server,'alpha','save',{'url':url_a,'token':'fictional-relay-alpha'})
+            actions.relay(server,'beta','save',{'url':url_b,'token':'fictional-relay-beta'})
             server.request('POST',LBZ+'/submit-listens',scrobble('Faixa comum',BASE+20),token='fixture-alpha-key')
             server.request('POST',LBZ+'/submit-listens',scrobble('Faixa comum',BASE+21),token='fixture-beta-key')
             header_a,payload_a=msg_a.get(timeout=5);header_b,payload_b=msg_b.get(timeout=5)
@@ -225,8 +216,8 @@ def run_import_relay_and_cache(binary,root):
             assert payload_a['payload'][0]['listened_at']==BASE+20
             assert payload_b['payload'][0]['listened_at']==BASE+21
             assert msg_a.empty() and msg_b.empty()
-            server.request('DELETE',WEB+'/profiles/alpha/relay',admin=True,expected=204)
-            server.request('DELETE',WEB+'/profiles/beta/relay',admin=True,expected=204)
+            actions.relay(server,'alpha','remove')
+            actions.relay(server,'beta','remove')
         # Personal deletion uses the administration review. A stale global cache is tested below with a disposable fixture deletion.
         server.request('POST',LBZ+'/submit-listens',scrobble('Faixa comum',0,'playing_now'),token='fixture-beta-key')
         server.request('POST',LBZ+'/submit-listens',scrobble('Outra Alpha',0,'playing_now'),token='fixture-alpha-key')

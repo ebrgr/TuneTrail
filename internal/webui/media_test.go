@@ -6,42 +6,47 @@ import (
 	"errors"
 	"fmt"
 	"html"
-	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/engine/handlers"
 	"github.com/ebrgr/TuneTrail/internal/db"
 	"github.com/ebrgr/TuneTrail/internal/listening"
 	"github.com/ebrgr/TuneTrail/internal/memkv"
 	"github.com/ebrgr/TuneTrail/internal/models"
 	"github.com/ebrgr/TuneTrail/internal/testfixtures"
-	"github.com/go-chi/chi/v5"
 )
 
-func mediaAPI(t *testing.T, s ReadStore, profile int32, kind, id string) *httptest.ResponseRecorder {
+// mediaStoreData compares page values with the scoped store used by the browser.
+func mediaStoreData(t *testing.T, s ReadStore, profile int32, kind string) map[string]any {
 	t.Helper()
-	route := chi.NewRouteContext()
-	route.URLParams.Add("id", id)
-	ctx := context.WithValue(db.WithProfile(context.Background(), profile), chi.RouteCtxKey, route)
-	req := httptest.NewRequest("GET", "/", nil).WithContext(ctx)
-	w := httptest.NewRecorder()
-	var handler http.HandlerFunc
+	ctx := db.WithProfile(t.Context(), profile)
+	var item any
+	var err error
 	switch kind {
 	case "artist":
-		handler = handlers.GetArtistHandler(s)
+		item, err = s.GetArtist(ctx, db.GetArtistOpts{ID: 1})
 	case "album":
-		handler = handlers.GetAlbumHandler(s)
+		item, err = s.GetAlbum(ctx, db.GetAlbumOpts{ID: 1})
 	case "track":
-		handler = handlers.GetTrackHandler(s)
+		item, err = s.GetTrack(ctx, db.GetTrackOpts{ID: 1})
 	}
-	handler(w, req)
-	return w
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.Marshal(item)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var result map[string]any
+	if err := json.Unmarshal(raw, &result); err != nil {
+		t.Fatal(err)
+	}
+	return result
 }
 
-func TestMediaHeadersMatchAPIAndKeepProfileScope(t *testing.T) {
+// TestMediaHeadersMatchStoreAndKeepProfileScope verifies scoped catalog rendering.
+func TestMediaHeadersMatchStoreAndKeepProfileScope(t *testing.T) {
 	s := pageStore(t)
 	h, err := NewHandler(s, Options{})
 	if err != nil {
@@ -57,14 +62,7 @@ func TestMediaHeadersMatchAPIAndKeepProfileScope(t *testing.T) {
 			if w.Code != 200 {
 				t.Fatalf("%s: %d %s", path, w.Code, w.Body.String())
 			}
-			api := mediaAPI(t, s, profile.id, kind, "1")
-			if api.Code != 200 {
-				t.Fatal(api.Body.String())
-			}
-			var data map[string]any
-			if err := json.Unmarshal(api.Body.Bytes(), &data); err != nil {
-				t.Fatal(err)
-			}
+			data := mediaStoreData(t, s, profile.id, kind)
 			for key, field := range map[string]string{"data-listen-count": "listen_count", "data-time-listened": "time_listened", "data-rank": "all_time_rank"} {
 				want := fmt.Sprintf(`%s="%.0f"`, key, data[field].(float64))
 				if !strings.Contains(w.Body.String(), want) {
@@ -99,6 +97,7 @@ func TestMediaHeadersMatchAPIAndKeepProfileScope(t *testing.T) {
 	}
 }
 
+// TestMediaFiltersAndIDsCannotReplaceRouteIdentity checks the browser identity boundary.
 func TestMediaFiltersAndIDsCannotReplaceRouteIdentity(t *testing.T) {
 	s := pageStore(t)
 	h, err := NewHandler(s, Options{})
@@ -110,9 +109,6 @@ func TestMediaFiltersAndIDsCannotReplaceRouteIdentity(t *testing.T) {
 			path := "/alpha/" + kind + "/" + id
 			if got := pageRequest(h, path).Code; got != 400 {
 				t.Fatalf("%s: %d", path, got)
-			}
-			if got := mediaAPI(t, s, 1, kind, id).Code; got != 400 {
-				t.Fatalf("API %s: %d", id, got)
 			}
 		}
 	}
@@ -204,6 +200,7 @@ func (s missingTrackAlbum) GetAlbum(context.Context, db.GetAlbumOpts) (*models.A
 	return nil, db.ErrNotFound
 }
 
+// TestMediaEssentialAndOptionalFailures preserves private errors and partial rendering.
 func TestMediaEssentialAndOptionalFailures(t *testing.T) {
 	s := pageStore(t)
 	broken := mediaBrokenStore{s}
@@ -216,13 +213,7 @@ func TestMediaEssentialAndOptionalFailures(t *testing.T) {
 		if w.Code != 500 || strings.Contains(w.Body.String(), "private database") {
 			t.Fatal("HTML database error hidden or leaked")
 		}
-		api := mediaAPI(t, broken, 1, kind, "1")
-		if api.Code != 500 || strings.Contains(api.Body.String(), "private database") {
-			t.Fatal("API database error hidden or leaked")
-		}
-		if mediaAPI(t, s, 1, kind, "999").Code != 404 {
-			t.Fatal("API missing media must remain 404")
-		}
+
 	}
 	h, err = NewHandler(mediaBrokenBlocks{s}, Options{})
 	if err != nil {

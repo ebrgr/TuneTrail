@@ -27,23 +27,16 @@ func TestMigratedRoutes345(t *testing.T) {
 	}
 	require.Equal(t, []string{"https://dashboard.example"}, cfg.AllowedOrigins())
 	a := newProfileTestApp(t)
+	checkRetiredRoutes351(t, a)
 	expected := map[string]bool{}
-	for _, path := range []string{"/config", "/profiles", "/profiles/{slug}/", "/export", "/profiles/{slug}/export", "/health", "/profiles/{slug}/stats", "/profiles/{slug}/summary", "/profiles/{slug}/search", "/profiles/{slug}/first-activity"} {
+	for _, path := range []string{"/config", "/profiles", "/profiles/{slug}/", "/export", "/profiles/{slug}/export", "/health", "/profiles/{slug}/stats"} {
 		expected["GET "+path] = false
 	}
-	for _, kind := range []string{"artist", "album", "track"} {
-		for _, suffix := range []string{"", "/aliases", "/interest"} {
-			expected["GET /profiles/{slug}/"+kind+"/{id}"+suffix] = false
-		}
-		if kind != "artist" {
-			expected["GET /profiles/{slug}/"+kind+"/{id}/artists"] = false
-		}
-	}
-	for _, route := range []string{"GET /relay", "PUT /relay", "DELETE /relay", "PUT /relay/permissions", "DELETE /relay/permissions", "POST /relay/resume", "POST /relay/test"} {
+	for _, route := range []string{"PUT /relay/permissions", "DELETE /relay/permissions", "POST /relay/resume"} {
 		method, path, _ := strings.Cut(route, " ")
 		expected[method+" /profiles/{slug}"+path] = false
 	}
-	require.Len(t, expected, 28)
+	require.Len(t, expected, 10)
 	require.NoError(t, chi.Walk(a.router.(chi.Routes), func(method, route string, _ http.Handler, _ ...func(http.Handler) http.Handler) error {
 		require.False(t, strings.HasPrefix(route, "/apis/web/"), method+" "+route)
 		if relative, ok := strings.CutPrefix(route, "/apis/tunetrail/v1"); ok {

@@ -29,11 +29,12 @@ def upload_image(server, path, data):
 
 
 def catalog_ids(server, slug, kind):
-    """Read local task IDs from retained scoped search, not upstream enrichment."""
-    records = server.request('GET', WEB + f'/profiles/{slug}/search?q=')[
-        {'artist':'artists', 'album':'albums', 'track':'tracks'}[kind]]
-    assert records, f'No {kind} fixture records for {slug}'
-    return [row['id'] for row in records]
+    """Discover scoped local IDs from the browser ranking links."""
+    group = {'artist':'artists', 'album':'albums', 'track':'tracks'}[kind]
+    page = server.request('GET', f'/{slug}/chart/top/{group}?period=all_time&limit=500')
+    ids = {int(value) for value in re.findall(f'href="/{slug}/{kind}/([1-9][0-9]*)'.encode(), page)}
+    assert ids, f'No {kind} fixture records for {slug}'
+    return sorted(ids)
 
 
 def seed(server):
@@ -100,22 +101,15 @@ def validate(server, key):
     assert 'Exclusive Luna Song' not in server.request('GET', '/mara/search?q=Exclusive').decode()
     assert 'Exclusive Luna Song' in server.request('GET', '/luna/search?q=Exclusive').decode()
     assert server.request('GET', WEB + '/config')['web_ui'] == 'go'
-    # Interest keeps its shape, scoped counts and safe input bounds in the real API.
+    # Graph totals and profile scope are rendered by the page; bucket validation
+    # and contiguous intervals are covered by the SQLite and webui Go tests.
     interest_totals = {}
     for kind, entity_id in entity_ids.items():
-        entity = server.request('GET', WEB + f'/profiles/mara/{kind}/{entity_id}')
-        intervals = server.request('GET', WEB + f'/profiles/mara/{kind}/{entity_id}/interest?buckets=16')
-        assert len(intervals) == 16
-        total = sum(row['listen_count'] for row in intervals)
-        assert total == entity['listen_count']
+        page = server.request('GET', f'/mara/{kind}/{entity_id}').decode()
+        total = int(re.search(r'data-listen-count="(\d+)"', page)[1])
+        assert f'{total} plays in 16 intervals' in page or f'{total} play in 16 intervals' in page
         interest_totals[kind] = total
-        for i in range(1, len(intervals)):
-            assert intervals[i]['bucket_start'] == intervals[i-1]['bucket_end']
-        other = server.request('GET', WEB + f'/profiles/luna/{kind}/{entity_id}/interest?buckets=16')
-        assert sum(row['listen_count'] for row in other) == 0
-        for count in ['-1', '0', '513', '999999999999999999999']:
-            server.request('GET', WEB + f'/profiles/mara/{kind}/{entity_id}/interest?buckets={count}', expected=400)
-        server.request('GET', WEB + f'/profiles/mara/{kind}/0/interest?buckets=16', expected=400)
+        server.request('GET', f'/luna/{kind}/{entity_id}', expected=404)
     # Auth and origin checks use a disposable record, then restore it for comparisons.
     # The key-scoped extension retains local IDs needed to address an HTML editing task.
     listen = server.request('GET', '/apis/tunetrail/v1/listens?limit=1', token=key)['items'][0]

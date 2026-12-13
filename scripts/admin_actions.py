@@ -120,3 +120,16 @@ def catalog_confirm(server, slug, kind, item_id, operation, to=None):
     if ticket:
         fields['submission_token'] = ticket[1].decode()
     return Forms(server).request('POST',base+'/confirm',fields,expected=303)
+
+
+def relay_page(server, slug):
+    """Resolve the canonical relay card for the authenticated administrator."""
+    p = profile(server, slug)
+    return '/account/relay' if p['id'] == 1 else f'/admin?section=relay&profile={p["id"]}'
+
+
+def relay(server, slug, operation, values=None, expected=303, headers=None):
+    """Use fresh CSRF and submission tokens for each real relay button."""
+    p = profile(server, slug)
+    fields = dict(profile_slug=slug, **(values or {}))
+    return action(server, relay_page(server, slug), f'/admin/profile/{p["id"]}/relay/{operation}', fields, expected, headers)

@@ -7,23 +7,23 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// firstActivity233 returns the status and raw body of the first-activity API for a profile.
+// firstActivity233 returns the status and raw body of the ListenBrainz history API for a profile.
 func firstActivity233(t *testing.T, a *profileTestApp, slug string) (int, string) {
 	t.Helper()
-	w := a.request("GET", "/apis/tunetrail/v1/profiles/"+slug+"/first-activity", "", "", false)
+	w := a.request("GET", "/apis/listenbrainz/1/user/"+slug+"/listens", "", "", false)
 	return w.Code, w.Body.String()
 }
 
 // TestFirstActivityEmptyProfile233 reproduces ISSUE-233: a profile without
-// listens must answer 200 with a null time instead of 500.
+// listens must answer an empty oldest timestamp instead of a server failure.
 func TestFirstActivityEmptyProfile233(t *testing.T) {
 	a := newProfileTestApp(t)
 	code, body := firstActivity233(t, a, "empty")
 	require.Equal(t, 200, code, body)
-	require.JSONEq(t, `{"time":null}`, body)
+	require.Contains(t, body, `"oldest_listen_ts":0`)
 }
 
-// TestFirstActivityWithHistory233 keeps the original response shape for
+// TestFirstActivityWithHistory233 keeps the dated oldest timestamp for
 // profiles with listens and keeps per-profile isolation untouched.
 func TestFirstActivityWithHistory233(t *testing.T) {
 	a := newProfileTestApp(t)
@@ -33,14 +33,14 @@ func TestFirstActivityWithHistory233(t *testing.T) {
 	resolveFixtureHistory(t, a)
 	code, body := firstActivity233(t, a, "default")
 	require.Equal(t, 200, code, body)
-	require.JSONEq(t, `{"time":"2024-05-06T07:08:09Z"}`, body)
-	// Another profile without listens still answers null: no leak across profiles.
+	require.Contains(t, body, `"oldest_listen_ts":1714979289`)
+	// Another profile without listens still answers zero: no leak across profiles.
 	code, body = firstActivity233(t, a, "second")
 	require.Equal(t, 200, code, body)
-	require.JSONEq(t, `{"time":null}`, body)
+	require.Contains(t, body, `"oldest_listen_ts":0`)
 }
 
-// TestFirstActivityStoreFailure233 keeps real storage failures at 500 without
+// TestFirstActivityStoreFailure233 keeps real storage failures private without
 // exposing details to the client.
 func TestFirstActivityStoreFailure233(t *testing.T) {
 	a := newProfileTestApp(t)
@@ -48,7 +48,7 @@ func TestFirstActivityStoreFailure233(t *testing.T) {
 	// storage read fail with a real error, exercising the handler error branch.
 	require.NoError(t, a.store.Exec("DROP TABLE listens"))
 	code, body := firstActivity233(t, a, "default")
-	require.Equal(t, 500, code, body)
-	require.Contains(t, body, "failed to get first listen activity")
+	require.Equal(t, 503, code, body)
+	require.Contains(t, body, "Cannot fetch user listens right now.")
 	require.NotContains(t, body, "no such table")
 }
