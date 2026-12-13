@@ -10,9 +10,9 @@ import (
 	"github.com/ebrgr/TuneTrail/internal/models"
 )
 
-// DashboardStatsRead preserves decision-025 resolution and legacy status codes.
+// DashboardStatsRead preserves decision-025 resolution using only profile and user stores.
 // Public slug-based LB reads ignore invalid credentials; this key-based extension must not.
-func DashboardStatsRead(store db.DB) func(http.Handler) http.Handler {
+func DashboardStatsRead(store profileReadStore) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Cache-Control", "private, no-store")

@@ -6,9 +6,15 @@ import (
 	"github.com/ebrgr/TuneTrail/internal/db"
 )
 
-// PlayerHistoryRead grants a player key history access only on the routes that bind it.
+// profileReadStore supplies profile resolution and session authorization for listening reads.
+type profileReadStore interface {
+	db.ProfileStore
+	db.UserStore
+}
+
+// PlayerHistoryRead grants a player key history access using only profile and user stores.
 // An explicit credential never falls back to a session or an anonymous profile.
-func PlayerHistoryRead(store db.DB) func(http.Handler) http.Handler {
+func PlayerHistoryRead(store profileReadStore) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		player := IngestionKey(store)(next)
 		ordinary := ProfileScope(store)(RequireListening(store)(next))

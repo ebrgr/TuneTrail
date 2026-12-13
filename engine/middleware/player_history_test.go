@@ -7,14 +7,13 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/ebrgr/TuneTrail/internal/db"
 	"github.com/ebrgr/TuneTrail/internal/models"
 	"github.com/stretchr/testify/require"
 )
 
-type unavailablePlayerHistoryStore struct{ db.DB }
+type unavailablePlayerHistoryStore struct{ profileReadStore }
 
-// GetProfileByAPIKey simulates a store failure; any fallback would panic on the embedded nil DB.
+// GetProfileByAPIKey simulates a store failure; any fallback would panic on the embedded nil stores.
 func (unavailablePlayerHistoryStore) GetProfileByAPIKey(context.Context, string) (*models.ListeningProfile, error) {
 	return nil, errors.New("private database failure")
 }
