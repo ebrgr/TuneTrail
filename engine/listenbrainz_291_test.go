@@ -337,12 +337,11 @@ func TestIssue291PanoNowPlayingEcho(t *testing.T) {
 
 // TestIssue291PanoUnsupportedScreens pins the 404 error envelope the Pano
 // parses (ApiErrorDeserializer variant 3: {code, error}) for the screens that
-// stay out of scope: favorites, following, delete and metadata lookup.
+// stay out of scope: following, delete and metadata lookup. Favorites left this
+// list when ISSUE-310 added the feedback routes.
 func TestIssue291PanoUnsupportedScreens(t *testing.T) {
 	a := newProfileTestApp(t)
 	for _, call := range []struct{ method, path string }{
-		{"POST", "/apis/listenbrainz/1/feedback/recording-feedback"},
-		{"GET", "/apis/listenbrainz/1/feedback/user/default/get-feedback"},
 		{"GET", "/apis/listenbrainz/1/user/default/following"},
 		{"POST", "/apis/listenbrainz/1/delete-listen"},
 		{"GET", "/apis/listenbrainz/1/metadata/lookup/"},
