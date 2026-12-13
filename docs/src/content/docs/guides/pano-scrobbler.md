@@ -72,8 +72,6 @@ privacy rules (a private profile needs its own key).
   a recording MBID or TuneTrail's [derived MSID](/reference/recording-msid).
   If a heard MSID has an MBID, the preference is saved by MBID; otherwise it
   remains an MSID preference. Metadata edits can change a derived MSID.
-- Deleting a listen through the ListenBrainz `delete-listen` route remains
-  unavailable.
 - These routes remain unavailable (404): `delete-listen`,
   `user/{user}/following` and `metadata/lookup`.
 - The ISRC sent by Pano is currently ignored by the server; the listen is still
