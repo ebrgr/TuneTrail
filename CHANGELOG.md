@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.0.204] - 2026-12-13
+
 ### Added
 
 - Favorite tracks in the web interface or through ListenBrainz recording feedback, with profile privacy and archive export/restore support; exports now use version 4 and cannot be restored by earlier TuneTrail releases (ISSUE-310).
