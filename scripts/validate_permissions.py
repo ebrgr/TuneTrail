@@ -88,7 +88,7 @@ def full_snapshot(path):
 
 
 def run_mode(binary, root, mode):
-    """Test all protected JSON families in both modes and HTML in Go mode."""
+    """Test protected JSON families and HTML on the Go server."""
     server = Server(binary, root / mode, environment={'KOITO_WEB_UI': mode, 'TUNETRAIL_LOG_LEVEL': 'debug'})
     checks = 0
     try:
@@ -233,7 +233,7 @@ def run_mode(binary, root, mode):
 
 
 def main():
-    """Use fresh private temporary directories and always stop both servers."""
+    """Use a fresh private temporary directory and always stop the server."""
     import argparse
     parser=argparse.ArgumentParser()
     parser.add_argument('--binary',type=Path,required=True)

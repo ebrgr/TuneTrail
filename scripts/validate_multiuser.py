@@ -56,7 +56,7 @@ class Server:
         self.binary, self.directory = binary, directory
         self.extra_environment = environment or {}
         self.fixed_port = port
-        # legacy_env=True passes KOITO_* names, for builds older than ISSUE-111.
+        # legacy_env=True verifies that deprecated KOITO_* names still work.
         self.legacy_env = legacy_env
         self.process = None
         self.cookies = http.cookiejar.CookieJar()

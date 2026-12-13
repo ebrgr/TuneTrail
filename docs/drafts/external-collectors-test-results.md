@@ -17,7 +17,16 @@ simulated WiiM device.
 Three server setups were tried: one public profile, two profiles, and one profile
 that requires sign-in.
 
-## multi-scrobbler
+## Current setup
+
+Decision-028 retired the multi-scrobbler `koito` client in ISSUE-342. Use the
+`listenbrainz` client and the migration instructions in the
+[current collector guide](../src/content/docs/guides/collectors.md).
+All `/apis/web/` routes return 404 since ISSUE-345. The results below are
+historical evidence, not setup instructions for current TuneTrail releases.
+Scrobblet support is unchanged.
+
+## multi-scrobbler (historical results)
 
 The ISSUE-085 results below describe TuneTrail 0.0.172, before decision-025:
 
@@ -26,15 +35,6 @@ The ISSUE-085 results below describe TuneTrail 0.0.172, before decision-025:
 | One public profile | Plays recorded | Refused at start |
 | Two profiles | Fails to start (409) | Plays recorded |
 | One profile with sign-in | Fails to start (404) | Plays recorded |
-
-ISSUE-317 changes the two slugless Koito history reads (`/apis/web/v1/stats`
-and `/apis/web/v1/listens`) to select the profile belonging to the player key.
-This supports public and private profiles regardless of the number of profiles.
-Use `koito.json` with the server root URL for all of these setups. Replace the
-previous `listenbrainz.json` workaround and remove `refreshEnabled: false`.
-The key can read its own history, but it grants no access to other profiles or
-management routes. Invalid and revoked credentials are denied even with a valid
-session cookie.
 
 The ISSUE-317 tests used the same multi-scrobbler commit against the v0.0.179
 base plus the issue change, with history refresh enabled:
