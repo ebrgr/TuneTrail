@@ -85,6 +85,7 @@ type TrackStore interface {
 type ListenStore interface {
 	GetListeningFingerprint(ctx context.Context, tf Timeframe, includeDiscovery bool) (ListeningFingerprint, error)
 	GetListenDistribution(ctx context.Context, intervals []ListenInterval) ([]ListenDistribution, error)
+	GetRediscovery(ctx context.Context, cutoff, now time.Time) (Rediscovery, error)
 	GetListensPaginated(ctx context.Context, opts GetItemsOpts) (*PaginatedResponse[*models.Listen], error)
 	// GetSessionListens feeds the read-only listening sessions of the history page (ISSUE-095).
 	GetSessionListens(ctx context.Context, cursor SessionListen, newer bool, limit int) ([]SessionListen, error)

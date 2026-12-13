@@ -2036,6 +2036,17 @@ html:has(.home .period-selector) { scroll-padding-top: calc(var(--space-2) + 8re
  .sw-bar { forced-color-adjust:none; }
  .sw-bar rect { stroke:CanvasText; stroke-width:1; }
 }
+
+/* ISSUE-301: rediscovery list above the recent history, one column that wraps long names. */
+.home-blocks>.rediscovery { grid-column:1 / -1; width:100%; min-width:0; }
+.rediscovery-rule,.rediscovery-pending { margin:var(--space-2) 0 0; font-size:.8125rem; color:var(--color-fg-secondary); }
+.rediscovery-list { list-style:none; margin:var(--space-4) 0 0; padding:0; font-size:13px; }
+.rediscovery-list li { display:flex; gap:var(--space-4); align-items:center; padding:var(--space-3) 0; border-bottom:1px solid var(--color-bg-tertiary); }
+.rediscovery-list li:last-child { border-bottom:0; }
+.rediscovery-list img { flex:0 0 40px; width:40px; height:40px; object-fit:cover; border-radius:4px; }
+.rediscovery-text { flex:1; min-width:0; display:flex; flex-direction:column; overflow-wrap:anywhere; }
+.rediscovery-text .media-title { overflow-wrap:anywhere; word-break:break-word; }
+.rediscovery-meta { color:var(--color-fg-tertiary); font-size:.75rem; }
 /* Pages: profile selection. */
 @layer pages {
 

@@ -310,6 +310,8 @@
             {{template "partial/software-informed" .Software}}
           {{end}}
         </section>
+        {{- /* ISSUE-301: forgotten favorites sit right above the recent history. */ -}}
+        {{- template "partial/rediscovery" .Rediscovery}}
         <section class="last-played">
           <h2 class="section-title"><a href="/{{.Profile.Slug}}/listens?period=all_time">{{tr "ui.last_played_arrow" "Last played →"}}</a></h2>
           {{if index .Errors "listens"}}
@@ -694,6 +696,35 @@
 {{define "partial/metadata-disabled"}}
   <p class="metadata-notice">{{tr "metadata.disabled" "Genres, decades and countries appear when metadata enrichment is enabled."}}
     {{if .Admin}}<a href="/admin/settings/enrichment">{{tr "admin.settings.card.enrichment" "Metadata sources"}}</a>{{end}}</p>
+{{end}}
+
+{{define "partial/rediscovery"}}
+  {{- with .}}
+        <section class="rediscovery">
+          <h2 class="section-title">{{tr "rediscovery.title" "Worth rediscovering"}}</h2>
+          <p class="rediscovery-rule">
+            {{- tr1 "rediscovery.rule" "All time · 10 or more dated plays · none since {{.Date}}" "Date" (date .Cutoff) -}}
+          </p>
+          {{if .Pending}}
+            <p class="rediscovery-pending">{{tr "rediscovery.pending" "Still going through your history. The list will show up on a later visit."}}</p>
+          {{else}}
+            <ul class="rediscovery-list">
+              {{range .Items}}
+                <li>
+                  <img src="{{.Item.Image.Small}}" width="40" height="40" alt="" loading="lazy" data-cover>
+                  <div class="rediscovery-text">
+                    <a class="media-title" href="{{.Item.URL}}">{{.Item.Title}}</a>
+                    {{template "partial/artists" .Item}}
+                    <span class="rediscovery-meta">
+                      {{- quantity "quantity.plays" .Item.Count}} · {{tr1 "rediscovery.last" "last on {{.Date}}" "Date" (date .LastListen) -}}
+                    </span>
+                  </div>
+                </li>
+              {{end}}
+            </ul>
+          {{end}}
+        </section>
+  {{- end -}}
 {{end}}
 
 {{/* ISSUE-302: one stacked bar of the declared clients plus an always-visible legend;

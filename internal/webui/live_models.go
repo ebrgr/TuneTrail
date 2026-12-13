@@ -94,6 +94,8 @@ type LivePage struct {
 	Software                                   SoftwareDistribution
 	Hours                                      *HourGraph
 	Fingerprint                                *ListeningFingerprint
+	// Rediscovery is nil when the Home has nothing to suggest (ISSUE-301).
+	Rediscovery *RediscoveryView
 
 	// PlayingToken identifies the shown playback state for live updates (ISSUE-084).
 	PlayingToken string

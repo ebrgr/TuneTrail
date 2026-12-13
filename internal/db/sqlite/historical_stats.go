@@ -41,7 +41,8 @@ func newStatsStore(database *sql.DB, dsn string) (*Sqlite, error) {
 	if err != nil {
 		return nil, errors.Join(fmt.Errorf("statistics connection: %w", err), observer.Close(), database.Close())
 	}
-	return &Sqlite{db: database, statsObserver: observer, statsConnection: conn, absenceKinds: defaultAbsenceKinds}, nil
+	return &Sqlite{db: database, statsObserver: observer, statsConnection: conn, absenceKinds: defaultAbsenceKinds,
+		rediscovery: newRediscoveryCache()}, nil
 }
 
 // ReadHistoricalStats caches only completed historical reads. A changed database version

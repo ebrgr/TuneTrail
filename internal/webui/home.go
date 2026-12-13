@@ -47,6 +47,10 @@ func (h *Pages) loadHome(ctx context.Context, p *LivePage) {
 	// Secondary facts retain their historical universe below the period cards.
 	p.Stats, err = listening.ReadStatsAt(ctx, h.store, all, h.options.Now())
 	fail("stats", err)
+	// ISSUE-301: fewer than ten listens cannot produce a suggestion.
+	if p.Errors["stats"] || p.Stats.ListenCount >= 10 {
+		fail("rediscovery", h.loadRediscovery(ctx, p, now))
+	}
 	p.Activity, err = readActivity(ctx, h.store, db.ListenActivityOpts{Timezone: loc}, p.WeekStart, 100, h.options.Now())
 	fail("activity", err)
 	for _, kind := range []string{"artists", "albums", "tracks"} {

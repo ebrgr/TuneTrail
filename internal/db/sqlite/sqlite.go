@@ -24,16 +24,18 @@ type Sqlite struct {
 	statsConnection      *sql.Conn
 	statsCache           historicalStatsCache
 	occurrenceProofCache occurrenceReleaseCache
-	relayJitter          func(int64) int64
-	ingestClock          func() time.Time
-	ingestAlertMu        sync.Mutex
-	ingestAlerts         map[ingestAlertKey]time.Time
-	enrichmentReady      atomic.Bool
-	enrichmentHistory    atomic.Bool
-	historyMu            sync.Mutex
-	historyProfile       int32
-	historyOccurrence    int64
-	historyScanAfter     time.Time
+	// rediscovery caches the candidates of the background "worth rediscovering" scan (ISSUE-301).
+	rediscovery       *rediscoveryCache
+	relayJitter       func(int64) int64
+	ingestClock       func() time.Time
+	ingestAlertMu     sync.Mutex
+	ingestAlerts      map[ingestAlertKey]time.Time
+	enrichmentReady   atomic.Bool
+	enrichmentHistory atomic.Bool
+	historyMu         sync.Mutex
+	historyProfile    int32
+	historyOccurrence int64
+	historyScanAfter  time.Time
 	// enrichmentSourceLabels maps each provider id of this process to the source label it writes;
 	// enrichmentInstances holds the current instance per source label. Both are set when the
 	// enrichment registry is configured, so the health center can compute "sem dado" at read time.
@@ -100,7 +102,13 @@ func NewInMemory() (*Sqlite, error) {
 		return nil, fmt.Errorf("sqlite.NewInMemory: %w", err)
 	}
 
-	return newStatsStore(sqldb, dsn)
+	s, err := newStatsStore(sqldb, dsn)
+	if err != nil {
+		return nil, err
+	}
+	// Tests read small databases: waiting for the rediscovery scan keeps their pages stable.
+	s.rediscovery.firstWait = 10 * time.Second
+	return s, nil
 }
 
 // Not part of the DB interface this package implements. Only used for testing.
@@ -133,6 +141,10 @@ func (s *Sqlite) Ping(ctx context.Context) error {
 func (s *Sqlite) Close(_ context.Context) {
 	// Release the dedicated change observer before closing its owning pool.
 	// Shutdown is best-effort because this store interface cannot return close errors.
+	// Stop the rediscovery scan first: it reads through the pool closed below.
+	if s.rediscovery != nil {
+		s.rediscovery.close()
+	}
 	if s.statsConnection != nil {
 		s.statsConnection.Close()
 		s.statsObserver.Close()
