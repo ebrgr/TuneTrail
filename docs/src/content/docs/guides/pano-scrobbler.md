@@ -33,9 +33,11 @@ requests; the device test itself is still pending.
   and no timestamp. TuneTrail answers `{"status": "ok", "recording_msid": "…"}`
   (a [derived MSID](/reference/recording-msid)), shows the track in the
   profile's now-playing view, and stores nothing in history. Reading
-  `user/{user}/playing-now` returns the track with a `mbid_mapping` when the
-  catalog knows the MusicBrainz ID; the album name is not part of the
-  now-playing cache, so the recent-list row appears without it.
+  `user/{user}/playing-now` echoes the submitted `track_metadata` verbatim —
+  including every `additional_info` and `mbid_mapping` key the app sent, as
+  ListenBrainz does — and completes only the missing fields from the resolved
+  catalog (album title, duration, recording MBID, artist names). On a public
+  profile, anyone reading now-playing sees all the fields the app submitted.
 - **Single listens** and **import batches** from the offline queue are accepted
   with their original timestamps. Resending the same listen never creates a
   duplicate in history: the repeat is decided as a duplicate or waits in the

@@ -45,6 +45,10 @@ type SubmitListenOpts struct {
 	UserID    int32
 	ProfileID int32
 	Client    string
+
+	// NowPlayingMeta carries the validated playing_now submission beside the
+	// resolved catalog identity; zero value keeps the legacy catalog-only shape.
+	NowPlayingMeta listening.SubmittedMetadata
 }
 
 const (
@@ -94,13 +98,14 @@ func PublishNowPlaying(ctx context.Context, store listenCatalogStore, opts Submi
 	if err != nil {
 		return err
 	}
-	setNowPlaying(opts.ProfileID, association.track, opts.Time, receivedAt)
+	setNowPlaying(opts.ProfileID, association.track, opts.Time, receivedAt, opts.NowPlayingMeta)
 	return nil
 }
 
 // setNowPlaying preserves timestamp-free repeats only while the same resolved
 // track is live. Explicit implausible timestamps fall back to receipt time.
-func setNowPlaying(profile int32, track *models.Track, requestedAt, receivedAt time.Time) {
+// Each newer notification replaces the previous metadata snapshot.
+func setNowPlaying(profile int32, track *models.Track, requestedAt, receivedAt time.Time, meta listening.SubmittedMetadata) {
 	const futureTolerance = 5 * time.Second
 	duration := 10 * time.Minute
 	if track.Duration > 0 {
@@ -116,7 +121,7 @@ func setNowPlaying(profile int32, track *models.Track, requestedAt, receivedAt t
 				startedAt = previous.StartedAt
 			}
 		}
-		return listening.NowPlayingEntry{TrackID: track.ID, StartedAt: startedAt}, startedAt.Add(duration)
+		return listening.NowPlayingEntry{TrackID: track.ID, StartedAt: startedAt, Metadata: meta}, startedAt.Add(duration)
 	})
 	// Signal live streams outside the store lock (ISSUE-084).
 	listening.Notify(profile)

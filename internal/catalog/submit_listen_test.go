@@ -2,6 +2,7 @@ package catalog_test
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -33,6 +34,29 @@ func publishCatalogFixture(t *testing.T, ctx context.Context, store *sqlite.Sqli
 	require.True(t, ok)
 	_, err := store.SaveManualListen(ctx, db.SaveListenOpts{TrackID: entry.TrackID, ProfileID: 1, Time: opts.Time, Client: opts.Client})
 	return err
+}
+
+func TestNowPlayingCatalog_KeepsSubmittedMetadata(t *testing.T) {
+	store := newTestDB()
+	ctx := context.Background()
+	mbzc := &mbz.MbzMockCaller{}
+	opts := catalog.SubmitListenOpts{
+		MbzCaller:      mbzc,
+		Artist:         "Echo Artist",
+		TrackTitle:     "Echo Track",
+		ReleaseTitle:   "",
+		Time:           time.Now(),
+		UserID:         1,
+		NowPlayingMeta: listening.SubmittedMetadata{TrackMeta: json.RawMessage(`{"artist_name":"Echo Artist","track_name":"Echo Track","custom_top":"keep-top"}`)},
+	}
+	if err := publishCatalogFixture(t, ctx, store, opts); err != nil {
+		t.Fatal(err)
+	}
+	value, ok := memkv.Store.Get("now-playing:1")
+	require.True(t, ok)
+	entry, ok := value.(listening.NowPlayingEntry)
+	require.True(t, ok)
+	require.JSONEq(t, `{"artist_name":"Echo Artist","track_name":"Echo Track","custom_top":"keep-top"}`, string(entry.Metadata.TrackMeta))
 }
 
 func TestNowPlayingCatalog_CreateAllMbzIDs(t *testing.T) {

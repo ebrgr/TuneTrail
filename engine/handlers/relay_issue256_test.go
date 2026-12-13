@@ -14,6 +14,7 @@ import (
 	"github.com/ebrgr/TuneTrail/internal/db"
 	"github.com/ebrgr/TuneTrail/internal/relay"
 	"github.com/rs/zerolog"
+	"github.com/stretchr/testify/require"
 )
 
 type issue256Store struct {
@@ -191,6 +192,34 @@ func TestIssue256FailureIsSanitizedAndNotRetried(t *testing.T) {
 	}
 	if !strings.Contains(logged, "relay submission failed") {
 		t.Fatal("missing failure log")
+	}
+}
+
+// TestIssue256RelayForwardsOriginalBody verifies the relay posts the exact
+// submission bytes, including unknown metadata keys, without re-encoding.
+func TestIssue256RelayForwardsOriginalBody(t *testing.T) {
+	requireIdleNowPlaying(t)
+	const body = `{"listen_type":"playing_now","payload":[{"track_metadata":{"artist_name":"A","track_name":"T","additional_info":{"custom_key":"keep-me"}}}]}`
+	received := make(chan string, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		data, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Errorf("reading relay body: %v", err)
+		}
+		received <- string(data)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer server.Close()
+	host := strings.TrimPrefix(server.URL, "http://")
+	policy := relay.NetworkPolicy{Permissions: relay.Permissions{{HostPort: host, Prefix: netip.MustParsePrefix("127.0.0.1/32"), HTTP: true, Private: true}}}
+	store := &issue256Store{url: server.URL, approved: true, policy: policy}
+	log := zerolog.New(io.Discard)
+	relayListenRequest(context.Background(), store, 1, []byte(body), &log)
+	select {
+	case got := <-received:
+		require.Equal(t, body, got)
+	case <-time.After(time.Second):
+		t.Fatal("delivery did not arrive")
 	}
 }
 

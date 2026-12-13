@@ -22,7 +22,9 @@ func TestListenBrainz337Contract(t *testing.T) {
 	for _, key := range []string{"", "first-key", "second-key", "invalid"} {
 		w = a.request("GET", path, "", key, false)
 		require.Equal(t, 200, w.Code, w.Body.String())
-		require.JSONEq(t, `{"payload":{"count":1,"user_id":"default","playing_now":true,"listens":[{"user_name":"default","playing_now":true,"track_metadata":{"track_name":"Song 337","artist_name":"Artist 189","additional_info":{"duration_ms":180000}}}]}}`, w.Body.String())
+		// The submitted track_metadata echoes verbatim; artist_names completes
+		// from the resolved catalog because the client did not send it.
+		require.JSONEq(t, `{"payload":{"count":1,"user_id":"default","playing_now":true,"listens":[{"user_name":"default","playing_now":true,"track_metadata":{"artist_name":"Artist 189","track_name":"Song 337","release_name":"Album 189","additional_info":{"duration":180,"artist_names":["Artist 189"]}}}]}}`, w.Body.String())
 		require.Equal(t, "*", w.Header().Get("Access-Control-Allow-Origin"))
 		for _, name := range []string{"X-RateLimit-Limit", "X-RateLimit-Remaining", "X-RateLimit-Reset", "X-RateLimit-Reset-In"} {
 			require.NotEmpty(t, w.Header().Get(name), name)

@@ -56,13 +56,14 @@ func (s *Sqlite) getTrackByID(ctx context.Context, id int32, allowUnplayed bool)
 	var mbzID, image sql.NullString
 	err := s.queryRowContext(ctx, `
 		SELECT o.id, rec.musicbrainz_id, COALESCE(t.duration, 0), COALESCE(o.release_id, 0),
-		       COALESCE(o.presented_title, t.title, ''), r.image
+		       COALESCE(o.presented_title, t.title, ''), r.image,
+		       COALESCE((SELECT alias FROM release_aliases WHERE release_id=o.release_id AND is_primary=1 ORDER BY alias LIMIT 1), '')
 		FROM occurrences o
 		JOIN recordings rec ON rec.id = o.recording_id
 		LEFT JOIN tracks_with_title t ON o.legacy_track_id = t.id
 		LEFT JOIN releases r ON o.release_id = r.id
 		WHERE o.id = ? LIMIT 1`, id).
-		Scan(&track.ID, &mbzID, &track.Duration, &track.AlbumID, &track.Title, &image)
+		Scan(&track.ID, &mbzID, &track.Duration, &track.AlbumID, &track.Title, &image, &track.AlbumTitle)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("getTrackByID: %w", db.ErrNotFound)
 	}

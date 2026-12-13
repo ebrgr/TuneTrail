@@ -2,6 +2,7 @@ package listening
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -11,16 +12,27 @@ import (
 	"github.com/ebrgr/TuneTrail/internal/models"
 )
 
+// SubmittedMetadata carries the playing_now submission that the public
+// now-playing endpoint echoes back, exactly like upstream ListenBrainz echoes
+// what the client sent. TrackMeta keeps the whole track_metadata object
+// verbatim, including every additional_info and mbid_mapping key; its size is
+// bounded by the per-submission limit the ingestion endpoint already enforces.
+type SubmittedMetadata struct {
+	TrackMeta json.RawMessage
+}
+
 // NowPlayingEntry stores one live playback independently of recorded history.
 type NowPlayingEntry struct {
 	TrackID   int32
 	StartedAt time.Time
+	Metadata  SubmittedMetadata
 }
 
 type NowPlaying struct {
-	StartedAt        int64        `json:"started_at,omitempty"`
-	CurrentlyPlaying bool         `json:"currently_playing"`
-	Track            models.Track `json:"track"`
+	StartedAt        int64             `json:"started_at,omitempty"`
+	CurrentlyPlaying bool              `json:"currently_playing"`
+	Track            models.Track      `json:"track"`
+	Submitted        SubmittedMetadata `json:"-"`
 }
 
 // ReadNowPlaying clears only the stale cache entry observed before the lookup.
@@ -45,5 +57,5 @@ func ReadNowPlaying(ctx context.Context, s db.TrackStore) (NowPlaying, error) {
 	if err != nil {
 		return NowPlaying{}, err
 	}
-	return NowPlaying{CurrentlyPlaying: true, Track: *track, StartedAt: entry.StartedAt.Unix()}, nil
+	return NowPlaying{CurrentlyPlaying: true, Track: *track, StartedAt: entry.StartedAt.Unix(), Submitted: entry.Metadata}, nil
 }

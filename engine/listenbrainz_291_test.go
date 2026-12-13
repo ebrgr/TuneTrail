@@ -94,7 +94,7 @@ func TestIssue291PanoReadJourney(t *testing.T) {
 	w = panoRequest191(a, "POST", "/apis/listenbrainz/1/submit-listens?return_msid=true", panoBody191("playing_now", []panoListen191{{
 		artist: "Now Artist", track: "Now Track", album: "Now Album",
 		durationMs: 245000, recording: mbidRec191, release: mbidRel191,
-		artistMbid: mbidArt191,
+		artistMbid: mbidArt191, isrc: "BRAAA1910001",
 	}}), "first-key", "")
 	require.Equal(t, 200, w.Code, w.Body.String())
 	w = panoRequest191(a, "POST", "/apis/listenbrainz/1/submit-listens", panoBody191("import", []panoListen191{
@@ -158,9 +158,22 @@ func TestIssue291PanoReadJourney(t *testing.T) {
 	_, hasListenedAt := npListen["listened_at"]
 	require.False(t, hasListenedAt, "playing-now must not carry listened_at")
 	require.Equal(t, true, requireField(t, npListen, "playing_now", "bool"))
+	// The submitted track_metadata echoes verbatim, like upstream does.
 	npMeta := requireMap(t, npListen["track_metadata"], "np track_metadata")
 	require.Equal(t, "Now Track", requireField(t, npMeta, "track_name", "string"))
 	require.Equal(t, "Now Artist", requireField(t, npMeta, "artist_name", "string"))
+	require.Equal(t, "Now Album", requireField(t, npMeta, "release_name", "string"))
+	npInfo := requireMap(t, npMeta["additional_info"], "np additional_info")
+	require.EqualValues(t, 245000, requireInt64(t, npInfo, "duration_ms"))
+	require.Equal(t, mbidRec191, requireField(t, npInfo, "recording_mbid", "string"))
+	require.Equal(t, mbidRel191, requireField(t, npInfo, "release_mbid", "string"))
+	require.Equal(t, []any{mbidArt191}, requireField(t, npInfo, "artist_mbids", "array"))
+	require.Equal(t, "BRAAA1910001", requireField(t, npInfo, "isrc", "string"))
+	require.Equal(t, "Pano Scrobbler", requireField(t, npInfo, "submission_client", "string"))
+	require.Equal(t, "1.40", requireField(t, npInfo, "submission_client_version", "string"))
+	// The client did not send artist_names; the resolved catalog completes it.
+	require.Equal(t, []any{"Now Artist"}, requireField(t, npInfo, "artist_names", "array"))
+	// No mbid_mapping was submitted, so the catalog supplies the recording MBID.
 	npMapping := requireMap(t, npMeta["mbid_mapping"], "np mbid_mapping")
 	require.Equal(t, mbidRec191, requireField(t, npMapping, "recording_mbid", "string"))
 
@@ -280,6 +293,46 @@ func TestIssue291PanoReadJourney(t *testing.T) {
 		sum += requireInt64(t, item, "listen_count")
 	}
 	require.EqualValues(t, 2, sum)
+}
+
+// TestIssue291PanoNowPlayingEcho verifies the whole submitted track_metadata is
+// echoed verbatim, including unknown additional_info and mbid_mapping keys,
+// with catalog completion only for the fields the client omitted.
+func TestIssue291PanoNowPlayingEcho(t *testing.T) {
+	a := newProfileTestApp(t)
+	body := `{"listen_type":"playing_now","payload":[{"track_metadata":{"artist_name":"Echo Artist","track_name":"Echo Track","custom_top":"keep-top","additional_info":{"custom_app_key":"keep-this","media_player":"EchoPlayer","duration_ms":210000},"mbid_mapping":{"custom_mapping":"mapped"}}}]}`
+	w := panoRequest191(a, "POST", "/apis/listenbrainz/1/submit-listens?return_msid=true", body, "first-key", "")
+	require.Equal(t, 200, w.Code, w.Body.String())
+	w = panoRequest191(a, "GET", "/apis/listenbrainz/1/user/default/playing-now", "", "first-key", "")
+	require.Equal(t, 200, w.Code, w.Body.String())
+	var page map[string]any
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &page))
+	listens := requireMap(t, requireMap(t, page["payload"], "payload"), "payload")["listens"].([]any)
+	meta := requireMap(t, requireMap(t, listens[0], "listen")["track_metadata"], "track_metadata")
+	// Submitted identity and unknown keys echo untouched.
+	require.Equal(t, "Echo Artist", meta["artist_name"])
+	require.Equal(t, "Echo Track", meta["track_name"])
+	require.Equal(t, "keep-top", meta["custom_top"])
+	info := requireMap(t, meta["additional_info"], "additional_info")
+	require.Equal(t, "keep-this", info["custom_app_key"])
+	require.Equal(t, "EchoPlayer", info["media_player"])
+	require.EqualValues(t, 210000, requireInt64(t, info, "duration_ms"))
+	// Not submitted: artist_names and release_name come from the catalog
+	// (the album was created from the track title because no release arrived).
+	require.Equal(t, []any{"Echo Artist"}, info["artist_names"])
+	require.Equal(t, "Echo Track", meta["release_name"])
+	// The submitted mbid_mapping stays verbatim.
+	mapping := requireMap(t, meta["mbid_mapping"], "mbid_mapping")
+	require.Equal(t, "mapped", mapping["custom_mapping"])
+	// A newer notification replaces the previous snapshot entirely.
+	require.Equal(t, 200, panoRequest191(a, "POST", "/apis/listenbrainz/1/submit-listens", `{"listen_type":"playing_now","payload":[{"track_metadata":{"artist_name":"Next Artist","track_name":"Next Track"}}]}`, "first-key", "").Code)
+	w = panoRequest191(a, "GET", "/apis/listenbrainz/1/user/default/playing-now", "", "first-key", "")
+	require.Equal(t, 200, w.Code, w.Body.String())
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &page))
+	next := requireMap(t, requireMap(t, requireMap(t, page["payload"], "payload")["listens"].([]any)[0], "listen")["track_metadata"], "next track_metadata")
+	require.Equal(t, "Next Track", next["track_name"])
+	require.NotContains(t, next, "custom_top")
+	require.NotContains(t, requireMap(t, next["additional_info"], "next additional_info"), "custom_app_key")
 }
 
 // TestIssue291PanoUnsupportedScreens pins the 404 error envelope the Pano

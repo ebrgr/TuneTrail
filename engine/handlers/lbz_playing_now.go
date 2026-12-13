@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"encoding/json"
 	"net/http"
 	"strings"
 
@@ -12,6 +13,8 @@ import (
 )
 
 // LbzPlayingNowHandler projects the ephemeral catalog entry into upstream NowPlayingListen.to_api.
+// It echoes the submitted track_metadata verbatim, like upstream does, and fills
+// only what the client did not send from the resolved catalog identity.
 func LbzPlayingNowHandler(store db.TrackStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		now, err := listening.ReadNowPlaying(r.Context(), store)
@@ -26,20 +29,49 @@ func LbzPlayingNowHandler(store db.TrackStore) http.HandlerFunc {
 			for _, artist := range now.Track.Artists {
 				artists = append(artists, artist.Name)
 			}
-			info := map[string]any{}
-			if now.Track.Duration > 0 {
-				info["duration_ms"] = int64(now.Track.Duration) * 1000
+			meta := map[string]any{}
+			if len(now.Submitted.TrackMeta) > 0 {
+				// The submission endpoint already bounded this object's size.
+				// A failure here is impossible for stored entries, but a stale or
+				// tampered cache must degrade to the catalog-only shape.
+				if err := json.Unmarshal(now.Submitted.TrackMeta, &meta); err != nil {
+					meta = map[string]any{}
+				}
 			}
-			if now.Track.MbzID != nil {
+			// Complete only missing fields from the resolved catalog, never
+			// overwriting what the client sent.
+			if _, ok := meta["artist_name"]; !ok {
+				meta["artist_name"] = strings.Join(artists, ", ")
+			}
+			if _, ok := meta["track_name"]; !ok {
+				meta["track_name"] = now.Track.Title
+			}
+			if _, ok := meta["release_name"]; !ok && now.Track.AlbumTitle != "" {
+				meta["release_name"] = now.Track.AlbumTitle
+			}
+			info, _ := meta["additional_info"].(map[string]any)
+			if info == nil {
+				info = map[string]any{}
+			}
+			if _, ok := info["recording_mbid"]; !ok && now.Track.MbzID != nil {
 				info["recording_mbid"] = now.Track.MbzID.String()
 			}
-			// The cache retains catalog identity, not the original submission metadata.
-			metadata := map[string]any{"artist_name": strings.Join(artists, ", "), "track_name": now.Track.Title, "additional_info": info}
-			if now.Track.MbzID != nil {
-				// The recents screen reads mbid_mapping first, as it does for history items.
-				metadata["mbid_mapping"] = map[string]any{"recording_mbid": now.Track.MbzID.String()}
+			_, hasDuration := info["duration"]
+			_, hasDurationMs := info["duration_ms"]
+			if !hasDuration && !hasDurationMs && now.Track.Duration > 0 {
+				info["duration_ms"] = int64(now.Track.Duration) * 1000
 			}
-			listens = append(listens, map[string]any{"track_metadata": metadata, "user_name": user, "playing_now": true})
+			if _, ok := info["artist_names"]; !ok {
+				info["artist_names"] = artists
+			}
+			if _, ok := meta["additional_info"]; !ok && len(info) > 0 {
+				meta["additional_info"] = info
+			}
+			if _, ok := meta["mbid_mapping"]; !ok && now.Track.MbzID != nil {
+				// The recents screen reads mbid_mapping first, as it does for history items.
+				meta["mbid_mapping"] = map[string]any{"recording_mbid": now.Track.MbzID.String()}
+			}
+			listens = append(listens, map[string]any{"track_metadata": meta, "user_name": user, "playing_now": true})
 		}
 		utils.WriteJSON(w, http.StatusOK, map[string]any{"payload": map[string]any{"count": len(listens), "user_id": user, "playing_now": true, "listens": listens}})
 	}

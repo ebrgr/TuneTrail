@@ -15,6 +15,7 @@ import (
 	"github.com/ebrgr/TuneTrail/internal/db"
 	"github.com/ebrgr/TuneTrail/internal/ingest"
 	"github.com/ebrgr/TuneTrail/internal/listenbrainz"
+	"github.com/ebrgr/TuneTrail/internal/listening"
 	"github.com/ebrgr/TuneTrail/internal/logger"
 	"github.com/ebrgr/TuneTrail/internal/mbz"
 	"github.com/ebrgr/TuneTrail/internal/relay"
@@ -32,8 +33,11 @@ const (
 )
 
 type LbzSubmitListenRequest struct {
-	ListenType   LbzListenType            `json:"listen_type,omitempty"`
-	Payload      []LbzSubmitListenPayload `json:"payload,omitempty"`
+	ListenType LbzListenType            `json:"listen_type,omitempty"`
+	Payload    []LbzSubmitListenPayload `json:"payload,omitempty"`
+	// rawTrackMeta keeps each payload's track_metadata object verbatim so the
+	// now-playing endpoint can echo every submitted key, like upstream does.
+	rawTrackMeta [][]byte
 	trailingJSON bool
 }
 
@@ -94,10 +98,23 @@ func decodeListenRequest(reader io.Reader) (LbzSubmitListenRequest, error) {
 				if len(result.Payload) >= maxListensPerRequest {
 					return result, errTooManyListens
 				}
-				var item LbzSubmitListenPayload
-				if err := dec.Decode(&item); err != nil {
+				var rawItem json.RawMessage
+				if err := dec.Decode(&rawItem); err != nil {
 					return result, err
 				}
+				var item LbzSubmitListenPayload
+				if err := json.Unmarshal(rawItem, &item); err != nil {
+					return result, err
+				}
+				var envelope struct {
+					TrackMetadata json.RawMessage `json:"track_metadata"`
+				}
+				// The typed decode above already validated this object; a failure
+				// here only skips the now-playing echo, never the submission.
+				if err := json.Unmarshal(rawItem, &envelope); err != nil {
+					envelope.TrackMetadata = nil
+				}
+				result.rawTrackMeta = append(result.rawTrackMeta, envelope.TrackMetadata)
 				result.Payload = append(result.Payload, item)
 			}
 			if _, err := dec.Token(); err != nil {
@@ -197,7 +214,7 @@ func LbzSubmitListenHandler(store submitListenHandlerStore, mbzc mbz.MusicBrainz
 			return
 		}
 
-		for _, payload := range req.Payload {
+		for i, payload := range req.Payload {
 			if payload.TrackMeta.ArtistName == "" || payload.TrackMeta.TrackName == "" {
 				l.Debug().Msg("LbzSubmitListenHandler: Artist name or track name are missing")
 				listenbrainz.WriteError(w, "Artist name or track name are missing", http.StatusBadRequest)
@@ -271,6 +288,12 @@ func LbzSubmitListenHandler(store submitListenHandlerStore, mbzc mbz.MusicBrainz
 				artistMbidMap = append(artistMbidMap, catalog.ArtistMbidMap{Artist: a.ArtistName, Mbid: mbid})
 			}
 
+			// The now-playing endpoint echoes the submitted track_metadata
+			// verbatim; the raw capture above keeps every unknown key.
+			var nowPlayingMeta listening.SubmittedMetadata
+			if i < len(req.rawTrackMeta) {
+				nowPlayingMeta.TrackMeta = req.rawTrackMeta[i]
+			}
 			opts := catalog.SubmitListenOpts{
 				MbzCaller:          mbzc,
 				ArtistNames:        payload.TrackMeta.AdditionalInfo.ArtistNames,
@@ -287,6 +310,7 @@ func LbzSubmitListenHandler(store submitListenHandlerStore, mbzc mbz.MusicBrainz
 				ReceivedAt:         receivedAt,
 				ProfileID:          profile.ID,
 				Client:             client,
+				NowPlayingMeta:     nowPlayingMeta,
 			}
 
 			// Each notification updates playback, even when other requests resolve the same track.
