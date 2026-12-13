@@ -3,12 +3,16 @@ package engine
 import (
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"sort"
 	"testing"
 
 	"github.com/ebrgr/TuneTrail/internal/export"
 	"github.com/stretchr/testify/require"
 )
+
+// interestSection matches the time-dependent interest graph on entity pages.
+var interestSection = regexp.MustCompile(`(?s)<section class="media-interest".*?</section>`)
 
 // TestOccurrenceHTTPCompatibility183 compares retained reads and upstream snapshots across archive mutations.
 func TestOccurrenceHTTPCompatibility183(t *testing.T) {
@@ -67,7 +71,9 @@ func TestOccurrenceHTTPCompatibility183(t *testing.T) {
 			path := "/" + slug + "/" + page
 			w := a.request("GET", path, "", "", true)
 			require.Equal(t, 200, w.Code, path)
-			result[path] = w.Body.String()
+			// The interest graph buckets end at the current time, so its whole section
+			// differs between two reads; graph totals have their own tests.
+			result[path] = interestSection.ReplaceAllString(w.Body.String(), "")
 		}
 		return result
 	}
