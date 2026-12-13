@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.0.207] - 2026-12-13
+
 ### Added
 
 - The home page has a "Worth rediscovering" section above "Last played": up to five tracks with at least ten dated plays that you have not heard for six months, with cover, play count and last date. It covers your whole history, needs no setting, and on very large histories it may first appear on a later visit (ISSUE-301).
