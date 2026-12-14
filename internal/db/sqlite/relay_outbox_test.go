@@ -41,6 +41,7 @@ func TestRelayOutboxClaims(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, other.Close()) })
 	competitor := &Sqlite{db: other}
+	configureRelayRuntime(t, competitor)
 	now := time.Now().Add(time.Minute)
 	first, err := s.ClaimRelayBatch(ctx, now)
 	require.NoError(t, err)

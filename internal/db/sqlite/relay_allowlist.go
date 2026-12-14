@@ -7,12 +7,12 @@ import (
 	"net/netip"
 
 	"github.com/ebrgr/TuneTrail/internal/db"
-	"github.com/ebrgr/TuneTrail/internal/relay"
+	relaypolicy "github.com/ebrgr/TuneTrail/internal/relay/policy"
 	"github.com/google/uuid"
 )
 
 // RelayPermission separates cleartext permission from access to reserved addresses.
-type RelayPermission = relay.Permission
+type RelayPermission = relaypolicy.Permission
 
 // SetRelayPermission saves a validated operator exception for one profile.
 func (s *Sqlite) SetRelayPermission(ctx context.Context, profile int32, permission RelayPermission) error {
@@ -20,7 +20,7 @@ func (s *Sqlite) SetRelayPermission(ctx context.Context, profile int32, permissi
 }
 
 // SetRelayPermissionAsRoot checks a live instance administrator in the write transaction.
-func (s *Sqlite) SetRelayPermissionAsRoot(ctx context.Context, session uuid.UUID, profile int32, permission relay.Permission) error {
+func (s *Sqlite) SetRelayPermissionAsRoot(ctx context.Context, session uuid.UUID, profile int32, permission relaypolicy.Permission) error {
 	if session == uuid.Nil {
 		return db.ErrForbidden
 	}
@@ -28,7 +28,7 @@ func (s *Sqlite) SetRelayPermissionAsRoot(ctx context.Context, session uuid.UUID
 }
 
 // setRelayPermission persists one exception and fences previous policy snapshots.
-func (s *Sqlite) setRelayPermission(ctx context.Context, session uuid.UUID, profile int32, permission relay.Permission) error {
+func (s *Sqlite) setRelayPermission(ctx context.Context, session uuid.UUID, profile int32, permission relaypolicy.Permission) error {
 	host, err := normalizeRelayHostPort(permission.HostPort)
 	if err != nil {
 		return fmt.Errorf("relay host and port: %w", db.ErrInvalidInput)
@@ -36,7 +36,7 @@ func (s *Sqlite) setRelayPermission(ctx context.Context, session uuid.UUID, prof
 	cidr := ""
 	if permission.Prefix.IsValid() {
 		prefix := permission.Prefix.Masked()
-		if !permission.Private || !relay.ValidExceptionPrefix(prefix) || !relay.IsReservedPrefix(prefix) {
+		if !permission.Private || !relaypolicy.ValidExceptionPrefix(prefix) || !relaypolicy.IsReservedPrefix(prefix) {
 			return fmt.Errorf("invalid relay exception prefix: %w", db.ErrInvalidInput)
 		}
 		cidr = prefix.String()
@@ -73,13 +73,13 @@ func (s *Sqlite) setRelayPermission(ctx context.Context, session uuid.UUID, prof
 }
 
 // RelayPermissions reads a profile-scoped permission snapshot without exposing credentials.
-func (s *Sqlite) RelayPermissions(ctx context.Context, profile int32) (relay.Permissions, error) {
+func (s *Sqlite) RelayPermissions(ctx context.Context, profile int32) (relaypolicy.Permissions, error) {
 	rows, err := s.db.QueryContext(ctx, "SELECT host_port,cidr,allow_http,allow_private FROM relay_allowlist WHERE profile_id=?", profile)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var permissions relay.Permissions
+	var permissions relaypolicy.Permissions
 	for rows.Next() {
 		var p RelayPermission
 		var cidr string
@@ -87,12 +87,12 @@ func (s *Sqlite) RelayPermissions(ctx context.Context, profile int32) (relay.Per
 			return nil, err
 		}
 		if canonical, err := normalizeRelayHostPort(p.HostPort); err != nil || canonical != p.HostPort {
-			return nil, relay.ErrConfigInvalid
+			return nil, relaypolicy.ErrConfigInvalid
 		}
 		if cidr != "" {
 			p.Prefix, err = netip.ParsePrefix(cidr)
-			if err != nil || !p.Private || !relay.ValidExceptionPrefix(p.Prefix) || !relay.IsReservedPrefix(p.Prefix) {
-				return nil, relay.ErrConfigInvalid
+			if err != nil || !p.Private || !relaypolicy.ValidExceptionPrefix(p.Prefix) || !relaypolicy.IsReservedPrefix(p.Prefix) {
+				return nil, relaypolicy.ErrConfigInvalid
 			}
 		}
 		permissions = append(permissions, p)

@@ -80,6 +80,7 @@ var sqliteBase = []string{
 	pkgModels,
 	"internal/retry",
 	"internal/enrichment/types",
+	"internal/relay/policy",
 	"internal/utils",
 }
 
@@ -87,6 +88,7 @@ var sqliteBase = []string{
 // Direct imports only; httpx must remain a leaf with no module dependencies.
 var leafImports = map[string][]string{
 	"internal/enrichment/types": {pkgIngest},
+	"internal/relay/policy":     {pkgDB},
 	"internal/settings":         {},
 	pkgHTTPX:                    {},
 	pkgImageURL:                 {"imagecache", pkgDB, pkgModels},
@@ -108,11 +110,9 @@ var exceptions = []exception{
 		"test support only: inserts and counts fixture rows through the store"},
 
 	{ruleSQLiteImport, pkgSQLite, "internal/dedup",
-		"stores deduplication receipts and normalizes names with dedup"},
+		"keeps dedup Receipt and shared Unicode NormalizeName; extracting the small classifier is outside ISSUE-329"},
 	{ruleSQLiteImport, pkgSQLite, pkgMBZ,
-		"ingestion resolution takes MusicBrainz release data and its caller"},
-	{ruleSQLiteImport, pkgSQLite, "internal/relay",
-		"persists relay destinations, grants and outbox with the types and policies of relay"},
+		"ingestion resolution keeps the MusicBrainz caller and release DTO closure; extracting it is outside ISSUE-329"},
 }
 
 type sourceFile struct {
@@ -440,6 +440,8 @@ func TestRulesRejectForbiddenImports(t *testing.T) {
 			[]string{ruleSQLiteImport + " internal/db/sqlite"}},
 		{"enrichment leaf imports its parent", []sourceFile{imports("internal/enrichment/types", "internal/enrichment"), imports("internal/enrichment")}, []string{ruleLeaf + " internal/enrichment/types"}},
 		{"SQLite imports enrichment implementation", []sourceFile{imports(pkgSQLite, "internal/enrichment"), imports("internal/enrichment")}, []string{ruleSQLiteImport + " internal/db/sqlite"}},
+		{"relay leaf imports its parent", []sourceFile{imports("internal/relay/policy", "internal/relay"), imports("internal/relay")}, []string{ruleLeaf + " internal/relay/policy"}},
+		{"SQLite imports relay implementation", []sourceFile{imports(pkgSQLite, "internal/relay"), imports("internal/relay")}, []string{ruleSQLiteImport + " internal/db/sqlite"}},
 		{"leaf gains an import", []sourceFile{
 			imports(pkgImageURL, "internal/catalog", pkgModels), imports("internal/catalog"), imports(pkgModels)},
 			[]string{ruleLeaf + " internal/imageurl"}},

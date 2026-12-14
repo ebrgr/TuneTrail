@@ -10,7 +10,7 @@ import (
 
 	"github.com/ebrgr/TuneTrail/internal/db"
 	"github.com/ebrgr/TuneTrail/internal/ingest"
-	"github.com/ebrgr/TuneTrail/internal/relay"
+	relaypolicy "github.com/ebrgr/TuneTrail/internal/relay/policy"
 	"github.com/google/uuid"
 )
 
@@ -19,7 +19,7 @@ import (
 // accepted receipt is gone, or the claim lost its fence (lease owner, generation
 // or work version). FailRelaySource is fenced too, so a lost claim retires nothing.
 // A receipt without a known time is an invalid source (ISSUE-204).
-func (s *Sqlite) RelayPayload(ctx context.Context, batch relay.Batch, item relay.Item) ([]byte, error) {
+func (s *Sqlite) RelayPayload(ctx context.Context, batch relaypolicy.Batch, item relaypolicy.Item) ([]byte, error) {
 	var version int
 	var snapshot string
 	var listenedAt sql.NullInt64
@@ -39,14 +39,14 @@ func (s *Sqlite) RelayPayload(ctx context.Context, batch relay.Batch, item relay
 	}
 	var original ingest.Snapshot
 	if err := json.Unmarshal([]byte(snapshot), &original); err != nil {
-		return nil, relay.ErrSourceInvalid
+		return nil, relaypolicy.ErrSourceInvalid
 	}
 	if !listenedAt.Valid {
-		return nil, relay.ErrSourceInvalid
+		return nil, relaypolicy.ErrSourceInvalid
 	}
 	body, err := encodeRelayItem(version, original, listenedAt.Int64)
 	if err != nil {
-		return nil, relay.ErrSourceInvalid
+		return nil, relaypolicy.ErrSourceInvalid
 	}
 	return body, nil
 }

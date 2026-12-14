@@ -412,6 +412,8 @@ func TestCorrectedProofKeepsAnIgnoredDeclaration(t *testing.T) {
 // received artist identifiers attached to the corrected credit.
 func TestRelayAndExportOfACorrectedListen(t *testing.T) {
 	s := convertedOccurrenceFixture(t)
+	// This scenario exercises the relay worker boundary with the real runtime.
+	configureRelayRuntime(t, s)
 	require.NoError(t, s.SetProfileRelay(t.Context(), 1, "https://relay.test/prefix", "fictional"))
 	execSQL(t, s, `UPDATE relay_destinations SET awaiting_approval=0`)
 	activeRule(t, s, videoSuffix)

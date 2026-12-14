@@ -23,6 +23,8 @@ import (
 	"github.com/ebrgr/TuneTrail/internal/importer"
 	"github.com/ebrgr/TuneTrail/internal/logger"
 	mbz "github.com/ebrgr/TuneTrail/internal/mbz"
+	"github.com/ebrgr/TuneTrail/internal/relay"
+	relaypolicy "github.com/ebrgr/TuneTrail/internal/relay/policy"
 	"github.com/ebrgr/TuneTrail/internal/relayoutbox"
 	"github.com/ebrgr/TuneTrail/internal/utils"
 	"github.com/ebrgr/TuneTrail/internal/webassets"
@@ -69,7 +71,18 @@ func initLogger(getenv func(string) string, version string, w io.Writer) (*zerol
 	return l, ctx, nil
 }
 
-// connectDB reports database failures without creating an empty replacement.
+// relayRuntime binds the real probe and shared diagnostic limiter for every engine store.
+func relayRuntime() sqlite.RelayRuntime {
+	return sqlite.RelayRuntime{
+		Probe: func(ctx context.Context, p relaypolicy.NetworkPolicy, url, token string) error {
+			_, err := relay.NewDeliverer(p, nil).Test(ctx, url, token)
+			return err
+		},
+		Log: relay.LogDiagnostic,
+	}
+}
+
+// connectDB reports failures without creating an empty replacement and binds runtime before use.
 func connectDB(l *zerolog.Logger) (db.DB, error) {
 	l.Debug().Msg("Engine: Initializing database connection")
 	var store *sqlite.Sqlite
@@ -90,6 +103,11 @@ func connectDB(l *zerolog.Logger) (db.DB, error) {
 	}
 	if err != nil {
 		return nil, fmt.Errorf("database initialization: %w", err)
+	}
+	// Bind external operations before any worker or handler can use the store.
+	if err := store.ConfigureRelayRuntime(relayRuntime()); err != nil {
+		store.Close(context.Background())
+		return nil, fmt.Errorf("database relay runtime: %w", err)
 	}
 	l.Info().Msg("Engine: Database connection established")
 	return store, nil

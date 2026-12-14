@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	relaypolicy "github.com/ebrgr/TuneTrail/internal/relay/policy"
 	"github.com/ebrgr/TuneTrail/internal/retry"
 	"github.com/stretchr/testify/require"
 )
@@ -140,7 +141,7 @@ func TestDeliverInvalidAuthorization(t *testing.T) {
 		require.Equal(t, PolicyBlocked, result.Class)
 		require.NotContains(t, fmt.Sprintf("%+v", result), "secret")
 	}
-	require.True(t, validAuthorization("Token a\tb"))
+	require.True(t, relaypolicy.ValidAuthorization("Token a\tb"))
 }
 
 // TestServerWait checks date parsing, hint precedence and saturation.

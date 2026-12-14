@@ -26,6 +26,7 @@ type Sqlite struct {
 	occurrenceProofCache occurrenceReleaseCache
 	// rediscovery caches the candidates of the background "worth rediscovering" scan (ISSUE-301).
 	rediscovery       *rediscoveryCache
+	relayRuntime      atomic.Pointer[RelayRuntime]
 	relayJitter       func(int64) int64
 	ingestClock       func() time.Time
 	ingestAlertMu     sync.Mutex

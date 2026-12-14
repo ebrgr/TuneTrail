@@ -1,0 +1,31 @@
+package sqlite
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/ebrgr/TuneTrail/internal/db"
+	relaypolicy "github.com/ebrgr/TuneTrail/internal/relay/policy"
+)
+
+var errRelayRuntimeMissing = errors.New("relay runtime is not configured")
+
+// RelayRuntime supplies external operations without coupling persistence to their implementations.
+// ConfigureRelayRuntime publishes an immutable copy before any relay claim or resume.
+type RelayRuntime struct {
+	Probe func(ctx context.Context, p relaypolicy.NetworkPolicy, url, token string) error
+	Log   func(ctx context.Context, profile int32, d relaypolicy.Diagnostic, now time.Time)
+}
+
+// ConfigureRelayRuntime publishes complete relay operations once for this store's lifetime.
+func (s *Sqlite) ConfigureRelayRuntime(runtime RelayRuntime) error {
+	if runtime.Probe == nil || runtime.Log == nil {
+		return fmt.Errorf("relay runtime: %w", db.ErrInvalidInput)
+	}
+	if !s.relayRuntime.CompareAndSwap(nil, &runtime) {
+		return fmt.Errorf("relay runtime already configured: %w", db.ErrConflict)
+	}
+	return nil
+}

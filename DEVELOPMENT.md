@@ -44,7 +44,7 @@ O esquema é montado por `001`, `002` (legadas) e `003_consolidated_schema.sql`,
 | `core-without-adapters` | `internal/ingest`, `internal/models` e `internal/db` alcançarem `internal/db/sqlite`, `internal/mbz` ou a interface web (`adminui`, `adminweb`, `webui`, `webassets`, `engine`) |
 | `domain-without-interface` | um pacote de domínio importar `adminui`, `webui` ou `engine` (e subpacotes). Domínio é todo pacote fora de `engine/...`, `adminui`, `webui` e `cmd/...`, inclusive os novos |
 | `sqlite-without-new-business-imports` | `internal/db/sqlite` importar um pacote do projeto fora da lista `sqliteBase` (contratos, tipos e auxiliares técnicos) |
-| `leaf-stays-narrow` | um pacote folha importar um pacote do projeto fora da sua lista em `leafImports`. `internal/httpx` e `internal/settings` não importam pacotes do projeto; `internal/enrichment/types` importa só `internal/ingest`; `internal/imageurl` importa só `imagecache`, `internal/db` e `internal/models` (imports diretos) |
+| `leaf-stays-narrow` | um pacote folha importar um pacote do projeto fora da sua lista em `leafImports`. `internal/httpx` e `internal/settings` não importam pacotes do projeto; `internal/enrichment/types` importa só `internal/ingest`; `internal/relay/policy` importa só `internal/db`; `internal/imageurl` importa só `imagecache`, `internal/db` e `internal/models` (imports diretos) |
 
 A regra `web-without-inverted-dependencies` impede `i18n` e `webassets` de importar `admin`, `adminweb` ou `adminui`, e impede `webui` de importar `adminui` (ISSUE-326). Os helpers HTTP e de reconhecimento de páginas ficam em `internal/httpx`; `adminweb` fornece as decisões de autorização para a navegação de `webassets`. A busca por SQL em strings reconhece apenas comandos com palavras-chave em maiúsculas, como o projeto os escreve. As migrações em `db/migrations_sqlite` fazem parte do adaptador SQLite.
 
@@ -52,7 +52,9 @@ A regra `adminui-without-cfg` impede `adminui` de importar `internal/cfg`: a con
 
 #### Exceções
 
-SQLite usa os contratos de `internal/enrichment/types`, sem importar os providers de `internal/enrichment`. O registro em memória e os helpers de identidade ficam na folha; os clientes externos continuam na implementação.
+SQLite usa os contratos de `internal/enrichment/types` e `internal/relay/policy`, sem importar as implementações de `internal/enrichment` e `internal/relay` (ISSUE-329). O registro em memória, os helpers de identidade e as validações locais ficam nas folhas; os clientes externos continuam nas implementações. O engine configura probe e log via `ConfigureRelayRuntime` uma única vez, antes dos workers; claim e resume recusam um store sem runtime. `FinishRelayBatch` mantém a liberação das leases e o log após o commit. `internal/db` não deve importar `internal/relay/policy`, para evitar ciclo.
+
+Restam duas exceções SQLite de negócio: `internal/mbz` fornece caller e DTOs usados na verificação de ocorrência; `internal/dedup` fornece Receipt e a normalização Unicode compartilhada. Extrair o fechamento de modelos MBZ ou dividir o pequeno classificador de deduplicação fica fora desta refatoração. A exceção SQL de testfixtures permanece restrita ao suporte de testes.
 
 O que já quebrava uma regra quando o teste foi criado está na lista `exceptions` de `internal/architecture/architecture_test.go`, com o motivo de cada item. **A lista só pode diminuir:** ao remover uma dependência, apague a entrada na mesma mudança (o teste falha enquanto houver exceção sem uso).
 

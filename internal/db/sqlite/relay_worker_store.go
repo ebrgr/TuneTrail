@@ -8,24 +8,24 @@ import (
 	"time"
 
 	"github.com/ebrgr/TuneTrail/internal/cfg"
-	"github.com/ebrgr/TuneTrail/internal/relay"
+	relaypolicy "github.com/ebrgr/TuneTrail/internal/relay/policy"
 )
 
 // RelayTarget checks that the credential and permission snapshot still belongs to the claim.
-func (s *Sqlite) RelayTarget(ctx context.Context, batch relay.Batch) (string, string, relay.NetworkPolicy, error) {
+func (s *Sqlite) RelayTarget(ctx context.Context, batch relaypolicy.Batch) (string, string, relaypolicy.NetworkPolicy, error) {
 	var endpoint, token string
 	err := s.db.QueryRowContext(ctx, `SELECT url,token FROM relay_destinations
 		WHERE profile_id=? AND url IS NOT NULL AND generation=? AND config_version=? AND work_version=? AND lease_owner=?`,
 		batch.Profile, batch.Generation, batch.ConfigVersion, batch.Version, batch.Owner).Scan(&endpoint, &token)
 	if err != nil {
-		return "", "", relay.NetworkPolicy{}, err
+		return "", "", relaypolicy.NetworkPolicy{}, err
 	}
-	diagnostic := relay.StoredTargetDiagnostic(endpoint, token)
+	diagnostic := relaypolicy.StoredTargetDiagnostic(endpoint, token)
 	if _, _, err := canonicalRelay(endpoint); err != nil {
-		diagnostic = relay.Describe(endpoint, "url_invalid", "")
+		diagnostic = relaypolicy.Describe(endpoint, "url_invalid", "")
 	}
 	if diagnostic.Code != "" {
-		return "", "", relay.NetworkPolicy{}, errors.Join(relay.ErrConfigInvalid, &relay.ValidationError{Class: relay.ConfigInvalid, Diagnostic: diagnostic})
+		return "", "", relaypolicy.NetworkPolicy{}, errors.Join(relaypolicy.ErrConfigInvalid, &relaypolicy.ValidationError{Class: relaypolicy.ConfigInvalid, Diagnostic: diagnostic})
 	}
 	policy, err := s.RelayNetworkPolicyForProfile(ctx, batch.Profile)
 	// Renewal rechecks config_version after these reads, fencing concurrent configuration changes.
@@ -33,23 +33,23 @@ func (s *Sqlite) RelayTarget(ctx context.Context, batch relay.Batch) (string, st
 }
 
 // NowPlayingRelayTarget selects only an approved destination whose pause has elapsed.
-func (s *Sqlite) NowPlayingRelayTarget(ctx context.Context, profile int32) (string, string, relay.NetworkPolicy, error) {
+func (s *Sqlite) NowPlayingRelayTarget(ctx context.Context, profile int32) (string, string, relaypolicy.NetworkPolicy, error) {
 	var endpoint, token string
 	err := s.db.QueryRowContext(ctx, `SELECT url,token FROM relay_destinations
   WHERE profile_id=? AND url<>'' AND token<>'' AND awaiting_approval=0
   AND (pause_class IS NULL OR paused_until<=unixepoch())`, profile).Scan(&endpoint, &token)
 	if err != nil {
-		return "", "", relay.NetworkPolicy{}, err
+		return "", "", relaypolicy.NetworkPolicy{}, err
 	}
 	policy, err := s.RelayNetworkPolicyForProfile(ctx, profile)
 	return endpoint, token, policy, err
 }
 
 // RelayNetworkPolicyForProfile snapshots the startup flags and scoped exceptions.
-func (s *Sqlite) RelayNetworkPolicyForProfile(ctx context.Context, profile int32) (relay.NetworkPolicy, error) {
+func (s *Sqlite) RelayNetworkPolicyForProfile(ctx context.Context, profile int32) (relaypolicy.NetworkPolicy, error) {
 	httpAllowed, privateAllowed := cfg.RelayNetworkPolicy()
 	permissions, err := s.RelayPermissions(ctx, profile)
-	return relay.NetworkPolicy{Permissions: permissions, AllowHTTP: httpAllowed, AllowPrivate: privateAllowed}, err
+	return relaypolicy.NetworkPolicy{Permissions: permissions, AllowHTTP: httpAllowed, AllowPrivate: privateAllowed}, err
 }
 
 // RelayProfiles lists all destination records, including paused and removed configurations.
@@ -71,9 +71,9 @@ func (s *Sqlite) RelayProfiles(ctx context.Context) ([]int32, error) {
 }
 
 // FailRelaySource retires a retained item whose accepted receipt cannot produce a payload.
-func (s *Sqlite) FailRelaySource(ctx context.Context, batch relay.Batch, item relay.Item, cause error) error {
+func (s *Sqlite) FailRelaySource(ctx context.Context, batch relaypolicy.Batch, item relaypolicy.Item, cause error) error {
 	reason := "source_missing"
-	if errors.Is(cause, relay.ErrSourceInvalid) {
+	if errors.Is(cause, relaypolicy.ErrSourceInvalid) {
 		reason = "source_invalid"
 	}
 	return s.withIngestWriter(ctx, func(tx *sql.Conn) error {

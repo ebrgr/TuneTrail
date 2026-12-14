@@ -321,6 +321,7 @@ func upgradeThroughBootstrap(t *testing.T, dir string) *Sqlite {
 	t.Cleanup(func() { conn.Close() })
 	require.NoError(t, checkDatabase(conn))
 	upgraded := &Sqlite{db: conn}
+	configureRelayRuntime(t, upgraded)
 	require.Equal(t, currentSchemaVersion, scalar(t, upgraded, `SELECT max(version_id) FROM goose_db_version`))
 	require.Equal(t, 1, scalar(t, upgraded, `PRAGMA foreign_keys`))
 	require.Zero(t, scalar(t, upgraded, `SELECT count(*) FROM pragma_foreign_key_check`))

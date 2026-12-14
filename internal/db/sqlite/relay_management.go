@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/ebrgr/TuneTrail/internal/db"
-	"github.com/ebrgr/TuneTrail/internal/relay"
+	relaypolicy "github.com/ebrgr/TuneTrail/internal/relay/policy"
 	"github.com/google/uuid"
 )
 
@@ -46,7 +46,7 @@ func (s *Sqlite) probeSavedRelay(ctx context.Context, profile int32) (int64, boo
 	if err != nil {
 		return version, false, err
 	}
-	if _, err := relay.NewDeliverer(permissions, nil).Test(ctx, url, token); err != nil {
+	if err := s.relayRuntime.Load().Probe(ctx, permissions, url, token); err != nil {
 		return version, false, err
 	}
 	return version, true, nil
@@ -54,6 +54,10 @@ func (s *Sqlite) probeSavedRelay(ctx context.Context, profile int32) (int64, boo
 
 // ResumeRelay checks the saved destination and clears its pause for a live root session.
 func (s *Sqlite) ResumeRelay(ctx context.Context, session uuid.UUID, profile int32) error {
+	// Runtime validation precedes authorization and any database operation.
+	if s.relayRuntime.Load() == nil {
+		return errRelayRuntimeMissing
+	}
 	if err := checkIngestRoot(ctx, s.db, session); err != nil {
 		return err
 	}
@@ -81,7 +85,7 @@ func (s *Sqlite) ResumeRelay(ctx context.Context, session uuid.UUID, profile int
 	if err == nil {
 		base, _, readErr := s.GetProfileRelay(ctx, profile)
 		if readErr == nil {
-			relay.LogDiagnostic(ctx, profile, relay.Describe(base, "destination_resumed", ""), time.Now())
+			s.relayRuntime.Load().Log(ctx, profile, relaypolicy.Describe(base, "destination_resumed", ""), time.Now())
 		}
 	}
 	return err

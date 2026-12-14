@@ -11,7 +11,7 @@ import (
 	"strings"
 
 	"github.com/ebrgr/TuneTrail/internal/cfg"
-	"github.com/ebrgr/TuneTrail/internal/relay"
+	relaypolicy "github.com/ebrgr/TuneTrail/internal/relay/policy"
 	sqlite3 "modernc.org/sqlite"
 )
 
@@ -35,7 +35,7 @@ func canonicalRelay(raw string) (string, string, error) {
 	if !ok {
 		return "", "", errors.New("invalid relay endpoint")
 	}
-	normalized, _, err := relay.Normalize(strings.ToLower(scheme)+"://"+rest, "placeholder")
+	normalized, _, err := relaypolicy.Normalize(strings.ToLower(scheme)+"://"+rest, "placeholder")
 	if err != nil {
 		return "", "", err
 	}
@@ -43,7 +43,7 @@ func canonicalRelay(raw string) (string, string, error) {
 	if err != nil {
 		return "", "", err
 	}
-	host, err := relay.CanonicalHost(u.Hostname())
+	host, err := relaypolicy.CanonicalHost(u.Hostname())
 	if err != nil {
 		return "", "", err
 	}
@@ -73,7 +73,7 @@ func canonicalRelay(raw string) (string, string, error) {
 func normalizeRelayHostPort(raw string) (string, error) {
 	host, port, err := net.SplitHostPort(raw)
 	n, portErr := strconv.ParseUint(port, 10, 16)
-	host, hostErr := relay.CanonicalHost(host)
+	host, hostErr := relaypolicy.CanonicalHost(host)
 	if err != nil || portErr != nil || n == 0 || hostErr != nil {
 		return "", errors.New("invalid relay host and port")
 	}

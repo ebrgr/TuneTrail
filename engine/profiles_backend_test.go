@@ -32,6 +32,7 @@ type profileTestApp struct {
 	cookie string
 }
 
+// newProfileTestApp wires the same runtime operations as the production engine.
 func newProfileTestApp(t *testing.T) *profileTestApp {
 	t.Helper()
 	for _, id := range []int{1, 2, 3} {
@@ -44,6 +45,7 @@ func newProfileTestApp(t *testing.T) *profileTestApp {
 	})
 	s, err := sqlite.NewInMemory()
 	require.NoError(t, err)
+	require.NoError(t, s.ConfigureRelayRuntime(relayRuntime()))
 	t.Cleanup(func() { s.Close(context.Background()) })
 	admin, err := s.SaveUser(context.Background(), db.SaveUserOpts{Username: "administrator", Password: "test-password", Role: models.UserRoleAdmin})
 	require.NoError(t, err)

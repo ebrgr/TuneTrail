@@ -5,31 +5,16 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
-	"strings"
 	"time"
 
 	"github.com/ebrgr/TuneTrail/internal/db"
+	relaypolicy "github.com/ebrgr/TuneTrail/internal/relay/policy"
 )
 
-var ErrUpstream = errors.New("relay request failed")
-
 const MaxResponse = 64 << 10
-
-// Normalize permits self-hosted HTTP(S) destinations while rejecting credentials in URLs.
-func Normalize(raw, token string) (string, string, error) {
-	raw = strings.TrimRight(strings.TrimSpace(raw), "/")
-	token = strings.TrimSpace(token)
-	u, err := url.Parse(raw)
-	if err != nil || u.Host == "" || u.User != nil || (u.Scheme != "http" && u.Scheme != "https") || u.RawQuery != "" || u.ForceQuery || strings.Contains(raw, "#") || u.Fragment != "" || token == "" || strings.ContainsAny(token, "\r\n") || len(raw) > 2048 || len(token) > 4096 {
-		return "", "", db.ErrInvalidInput
-	}
-	return raw, token, nil
-}
 
 // Client disables redirects for every destination, including local servers.
 type Client struct {
@@ -55,12 +40,12 @@ func (c Client) request(ctx context.Context, method, endpoint, token string, pay
 	client := http.Client{Transport: c.Transport, Timeout: timeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	resp, err := client.Do(req)
 	if err != nil {
-		return 0, nil, ErrUpstream
+		return 0, nil, relaypolicy.ErrUpstream
 	}
 	defer resp.Body.Close()
 	data, err := io.ReadAll(io.LimitReader(resp.Body, MaxResponse+1))
 	if err != nil || len(data) > MaxResponse {
-		return 0, nil, ErrUpstream
+		return 0, nil, relaypolicy.ErrUpstream
 	}
 	return resp.StatusCode, data, nil
 }
@@ -73,14 +58,14 @@ func (c Client) Test(ctx context.Context, raw, token string) (string, error) {
 	}
 	status, data, err := c.request(ctx, "GET", raw+"/validate-token", token, nil)
 	if err != nil || status != 200 {
-		return "", ErrUpstream
+		return "", relaypolicy.ErrUpstream
 	}
 	var result struct {
 		Valid    bool   `json:"valid"`
 		UserName string `json:"user_name"`
 	}
 	if json.Unmarshal(data, &result) != nil {
-		return "", ErrUpstream
+		return "", relaypolicy.ErrUpstream
 	}
 	if !result.Valid {
 		return "", db.ErrInvalidInput
@@ -123,13 +108,13 @@ func (s Sender) Send(ctx context.Context, raw, token string, payload []byte) err
 			return nil
 		}
 		if status < 500 {
-			return fmt.Errorf("%w: status %d", ErrUpstream, status)
+			return fmt.Errorf("%w: status %d", relaypolicy.ErrUpstream, status)
 		}
 		timer := time.NewTimer(delay)
 		select {
 		case <-ctx.Done():
 			timer.Stop()
-			return ErrUpstream
+			return relaypolicy.ErrUpstream
 		case <-timer.C:
 		}
 		delay *= 2

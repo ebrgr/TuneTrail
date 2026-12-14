@@ -25,6 +25,7 @@ func relayReceipt(t *testing.T, s *Sqlite, profile int32, id string, instant tim
 func relayStoreFixture(t *testing.T) (*Sqlite, string) {
 	t.Helper()
 	s, _, path := migrationDB(t, currentSchemaVersion)
+	configureRelayRuntime(t, s)
 	seedIdentityHistory(t, s)
 	execSQL(t, s, `UPDATE artist_aliases SET alias='Artist & Co' WHERE artist_id=1;
 		UPDATE track_aliases SET alias='Relay Track' WHERE track_id=1;

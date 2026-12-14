@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/ebrgr/TuneTrail/internal/ingest"
-	"github.com/ebrgr/TuneTrail/internal/relay"
+	relaypolicy "github.com/ebrgr/TuneTrail/internal/relay/policy"
 	"github.com/ebrgr/TuneTrail/internal/retry"
 	"github.com/google/uuid"
 )
@@ -61,8 +61,12 @@ func insertRelayIntent(ctx context.Context, tx *sql.Conn, r claimedReceipt, even
 }
 
 // ClaimRelayBatch reserves one destination and at most 100 of its due items.
-func (s *Sqlite) ClaimRelayBatch(ctx context.Context, now time.Time) (relay.Batch, error) {
-	var batch relay.Batch
+func (s *Sqlite) ClaimRelayBatch(ctx context.Context, now time.Time) (relaypolicy.Batch, error) {
+	// A claim must never exist without the runtime needed to finish and diagnose it.
+	if s.relayRuntime.Load() == nil {
+		return relaypolicy.Batch{}, errRelayRuntimeMissing
+	}
+	var batch relaypolicy.Batch
 	at := now.Unix()
 	// The read-only probe keeps idle polls out of the writer queue.
 	var candidate int32
@@ -99,9 +103,9 @@ func (s *Sqlite) ClaimRelayBatch(ctx context.Context, now time.Time) (relay.Batc
 		if err != nil {
 			return err
 		}
-		// The due time only orders the claim, so it stays out of relay.Item.
+		// The due time only orders the claim, so it stays out of relaypolicy.Item.
 		type claimed struct {
-			item relay.Item
+			item relaypolicy.Item
 			due  int64
 		}
 		var claims []claimed
@@ -135,7 +139,7 @@ func (s *Sqlite) ClaimRelayBatch(ctx context.Context, now time.Time) (relay.Batc
 		return nil
 	})
 	if err != nil {
-		return relay.Batch{}, err
+		return relaypolicy.Batch{}, err
 	}
 	return batch, nil
 }
@@ -252,7 +256,7 @@ const renewRelayItems = `UPDATE outbox INDEXED BY sqlite_autoindex_outbox_1 SET 
 const releaseRelayItems = `UPDATE outbox INDEXED BY sqlite_autoindex_outbox_1 SET state='retryable',next_attempt_at=?,lease_owner=NULL,lease_until=NULL` + relayBatchScope
 
 // relayBatchIDs encodes the finite primary-key set for bounded writes under the lease.
-func relayBatchIDs(batch relay.Batch) (string, error) {
+func relayBatchIDs(batch relaypolicy.Batch) (string, error) {
 	ids := make([]string, len(batch.Items))
 	for i, item := range batch.Items {
 		ids[i] = item.ID
@@ -262,7 +266,7 @@ func relayBatchIDs(batch relay.Batch) (string, error) {
 }
 
 // invalidateRelayBatch marks only claimed rows when the destination generation has changed.
-func invalidateRelayBatch(ctx context.Context, tx *sql.Conn, batch relay.Batch, ids string) error {
+func invalidateRelayBatch(ctx context.Context, tx *sql.Conn, batch relaypolicy.Batch, ids string) error {
 	_, err := tx.ExecContext(ctx, staleRelayUpdate+
 		`id IN (SELECT value FROM json_each(?)) AND profile_id=? AND destination_id='relay:'||?
 		AND relay_generation=? AND lease_owner=? AND `+relayDue+
@@ -272,7 +276,7 @@ func invalidateRelayBatch(ctx context.Context, tx *sql.Conn, batch relay.Batch, 
 }
 
 // RenewRelayBatch extends ownership before a POST. Changed credentials require a new claim.
-func (s *Sqlite) RenewRelayBatch(ctx context.Context, batch relay.Batch, now time.Time, sending ...relay.Item) (bool, error) {
+func (s *Sqlite) RenewRelayBatch(ctx context.Context, batch relaypolicy.Batch, now time.Time, sending ...relaypolicy.Item) (bool, error) {
 	ids, err := relayBatchIDs(batch)
 	if err != nil {
 		return false, err
@@ -319,7 +323,7 @@ func (s *Sqlite) RenewRelayBatch(ctx context.Context, batch relay.Batch, now tim
 }
 
 // FinishRelayBatch records results for a sub-batch or releases the claim on interruption.
-func (s *Sqlite) FinishRelayBatch(ctx context.Context, batch relay.Batch, items []relay.Item, result relay.Result, now time.Time, release bool) (bool, error) {
+func (s *Sqlite) FinishRelayBatch(ctx context.Context, batch relaypolicy.Batch, items []relaypolicy.Item, result relaypolicy.Result, now time.Time, release bool) (bool, error) {
 	canceled := ctx.Err() != nil
 	if canceled {
 		// The caller's cancellation must not prevent releasing durable ownership.
@@ -352,7 +356,7 @@ func (s *Sqlite) FinishRelayBatch(ctx context.Context, batch relay.Batch, items 
 		}
 		finished = true
 		if !canceled && result.Class != "" {
-			terminal := result.Class == relay.Success || (result.Class == relay.BadRequest && len(items) == 1 && (result.Status == 400 || result.Status == 413))
+			terminal := result.Class == relaypolicy.Success || (result.Class == relaypolicy.BadRequest && len(items) == 1 && (result.Status == 400 || result.Status == 413))
 			for _, item := range items {
 				if err := finishRelayItem(ctx, tx, batch, item, result, terminal, now.Unix()); err != nil {
 					return err
@@ -364,7 +368,7 @@ func (s *Sqlite) FinishRelayBatch(ctx context.Context, batch relay.Batch, items 
 					return err
 				}
 				release = release || paused
-				resumed = previousPause.Valid && result.Class == relay.Success && !paused
+				resumed = previousPause.Valid && result.Class == relaypolicy.Success && !paused
 			}
 		}
 		if !release {
@@ -379,23 +383,23 @@ func (s *Sqlite) FinishRelayBatch(ctx context.Context, batch relay.Batch, items 
 	if err == nil && resumed {
 		diagnostic := result.Diagnostic
 		diagnostic.Code = "destination_resumed"
-		relay.LogDiagnostic(ctx, batch.Profile, diagnostic, now)
+		s.relayRuntime.Load().Log(ctx, batch.Profile, diagnostic, now)
 	}
 	return finished && err == nil, err
 }
 
 // finishRelayItem applies the claim fence even if the lease has expired.
-func finishRelayItem(ctx context.Context, tx *sql.Conn, batch relay.Batch, item relay.Item, result relay.Result, terminal bool, at int64) error {
+func finishRelayItem(ctx context.Context, tx *sql.Conn, batch relaypolicy.Batch, item relaypolicy.Item, result relaypolicy.Result, terminal bool, at int64) error {
 	reason := ""
-	if terminal && result.Class == relay.BadRequest {
+	if terminal && result.Class == relaypolicy.BadRequest {
 		reason = "item_rejected"
 	}
 	data, err := json.Marshal(struct {
-		Class      relay.Class `json:"class"`
-		Status     int         `json:"status"`
-		Reason     string      `json:"reason,omitempty"`
-		Diagnostic string      `json:"diagnostic,omitempty"`
-		Category   string      `json:"range_category,omitempty"`
+		Class      relaypolicy.Class `json:"class"`
+		Status     int               `json:"status"`
+		Reason     string            `json:"reason,omitempty"`
+		Diagnostic string            `json:"diagnostic,omitempty"`
+		Category   string            `json:"range_category,omitempty"`
 	}{Class: result.Class, Status: result.Status, Reason: reason, Diagnostic: result.Diagnostic.Code, Category: result.Diagnostic.Category})
 	if err != nil {
 		return err
@@ -409,7 +413,7 @@ func finishRelayItem(ctx context.Context, tx *sql.Conn, batch relay.Batch, item 
 	state := "failed"
 	var closed any
 	increment := 1
-	if result.Class == relay.Success {
+	if result.Class == relaypolicy.Success {
 		state, closed, increment = "sent", at, 0
 	}
 	_, err = tx.ExecContext(ctx, `UPDATE outbox SET state=?,closed_at=?,result=?,attempt_count=min(8,attempt_count+?),last_attempt_at=?,
@@ -420,14 +424,14 @@ func finishRelayItem(ctx context.Context, tx *sql.Conn, batch relay.Batch, item 
 }
 
 // releaseRelayDestination uses the physical claim fence without comparing its expiry.
-func releaseRelayDestination(ctx context.Context, tx *sql.Conn, batch relay.Batch) error {
+func releaseRelayDestination(ctx context.Context, tx *sql.Conn, batch relaypolicy.Batch) error {
 	_, err := tx.ExecContext(ctx, `UPDATE relay_destinations SET lease_owner=NULL,lease_until=NULL
 		WHERE profile_id=? AND work_version=? AND lease_owner=?`, batch.Profile, batch.Version, batch.Owner)
 	return err
 }
 
 // pauseRelayDestination applies server waits and per-destination backoff.
-func (s *Sqlite) pauseRelayDestination(ctx context.Context, tx *sql.Conn, batch relay.Batch, result relay.Result, now time.Time, failures int64) (bool, error) {
+func (s *Sqlite) pauseRelayDestination(ctx context.Context, tx *sql.Conn, batch relaypolicy.Batch, result relaypolicy.Result, now time.Time, failures int64) (bool, error) {
 	sample := s.relayJitter
 	if sample == nil {
 		sample = rand.Int64N
@@ -438,7 +442,7 @@ func (s *Sqlite) pauseRelayDestination(ctx context.Context, tx *sql.Conn, batch 
 		pauseCode += ":" + result.Diagnostic.Code + ":" + result.Diagnostic.Category
 	}
 	switch class {
-	case relay.Success:
+	case relaypolicy.Success:
 		if result.RemainingZero {
 			// Successful bursts use a fixed jitter window, never escalating the failure counter.
 			delay := retry.FullJitter(30*time.Second, time.Hour, 0, sample)
@@ -448,19 +452,19 @@ func (s *Sqlite) pauseRelayDestination(ctx context.Context, tx *sql.Conn, batch 
 		}
 		_, err := tx.ExecContext(ctx, "UPDATE relay_destinations SET pause_class=NULL,paused_until=NULL,backoff_count=0 WHERE profile_id=?", batch.Profile)
 		return false, err
-	case relay.BadRequest:
+	case relaypolicy.BadRequest:
 		if !result.RemainingZero {
 			_, err := tx.ExecContext(ctx, "UPDATE relay_destinations SET backoff_count=0,pause_class=NULL,paused_until=NULL WHERE profile_id=?", batch.Profile)
 			return false, err
 		}
-		class = relay.RateLimited
+		class = relaypolicy.RateLimited
 		pauseCode = string(class)
-	case relay.Auth, relay.Route, relay.Redirect, relay.PolicyBlocked, relay.ConfigInvalid:
+	case relaypolicy.Auth, relaypolicy.Route, relaypolicy.Redirect, relaypolicy.PolicyBlocked, relaypolicy.ConfigInvalid:
 		_, err := tx.ExecContext(ctx, "UPDATE relay_destinations SET paused_until=NULL,pause_class=? WHERE profile_id=?", pauseCode, batch.Profile)
 		return true, err
 	}
 	base := 30 * time.Second
-	if class == relay.TLS {
+	if class == relaypolicy.TLS {
 		base = 15 * time.Minute
 	}
 	delay := retry.FullJitter(base, time.Hour, failures, sample)

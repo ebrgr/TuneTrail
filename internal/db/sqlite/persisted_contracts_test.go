@@ -9,6 +9,7 @@ import (
 	"github.com/ebrgr/TuneTrail/internal/db"
 	"github.com/ebrgr/TuneTrail/internal/enrichment"
 	"github.com/ebrgr/TuneTrail/internal/relay"
+	relaypolicy "github.com/ebrgr/TuneTrail/internal/relay/policy"
 	"github.com/stretchr/testify/require"
 )
 
@@ -70,6 +71,11 @@ func TestRelayContractErrors(t *testing.T) {
 	require.ErrorAs(t, joined, &got)
 	require.Same(t, validation, got)
 	require.NotErrorIs(t, joined, relay.ErrSourceInvalid)
+	require.Same(t, relaypolicy.ErrConfigInvalid, relay.ErrConfigInvalid)
+	require.Same(t, relaypolicy.ErrSourceInvalid, relay.ErrSourceInvalid)
+	require.Same(t, relaypolicy.ErrUpstream, relay.ErrUpstream)
+	var compatible *relay.ValidationError
+	require.ErrorAs(t, &relaypolicy.ValidationError{Class: relaypolicy.Auth}, &compatible)
 }
 
 // TestPersistedRelayEvidence exercises the actual writer and pause code, including compound classes.

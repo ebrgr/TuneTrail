@@ -17,34 +17,9 @@ import (
 	"time"
 
 	"github.com/ebrgr/TuneTrail/internal/lbtraffic"
+	relaypolicy "github.com/ebrgr/TuneTrail/internal/relay/policy"
 	"github.com/ebrgr/TuneTrail/internal/retry"
 )
-
-// Class identifies an attempt outcome without exposing the request or response.
-type Class string
-
-const (
-	Success       Class = "success"
-	BadRequest    Class = "bad_request"
-	Auth          Class = "auth"
-	Redirect      Class = "redirect"
-	Route         Class = "route"
-	RateLimited   Class = "rate_limited"
-	Server        Class = "server"
-	Transient     Class = "transient"
-	TLS           Class = "tls"
-	PolicyBlocked Class = "policy_blocked"
-	ConfigInvalid Class = "config_invalid"
-)
-
-// Result contains only sanitized data for the delivery scheduler.
-type Result struct {
-	Status        int
-	Class         Class
-	ServerWait    time.Duration
-	RemainingZero bool
-	Diagnostic    Diagnostic
-}
 
 // Deliverer makes one bounded delivery attempt. It is safe for concurrent use.
 type Deliverer struct {
@@ -135,14 +110,14 @@ func (d *Deliverer) Test(ctx context.Context, base, token string) (string, error
 	}
 	data, err := io.ReadAll(io.LimitReader(resp.Body, MaxResponse+1))
 	if err != nil || len(data) > MaxResponse {
-		return "", ErrUpstream
+		return "", relaypolicy.ErrUpstream
 	}
 	var result struct {
 		Valid    bool   `json:"valid"`
 		Username string `json:"user_name"`
 	}
 	if err := json.Unmarshal(data, &result); err != nil {
-		return "", ErrUpstream
+		return "", relaypolicy.ErrUpstream
 	}
 	if !result.Valid {
 		return "", &ValidationError{Class: Auth, Diagnostic: Describe(base, "token_invalid", ""), PublicPeer: publicPeer.Load()}
@@ -161,7 +136,7 @@ func (d *Deliverer) request(ctx context.Context, method, endpoint, token string,
 		return nil, PolicyBlocked, Describe(endpoint, "url_invalid", "")
 	}
 	authorization := "Token " + token
-	if !validAuthorization(authorization) {
+	if !relaypolicy.ValidAuthorization(authorization) {
 		return nil, PolicyBlocked, Describe(endpoint, "token_invalid", "")
 	}
 	req.Header.Set("Authorization", authorization)
@@ -185,29 +160,6 @@ func (d *Deliverer) request(ctx context.Context, method, endpoint, token string,
 	}
 	lbtraffic.Observe(endpoint, resp.Header, resp.StatusCode)
 	return resp, "", Diagnostic{}
-}
-
-// StoredTargetDiagnostic checks local configuration without making a network request.
-func StoredTargetDiagnostic(base, token string) Diagnostic {
-	if _, _, err := Normalize(base, "placeholder"); err != nil {
-		return Describe(base, "url_invalid", "")
-	}
-	_, normalizedToken, err := Normalize(base, token)
-	if err != nil || !validAuthorization("Token "+normalizedToken) {
-		return Describe(base, "token_invalid", "")
-	}
-	return Diagnostic{}
-}
-
-// validAuthorization rejects control bytes that net/http cannot send in a header value.
-func validAuthorization(value string) bool {
-	for i := range len(value) {
-		b := value[i]
-		if (b < 0x20 && b != '\t') || b == 0x7f {
-			return false
-		}
-	}
-	return true
 }
 
 // statusClass maps the HTTP status to a scheduling outcome.
