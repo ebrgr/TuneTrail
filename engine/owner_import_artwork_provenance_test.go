@@ -14,8 +14,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestOwnerHTTPImportProvenance160 covers HTML upload, replay and the later anonymous lazy image fetch.
-func TestOwnerHTTPImportProvenance160(t *testing.T) {
+// TestOwnerHTTPImportProvenance covers HTML upload, replay and the later anonymous lazy image fetch.
+func TestOwnerHTTPImportProvenance(t *testing.T) {
 	for _, mode := range []string{"html-upload"} {
 		t.Run(mode, func(t *testing.T) {
 			a := newProfileTestApp(t)

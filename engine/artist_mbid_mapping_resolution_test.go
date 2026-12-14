@@ -9,9 +9,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestMappedArtistMBIDResolution170 checks that an artist MBID that only appears in
+// TestMappedArtistMBIDResolution checks that an artist MBID that only appears in
 // mbid_mapping resolves to the existing artist instead of creating a duplicate.
-func TestMappedArtistMBIDResolution170(t *testing.T) {
+func TestMappedArtistMBIDResolution(t *testing.T) {
 	const mbid = "11111111-2222-4333-8444-555555555555"
 	const path = "/apis/listenbrainz/1/submit-listens"
 	// The spelling differs from the stored name, so only the MBID can identify the artist.

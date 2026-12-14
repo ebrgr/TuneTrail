@@ -11,10 +11,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestImportErrorContract297 covers the zero-productive file rule: a Spotify file in
+// TestImportErrorContract covers the zero-productive file rule: a Spotify file in
 // the wrong format fails with reasons, an empty file and a fully duplicated replay
 // stay successful (ISSUE-297).
-func TestImportErrorContract297(t *testing.T) {
+func TestImportErrorContract(t *testing.T) {
 	a := newProfileTestApp(t)
 	ctx := context.Background()
 	mb := &mbz.MbzErrorCaller{}

@@ -11,8 +11,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestHomeScreenIcons076 covers what a phone reads when saving "/" or "/<user>" to the home screen.
-func TestHomeScreenIcons076(t *testing.T) {
+// TestHomeScreenIcons covers what a phone reads when saving "/" or "/<user>" to the home screen.
+func TestHomeScreenIcons(t *testing.T) {
 	app := newProfileTestApp(t)
 	get := func(path string) []byte {
 		t.Helper()
