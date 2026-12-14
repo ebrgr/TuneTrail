@@ -429,6 +429,7 @@
   "ui.top_tracks_arrow": "Top tracks →",
   "ui.time_period": "Time period",
   "ui.last_played": "Last played",
+  "ui.duration": "Duration",
   "ui.now_playing": "Now Playing",
   "ui.rewind_mode": "Rewind mode",
   "ui.in_progress": "So far",

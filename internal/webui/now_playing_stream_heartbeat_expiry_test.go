@@ -40,7 +40,8 @@ func TestNowPlayingExpiryAndRecheck(t *testing.T) {
 			require.NoError(t, err, received.String())
 		}
 	}
-	read("data: 1.100\n")
+	token, _ := listening.State(1)
+	read("data: " + token + "\n")
 	read("data: none\n")
 	require.NoError(t, s.Exec(`UPDATE listening_profiles SET require_login=1 WHERE id=1`))
 	_, err = io.ReadAll(response.Body)

@@ -130,11 +130,11 @@ func (h *Pages) loadHome(ctx context.Context, p *LivePage) {
 		p.Listens = h.listens(p.Profile.Slug, recent.Items, loc, p.Locale)
 		p.HistoryMore = recent.HasNextPage
 	}
-	// The state token lets the live script skip an update the page already shows.
-	p.PlayingToken, _ = listening.State(int32(p.Profile.ID))
+	// Read the token and submitted fields from the same cached playback snapshot.
 	playing, err := listening.ReadNowPlaying(ctx, h.store)
+	p.PlayingToken = playing.Token
 	if !fail("playing", err) && playing.CurrentlyPlaying {
-		item := trackItem(p.Profile.Slug, &playing.Track, 0)
+		item := playingItem(p.Profile.Slug, playing)
 		p.Playing = &item
 	}
 }

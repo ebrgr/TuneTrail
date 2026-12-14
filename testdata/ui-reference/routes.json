@@ -605,6 +605,26 @@
     "Status": 200
   },
   {
+    "Name": "public/home-playing",
+    "Route": "/alpha?period=all_time\u0026tz=UTC",
+    "Status": 200
+  },
+  {
+    "Name": "public/home-playing-minimal",
+    "Route": "/alpha?period=all_time\u0026tz=UTC",
+    "Status": 200
+  },
+  {
+    "Name": "public/home-playing-minimal-pt-BR",
+    "Route": "/alpha?period=all_time\u0026tz=UTC",
+    "Status": 200
+  },
+  {
+    "Name": "public/home-playing-pt-BR",
+    "Route": "/alpha?period=all_time\u0026tz=UTC",
+    "Status": 200
+  },
+  {
     "Name": "public/home-pt-BR",
     "Route": "/alpha?period=all_time\u0026tz=America%2FSao_Paulo",
     "Status": 200

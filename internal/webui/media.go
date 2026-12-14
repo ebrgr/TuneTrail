@@ -221,9 +221,9 @@ func (h *Pages) loadMedia(ctx context.Context, p *LivePage, kind string, id int3
 		p.Listens = h.listens(slug, recent.Items, p.Options.Timeframe.Timezone, p.Locale)
 		p.HistoryMore = recent.HasNextPage
 	}
-	// The state token lets the live script skip an update the page already shows.
-	p.PlayingToken, _ = listening.State(int32(p.Profile.ID))
+	// Match the media row token to the same playback snapshot used by live fragments.
 	playing, err := listening.ReadNowPlaying(ctx, h.store)
+	p.PlayingToken = playing.Token
 	if !fail("playing", err) && playing.CurrentlyPlaying && mediaMatchesPlaying(kind, id, playing.Track) {
 		item := trackItem(slug, &playing.Track, 0)
 		p.Playing = &item

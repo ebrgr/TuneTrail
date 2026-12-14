@@ -5,11 +5,13 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/ebrgr/TuneTrail/internal/db"
 	"github.com/ebrgr/TuneTrail/internal/listening"
 	"github.com/ebrgr/TuneTrail/internal/mbz"
 	"github.com/go-chi/chi/v5"
@@ -86,7 +88,7 @@ func TestNowPlayingStreamsEnforceScopeLimitsAndShutdown(t *testing.T) {
 	var ready atomic.Bool
 	bindRoutes(router, &ready, a.store, &mbz.MbzErrorCaller{}, nil, streams)
 	server := httptest.NewServer(router)
-	defer server.Close()
+	defer func() { stop(); server.Close() }()
 	server.Config.RegisterOnShutdown(stop)
 	const submit = "/apis/listenbrainz/1/submit-listens"
 	play := func(track, key string) {
@@ -122,7 +124,10 @@ func TestNowPlayingStreamsEnforceScopeLimitsAndShutdown(t *testing.T) {
 	require.NotContains(t, body, "<html")
 	// Without JavaScript the same state is already part of the document.
 	require.Contains(t, a.request("GET", "/default", "", "", false).Body.String(), "Live 084")
-	trackID, _, _ := strings.Cut(token, ".")
+	// The SSE token is opaque; media identity comes from the playback snapshot.
+	playing, err := listening.ReadNowPlaying(db.WithProfile(t.Context(), 1), a.store)
+	require.NoError(t, err)
+	trackID := strconv.FormatInt(int64(playing.Track.ID), 10)
 	code, body = fragment("/default/track/" + trackID + "?partial=playing")
 	require.Equal(t, 200, code)
 	require.Contains(t, body, "<tbody")

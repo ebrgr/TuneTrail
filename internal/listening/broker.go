@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/ebrgr/TuneTrail/internal/memkv"
+	"github.com/google/uuid"
 )
 
 // Fixed ceilings for open live streams (ISSUE-084). The total one exists because
@@ -70,12 +71,21 @@ func Notify(profile int32) {
 }
 
 // State identifies the profile's current playback without touching the database.
+// The opaque cache revision changes on every submission, including same-track updates.
 // The expiry is zero when nothing is playing.
 func State(profile int32) (string, time.Time) {
-	value, expiresAt, ok := memkv.Store.GetExpiring(fmt.Sprintf("now-playing:%d", profile))
-	entry, valid := value.(NowPlayingEntry)
+	value, version, expiresAt, ok := memkv.Store.GetExpiringVersioned(fmt.Sprintf("now-playing:%d", profile))
+	_, valid := value.(NowPlayingEntry)
 	if !ok || !valid {
 		return "none", time.Time{}
 	}
-	return fmt.Sprintf("%d.%d", entry.TrackID, entry.StartedAt.Unix()), expiresAt
+	return playbackToken(version), expiresAt
+}
+
+// A process identity prevents a restarted cache counter from matching an open browser tab.
+var playbackGeneration = uuid.NewString()
+
+// playbackToken exposes only a process identity and revision, never submitted metadata.
+func playbackToken(version uint64) string {
+	return fmt.Sprintf("v%s.%d", playbackGeneration, version)
 }

@@ -1901,10 +1901,6 @@ h2.search-section-title,
 }
 .home-kpi-change-more { --home-change-color:var(--color-success); }
 .home-kpi-change-less { --home-change-color:var(--color-info); }
-.home-playing {width:100%;}
-.home-playing-card {display:flex;align-items:center;gap:var(--space-3);padding:var(--space-4);}
-.home-playing-card>div {min-width:0;}
-.home-playing .media {margin:0;}
 .home .period-selector { position:sticky; top:var(--space-2); z-index:10; background:var(--color-bg-secondary); }
 /* ISSUE-078: backward focus scrolling clears the sticky period selector, which wraps to
    about 114px at 320px wide (WCAG 2.4.11). */
@@ -2054,6 +2050,25 @@ html:has(.home .period-selector) { scroll-padding-top: calc(var(--space-2) + 8re
 /* The shared title line truncates; this list shows complete names beside the favorite heart. */
 .rediscovery-text .track-title .media-title { overflow:visible; white-space:normal; overflow-wrap:anywhere; word-break:break-word; }
 .rediscovery-meta { color:var(--color-fg-tertiary); font-size:.75rem; }
+/* ISSUE-356: the live Home card uses the shared Home heading and spacing tokens. */
+@layer pages {
+/* Keep the title and card together in a centered, compact Home block. */
+.home-playing {width:100%;max-width:40rem;margin-inline:auto;container:playing / inline-size;}
+/* The decorative dot sits in the heading gutter, preserving the shared 24px text inset. */
+.home-playing .section-title {position:relative;}
+.home-playing .now-dot {position:absolute;right:calc(100% + 8px);top:50%;margin:0;transform:translateY(-50%);}
+.home-playing-card {display:grid;grid-template-columns:72px minmax(0,1fr) auto;align-items:center;gap:var(--space-4);padding:var(--space-5);}
+.home-playing-card>img {width:72px;height:72px;object-fit:cover;border:1px solid var(--color-bg-tertiary);border-radius:var(--radius-md);}
+.home .home-playing .media-title {font-size:var(--step-1);white-space:normal;overflow:visible;overflow-wrap:anywhere;}
+.home .home-playing .media-artist,.home-playing-album {font-size:1rem;color:var(--color-fg-secondary);overflow-wrap:anywhere;}
+.home-playing-album {margin-top:var(--space-1);}
+.home-playing-duration {font-size:1rem;color:var(--color-fg-secondary);white-space:nowrap;}
+@container playing (max-width:28rem) {
+  .home-playing-card {grid-template-columns:56px minmax(0,1fr);align-items:start;gap:var(--space-3);}
+  .home-playing-card>img {width:56px;height:56px;}
+  .home-playing-duration {grid-column:2;}
+}
+}
 /* ISSUE-315: Shared Home heading alignment and period facts. */
 @layer pages {
 .home-blocks>.home-kpis,.home-period-facts {grid-column:1 / -1;min-width:0;width:100%;}

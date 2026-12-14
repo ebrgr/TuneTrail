@@ -390,6 +390,7 @@
     "css/ui/components/search.css",
     "css/ui/components/forms.css",
     "css/ui/pages/home.css",
+    "css/ui/pages/home-playing.css",
     "css/ui/pages/home-report.css",
     "css/ui/pages/profiles.css",
     "css/ui/pages/listing.css",

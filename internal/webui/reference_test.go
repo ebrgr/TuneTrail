@@ -28,6 +28,8 @@ import (
 	feedbackview "github.com/ebrgr/TuneTrail/internal/feedback"
 	"github.com/ebrgr/TuneTrail/internal/i18n"
 	"github.com/ebrgr/TuneTrail/internal/ingest"
+	"github.com/ebrgr/TuneTrail/internal/listening"
+	"github.com/ebrgr/TuneTrail/internal/memkv"
 	"github.com/ebrgr/TuneTrail/internal/models"
 	"github.com/ebrgr/TuneTrail/internal/reconciliation"
 	"github.com/ebrgr/TuneTrail/internal/version"
@@ -203,8 +205,9 @@ INSERT INTO descriptive_metadata(profile_id,artist_id,source_id,kind,value,obser
 		Status      int
 	}
 	var entries []entry
+	playbackRevision := regexp.MustCompile(`data-now-playing="v[0-9a-f-]+\.[0-9]+"`)
 	volatile := regexp.MustCompile(`(name="(?:csrf_token|submission_token|plan)" value=")[^"]*(")`)
-	// Only volatile form tokens are masked. The stored HTML otherwise retains all bytes.
+	// Only volatile form tokens and playback revisions are masked; card content retains all bytes.
 	save := func(name, route string, h http.Handler, cookie *http.Cookie) {
 		t.Helper()
 		r := httptest.NewRequest("GET", route, nil)
@@ -217,6 +220,7 @@ INSERT INTO descriptive_metadata(profile_id,artist_id,source_id,kind,value,obser
 			t.Fatalf("%s: %d %s", route, w.Code, w.Body.String())
 		}
 		body := volatile.ReplaceAllString(w.Body.String(), `${1}REFERENCE_TOKEN${2}`)
+		body = playbackRevision.ReplaceAllString(body, `data-now-playing="REFERENCE_PLAYBACK"`)
 		write(name+".html", []byte(body))
 		entries = append(entries, entry{name, route, w.Code})
 	}
@@ -691,6 +695,20 @@ INSERT INTO descriptive_metadata(profile_id,artist_id,source_id,kind,value,obser
 	}
 	save("admin/reconciliation-finished", "/account/reconciliation", localizedAdmin, session)
 	save("admin/reconciliation-finished-pt-BR", "/account/reconciliation", portuguese, session)
+
+	// ISSUE-356: pin full and optional-field-free cards in both supported languages.
+	memkv.Store.Set("now-playing:1", listening.NowPlayingEntry{TrackID: 1, StartedAt: now,
+		Metadata: listening.SubmittedMetadata{TrackMeta: json.RawMessage(`{"release_name":"Shared Album","additional_info":{"duration":330}}`)}}, time.Hour)
+	t.Cleanup(func() { memkv.Store.Delete("now-playing:1") })
+	save("public/home-playing", "/alpha?period=all_time&tz=UTC", live, nil)
+	save("public/home-playing-pt-BR", "/alpha?period=all_time&tz=UTC", localized, languageCookie)
+	if err := s.Exec(`UPDATE tracks SET duration=0 WHERE id=2; UPDATE occurrences SET release_id=NULL WHERE legacy_track_id=2`); err != nil {
+		t.Fatal(err)
+	}
+	memkv.Store.Set("now-playing:1", listening.NowPlayingEntry{TrackID: 2, StartedAt: now}, time.Hour)
+	save("public/home-playing-minimal", "/alpha?period=all_time&tz=UTC", live, nil)
+	save("public/home-playing-minimal-pt-BR", "/alpha?period=all_time&tz=UTC", localized, languageCookie)
+	memkv.Store.Delete("now-playing:1")
 
 	flagDigests := map[string]string{}
 	if err := fs.WalkDir(files, "static", func(p string, d fs.DirEntry, e error) error {

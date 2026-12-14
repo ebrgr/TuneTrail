@@ -28,6 +28,8 @@ type Item struct {
 	Various           bool
 	Release           string
 	ShowRelease       bool
+	Album             string
+	Duration          string
 	// Change is nil when the ranking is not compared with a previous period.
 	Change *RankChange
 }

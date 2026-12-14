@@ -107,13 +107,19 @@ func (s *InMemoryStore) GetVersioned(key string) (interface{}, uint64, bool) {
 
 // GetExpiring reads a live value together with its absolute expiry.
 func (s *InMemoryStore) GetExpiring(key string) (interface{}, time.Time, bool) {
+	value, _, expiresAt, ok := s.GetExpiringVersioned(key)
+	return value, expiresAt, ok
+}
+
+// GetExpiringVersioned reads one immutable value, revision and expiry under the same lock.
+func (s *InMemoryStore) GetExpiringVersioned(key string) (interface{}, uint64, time.Time, bool) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	it, found := s.data[key]
 	if !found || (!it.expiresAt.IsZero() && !time.Now().Before(it.expiresAt)) {
-		return nil, time.Time{}, false
+		return nil, 0, time.Time{}, false
 	}
-	return it.value, it.expiresAt, true
+	return it.value, it.version, it.expiresAt, true
 }
 
 // DeleteVersion removes only the observed entry, never a later replacement.

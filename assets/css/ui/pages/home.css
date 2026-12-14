@@ -234,10 +234,6 @@
 }
 .home-kpi-change-more { --home-change-color:var(--color-success); }
 .home-kpi-change-less { --home-change-color:var(--color-info); }
-.home-playing {width:100%;}
-.home-playing-card {display:flex;align-items:center;gap:var(--space-3);padding:var(--space-4);}
-.home-playing-card>div {min-width:0;}
-.home-playing .media {margin:0;}
 .home .period-selector { position:sticky; top:var(--space-2); z-index:10; background:var(--color-bg-secondary); }
 /* ISSUE-078: backward focus scrolling clears the sticky period selector, which wraps to
    about 114px at 320px wide (WCAG 2.4.11). */

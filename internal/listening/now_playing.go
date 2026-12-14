@@ -29,18 +29,19 @@ type NowPlayingEntry struct {
 }
 
 type NowPlaying struct {
+	Token            string            `json:"-"` // Revision of the exact snapshot read for HTML.
 	StartedAt        int64             `json:"started_at,omitempty"`
 	CurrentlyPlaying bool              `json:"currently_playing"`
 	Track            models.Track      `json:"track"`
 	Submitted        SubmittedMetadata `json:"-"`
 }
 
-// ReadNowPlaying clears only the stale cache entry observed before the lookup.
+// ReadNowPlaying pairs the token with the submitted snapshot and clears only the stale entry observed.
 func ReadNowPlaying(ctx context.Context, s db.TrackStore) (NowPlaying, error) {
 	key := fmt.Sprintf("now-playing:%d", db.ProfileID(ctx))
 	value, version, ok := memkv.Store.GetVersioned(key)
 	if !ok {
-		return NowPlaying{}, nil
+		return NowPlaying{Token: "none"}, nil
 	}
 	entry, ok := value.(NowPlayingEntry)
 	if !ok {
@@ -52,10 +53,10 @@ func ReadNowPlaying(ctx context.Context, s db.TrackStore) (NowPlaying, error) {
 		if memkv.Store.DeleteVersion(key, version) {
 			Notify(db.ProfileID(ctx))
 		}
-		return NowPlaying{}, nil
+		return NowPlaying{Token: "none"}, nil
 	}
 	if err != nil {
 		return NowPlaying{}, err
 	}
-	return NowPlaying{CurrentlyPlaying: true, Track: *track, StartedAt: entry.StartedAt.Unix(), Submitted: entry.Metadata}, nil
+	return NowPlaying{Token: playbackToken(version), CurrentlyPlaying: true, Track: *track, StartedAt: entry.StartedAt.Unix(), Submitted: entry.Metadata}, nil
 }

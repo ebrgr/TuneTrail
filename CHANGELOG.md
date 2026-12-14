@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Show album and total duration in a centered Now Playing card, with live updates for changes to the same track (ISSUE-356).
+
 ## [0.0.216] - 2026-12-14
 
 ### Fixed

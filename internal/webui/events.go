@@ -123,7 +123,7 @@ func (h *Pages) serveEvents(w http.ResponseWriter, r *http.Request, profile int3
 }
 
 // servePlayingFragment renders only the "now playing" element of the home or of
-// a media page, including favorite state after each live replacement.
+// a media page, sharing Home metadata and favorite state after each live replacement.
 func (h *Pages) servePlayingFragment(w http.ResponseWriter, r *http.Request, p LivePage, profile *models.ListeningProfile, parts []string) {
 	w.Header().Set("Cache-Control", "private, no-store")
 	w.Header().Add("Vary", "Cookie")
@@ -140,13 +140,13 @@ func (h *Pages) servePlayingFragment(w http.ResponseWriter, r *http.Request, p L
 		http.NotFound(w, r)
 		return
 	}
-	// The token is read first: a change during the lookup only causes one more fetch.
-	p.PlayingToken, _ = listening.State(profile.ID)
+	// Pair the token with the snapshot so concurrent submissions cannot label older metadata as current.
 	playing, err := listening.ReadNowPlaying(r.Context(), h.store)
+	p.PlayingToken = playing.Token
 	var b bytes.Buffer
 	if err == nil {
 		if playing.CurrentlyPlaying && (kind == "" || mediaMatchesPlaying(kind, int32(id), playing.Track)) {
-			item := trackItem(profile.Slug, &playing.Track, 0)
+			item := playingItem(profile.Slug, playing)
 			p.Playing = &item
 			// A live fragment must use the same favorite markers as the full document.
 			if markerErr := h.markFavorites(r.Context(), &p); markerErr != nil {
