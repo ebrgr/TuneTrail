@@ -25,8 +25,8 @@ func signOutForm157(t *testing.T, page *httptest.ResponseRecorder) url.Values {
 	}
 }
 
-// TestSignOutConfirmation157 checks read-only confirmation, localization and authorized cancellation.
-func TestSignOutConfirmation157(t *testing.T) {
+// TestSignOutConfirmationIsReadOnlyAndValidatesCancelReturn checks read-only confirmation, localization and authorized cancellation.
+func TestSignOutConfirmationIsReadOnlyAndValidatesCancelReturn(t *testing.T) {
 	a := taskApp139(t)
 	ordinary := ordinarySession161(t, a)
 	for _, tc := range []struct {
@@ -67,8 +67,8 @@ func TestSignOutConfirmation157(t *testing.T) {
 	require.Contains(t, missing.Body.String(), `action="/admin/login"`)
 }
 
-// TestSignOutSubmission157 keeps the ticket, CSRF and revocation scoped to one session.
-func TestSignOutSubmission157(t *testing.T) {
+// TestSignOutRequiresSessionBoundCSRFAndTicket keeps the ticket, CSRF and revocation scoped to one session.
+func TestSignOutRequiresSessionBoundCSRFAndTicket(t *testing.T) {
 	a := taskApp139(t)
 	ordinary := ordinarySession161(t, a)
 	post := func(cookie string, f url.Values) *httptest.ResponseRecorder {
@@ -126,8 +126,8 @@ func TestSignOutSubmission157(t *testing.T) {
 	require.Contains(t, expired.Body.String(), `action="/admin/login"`)
 }
 
-// TestSignOutLinksKeepReadOrigin157 follows the return offered by each page.
-func TestSignOutLinksKeepReadOrigin157(t *testing.T) {
+// TestSignOutLinksPreserveAuthorizedReadOrigin follows the return offered by each page.
+func TestSignOutLinksPreserveAuthorizedReadOrigin(t *testing.T) {
 	a := taskApp139(t)
 	ordinary := ordinarySession161(t, a)
 	for _, tc := range []struct{ path, cookie string }{

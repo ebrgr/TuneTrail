@@ -12,9 +12,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestSingleMessageComponent128 keeps every administration template on admin/message: no template
+// TestAdminTemplatesUseSharedMessageComponent keeps every administration template on admin/message: no template
 // but messages.html may hand-write a role=alert/status message, and the old classes are gone.
-func TestSingleMessageComponent128(t *testing.T) {
+func TestAdminTemplatesUseSharedMessageComponent(t *testing.T) {
 	files, err := filepath.Glob("../assets/templates/admin/*.html")
 	require.NoError(t, err)
 	require.NotEmpty(t, files)
@@ -35,9 +35,9 @@ func TestSingleMessageComponent128(t *testing.T) {
 	}
 }
 
-// TestMessageComponentInCards128 renders an error and a notice through the account cards and checks
+// TestAccountCardMessagesExposeAccessibleErrorAndSuccess renders an error and a notice through the account cards and checks
 // the role, the id and the field link.
-func TestMessageComponentInCards128(t *testing.T) {
+func TestAccountCardMessagesExposeAccessibleErrorAndSuccess(t *testing.T) {
 	a := taskApp139(t)
 	cookie := users128(t, a, "listener")
 	bad := accountPost125(t, a, cookie, "password", url.Values{"current_password": {"test-password"}, "password": {"first-password"}, "confirm_password": {"another-one"}}, nil)

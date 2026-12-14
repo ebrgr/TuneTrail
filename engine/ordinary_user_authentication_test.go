@@ -18,8 +18,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestUserAuthenticationKeepsAdminRoutesClosed159 exercises the production HTML and JSON boundaries.
-func TestUserAuthenticationKeepsAdminRoutesClosed159(t *testing.T) {
+// TestOrdinaryLoginKeepsAdminRoutesClosed exercises the production HTML and JSON boundaries.
+func TestOrdinaryLoginKeepsAdminRoutesClosed(t *testing.T) {
 	a := newProfileTestApp(t)
 	_, err := a.store.SaveUser(context.Background(), db.SaveUserOpts{Username: "listener", Password: "test-password", Role: models.UserRoleUser})
 	require.NoError(t, err)
@@ -47,8 +47,8 @@ func TestUserAuthenticationKeepsAdminRoutesClosed159(t *testing.T) {
 	require.ErrorIs(t, err, admin.ErrUnauthorized)
 }
 
-// TestSharedLoginLimiter159 proves HTML preserves the original ten-attempt budget.
-func TestSharedLoginLimiter159(t *testing.T) {
+// TestMalformedLoginAttemptsShareGlobalBudget proves HTML preserves the original ten-attempt budget.
+func TestMalformedLoginAttemptsShareGlobalBudget(t *testing.T) {
 	a := newProfileTestApp(t)
 	for i := 0; i < 10; i++ {
 		path := "/admin/login"
@@ -67,8 +67,8 @@ func TestSharedLoginLimiter159(t *testing.T) {
 
 }
 
-// TestUserHTMLLoginAndLogout159 prevents a non-admin cookie from trapping a browser at a forbidden page.
-func TestUserHTMLLoginAndLogout159(t *testing.T) {
+// TestOrdinaryHTMLLoginAndSessionScopedLogout prevents a non-admin cookie from trapping a browser at a forbidden page.
+func TestOrdinaryHTMLLoginAndSessionScopedLogout(t *testing.T) {
 	a := taskApp139(t)
 	user, err := a.store.SaveUser(context.Background(), db.SaveUserOpts{Username: "listener", Password: "test-password", Role: models.UserRoleUser})
 	require.NoError(t, err)
@@ -141,8 +141,8 @@ func TestUserHTMLLoginAndLogout159(t *testing.T) {
 	require.Equal(t, 303, taskRequest139(a, "POST", "/admin/logout", a.cookie, adminLogout, nil).Code)
 }
 
-// TestUserManagementRoutesStayForbidden159 checks media reads and writes with a real ordinary session.
-func TestUserManagementRoutesStayForbidden159(t *testing.T) {
+// TestForeignMediaManagementRequiresRoot checks media reads and writes with a real ordinary session.
+func TestForeignMediaManagementRequiresRoot(t *testing.T) {
 	a := taskApp139(t)
 	_, err := a.store.SaveUser(context.Background(), db.SaveUserOpts{Username: "listener", Password: "test-password", Role: models.UserRoleUser})
 	require.NoError(t, err)
@@ -157,8 +157,8 @@ func TestUserManagementRoutesStayForbidden159(t *testing.T) {
 	}
 }
 
-// TestUserTicketFloodKeepsAdminFormUsable159 exercises quota isolation through the production router.
-func TestUserTicketFloodKeepsAdminFormUsable159(t *testing.T) {
+// TestDeniedUserRequestsPreserveOtherSessionTickets exercises quota isolation through the production router.
+func TestDeniedUserRequestsPreserveOtherSessionTickets(t *testing.T) {
 	a := newProfileTestApp(t)
 	_, err := a.store.SaveUser(context.Background(), db.SaveUserOpts{Username: "listener", Password: "test-password", Role: models.UserRoleUser})
 	require.NoError(t, err)

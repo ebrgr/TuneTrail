@@ -13,8 +13,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestNavigationByPermission163 checks the raw HTML and direct management routes.
-func TestNavigationByPermission163(t *testing.T) {
+// TestNavigationAndActionsFollowSessionPermissions checks the raw HTML and direct management routes.
+func TestNavigationAndActionsFollowSessionPermissions(t *testing.T) {
 	a := taskApp139(t)
 	owner, p := owner160(t, a)
 	other := ordinarySession161(t, a)
@@ -86,8 +86,8 @@ func TestNavigationByPermission163(t *testing.T) {
 	require.Equal(t, 200, taskRequest139(a, "GET", account, other, nil, nil).Code)
 }
 
-// TestLoginReturn163 follows real POSTs and checks read authorization with the new session.
-func TestLoginReturn163(t *testing.T) {
+// TestLegacyLoginReturnRechecksReadAuthorization follows real POSTs and checks read authorization with the new session.
+func TestLegacyLoginReturnRechecksReadAuthorization(t *testing.T) {
 	a := taskApp139(t)
 	_, p := owner160(t, a)
 	ctx := context.Background()
@@ -135,8 +135,8 @@ func TestLoginReturn163(t *testing.T) {
 	require.NotContains(t, denied.Body.String(), "Source Track")
 }
 
-// TestLegacyDocumentPrivacy163 compares both outcomes of the unscoped profile redirect.
-func TestLegacyDocumentPrivacy163(t *testing.T) {
+// TestLegacyProfileRedirectDoesNotRevealProtectedHistory compares both outcomes of the unscoped profile redirect.
+func TestLegacyProfileRedirectDoesNotRevealProtectedHistory(t *testing.T) {
 	a := newProfileTestApp(t)
 	require.NoError(t, a.store.Exec("DELETE FROM listening_profiles WHERE id <> 1; UPDATE listening_profiles SET require_login=1 WHERE id=1"))
 	for _, method := range []string{http.MethodGet, http.MethodHead} {

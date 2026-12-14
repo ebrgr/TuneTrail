@@ -53,8 +53,8 @@ func json160(a *profileTestApp, method, path, body, cookie, key string) *httptes
 	return w
 }
 
-// TestHTMLManagementMatrix160 uses real forms/tickets rather than bypassing CSRF.
-func TestHTMLManagementMatrix160(t *testing.T) {
+// TestOwnerHTMLManagementStaysWithinProfile uses real forms/tickets rather than bypassing CSRF.
+func TestOwnerHTMLManagementStaysWithinProfile(t *testing.T) {
 	a := taskApp139(t)
 	cookie, p := owner160(t, a)
 	// ISSUE-126: the owner's own tabs are addressed without an ID.
@@ -141,9 +141,9 @@ func TestHTMLManagementMatrix160(t *testing.T) {
 	require.Equal(t, 403, taskRequest139(a, "POST", fmt.Sprintf("/admin/profile/%d/save", p.ID), cookie, url.Values{}, nil).Code)
 }
 
-// TestOwnerImportMetadata160 records the explicit exception: new catalog identities
+// TestOwnerImportPreservesExistingEditorialMetadata records the explicit exception: new catalog identities
 // may receive imported artwork and aliases, while existing identities are not edited.
-func TestOwnerImportMetadata160(t *testing.T) {
+func TestOwnerImportPreservesExistingEditorialMetadata(t *testing.T) {
 	a := newProfileTestApp(t)
 	cookie, p := owner160(t, a)
 	ctx := context.Background()

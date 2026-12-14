@@ -9,10 +9,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestAvatarColorForm202 covers the avatar background dropdown end to end: every palette entry is stored and shown,
+// TestAvatarColorFormValidatesAndPreservesSelection covers the avatar background dropdown end to end: every palette entry is stored and shown,
 // anything else is refused without changing the stored colour, a form without the field keeps the colour, an empty
 // value returns to the theme colour and "Use initials" keeps it (ISSUE-202).
-func TestAvatarColorForm202(t *testing.T) {
+func TestAvatarColorFormValidatesAndPreservesSelection(t *testing.T) {
 	a := taskApp139(t)
 	page := func(path string) string {
 		w := taskRequest139(a, "GET", path, a.cookie, nil, nil)

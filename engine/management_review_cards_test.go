@@ -18,9 +18,9 @@ func section128(t *testing.T, body, marker string) string {
 	return body[start : start+end]
 }
 
-// TestCatalogReviewCards128 checks the three cards of a catalog review: summary and the list of
+// TestCatalogReviewSeparatesSummaryChangesAndConfirmation checks the three cards of a catalog review: summary and the list of
 // changes without any form, and the confirmation alone in the danger zone, in order.
-func TestCatalogReviewCards128(t *testing.T) {
+func TestCatalogReviewSeparatesSummaryChangesAndConfirmation(t *testing.T) {
 	a := taskApp139(t)
 	page := taskRequest139(a, "GET", "/second/manage/track/12/review?action=merge&to=13", a.cookie, nil, nil)
 	require.Equal(t, 200, page.Code, page.Body.String())
@@ -51,9 +51,9 @@ func TestCatalogReviewCards128(t *testing.T) {
 	require.NotContains(t, frag.Body.String(), "<h1")
 }
 
-// TestReviewScope128 pins the boundary of the three review documents: the catalog and the account
+// TestReviewDocumentsEnforceCatalogAccountAndListenScopes pins the boundary of the three review documents: the catalog and the account
 // deletion belong to root, the listens of one profile to its owner or root, and nobody else.
-func TestReviewScope128(t *testing.T) {
+func TestReviewDocumentsEnforceCatalogAccountAndListenScopes(t *testing.T) {
 	a := taskApp139(t)
 	ordinary := users128(t, a, "listener")
 	ownerCookie, owner := owner160(t, a)
@@ -96,8 +96,8 @@ func TestReviewScope128(t *testing.T) {
 	require.NotContains(t, section128(t, own.Body.String(), `aria-labelledby="delete-summary-title"`), "<form")
 }
 
-// TestProfileReviewCards128 covers the account deletion review and its obsolete-plan guard.
-func TestProfileReviewCards128(t *testing.T) {
+// TestProfileReviewSeparatesCardsAndRejectsStaleCount covers the account deletion review and its obsolete-plan guard.
+func TestProfileReviewSeparatesCardsAndRejectsStaleCount(t *testing.T) {
 	a := taskApp139(t)
 	page := taskRequest139(a, "GET", "/admin/profile/2/delete-review", a.cookie, nil, nil)
 	require.Equal(t, 200, page.Code)

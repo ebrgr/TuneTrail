@@ -22,8 +22,8 @@ func accountPost125(t *testing.T, a *profileTestApp, cookie, action string, fiel
 	return taskRequest139(a, "POST", "/admin/account/"+action, cookie, fields, headers)
 }
 
-// TestAccountPageEveryRole125 serves /account to ordinary, owner and root sessions without a 403.
-func TestAccountPageEveryRole125(t *testing.T) {
+// TestAccountCardsRequireSession serves /account to ordinary, owner and root sessions without a 403.
+func TestAccountCardsRequireSession(t *testing.T) {
 	a := taskApp139(t)
 	ctx := context.Background()
 	_, err := a.store.SaveUser(ctx, db.SaveUserOpts{Username: "listener", Password: "test-password", Role: models.UserRoleUser})
@@ -49,8 +49,8 @@ func TestAccountPageEveryRole125(t *testing.T) {
 	require.Equal(t, 405, taskRequest139(a, "POST", "/account", ordinary.ID.String(), url.Values{}, nil).Code)
 }
 
-// TestAccountLegacyRedirect125 keeps /admin?section=account links working for signed-in sessions only.
-func TestAccountLegacyRedirect125(t *testing.T) {
+// TestLegacyAccountSectionRedirectRequiresSession keeps /admin?section=account links working for signed-in sessions only.
+func TestLegacyAccountSectionRedirectRequiresSession(t *testing.T) {
 	a := taskApp139(t)
 	w := taskRequest139(a, "GET", "/admin?section=account", a.cookie, nil, nil)
 	require.Equal(t, 303, w.Code)
@@ -60,8 +60,8 @@ func TestAccountLegacyRedirect125(t *testing.T) {
 	require.NotContains(t, anon.Body.String(), `id="account-password"`)
 }
 
-// TestAccountPasswordCard125 covers mismatch, invalid length and the revocation of every session.
-func TestAccountPasswordCard125(t *testing.T) {
+// TestPasswordCardValidatesAndRevokesAllSessions covers mismatch, invalid length and the revocation of every session.
+func TestPasswordCardValidatesAndRevokesAllSessions(t *testing.T) {
 	a := taskApp139(t)
 	ctx := context.Background()
 	_, err := a.store.SaveUser(ctx, db.SaveUserOpts{Username: "listener", Password: "test-password", Role: models.UserRoleUser})
@@ -93,8 +93,8 @@ func TestAccountPasswordCard125(t *testing.T) {
 	}
 }
 
-// TestRedeemSignInNotice125 shows the explicit next step after a token redemption.
-func TestRedeemSignInNotice125(t *testing.T) {
+// TestRedemptionAndStaleLoginShowNextSteps shows the explicit next step after a token redemption.
+func TestRedemptionAndStaleLoginShowNextSteps(t *testing.T) {
 	a := taskApp139(t)
 	page := taskRequest139(a, "GET", "/admin?redeemed=1", "", nil, nil)
 	require.Equal(t, 200, page.Code)
@@ -111,8 +111,8 @@ func TestRedeemSignInNotice125(t *testing.T) {
 	require.NotContains(t, stale.Body.String(), "does not have permission")
 }
 
-// TestRedeemNoticeBox125 shows the sign-out notice on /admin/redeem for visitors and open sessions.
-func TestRedeemNoticeBox125(t *testing.T) {
+// TestRedemptionNoticesRespectSessionAndHideSecrets shows the sign-out notice on /admin/redeem for visitors and open sessions.
+func TestRedemptionNoticesRespectSessionAndHideSecrets(t *testing.T) {
 	a := taskApp139(t)
 	ctx := context.Background()
 	_, err := a.store.SaveUser(ctx, db.SaveUserOpts{Username: "listener", Password: "test-password", Role: models.UserRoleUser})
@@ -158,8 +158,8 @@ func TestRedeemNoticeBox125(t *testing.T) {
 	require.NotContains(t, failed.Body.String(), "secret-password-1")
 }
 
-// TestProfileIconSelect125 renders the icon dropdown and keeps the server contract for its values.
-func TestProfileIconSelect125(t *testing.T) {
+// TestProfileIconSelectValidatesAndPersistsValues renders the icon dropdown and keeps the server contract for its values.
+func TestProfileIconSelectValidatesAndPersistsValues(t *testing.T) {
 	a := taskApp139(t)
 	icons := []string{"music", "headphones", "disc", "radio", "user"}
 	options := func(body string) {

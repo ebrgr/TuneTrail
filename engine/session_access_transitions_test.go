@@ -12,11 +12,11 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestSessionTransitionMatrix164 checks that the same root cookie and service
+// TestRoleChangeAndExpiryRevokeAccessAcrossBoundaries checks that the same root cookie and service
 // identity lose access across all boundaries when the account changes. Since
 // ISSUE-227, a role change also ends the account's sessions, so the demoted
 // cookie behaves like an expired one from the first request.
-func TestSessionTransitionMatrix164(t *testing.T) {
+func TestRoleChangeAndExpiryRevokeAccessAcrossBoundaries(t *testing.T) {
 	a := taskApp139(t)
 	_, owner := owner160(t, a)
 	ctx := context.Background()
@@ -65,9 +65,9 @@ func TestSessionTransitionMatrix164(t *testing.T) {
 	}
 }
 
-// TestSharedLoginLimit164 verifies that HTML attempts consume the same
+// TestHTMLLoginFailuresShareGlobalBudget verifies that HTML attempts consume the same
 // existing allowance across different account names.
-func TestSharedLoginLimit164(t *testing.T) {
+func TestHTMLLoginFailuresShareGlobalBudget(t *testing.T) {
 	a := newProfileTestApp(t)
 	for range 5 {
 		html := signIn128(t, a, "missing-html-user", "wrong-password", "")

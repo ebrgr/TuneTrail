@@ -40,9 +40,9 @@ func users128(t *testing.T, a *profileTestApp, name string) string {
 	return s.ID.String()
 }
 
-// TestLoginRouteEveryRole128 signs in at /login as an ordinary user and as root, and checks the
+// TestLoginReturnsOnlyToAuthorizedLocalDestinations signs in at /login as an ordinary user and as root, and checks the
 // safe return: unknown, external, looping and unauthorized destinations fall back to the role's home.
-func TestLoginRouteEveryRole128(t *testing.T) {
+func TestLoginReturnsOnlyToAuthorizedLocalDestinations(t *testing.T) {
 	a := taskApp139(t)
 	users128(t, a, "listener")
 	visitor := taskRequest139(a, "GET", "/login", "", nil, nil)
@@ -81,8 +81,8 @@ func TestLoginRouteEveryRole128(t *testing.T) {
 	}
 }
 
-// TestLoginRouteSignedIn128 sends an open session straight to its validated destination.
-func TestLoginRouteSignedIn128(t *testing.T) {
+// TestSignedInLoginValidatesReturnDestination sends an open session straight to its validated destination.
+func TestSignedInLoginValidatesReturnDestination(t *testing.T) {
 	a := taskApp139(t)
 	user := users128(t, a, "listener")
 	for _, tc := range []struct{ cookie, path, want string }{
@@ -102,8 +102,8 @@ func TestLoginRouteSignedIn128(t *testing.T) {
 	require.Equal(t, 405, taskRequest139(a, "POST", "/login", user, url.Values{}, nil).Code)
 }
 
-// TestLoginExpiredSession128 shows the neutral instruction for a stale cookie, in both languages.
-func TestLoginExpiredSession128(t *testing.T) {
+// TestExpiredSessionShowsNeutralSignInDocument shows the neutral instruction for a stale cookie, in both languages.
+func TestExpiredSessionShowsNeutralSignInDocument(t *testing.T) {
 	a := taskApp139(t)
 	user := users128(t, a, "listener")
 	require.NoError(t, a.store.Exec("UPDATE sessions SET expires_at=1 WHERE id=?", user))
@@ -123,9 +123,9 @@ func TestLoginExpiredSession128(t *testing.T) {
 	require.Contains(t, out.Body.String(), `name="next" value="/account/keys"`)
 }
 
-// TestLoginInvalidCredentialsUniform128 gives unknown users, wrong passwords and pending accounts
+// TestInvalidCredentialsProduceUniformLoginErrors gives unknown users, wrong passwords and pending accounts
 // the same status and message.
-func TestLoginInvalidCredentialsUniform128(t *testing.T) {
+func TestInvalidCredentialsProduceUniformLoginErrors(t *testing.T) {
 	a := taskApp139(t)
 	users128(t, a, "listener")
 	users128(t, a, "pending")
@@ -148,9 +148,9 @@ func TestLoginInvalidCredentialsUniform128(t *testing.T) {
 	}
 }
 
-// TestNeutralRefusals128 checks the 401/403/404 documents: fixed messages, session-coherent entries,
+// TestRefusalDocumentsDoNotRevealHiddenProfiles checks the 401/403/404 documents: fixed messages, session-coherent entries,
 // and no way to tell a hidden profile from a missing one.
-func TestNeutralRefusals128(t *testing.T) {
+func TestRefusalDocumentsDoNotRevealHiddenProfiles(t *testing.T) {
 	a := taskApp139(t)
 	user := users128(t, a, "listener")
 	require.NoError(t, a.store.Exec("UPDATE listening_profiles SET require_login=1 WHERE id=2"))
@@ -198,8 +198,8 @@ func TestNeutralRefusals128(t *testing.T) {
 	require.NotContains(t, forbidden.Body.String(), "Page unavailable")
 }
 
-// TestPasswordChangeSignInNotice128 explains the sign-out that follows a password change.
-func TestPasswordChangeSignInNotice128(t *testing.T) {
+// TestPasswordChangeExplainsRequiredSignIn explains the sign-out that follows a password change.
+func TestPasswordChangeExplainsRequiredSignIn(t *testing.T) {
 	a := taskApp139(t)
 	cookie := users128(t, a, "listener")
 	out := accountPost125(t, a, cookie, "password", url.Values{"current_password": {"test-password"}, "password": {"new-password-1"}, "confirm_password": {"new-password-1"}}, nil)
@@ -217,8 +217,8 @@ func TestPasswordChangeSignInNotice128(t *testing.T) {
 	require.Equal(t, 401, signIn128(t, a, "listener", "test-password", "").Code)
 }
 
-// TestLoginSlugReserved128 keeps /login from being claimed by a listening profile.
-func TestLoginSlugReserved128(t *testing.T) {
+// TestLoginRouteCannotBeClaimedByProfileSlug keeps /login from being claimed by a listening profile.
+func TestLoginRouteCannotBeClaimedByProfileSlug(t *testing.T) {
 	a := taskApp139(t)
 	form := taskRequest139(a, "GET", "/admin", a.cookie, nil, nil)
 	post := url.Values{"csrf_token": {taskField139(t, form, "csrf_token")}, "submission_token": {taskField139(t, form, "submission_token")}, "display_name": {"Login"}, "slug": {"login"}}
@@ -231,9 +231,9 @@ func TestLoginSlugReserved128(t *testing.T) {
 	}
 }
 
-// TestLoginLanguageSwitchStays128 keeps the user on the sign-in card when changing the language,
+// TestLoginLanguageSwitchPreservesSafeReturn keeps the user on the sign-in card when changing the language,
 // and answers HEAD like GET.
-func TestLoginLanguageSwitchStays128(t *testing.T) {
+func TestLoginLanguageSwitchPreservesSafeReturn(t *testing.T) {
 	a := taskApp139(t)
 	page := taskRequest139(a, "GET", "/login?next=%2Faccount%2Fkeys", "", nil, nil)
 	require.Contains(t, page.Body.String(), `name="return_to" value="/login?next=%2Faccount%2Fkeys"`)
@@ -248,8 +248,8 @@ func TestLoginLanguageSwitchStays128(t *testing.T) {
 	require.Empty(t, head.Body.String())
 }
 
-// TestSettingsTabLoginReturn259 follows the protected tab through the sign-in form.
-func TestSettingsTabLoginReturn259(t *testing.T) {
+// TestSettingsTabSurvivesSignInRoundTrip follows the protected tab through the sign-in form.
+func TestSettingsTabSurvivesSignInRoundTrip(t *testing.T) {
 	a := taskApp139(t)
 	path := "/admin/settings/musicbrainz"
 	page := taskRequest139(a, "GET", path, "", nil, nil)
