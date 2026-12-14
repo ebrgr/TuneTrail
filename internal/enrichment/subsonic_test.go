@@ -39,6 +39,10 @@ func TestSubsonicLookup(t *testing.T) {
 	result := c.Lookup(t.Context(), req)
 	require.Equal(t, Found, result.Status)
 	require.Len(t, result.Declarations, 2)
+	// Persisted declaration sources must match their registry descriptor.
+	for _, declaration := range result.Declarations {
+		require.Equal(t, SubsonicDescriptor.Source, declaration.Source)
+	}
 	require.Equal(t, recordingID, result.Declarations[0].Value)
 	require.Equal(t, artistID, result.Declarations[1].Value)
 	require.EqualValues(t, 2, calls.Load())

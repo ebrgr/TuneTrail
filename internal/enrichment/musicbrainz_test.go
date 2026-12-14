@@ -75,6 +75,10 @@ func TestMusicBrainzSearch(t *testing.T) {
 			provider := newMusicBrainz(t, server.URL, "test-agent", shared)
 			got := provider.Lookup(t.Context(), Request{Snapshot: ingest.Snapshot{Title: "Title", Artist: "Artist", Release: "Album", DurationMS: 200000}})
 			require.Equal(t, tc.status, got.Status)
+			// Persisted declaration sources must match their registry descriptor.
+			for _, declaration := range got.Declarations {
+				require.Equal(t, MusicBrainzDescriptor.Source, declaration.Source)
+			}
 			if tc.status == Ambiguous {
 				require.Empty(t, got.Declarations)
 			}

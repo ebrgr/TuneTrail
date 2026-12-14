@@ -43,6 +43,10 @@ func TestListenBrainzLimits(t *testing.T) {
 	first := client.Lookup(t.Context(), "fixture-token", request)
 	require.Equal(t, Found, first.Status)
 	require.Len(t, first.Declarations, 2)
+	// Persisted declaration sources must match their registry descriptor.
+	for _, declaration := range first.Declarations {
+		require.Equal(t, ListenBrainzDescriptor.Source, declaration.Source)
+	}
 	require.Equal(t, first, client.Lookup(t.Context(), "fixture-token", request))
 	require.EqualValues(t, 1, calls.Load())
 	request.ProfileID++
