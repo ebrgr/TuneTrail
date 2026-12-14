@@ -4,7 +4,7 @@
 
 ### Added
 
-- Home adds period comparisons, period facts and a listening fingerprint with the profile average, consistent headings, compact chart tooltips and proportional all-time quick-fact bars (ISSUE-315).
+- Home adds period comparisons, period facts and a listening fingerprint compared with the average of all profiles (protected ones included), consistent headings, compact chart tooltips and proportional all-time quick-fact bars (ISSUE-315).
 
 ## [0.0.214] - 2026-12-14
 

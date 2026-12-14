@@ -175,4 +175,4 @@ All Home block titles use the same inset and space above their content. The
 fingerprint axes and software segments show short values on mouse hover or keyboard
 focus, using the same tooltips as the rest of the interface. The period facts keep night listens, active weeks, the period streak and artists
 heard for the first time where applicable. The new-artist fact is omitted in All.
-Large quick-fact and period-fact values use the theme’s info highlight color.
+Large quick-fact and period-fact values use the theme’s primary color.
