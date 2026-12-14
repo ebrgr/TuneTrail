@@ -1462,5 +1462,6 @@
   "home.facts.month": "Month facts",
   "home.facts.year": "Rolling year facts",
   "home.facts.all_time": "History facts",
-  "home.bars.strip_legend": "Segment widths show shares of this total. Color shows intensity; the highlight marks the strongest interval."
+  "home.bars.strip_legend": "Segment widths show shares of this total. Color shows intensity; the highlight marks the strongest interval.",
+  "home.new_artists": "Artists heard for the first time"
 }

@@ -79,11 +79,11 @@ func (h *Pages) loadHome(ctx context.Context, p *LivePage) {
 		fail("software", h.loadClientDistribution(ctx, p))
 	}
 	// Share the personal aggregate among hours, radar and facts.
-	// Only the radar requires full-history discovery evidence.
+	// Discovery is shared by the radar and the first-heard-artist fact outside All.
 	hours, fingerprint := p.Shows(models.HomeHours), p.Shows(models.HomeFingerprint)
 	facts := p.Shows(models.HomePeriodFacts)
 	if hours || fingerprint || facts {
-		aggregates, fingerprintErr := h.store.GetListeningFingerprint(ctx, p.Options.Timeframe, fingerprint)
+		aggregates, fingerprintErr := h.store.GetListeningFingerprint(ctx, p.Options.Timeframe, fingerprint || (facts && tf.Period != db.PeriodAllTime))
 		if fail("hours", fingerprintErr) {
 			if facts {
 				p.Errors["period_facts"] = true

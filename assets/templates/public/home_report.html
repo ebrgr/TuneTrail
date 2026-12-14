@@ -16,6 +16,8 @@
     <div><dt>{{tr "home.night" "Night listens"}}</dt><dd>{{decimal .Night}}% <small>18:00–06:00</small></dd></div>
     {{if .ShowWeeks}}<div><dt>{{tr "home.weeks" "Weeks with listens"}}</dt><dd>{{.Weeks}}</dd></div>{{end}}
     {{if .ShowStreak}}<div><dt>{{tr "home.streak" "Longest streak in this period (days)"}}</dt><dd>{{.Streak}}</dd></div>{{end}}
+    {{if .ShowArtists}}<div><dt>{{tr "home.new_artists" "Artists heard for the first time"}}</dt>
+      <dd>{{if .Artists}}{{.NewArtists}} / {{.Artists}}{{else}}—{{end}}</dd></div>{{end}}
   </dl>
 </section>
 {{end}}

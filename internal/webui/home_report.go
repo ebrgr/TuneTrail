@@ -5,12 +5,12 @@ import (
 	"time"
 )
 
-// HomePeriodFacts contains only facts not repeated in the fingerprint.
+// HomePeriodFacts contains facts for the selected listening period.
 type HomePeriodFacts struct {
-	Title                 string
-	Night                 float32
-	Weeks, Streak         int
-	ShowWeeks, ShowStreak bool
+	Title                              string
+	Night                              float32
+	Weeks, Streak, NewArtists, Artists int
+	ShowWeeks, ShowStreak, ShowArtists bool
 }
 
 // buildHomePeriodFacts derives night hours, ISO weeks and clipped civil streaks without SQL.
@@ -18,7 +18,7 @@ func buildHomePeriodFacts(a db.ListeningFingerprint, period db.Period) *HomePeri
 	if a.Plays == 0 {
 		return nil
 	}
-	f := &HomePeriodFacts{Title: "home.facts." + string(period), ShowWeeks: period == db.PeriodMonth || period == db.PeriodYear || period == db.PeriodAllTime, ShowStreak: period != db.PeriodDay && period != db.PeriodAllTime}
+	f := &HomePeriodFacts{Title: "home.facts." + string(period), NewArtists: a.NewArtists, Artists: a.Artists, ShowArtists: period != db.PeriodAllTime, ShowWeeks: period == db.PeriodMonth || period == db.PeriodYear || period == db.PeriodAllTime, ShowStreak: period != db.PeriodDay && period != db.PeriodAllTime}
 	var night int64
 	for hour, n := range a.Hours {
 		if hour >= 18 || hour < 6 {

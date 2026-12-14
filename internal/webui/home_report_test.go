@@ -1,6 +1,7 @@
 package webui
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"math"
@@ -36,12 +37,15 @@ func TestHomePeriodNightAndWeeks315(t *testing.T) {
 		t.Fatal(err)
 	}
 	facts := buildHomePeriodFacts(a, db.PeriodMonth)
+	if facts.NewArtists != a.NewArtists || facts.Artists != a.Artists || facts.Artists == 0 {
+		t.Fatal("first-heard artists missing", facts)
+	}
 	if facts.Weeks != 2 || facts.Streak != 2 || math.Abs(float64(facts.Night)-500.0/7) > .001 {
 		t.Fatalf("facts: %+v", facts)
 	}
 	for _, period := range []db.Period{db.PeriodDay, db.PeriodWeek, db.PeriodMonth, db.PeriodYear, db.PeriodAllTime} {
 		f := buildHomePeriodFacts(a, period)
-		if f.ShowStreak != (period != db.PeriodDay && period != db.PeriodAllTime) || f.ShowWeeks != (period == db.PeriodMonth || period == db.PeriodYear || period == db.PeriodAllTime) {
+		if f.ShowArtists != (period != db.PeriodAllTime) || f.ShowStreak != (period != db.PeriodDay && period != db.PeriodAllTime) || f.ShowWeeks != (period == db.PeriodMonth || period == db.PeriodYear || period == db.PeriodAllTime) {
 			t.Fatal(period, f)
 		}
 	}
@@ -125,6 +129,15 @@ func TestHomeAverageByProfile315(t *testing.T) {
 	if err != nil || radar.Reference.Points != radar.Personal.Points {
 		t.Fatal("one-profile coordinates differ", err)
 	}
+	// Equal polygons must paint the personal stroke last, above the dotted mean.
+	var html bytes.Buffer
+	if err := h.templates.ExecuteTemplate(&html, "partial/home-fingerprint", radar.Personal); err != nil {
+		t.Fatal(err)
+	}
+	mean, personal := strings.Index(html.String(), `class="radar-reference"`), strings.Index(html.String(), `class="radar-data"`)
+	if mean < 0 || personal <= mean {
+		t.Fatal("reference paints over the coincident personal line")
+	}
 	day := tf
 	day.Period = db.PeriodDay
 	day.From = now.AddDate(0, 0, -1)
@@ -144,8 +157,8 @@ func TestHomeVisibilityReads315(t *testing.T) {
 		{"none", "", 0, 0, 0, 0, 0},
 		{"shared", "quick_facts,metadata,period_comparison", 1, 1, 0, 0, 0},
 		{"clock", "hours", 0, 0, 0, 1, 0},
-		{"facts", "period_facts", 0, 0, 0, 1, 0},
-		{"clock and facts", "hours,period_facts", 0, 0, 0, 1, 0},
+		{"facts", "period_facts", 0, 0, 0, 1, 1},
+		{"clock and facts", "hours,period_facts", 0, 0, 0, 1, 1},
 		{"radar", "fingerprint", 0, 0, 1, 3, 3},
 		{"radar and facts", "fingerprint,period_facts", 0, 0, 1, 3, 3},
 	} {
@@ -343,5 +356,36 @@ func TestHomeShortChartTooltips315(t *testing.T) {
 	}
 	if !strings.Contains(strings.ToLower(body), `data-tip="consistency ·`) || !strings.Contains(body, `data-tip="Not informed ·`) || strings.Contains(body, `style="flex-grow:ZgotmplZ`) {
 		t.Fatal("tooltip label or segment width invalid")
+	}
+}
+
+// TestHomeFirstHeardArtistFact315 restores the original translated fact outside All, without restoring removed series.
+func TestHomeFirstHeardArtistFact315(t *testing.T) {
+	s := pageStore(t)
+	catalog, err := i18n.Load("../../langs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, err := NewHandler(s, Options{Languages: catalog})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, lang := range []string{"en", "pt-BR"} {
+		for _, period := range []string{"day", "week", "month", "year", "all_time"} {
+			req := requestWithLanguage("/alpha?period="+period+"&tz=UTC", lang)
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, req)
+			body := w.Body.String()
+			view := catalog.Resolve(req)
+			if w.Code != 200 || strings.Contains(body, view.T("home.new_artists")) != (period != "all_time") {
+				t.Fatal("first-heard fact visibility/translation", lang, period, w.Code)
+			}
+			if period != "all_time" && !strings.Contains(body, "<dd>1 / 1</dd>") {
+				t.Fatal("first-heard artist count missing", lang, period)
+			}
+			if strings.Contains(body, "home-evolution") || strings.Contains(body, "home-series") {
+				t.Fatal("removed activity series returned")
+			}
+		}
 	}
 }

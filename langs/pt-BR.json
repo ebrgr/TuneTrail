@@ -1462,5 +1462,6 @@
   "home.facts.month": "Fatos do mês",
   "home.facts.year": "Fatos do ano móvel",
   "home.facts.all_time": "Fatos do histórico",
-  "home.bars.strip_legend": "As larguras dos segmentos mostram a proporção no total. A cor mostra a intensidade; o destaque marca o intervalo mais forte."
+  "home.bars.strip_legend": "As larguras dos segmentos mostram a proporção no total. A cor mostra a intensidade; o destaque marca o intervalo mais forte.",
+  "home.new_artists": "Artistas ouvidos pela primeira vez"
 }
