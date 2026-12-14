@@ -9,8 +9,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestUpdate189AtomicAndVersioned exercises concurrent read-modify-write and stale deletion.
-func TestUpdate189AtomicAndVersioned(t *testing.T) {
+// TestUpdateAtomicAndVersioned exercises concurrent read-modify-write and stale deletion.
+func TestUpdateAtomicAndVersioned(t *testing.T) {
 	s := NewStore(time.Minute)
 	defer s.Close()
 	s.Set("key", 0)
@@ -33,8 +33,8 @@ func TestUpdate189AtomicAndVersioned(t *testing.T) {
 	require.False(t, s.DeleteVersion("key", old))
 }
 
-// TestUpdate189ExpiredIsAbsent uses the exact deadline and never revives an expired value.
-func TestUpdate189ExpiredIsAbsent(t *testing.T) {
+// TestUpdateExpiredIsAbsent uses the exact deadline and never revives an expired value.
+func TestUpdateExpiredIsAbsent(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		s := NewStore(time.Minute)
 		defer s.Close()

@@ -7,8 +7,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestBroker084 checks isolation, coalescing and both stream ceilings.
-func TestBroker084(t *testing.T) {
+// TestStreamBrokerCoalescesAndEnforcesBothCeilings checks isolation, coalescing and both stream ceilings.
+func TestStreamBrokerCoalescesAndEnforcesBothCeilings(t *testing.T) {
 	first, releaseFirst, ok := Subscribe(8401, "client-0")
 	require.True(t, ok)
 	other, releaseOther, ok := Subscribe(8402, "client-0")

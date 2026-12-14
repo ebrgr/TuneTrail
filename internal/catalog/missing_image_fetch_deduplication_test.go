@@ -64,7 +64,8 @@ func fictionalCatalog(t *testing.T, count int) (*sqlite.Sqlite, []int32, []int32
 	return store, artists, albums
 }
 
-func TestStartupBackfillLimit307(t *testing.T) {
+// TestStartupBackfillLimit caps provider lookups at the per-start limit.
+func TestStartupBackfillLimit(t *testing.T) {
 	store, _, _ := fictionalCatalog(t, startupBackfillLimit+5)
 	artists, albums := fakeLookups(t, false, nil)
 	require.NoError(t, FetchMissingArtistImages(context.Background(), store))
@@ -73,7 +74,8 @@ func TestStartupBackfillLimit307(t *testing.T) {
 	require.EqualValues(t, startupBackfillLimit, albums.Load())
 }
 
-func TestImageFetcher307(t *testing.T) {
+// TestImageFetcherDeduplicatesRequestsAndRespectsPause coalesces concurrent requests and skips paused work.
+func TestImageFetcherDeduplicatesRequestsAndRespectsPause(t *testing.T) {
 	ctx := context.Background()
 	store, artists, albums := fictionalCatalog(t, 2)
 	release := make(chan struct{})
@@ -115,7 +117,8 @@ func TestImageFetcher307(t *testing.T) {
 	require.Never(t, func() bool { return artistCalls.Load() != 1 }, 100*time.Millisecond, 10*time.Millisecond)
 }
 
-func TestImageFetcherMissCooldown307(t *testing.T) {
+// TestImageFetcherMissCooldown suppresses repeat lookups after an empty answer.
+func TestImageFetcherMissCooldown(t *testing.T) {
 	store, artists, _ := fictionalCatalog(t, 1)
 	calls, _ := fakeLookups(t, false, nil)
 	fetcher := NewImageFetcher(store, nil)
@@ -132,7 +135,7 @@ func TestImageFetcherMissCooldown307(t *testing.T) {
 }
 
 // A lookup that finishes late must not replace an image saved in the meantime.
-func TestAutomaticImageNeverReplaces307(t *testing.T) {
+func TestAutomaticImageNeverReplaces(t *testing.T) {
 	ctx := context.Background()
 	store, artists, albums := fictionalCatalog(t, 1)
 	kept := uuid.New()

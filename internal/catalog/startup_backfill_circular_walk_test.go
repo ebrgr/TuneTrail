@@ -101,7 +101,8 @@ func span(first, last int) []int {
 	return out
 }
 
-func TestStartupBackfillWraps307(t *testing.T) {
+// TestStartupBackfillWraps preserves circular order from each chosen starting position.
+func TestStartupBackfillWraps(t *testing.T) {
 	const count = startupBackfillLimit + 50
 	c := newPendingCatalog(t, count)
 	for _, tc := range []struct {
@@ -127,14 +128,14 @@ func TestStartupBackfillWraps307(t *testing.T) {
 }
 
 // With fewer items than the limit, a wrapped pass tries each one exactly once.
-func TestStartupBackfillShortList307(t *testing.T) {
+func TestStartupBackfillShortList(t *testing.T) {
 	c := newPendingCatalog(t, 45)
 	artists, _, _ := c.run(t, startAt{c.store, c.artists[30]})
 	require.Equal(t, append(span(30, 44), span(0, 29)...), artists)
 }
 
 // Every item keeps failing, yet successive starts reach the ones beyond the first 100.
-func TestStartupBackfillCoversEverything307(t *testing.T) {
+func TestStartupBackfillCoversEverything(t *testing.T) {
 	const count = startupBackfillLimit + 50
 	c := newPendingCatalog(t, count)
 	seen := [3]map[int]bool{{}, {}, {}}

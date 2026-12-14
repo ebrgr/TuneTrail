@@ -66,10 +66,10 @@ func issue176Fixture(t *testing.T) *sqlite.Sqlite {
 	return s
 }
 
-// TestIssue176StatsSummaryParity pins the issue's reproduction: for the same
+// TestStatsAndSummaryUseSameCivilMonthAverage pins the issue's reproduction: for the same
 // January 2023 selection, /stats and /summary must agree on the daily average
 // over the 31 civil days of the month, with the active-day count scoped to it.
-func TestIssue176StatsSummaryParity(t *testing.T) {
+func TestStatsAndSummaryUseSameCivilMonthAverage(t *testing.T) {
 	s := issue176Fixture(t)
 	ctx := db.WithProfile(context.Background(), 1)
 	tf := db.Timeframe{Year: 2023, Month: 1, Timezone: time.UTC}
@@ -102,9 +102,9 @@ func TestIssue176StatsSummaryParity(t *testing.T) {
 	}
 }
 
-// TestIssue176EmptyRecorteAndProfile covers zero listens and an empty profile:
+// TestEmptyPeriodAndProfileHaveZeroAverages covers zero listens and an empty profile:
 // the average stays zero and the denominator never divides by zero.
-func TestIssue176EmptyRecorteAndProfile(t *testing.T) {
+func TestEmptyPeriodAndProfileHaveZeroAverages(t *testing.T) {
 	s := issue176Fixture(t)
 	ctx := db.WithProfile(context.Background(), 1)
 	// A calendar month with no listens: 0 / 30 = 0 with zero active days.
@@ -141,10 +141,10 @@ func TestIssue176EmptyRecorteAndProfile(t *testing.T) {
 	}
 }
 
-// TestIssue176InProgressCap checks that a running calendar period is limited to
+// TestStatsAndSummaryExcludeListensAfterQueryTime checks that a running calendar period is limited to
 // the query instant: events after now do not count and today is in the
 // denominator, identically in /stats and /summary.
-func TestIssue176InProgressCap(t *testing.T) {
+func TestStatsAndSummaryExcludeListensAfterQueryTime(t *testing.T) {
 	s := issue176Fixture(t)
 	ctx := db.WithProfile(context.Background(), 1)
 	now := time.Date(2023, 1, 3, 12, 0, 0, 0, time.UTC)
@@ -184,10 +184,10 @@ func TestIssue176InProgressCap(t *testing.T) {
 	}
 }
 
-// TestIssue176DSTAndTimezone covers a month that contains a DST transition and
+// TestStatsAndSummaryUseCivilDatesAcrossDST covers a month that contains a DST transition and
 // a fractional-offset zone: the denominator is the civil month length and
 // active days are civil dates in the requested zone.
-func TestIssue176DSTAndTimezone(t *testing.T) {
+func TestStatsAndSummaryUseCivilDatesAcrossDST(t *testing.T) {
 	s := issue176Fixture(t)
 	ctx := db.WithProfile(context.Background(), 1)
 	newYork, err := time.LoadLocation("America/New_York")
@@ -244,10 +244,10 @@ func TestIssue176DSTAndTimezone(t *testing.T) {
 	}
 }
 
-// TestIssue176JSONCompatibility proves the public JSON keeps every current
+// TestStatsJSONFieldsAndSummaryAverageStayCompatible proves the public JSON keeps every current
 // field with its type, and that /stats and the summary service agree on the average for
 // the same calendar recorte.
-func TestIssue176JSONCompatibility(t *testing.T) {
+func TestStatsJSONFieldsAndSummaryAverageStayCompatible(t *testing.T) {
 	s := issue176Fixture(t)
 	ctx := db.WithProfile(context.Background(), 1)
 	call := func(path string) map[string]any {

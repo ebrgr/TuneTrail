@@ -11,8 +11,8 @@ import (
 	"time"
 )
 
-// TestNavidromePresentation265 keeps collaboration matches bounded by identity evidence.
-func TestNavidromePresentation265(t *testing.T) {
+// TestNavidromePresentation keeps collaboration matches bounded by identity evidence.
+func TestNavidromePresentation(t *testing.T) {
 	base := ingest.Snapshot{Title: "Canção Azul", Artist: "Aurora, Horizonte featuring Vento", Release: "Álbum Novo", DurationMS: 180000, TrackNumber: 2, DiscNumber: 1}
 	song := subsonicSong{Title: "Cancao  Azul", Artist: "Horizonte", Album: "Album Novo", Duration: 181, Track: 2, Disc: 1}
 	require.True(t, songMatches(base, song))
@@ -40,8 +40,8 @@ func TestNavidromePresentation265(t *testing.T) {
 	require.False(t, artistCreditMatches("Aurora", "Aurora featuring Vento"))
 }
 
-// TestNavidromeYearWithoutIdentity265 reproduces the observed response shape with fictional data.
-func TestNavidromeYearWithoutIdentity265(t *testing.T) {
+// TestNavidromeYearWithoutIdentity reproduces the observed response shape with fictional data.
+func TestNavidromeYearWithoutIdentity(t *testing.T) {
 	song := subsonicSong{ID: "fictional", Title: "Blue Morning", Artist: "Fictional Ensemble", Album: "Fictional Dawn", Duration: 180, Year: 2004, Track: 2, Disc: 1, MediaType: "song"}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		response := subsonicResponse{}

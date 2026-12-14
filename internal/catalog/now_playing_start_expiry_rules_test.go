@@ -23,8 +23,8 @@ func playback189(t *testing.T, profile int32) listening.NowPlayingEntry {
 	return entry
 }
 
-// TestNowPlaying189Plausibility covers receipt time, clock skew and track lifetime boundaries.
-func TestNowPlaying189Plausibility(t *testing.T) {
+// TestNowPlayingPlausibility covers receipt time, clock skew and track lifetime boundaries.
+func TestNowPlayingPlausibility(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		receivedAt := time.Now()
 		t.Cleanup(func() { memkv.Store.Delete("now-playing:18901") })
@@ -54,8 +54,8 @@ func TestNowPlaying189Plausibility(t *testing.T) {
 	})
 }
 
-// TestNowPlaying189RepeatsAndChanges verifies track identity, explicit starts and profile scope.
-func TestNowPlaying189RepeatsAndChanges(t *testing.T) {
+// TestNowPlayingRepeatsAndChanges verifies track identity, explicit starts and profile scope.
+func TestNowPlayingRepeatsAndChanges(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		t.Cleanup(func() { memkv.Store.Delete("now-playing:18902"); memkv.Store.Delete("now-playing:18903") })
 		a := &models.Track{ID: 1, Duration: 180}
@@ -81,8 +81,8 @@ func TestNowPlaying189RepeatsAndChanges(t *testing.T) {
 	})
 }
 
-// TestNowPlaying189Expiry proves repeats cannot extend the original deadline.
-func TestNowPlaying189Expiry(t *testing.T) {
+// TestNowPlayingExpiry proves repeats cannot extend the original deadline.
+func TestNowPlayingExpiry(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
 		duration int32
@@ -110,8 +110,8 @@ func TestNowPlaying189Expiry(t *testing.T) {
 	}
 }
 
-// TestNowPlaying189ConcurrentRepeats preserves the first live start under concurrent notifications.
-func TestNowPlaying189ConcurrentRepeats(t *testing.T) {
+// TestNowPlayingConcurrentRepeats preserves the first live start under concurrent notifications.
+func TestNowPlayingConcurrentRepeats(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		t.Cleanup(func() { memkv.Store.Delete("now-playing:18905") })
 		a := &models.Track{ID: 1, Duration: 180}

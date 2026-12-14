@@ -40,8 +40,8 @@ func png033(t *testing.T) []byte {
 	return b.Bytes()
 }
 
-// TestPipelineCacheCompatibility033 reads a legacy source and shares one derivative among callers.
-func TestPipelineCacheCompatibility033(t *testing.T) {
+// TestPipelineCacheCompatibility reads a legacy source and shares one derivative among callers.
+func TestPipelineCacheCompatibility(t *testing.T) {
 	cache033(t)
 	id := uuid.New()
 	source := BuildImagePath(id, ImageSizeSource)
@@ -77,8 +77,8 @@ func TestPipelineCacheCompatibility033(t *testing.T) {
 	require.Equal(t, image.Pt(48, 48), decoded.Bounds().Size())
 }
 
-// TestPipelineFailures033 never replaces an existing source after a failed transform.
-func TestPipelineFailures033(t *testing.T) {
+// TestPipelineFailures never replaces an existing source after a failed transform.
+func TestPipelineFailures(t *testing.T) {
 	cache033(t)
 	id := uuid.New()
 	require.NoError(t, SaveImage(id, bytes.NewReader(png033(t))))
@@ -107,8 +107,8 @@ type zero033 struct{}
 // Read supplies an unlimited input without allocating the whole stream.
 func (zero033) Read(p []byte) (int, error) { clear(p); return len(p), nil }
 
-// TestIndependentImages033 exercises separate IDs without sharing cache data.
-func TestIndependentImages033(t *testing.T) {
+// TestIndependentImages exercises separate IDs without sharing cache data.
+func TestIndependentImages(t *testing.T) {
 	cache033(t)
 	data := png033(t)
 	ids := []uuid.UUID{uuid.New(), uuid.New(), uuid.New()}
@@ -125,8 +125,8 @@ func TestIndependentImages033(t *testing.T) {
 	}
 }
 
-// TestCanceledPublication033 leaves the prior file intact when cancellation precedes rename.
-func TestCanceledPublication033(t *testing.T) {
+// TestCanceledPublication leaves the prior file intact when cancellation precedes rename.
+func TestCanceledPublication(t *testing.T) {
 	cache033(t)
 	id := uuid.New()
 	require.NoError(t, saveImage(id, ImageSizeSource, bytes.NewReader([]byte("previous"))))
@@ -151,8 +151,8 @@ func (brokenWrite033) Read(p []byte) (int, error) {
 	return copy(p, "partial"), errors.New("injected read failure")
 }
 
-// TestPublicationFailure033 never publishes a partial temporary file.
-func TestPublicationFailure033(t *testing.T) {
+// TestPublicationFailure never publishes a partial temporary file.
+func TestPublicationFailure(t *testing.T) {
 	cache033(t)
 	id := uuid.New()
 	require.NoError(t, saveImage(id, ImageSizeSource, bytes.NewReader([]byte("previous"))))
@@ -166,8 +166,8 @@ func TestPublicationFailure033(t *testing.T) {
 	require.Len(t, entries, 1)
 }
 
-// TestPublicationWaitCancellation036 does not need the current holder to release the gate.
-func TestPublicationWaitCancellation036(t *testing.T) {
+// TestPublicationWaitCancellation does not need the current holder to release the gate.
+func TestPublicationWaitCancellation(t *testing.T) {
 	unlock := LockPublication()
 	defer unlock()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -182,8 +182,8 @@ func TestPublicationWaitCancellation036(t *testing.T) {
 	}
 }
 
-// TestPublicationReservations037 checks reference counting, idempotence and canceled admission.
-func TestPublicationReservations037(t *testing.T) {
+// TestPublicationReservations checks reference counting, idempotence and canceled admission.
+func TestPublicationReservations(t *testing.T) {
 	id := uuid.New()
 	first, err := ReservePublication(context.Background(), id)
 	require.NoError(t, err)

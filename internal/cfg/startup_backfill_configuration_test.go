@@ -7,7 +7,7 @@ import (
 )
 
 // The startup backfills stay on without the variable and accept both prefixes (ISSUE-307).
-func TestBackfillMediaOnStartup307(t *testing.T) {
+func TestBackfillMediaOnStartup(t *testing.T) {
 	for _, tc := range []struct {
 		name, value string
 		want, fails bool

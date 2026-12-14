@@ -11,8 +11,8 @@ import (
 	"time"
 )
 
-// TestManagementPolicy160 covers every capability and unknown actions for each actor.
-func TestManagementPolicy160(t *testing.T) {
+// TestManagementPolicy covers every capability and unknown actions for each actor.
+func TestManagementPolicy(t *testing.T) {
 	own := &models.ListeningProfile{ID: 10, UserID: 2}
 	for _, actor := range []struct {
 		name        string
@@ -47,8 +47,8 @@ func TestManagementPolicy160(t *testing.T) {
 	}
 }
 
-// TestPersonalServices160 proves direct calls cannot widen the server-selected profile.
-func TestPersonalServices160(t *testing.T) {
+// TestPersonalServices proves direct calls cannot widen the server-selected profile.
+func TestPersonalServices(t *testing.T) {
 	store, root := accountFixture(t)
 	ctx := context.Background()
 	owner, err := store.SaveUser(ctx, db.SaveUserOpts{Username: "owner", Password: "test-password"})
@@ -111,9 +111,9 @@ func TestPersonalServices160(t *testing.T) {
 	require.NoError(t, admin.ExportHistory(ctx, store, owner, own.ID, io.Discard))
 }
 
-// TestServicesRequireHumanSession160 rejects forged roles, ingestion attribution,
+// TestServicesRequireHumanSession rejects forged roles, ingestion attribution,
 // expired sessions and role snapshots retained after a server-side demotion.
-func TestServicesRequireHumanSession160(t *testing.T) {
+func TestServicesRequireHumanSession(t *testing.T) {
 	store, root := accountFixture(t)
 	ctx := context.Background()
 	// The legacy API-key attribution path was removed (ISSUE-273): a User
