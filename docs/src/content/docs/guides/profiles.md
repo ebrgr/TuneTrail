@@ -129,3 +129,42 @@ also changes the profile address and keeps the sessions open.
 
 The HTML login endpoint keeps the global limit of ten attempts
 per minute. Administrative pages and downloads are marked `no-store`.
+
+## Understand and customize Home
+
+Home opens on **Week**. Day, Week, Month and Year are rolling windows; All covers
+the dated history. The displayed range and timezone apply to the period rankings,
+quick facts, listening hours and report. Activity and **All time stats** keep their
+historical scope. Home shows activity, historical stats and the three rankings
+before quick facts, weekday activity and the listening patterns.
+
+**Day by day** appears for Week and Month. Current and previous dates align by
+position in their windows. **Day of the week** appears outside Day and shows
+average plays per occurrence of each weekday, counting silent dates and partial
+endpoint dates. Open **Values** for the dates, counts and divisors. For Year,
+the quick-fact miniatures retain their monthly distribution; All uses adaptive
+intervals. All has no previous-period comparison. Ranking arrows compare shared
+positions; a new item has no previous position, and an empty baseline has no
+percentage change.
+
+**Your listening style** overlays this profile's five measures with the arithmetic
+mean of each available measure across all profiles. Each profile has equal weight,
+regardless of play count. This aggregate includes protected profiles and profiles
+that hide their radar. Empty profiles do not contribute; missing artist credits
+are unavailable rather than zero. An incomplete series is identified in the
+legend and is not drawn as a polygon. If any profile read fails, the reference is
+unavailable. This aggregate does not unlock protected pages or display individual
+profiles' measures. Rewind retains its existing presentation.
+
+The facts title follows the chosen window. Night listens run from **18:00
+inclusive to 06:00 exclusive** in the selected timezone. Weeks with listens count
+ISO weeks touched by dated listens; the period streak counts consecutive civil
+dates inside the window. All omits facts already present in historical stats.
+
+In **My account → Home page**, choose which sections your profile shows to you
+and every visitor. **Period comparison** also controls previous values and ranking
+movements. **Day by day**, **Day of the week** and **Period facts** have separate
+boxes; **Your listening style** uses the existing radar preference. New sections
+start visible. A section inapplicable to the current period disappears without
+changing its saved preference. Hidden sections omit their exclusive data reads.
+The report and its expandable values work without JavaScript.

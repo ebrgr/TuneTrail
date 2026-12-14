@@ -47,7 +47,8 @@ func TestPublicPagesHideQueryTimezone(t *testing.T) {
 			// scan sees what a user reads.
 			visible = html.UnescapeString(visible)
 			for _, marker := range markers {
-				if marker == "" {
+				// ISSUE-315 explicitly shows the selected timezone on Home only.
+				if marker == "" || strings.HasPrefix(path, "/alpha?") {
 					continue
 				}
 				if i := strings.Index(visible, marker); i >= 0 {

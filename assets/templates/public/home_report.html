@@ -1,0 +1,119 @@
+{{/* Home-only presentation keeps Rewind's chart and definitions unchanged. */}}
+{{define "partial/home-radar"}}
+  <section class="home-fingerprint" aria-labelledby="home-radar-title">
+    <h2 class="section-title" id="home-radar-title">{{tr "home.fingerprint" "Your listening style"}}</h2>
+    <div class="card fingerprint-card">
+      {{$radar := .}}
+      {{$axes := .Personal}}{{if not $axes}}{{$axes = .Reference}}{{end}}
+      {{with $axes}}
+      <svg class="fingerprint-radar" viewBox="0 0 320 280" role="img" aria-labelledby="home-radar-title home-radar-desc">
+        <desc id="home-radar-desc">{{tr "home.radar_scale" "Five measures from 0 to 100%."}}
+          {{with $radar.Personal}}{{template "partial/home-radar-description" .}}{{end}}
+          {{with $radar.Reference}}{{tr "home.all_profiles" "All profiles"}}: {{template "partial/home-radar-description" .}}{{end}}
+        </desc>
+        <polygon class="radar-grid" points="160,55 245.6,117.2 212.9,217.8 107.1,217.8 74.4,117.2"/>
+        <polygon class="radar-grid" points="160,100 202.8,131.1 186.5,181.4 133.5,181.4 117.2,131.1"/>
+        {{range .Measures}}
+          <line class="radar-grid" x1="160" y1="145" x2="{{printf "%.2f" .X}}" y2="{{printf "%.2f" .Y}}"/>
+        {{end}}
+        {{with $radar.Personal}}{{if .Complete}}<polygon class="radar-data" points="{{.Points}}"/>{{end}}{{end}}
+        {{with $radar.Reference}}{{if .Complete}}<polygon class="radar-reference" points="{{.Points}}"/>{{end}}{{end}}
+        {{range .Measures}}
+          <text x="{{printf "%.2f" .X}}" y="{{printf "%.2f" .Y}}" text-anchor="middle" dominant-baseline="middle">
+            {{- tr (printf "fingerprint.%s" .Key) .Key -}}
+          </text>
+        {{end}}
+        <text x="164" y="143" class="radar-scale">0</text><text x="164" y="53" class="radar-scale">100%</text>
+      </svg>
+      {{end}}
+      <ul class="home-radar-legend">
+        <li><span class="home-radar-swatch" aria-hidden="true"></span>{{tr "home.this_profile" "This profile"}}
+          {{- if .Personal}}{{if not .Personal.Complete}} · {{tr "home.unavailable" "unavailable"}}{{end}}
+          {{- else}} · {{tr "home.unavailable" "unavailable"}}{{end}}</li>
+        <li><span class="home-radar-swatch reference" aria-hidden="true"></span>{{tr "home.all_profiles" "All profiles"}}
+          {{- if .Reference}}{{if not .Reference.Complete}} · {{tr "home.unavailable" "unavailable"}}{{end}}
+          {{- else}} · {{tr "home.unavailable" "unavailable"}}{{end}}</li>
+      </ul>
+    </div>
+  </section>
+{{end}}
+
+{{define "partial/home-radar-description"}}
+  {{range .Measures}}{{tr (printf "fingerprint.%s" .Key) .Key}}:
+    {{if .Available}}{{decimal .Value}}%{{else}}{{tr "home.unavailable" "unavailable"}}{{end}}.
+  {{end}}
+{{end}}
+
+{{define "partial/home-series"}}
+<section class="home-series" aria-labelledby="home-{{.Key}}">
+  <h2 class="section-title" id="home-{{.Key}}">{{tr (printf "home.%s" .Key) .Label}}</h2>
+  <div class="card home-series-card">
+    <div class="home-series-plot" aria-hidden="true">
+      {{$series := .}}{{range .Rows}}<div class="home-series-slot">
+        <svg viewBox="0 0 20 100" preserveAspectRatio="none">
+          <g transform="translate(0 100) scale(1 -1)">
+            <rect x="1" y="0" width="8" height="{{printf "%.3f" .Height}}"/>
+            {{if $series.Compare}}
+              <rect class="home-series-previous" x="11" y="0" width="8" height="{{printf "%.3f" .PreviousHeight}}"/>
+            {{end}}
+          </g>
+        </svg>
+        {{if eq $series.Key "weekday_activity"}}
+          <span>{{tr (printf "date.weekday.%.3s" .Weekday) (printf "%.3s" .Weekday)}}</span>
+        {{end}}
+      </div>{{end}}
+    </div>
+    {{if eq .Key "daily_activity"}}
+      <div class="home-series-axis"><span>{{date .From}}</span><span>{{date .To}}</span></div>
+    {{end}}
+    <ul class="home-series-legend">
+      <li>{{tr "home.current" "Current period"}}</li>
+      {{if .Compare}}<li>{{tr "home.previous" "Previous period"}} · {{datetime .PreviousFrom}} – {{datetime .PreviousTo}}</li>{{end}}
+    </ul>
+    {{if eq .Key "weekday_activity"}}
+      <p>{{tr "home.weekday_mean" "Average plays per occurrence of each weekday, including silent dates."}}</p>
+    {{end}}
+  </div>
+  <details class="graph-values">
+    <summary>{{tr "metadata.values" "Values"}}</summary>
+    {{if not .From.IsZero}}<p>{{datetime .From}} – {{datetime .To}} · {{tr "home.partial_dates"
+      "Partial endpoint dates count as dates. Daily comparisons align dates by position."}}</p>{{end}}
+    <div class="graph-table-scroll"><table>
+      <caption>{{tr (printf "home.%s" .Key) .Label}}</caption>
+      <thead><tr>
+        <th scope="col">{{tr "home.date" "Date / weekday"}}</th>
+        <th scope="col">{{tr "home.current" "Current period"}}</th>
+        {{if .Compare}}<th scope="col">{{tr "home.previous" "Previous period"}}</th>{{end}}
+      </tr></thead>
+      <tbody>{{$series := .}}{{range .Rows}}<tr>
+        <th scope="row">{{if eq $series.Key "weekday_activity"}}
+          {{- tr (printf "date.weekday.%s" .Weekday) (printf "%s" .Weekday) -}}
+        {{else}}
+          {{if not .Date.IsZero}}{{date .Date}}{{else}}—{{end}}{{if .Partial}} · {{tr "home.partial" "partial"}}{{end}}
+        {{end}}</th>
+        <td>{{if eq $series.Key "weekday_activity"}}
+          {{if .Occurrences}}{{decimal .Current}} ({{number .CurrentTotal}} / {{.Occurrences}}){{else}}—{{end}}
+        {{else}}{{if .Occurrences}}{{number .CurrentTotal}}{{else}}—{{end}}{{end}}</td>
+        {{if $series.Compare}}<td>{{if eq $series.Key "weekday_activity"}}
+          {{if .PreviousOccurrences}}{{decimal .Previous}} ({{number .PreviousTotal}} / {{.PreviousOccurrences}}){{else}}—{{end}}
+        {{else}}{{if .PreviousOccurrences}}
+          {{date .PreviousDate}}: {{decimal .Previous}}{{if .PreviousPartial}} · {{tr "home.partial" "partial"}}{{end}}
+        {{else}}—{{end}}{{end}}</td>{{end}}
+      </tr>{{end}}</tbody>
+    </table></div>
+  </details>
+</section>
+{{end}}
+
+{{define "partial/home-period-facts"}}
+<section class="home-period-facts">
+  <h2 class="section-title">{{tr .Title "Period facts"}}</h2>
+  <dl class="card home-fact-list">
+    <div><dt>{{tr "home.night" "Night listens"}}</dt><dd>{{decimal .Night}}% <small>18:00–06:00</small></dd></div>
+    {{if .ShowWeeks}}<div><dt>{{tr "home.weeks" "Weeks with listens"}}</dt><dd>{{.Weeks}}</dd></div>{{end}}
+    {{if .ShowStreak}}<div><dt>{{tr "home.streak" "Longest streak in this period (days)"}}</dt><dd>{{.Streak}}</dd></div>{{end}}
+    {{if .ShowArtists}}<div><dt>{{tr "home.new_artists" "Artists heard for the first time"}}</dt>
+      <dd>{{if .Artists}}{{.NewArtists}} / {{.Artists}}{{else}}—{{end}}</dd></div>{{end}}
+  </dl>
+</section>
+{{end}}

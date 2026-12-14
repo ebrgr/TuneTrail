@@ -69,6 +69,8 @@ type LivePage struct {
 	Status                                     int
 	Stats                                      listening.Stats
 	KPIs                                       []HomeKPI
+	Report                                     HomeReport
+	HomeRadar                                  HomeRadar
 	Cards                                      []Card
 	Items                                      []Item
 	Comparison                                 *RankComparison
@@ -95,7 +97,6 @@ type LivePage struct {
 	MetadataRanking                            *MetadataRanking
 	Software                                   SoftwareDistribution
 	Hours                                      *HourGraph
-	Fingerprint                                *ListeningFingerprint
 	// Rediscovery is nil when the Home has nothing to suggest (ISSUE-301).
 	Rediscovery *RediscoveryView
 

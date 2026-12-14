@@ -93,16 +93,16 @@ func TestHomeBarsMarkup(t *testing.T) {
 		t.Fatal(err)
 	}
 	html := pageRequest(h, "/alpha?period=week").Body.String()
-	for _, marker := range []string{`class="home-bars-plot"`, `tabindex="0" role="img"`, `class="sr-only home-bars-values"`, `Minutes per interval`, `Plays per interval`, `scope="row"`, `class="home-strip-axis"`, `class="home-strip-highlight"`, ` home-strip-peak`} {
+	for _, marker := range []string{`class="home-bars-plot"`, `tabindex="0" role="img"`, `class="sr-only home-bars-values"`, `Minutes per interval`, `Day by day`, `scope="row"`, `class="home-strip-axis"`, `class="home-strip-highlight"`, ` home-strip-peak`} {
 		if !strings.Contains(html, marker) {
 			t.Fatalf("missing %s", marker)
 		}
 	}
-	if strings.Count(html, `class="home-bars"`) != 2 {
-		t.Fatal("charts must appear only on minutes and average")
+	if strings.Count(html, `class="home-bars"`) != 1 {
+		t.Fatal("daily play series must replace the average miniature")
 	}
 	facts, totals, hours := strings.Index(html, `class="home-kpis"`), strings.Index(html, `class="stats home-totals"`), strings.Index(html, `class="listening-hours"`)
-	if facts < 0 || facts >= totals || totals >= hours {
+	if facts < 0 || totals >= facts || facts >= hours {
 		t.Fatal("section order changed")
 	}
 }

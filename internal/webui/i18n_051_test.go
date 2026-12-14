@@ -126,7 +126,7 @@ func TestHomeKPIComparisonTranslations(t *testing.T) {
 		}
 		body := w.Body.String()
 		start := strings.Index(body, `class="home-kpis"`)
-		end := strings.Index(body, `class="overview"`)
+		end := strings.Index(body, `class="home-evolution"`)
 		if start < 0 || end < start {
 			t.Fatal("missing KPI region")
 		}

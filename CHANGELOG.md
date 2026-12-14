@@ -12,6 +12,8 @@
 
 ### Added
 
+- Home brings period comparisons, daily and weekday activity, period facts and a listening radar with the average across profiles, with sections chosen in My account (ISSUE-315).
+
 - My account has a new Home page tab to choose which Home sections you and your visitors see; back up your database before upgrading, because it gains a column and going back to an older version requires that backup (ISSUE-359).
 
 ## [0.0.212] - 2026-12-14

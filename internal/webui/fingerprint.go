@@ -25,6 +25,11 @@ type ListeningFingerprint struct {
 
 // buildListeningFingerprint counts elapsed civil dates and only their activity, preserving the other period measures.
 func buildListeningFingerprint(a db.ListeningFingerprint, tf db.Timeframe, now time.Time) *ListeningFingerprint {
+	return deriveListeningFingerprint(a, tf, now, false)
+}
+
+// deriveListeningFingerprint lets Home include one civil day while Rewind keeps its original contract.
+func deriveListeningFingerprint(a db.ListeningFingerprint, tf db.Timeframe, now time.Time, singleDay bool) *ListeningFingerprint {
 	if a.Plays == 0 {
 		return nil
 	}
@@ -45,7 +50,7 @@ func buildListeningFingerprint(a db.ListeningFingerprint, tf db.Timeframe, now t
 	}
 	end := db.CivilDayKey(to.In(loc))
 	days := (end.Unix()-start.Unix())/86400 + 1
-	if days <= 1 {
+	if days <= 0 || (days == 1 && !singleDay) {
 		return nil
 	}
 	active := 0
@@ -68,6 +73,11 @@ func buildListeningFingerprint(a db.ListeningFingerprint, tf db.Timeframe, now t
 	if a.ArtistCredits > 0 {
 		f.Measures[4].Value = percent(float64(a.TopArtistCredits), float64(a.ArtistCredits))
 	}
+	return positionFingerprint(f)
+}
+
+// positionFingerprint uses identical coordinates for personal and reference measures.
+func positionFingerprint(f *ListeningFingerprint) *ListeningFingerprint {
 	var points []string
 	for i := range f.Measures {
 		m := &f.Measures[i]

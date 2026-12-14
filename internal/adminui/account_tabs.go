@@ -143,12 +143,16 @@ type homeSection struct {
 // homeSectionChoices reuses the Home headings as box labels, in storage order.
 func homeSectionChoices(hidden string) []homeSection {
 	labels := map[string][2]string{
-		models.HomeQuickFacts:  {"home.quick_facts", "Quick Facts"},
-		models.HomeHours:       {"ui.listening_hours", "Listening hours"},
-		models.HomeFingerprint: {"fingerprint.title", "Listening fingerprint"},
-		models.HomeMetadata:    {"account.home.metadata", "Genres, decades and countries"},
-		models.HomeSoftware:    {"software.title", "Reported software"},
-		models.HomeRediscovery: {"rediscovery.title", "Worth rediscovering"},
+		models.HomePeriodComparison: {"home.period_comparison", "Period comparison"},
+		models.HomeDailyActivity:    {"home.daily_activity", "Day by day"},
+		models.HomeWeekdayActivity:  {"home.weekday_activity", "Day of the week"},
+		models.HomePeriodFacts:      {"home.period_facts", "Period facts"},
+		models.HomeQuickFacts:       {"home.quick_facts", "Quick Facts"},
+		models.HomeHours:            {"ui.listening_hours", "Listening hours"},
+		models.HomeFingerprint:      {"home.fingerprint", "Your listening style"},
+		models.HomeMetadata:         {"account.home.metadata", "Genres, decades and countries"},
+		models.HomeSoftware:         {"software.title", "Reported software"},
+		models.HomeRediscovery:      {"rediscovery.title", "Worth rediscovering"},
 	}
 	off := strings.Split(hidden, ",")
 	choices := make([]homeSection, 0, len(models.HomeSections))

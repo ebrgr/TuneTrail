@@ -140,7 +140,7 @@ func TestHomeHiddenSections359(t *testing.T) {
 
 	page := get(models.HomeHours, "/alpha?period=all_time")
 	if strings.Contains(page, markers[models.HomeHours]) || !strings.Contains(page, markers[models.HomeFingerprint]) ||
-		strings.Contains(page, "has-fingerprint") || len(spy.discovery) != 1 || !spy.discovery[0] {
+		strings.Contains(page, "has-fingerprint") || len(spy.discovery) != 3 || !spy.discovery[0] {
 		t.Error("hours hidden alone")
 	}
 	page = get(models.HomeFingerprint, "/alpha?period=all_time")

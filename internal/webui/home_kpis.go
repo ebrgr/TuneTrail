@@ -22,12 +22,18 @@ type HomeKPI struct {
 
 func homeValues(ctx context.Context, s listening.StatsStore, tf db.Timeframe, charts bool) ([3]float64, time.Time, int64, []*HomeBars, error) {
 	// Keep the existing daily average and peak while sharing a bounded chart aggregate.
-	var values [3]float64
-	var peak time.Time
 	items, err := s.GetListenActivity(ctx, db.ListenActivityOpts{Timeframe: &tf, Timezone: tf.Timezone, Step: db.StepDay})
 	if err != nil {
-		return values, peak, 0, nil, fmt.Errorf("home daily activity: %w", err)
+		return [3]float64{}, time.Time{}, 0, nil, fmt.Errorf("home daily activity: %w", err)
 	}
+	return homeValuesFromActivity(ctx, s, tf, charts, items)
+}
+
+// homeValuesFromActivity reuses the daily series needed by the period charts and metadata.
+func homeValuesFromActivity(ctx context.Context, s listening.StatsStore, tf db.Timeframe, charts bool, items []db.ListenActivityItem) ([3]float64, time.Time, int64, []*HomeBars, error) {
+	var values [3]float64
+	var peak time.Time
+	var err error
 	var count int64
 	for _, item := range items {
 		count += item.Listens
@@ -85,33 +91,42 @@ func homeValues(ctx context.Context, s listening.StatsStore, tf db.Timeframe, ch
 	return values, peak, count, bars, nil
 }
 
-// countPeriodListens is the listen total of the quick facts, read alone when they are hidden (ISSUE-359).
-// It counts dated listens like homeValues does; CountListens would also count undated ones in all time.
-func countPeriodListens(ctx context.Context, s listening.StatsStore, tf db.Timeframe) (int64, error) {
-	items, err := s.GetListenActivity(ctx, db.ListenActivityOpts{Timeframe: &tf, Timezone: tf.Timezone, Step: db.StepDay})
-	if err != nil {
-		return 0, fmt.Errorf("home listen count: %w", err)
-	}
-	var count int64
-	for _, item := range items {
-		count += item.Listens
-	}
-	return count, nil
+// readHomeKPIs retains the standalone KPI entry point for period characterization.
+func readHomeKPIs(ctx context.Context, s listening.StatsStore, tf db.Timeframe) ([]HomeKPI, int64, error) {
+	return readHomeKPIsWithActivity(ctx, s, tf, nil, nil, true)
 }
 
-func readHomeKPIs(ctx context.Context, s listening.StatsStore, tf db.Timeframe) ([]HomeKPI, int64, error) {
-	// Compare adjacent inclusive ranges with equal elapsed seconds, including across DST.
-	current, date, count, bars, err := homeValues(ctx, s, tf, true)
+// readHomeKPIsWithActivity allows Home to suppress every exclusive previous-period read.
+func readHomeKPIsWithActivity(ctx context.Context, s listening.StatsStore, tf db.Timeframe, items, priorItems []db.ListenActivityItem, comparison bool) ([]HomeKPI, int64, error) {
+	if items == nil {
+		var err error
+		items, err = s.GetListenActivity(ctx, db.ListenActivityOpts{Timeframe: &tf, Timezone: tf.Timezone, Step: db.StepDay})
+		if err != nil {
+			return nil, 0, fmt.Errorf("home daily activity: %w", err)
+		}
+	}
+	current, date, count, bars, err := homeValuesFromActivity(ctx, s, tf, true, items)
 	if err != nil {
 		return nil, 0, err
 	}
 	var previous [3]float64
-	compare := !tf.From.IsZero()
-	if compare {
+	cmp, compare := db.ComparisonRanges(tf, tf.To)
+	// Explicit intervals retain the KPI helper's established adjacent-window contract.
+	if !compare && tf.Period == "" && !tf.From.IsZero() {
 		prior := tf
 		prior.To = tf.From.Add(-time.Second)
 		prior.From = prior.To.Add(-tf.To.Sub(tf.From))
-		previous, _, _, _, err = homeValues(ctx, s, prior, false)
+		cmp.Previous, compare = prior, true
+	}
+	compare = compare && comparison
+	if compare {
+		if priorItems == nil {
+			priorItems, err = s.GetListenActivity(ctx, db.ListenActivityOpts{Timeframe: &cmp.Previous, Timezone: tf.Timezone, Step: db.StepDay})
+			if err != nil {
+				return nil, 0, fmt.Errorf("home previous activity: %w", err)
+			}
+		}
+		previous, _, _, _, err = homeValuesFromActivity(ctx, s, cmp.Previous, false, priorItems)
 		if err != nil {
 			return nil, 0, err
 		}

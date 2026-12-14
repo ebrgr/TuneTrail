@@ -123,8 +123,8 @@ func TestFingerprintHTML262(t *testing.T) {
 	if w := pageRequest(h, "/alpha?period=all_time"); w.Code != 200 {
 		t.Fatal(w.Code)
 	}
-	if spy.calls != before+1 {
-		t.Fatal("Home must use one shared aggregate")
+	if spy.calls != before+3 {
+		t.Fatal("Home must reuse its aggregate and read the two other profiles once")
 	}
 	before = spy.calls
 	if err := s.Exec(`UPDATE listening_profiles SET require_login=1 WHERE id=1`); err != nil {
@@ -252,7 +252,7 @@ func TestHomeFingerprintWeekAndDay262(t *testing.T) {
 		t.Fatal("week lost its original plays or seven-day consistency")
 	}
 	b = pageRequest(h, "/alpha?period=day&tz=America/New_York")
-	if b.Code != 200 || strings.Contains(b.Body.String(), "fingerprint-title") || !strings.Contains(b.Body.String(), "listening-hours-card") || strings.Contains(b.Body.String(), "has-fingerprint") {
-		t.Fatal("Day must retain full-width hours without fingerprint")
+	if b.Code != 200 || !strings.Contains(b.Body.String(), "home-radar-title") || !strings.Contains(b.Body.String(), "listening-hours-card") || !strings.Contains(b.Body.String(), "has-fingerprint") {
+		t.Fatal("Day must show its Home radar beside the hours")
 	}
 }

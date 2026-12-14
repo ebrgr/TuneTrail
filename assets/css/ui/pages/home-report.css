@@ -1,0 +1,41 @@
+/* ISSUE-315: Home-only report layout, with solid personal and dotted reference series. */
+@layer pages {
+.home .overview {display:flex;flex-direction:column;align-items:stretch;}
+.home-rankings {grid-column:1 / -1;display:grid;grid-template-columns:minmax(0,1fr);gap:var(--space-5);min-width:0;}
+.home-rankings>section {min-width:0;}
+.home-rankings .ranking-leader {padding:var(--space-4);gap:var(--space-3);}
+.home-rankings .ranking-leader>.art-button {width:64px;height:64px;flex-shrink:0;}
+.home-rankings .ranking-leader img {width:64px;height:64px;}
+.home-rankings .ranking-leader .media-title {font-size:var(--step-1);}
+.home-rankings .ranked-list .art-button {display:none;}
+.home-rankings .ranked-list li {gap:var(--space-2);}
+.home .home-kpis,.home-evolution,.home-period-facts {grid-column:1 / -1;width:100%;min-width:0;}
+.home-evolution {display:grid;grid-template-columns:minmax(0,1fr);gap:var(--space-5);}
+.home-evolution:empty {display:none;}
+.home-series {min-width:0;}
+.home-series-card {padding:var(--space-4);}
+.home-series-plot {display:flex;gap:3px;height:160px;align-items:stretch;}
+.home-series-slot {flex:1;min-width:0;display:flex;flex-direction:column;gap:var(--space-2);}
+.home-series-slot svg {width:100%;height:128px;fill:var(--color-primary);}
+.home-series-slot>span {font-size:.7rem;text-align:center;overflow-wrap:anywhere;}
+.home-series-slot .home-series-previous {fill:transparent;stroke:var(--color-fg-secondary);
+ stroke-width:1;stroke-dasharray:3 2;}
+.home-series-axis {display:flex;justify-content:space-between;gap:var(--space-2);font-size:.75rem;color:var(--color-fg-secondary);}
+.home-series-legend,.home-radar-legend {display:flex;flex-wrap:wrap;gap:var(--space-3);font-size:.875rem;margin-block:var(--space-3);}
+.home-series-legend li {overflow-wrap:anywhere;}
+.home-series-legend li::before {content:"";display:inline-block;width:1.5rem;border-top:3px solid var(--color-primary);
+ margin-inline-end:var(--space-2);vertical-align:middle;}
+.home-series-legend li+li::before {border-top:3px dotted var(--color-fg-secondary);}
+.home .radar-reference {fill:none;stroke:var(--color-fg);stroke-width:2;stroke-dasharray:3 4;}
+.home-radar-legend li {display:flex;align-items:center;gap:var(--space-2);}
+.home-radar-swatch {display:inline-block;width:2rem;border-top:3px solid var(--color-primary);}
+.home-radar-swatch.reference {border-top:3px dotted var(--color-fg);}
+.home-fact-list {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));gap:var(--space-5);padding:var(--space-5);}
+.home-fact-list dd {margin:var(--space-2) 0 0;font-size:var(--step-2);font-weight:600;}
+.home-fact-list small {font-size:.875rem;font-weight:400;}
+.home-period-count {margin-bottom:var(--space-3);}
+@media(min-width:64rem) {
+ .home-rankings {grid-template-columns:repeat(3,minmax(0,1fr));}
+ .home-evolution {grid-template-columns:repeat(auto-fit,minmax(min(100%,24rem),1fr));}
+}
+}

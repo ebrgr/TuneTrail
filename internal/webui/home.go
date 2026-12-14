@@ -28,15 +28,68 @@ func (h *Pages) loadHome(ctx context.Context, p *LivePage) {
 	p.Options.Timeframe = db.Timeframe{Period: db.Period(p.Period), From: from.Truncate(time.Second), To: to.Truncate(time.Second), Timezone: loc, Resolved: true}
 	// ISSUE-359: a section hidden by the owner is neither queried nor rendered.
 	metadata := p.Shows(models.HomeMetadata)
+	// Share current and previous activity across KPIs, graphs and metadata.
+	tf := p.Options.Timeframe
+	daily := p.Shows(models.HomeDailyActivity) && (tf.Period == db.PeriodWeek || tf.Period == db.PeriodMonth)
+	weekday := p.Shows(models.HomeWeekdayActivity) && tf.Period != db.PeriodDay
+	quick := p.Shows(models.HomeQuickFacts)
+	comparison := p.Shows(models.HomePeriodComparison)
+	var items, priorItems []db.ListenActivityItem
 	var periodListens int64
 	countOK := false
-	if p.Shows(models.HomeQuickFacts) {
-		p.KPIs, periodListens, err = readHomeKPIs(ctx, h.store, p.Options.Timeframe)
+	if quick || metadata || daily || weekday {
+		items, err = h.store.GetListenActivity(ctx, db.ListenActivityOpts{Timeframe: &tf, Timezone: loc, Step: db.StepDay})
 		countOK = !fail("kpis", err)
-	} else if metadata {
-		// The graphs still need the same denominator the quick facts would have produced.
-		periodListens, err = countPeriodListens(ctx, h.store, p.Options.Timeframe)
-		countOK = !fail("metadata", err)
+		if !countOK {
+			if metadata {
+				p.Errors["metadata"] = true
+			}
+			if daily || weekday {
+				p.Errors["period_activity"] = true
+			}
+		}
+		if countOK {
+			for _, item := range items {
+				periodListens += item.Listens
+			}
+		}
+	}
+	p.Report.Count = periodListens
+	cmp, comparable := db.ComparisonRanges(tf, now)
+	var reportComparison *db.Comparison
+	previousOK := true
+	if comparison && comparable && (quick || daily || weekday) {
+		priorItems, err = h.store.GetListenActivity(ctx, db.ListenActivityOpts{Timeframe: &cmp.Previous, Timezone: loc, Step: db.StepDay})
+		previousOK = !fail("comparison", err)
+		if previousOK {
+			reportComparison = &cmp
+		}
+	}
+	if quick && countOK {
+		// A non-nil empty slice means the shared read succeeded without activity.
+		if items == nil {
+			items = []db.ListenActivityItem{}
+		}
+		if priorItems == nil {
+			priorItems = []db.ListenActivityItem{}
+		}
+		p.KPIs, _, err = readHomeKPIsWithActivity(ctx, h.store, tf, items, priorItems, comparison && previousOK)
+		fail("kpis", err)
+		if tf.Period == db.PeriodWeek || tf.Period == db.PeriodMonth {
+			for i := range p.KPIs {
+				if p.KPIs[i].Key == "average" {
+					p.KPIs[i].Bars = nil
+				}
+			}
+		}
+	}
+	if countOK {
+		if daily {
+			p.Report.Daily = buildHomeSeries(tf, items, priorItems, reportComparison, false, p.WeekStart)
+		}
+		if weekday {
+			p.Report.Weekdays = buildHomeSeries(tf, items, priorItems, reportComparison, true, p.WeekStart)
+		}
 	}
 	if metadata {
 		enabled, enabledErr := h.metadataEnabled(ctx)
@@ -52,28 +105,37 @@ func (h *Pages) loadHome(ctx context.Context, p *LivePage) {
 	if p.Shows(models.HomeSoftware) {
 		fail("software", h.loadClientDistribution(ctx, p))
 	}
-	// The fingerprint replaces the clock read, adding no SQL statements to Home.
-	// Discovery evidence reads the whole history, so only the fingerprint asks for it.
+	// Share the personal aggregate among hours, radar and facts.
+	// Discovery evidence is needed only by the radar or the new-artist fact.
 	hours, fingerprint := p.Shows(models.HomeHours), p.Shows(models.HomeFingerprint)
-	if hours || fingerprint {
-		aggregates, fingerprintErr := h.store.GetListeningFingerprint(ctx, p.Options.Timeframe, fingerprint)
-		if !fail("hours", fingerprintErr) {
+	facts := p.Shows(models.HomePeriodFacts)
+	if hours || fingerprint || facts {
+		aggregates, fingerprintErr := h.store.GetListeningFingerprint(ctx, p.Options.Timeframe, fingerprint || (facts && tf.Period != db.PeriodAllTime))
+		if fail("hours", fingerprintErr) {
+			if facts {
+				p.Errors["period_facts"] = true
+			}
+		} else {
 			if hours {
 				p.Hours = buildHourGraph(aggregates.Hours)
 			}
+			if facts {
+				p.Report.Facts = buildHomePeriodFacts(aggregates, tf.Period)
+			}
 			if fingerprint {
-				p.Fingerprint = buildListeningFingerprint(aggregates, p.Options.Timeframe, now)
+				p.HomeRadar, err = h.readHomeRadar(ctx, int32(p.Profile.ID), aggregates, tf, now)
+				fail("reference", err)
 			}
 		}
 	}
 	// Secondary facts retain their historical universe below the period cards.
-	p.Stats, err = listening.ReadStatsAt(ctx, h.store, all, h.options.Now())
+	p.Stats, err = listening.ReadStatsAt(ctx, h.store, all, now)
 	fail("stats", err)
 	// ISSUE-301: fewer than ten listens cannot produce a suggestion.
 	if p.Shows(models.HomeRediscovery) && (p.Errors["stats"] || p.Stats.ListenCount >= 10) {
 		fail("rediscovery", h.loadRediscovery(ctx, p, now))
 	}
-	p.Activity, err = readActivity(ctx, h.store, db.ListenActivityOpts{Timezone: loc}, p.WeekStart, 100, h.options.Now())
+	p.Activity, err = readActivity(ctx, h.store, db.ListenActivityOpts{Timezone: loc}, p.WeekStart, 100, now)
 	fail("activity", err)
 	for _, kind := range []string{"artists", "albums", "tracks"} {
 		o := db.GetItemsOpts{Page: 1, Limit: 5, Timeframe: p.Options.Timeframe}
@@ -84,8 +146,8 @@ func (h *Pages) loadHome(ctx context.Context, p *LivePage) {
 		bad := fail(kind, err)
 		q := "?period=" + p.Period
 		card := Card{Kind: kind, Title: translated(p.Locale, "card."+kind, "Top "+kind), URL: "/" + p.Profile.Slug + "/chart/top/" + kind + q, Items: items, Error: bad}
-		// ISSUE-093: only the track list shows positions; the cover cards do not.
-		if cmp, ok := db.ComparisonRanges(p.Options.Timeframe, now); ok && kind == "tracks" && !bad {
+		// Compare each visible category in one batch, never one read per row.
+		if cmp, ok := db.ComparisonRanges(p.Options.Timeframe, now); ok && comparison && !bad {
 			card.Comparison = h.compareRanking(ctx, kind, o, cmp, card.Items, p.Locale)
 		}
 		p.Cards = append(p.Cards, card)

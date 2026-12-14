@@ -194,11 +194,57 @@
     <div class="home-inner">
       {{template "partial/now-playing-card" .}}
       {{template "partial/periods" .}}
+      <p class="date-range">{{.DateRange}} · {{.Timezone}}</p>
+      <div class="overview">
+        <section class="activity">
+          <h2 class="section-title offset">{{tr "ui.activity" "Activity"}}</h2>
+          {{if index .Errors "activity"}}
+            <p class="error">{{tr "ui.activity_unavailable_please_retry" "Activity unavailable. Please retry."}}</p>
+          {{else}}
+            {{template "partial/activity-grid" .Activity}}
+          {{end}}
+        </section>
+        <section class="stats home-totals">
+          <h2 class="section-title">{{tr "ui.all_time_stats" "All time stats"}}</h2>
+          {{if index .Errors "stats"}}
+            <p class="error">{{tr "ui.statistics_unavailable_please_retry" "Statistics unavailable. Please retry."}}</p>
+          {{else}}
+            <div class="card home-totals-values" data-listen-count="{{.Stats.ListenCount}}">
+              <div><b>{{number .Stats.TrackCount}}</b> {{unit "unit.tracks" .Stats.TrackCount}}</div>
+              <div><b>{{number .Stats.AlbumCount}}</b> {{unit "unit.albums" .Stats.AlbumCount}}</div>
+              <div><b>{{number .Stats.DaysActive}}</b> {{unit "unit.days" .Stats.DaysActive}}</div>
+              <div><b>{{number .Stats.ListenCount}}</b> {{tr "home.kpi.plays" "Plays"}}</div>
+              <div><b>{{number .Stats.ArtistCount}}</b> {{tr "home.kpi.artists" "Artists"}}</div>
+              <div><b>{{number .Stats.LongestStreak}}</b> {{tr "home.kpi.streak" "Longest streak (days)"}}</div>
+              <div><b>{{decimal .Stats.TracksPerArtist}}</b> {{tr "ui.avg_tracks_artist" "Avg. Tracks / Artist"}}</div>
+              <div><b>{{decimal .Stats.AlbumsPerArtist}}</b> {{tr "ui.avg_albums_artist" "Avg. Albums / Artist"}}</div>
+            </div>
+          {{end}}
+        </section>
+      </div>
+      <div class="home-blocks">
+        {{/* Home keeps all three rankings in the same compact row. */}}
+        <div class="home-rankings">
+          {{range .Cards}}
+          <section>
+            <h2 class="section-title"><a class="section-link" href="{{.URL}}">{{.Title}} →</a></h2>
+            {{if .Error}}<p class="error">{{tr "ui.ranking_unavailable" "Ranking unavailable."}}</p>
+            {{else}}
+              {{with .Comparison}}{{template "partial/rank-comparison" .}}{{end}}
+              {{if .Items}}
+                {{with index .Items 0}}{{template "partial/ranking-leader" .}}{{end}}
+                {{if gt (len .Items) 1}}{{template "partial/ranking" (slice .Items 1)}}{{end}}
+              {{else}}{{template "partial/ranking" .Items}}{{end}}
+            {{end}}
+          </section>
+          {{end}}
+        </div>
       {{- /* ISSUE-359: sections the owner hides are left out for every viewer. */}}
       {{- if .Shows "quick_facts"}}
       <section class="home-kpis" aria-labelledby="home-quick-facts">
         {{/* ISSUE-260: the heading follows the page language. */}}
         <h2 class="section-title" id="home-quick-facts">{{tr "home.quick_facts" "Quick Facts"}}</h2>
+        {{if and (ne .Period "all_time") (not (index .Errors "kpis"))}}<p class="home-period-count">{{quantity "quantity.plays" .Report.Count}}</p>{{end}}
         <div class="home-kpi-cards">
           {{if index .Errors "kpis"}}
             <p class="error">{{tr "ui.statistics_unavailable_please_retry" "Statistics unavailable. Please retry."}}</p>
@@ -241,54 +287,15 @@
         </div>
       </section>
       {{- end}}
-      <div class="overview">
-        <section class="activity">
-          <h2 class="section-title offset">{{tr "ui.activity" "Activity"}}</h2>
-          {{if index .Errors "activity"}}
-            <p class="error">{{tr "ui.activity_unavailable_please_retry" "Activity unavailable. Please retry."}}</p>
-          {{else}}
-            {{template "partial/activity-grid" .Activity}}
+        <div class="home-evolution">
+          {{if index .Errors "period_activity"}}
+            <p class="error">{{tr "home.activity_unavailable" "Period activity unavailable. Please retry."}}</p>
           {{end}}
-        </section>
-        <section class="stats home-totals">
-          <h2 class="section-title">{{tr "ui.all_time_stats" "All time stats"}}</h2>
-          {{if index .Errors "stats"}}
-            <p class="error">{{tr "ui.statistics_unavailable_please_retry" "Statistics unavailable. Please retry."}}</p>
-          {{else}}
-            <div class="card home-totals-values" data-listen-count="{{.Stats.ListenCount}}">
-              <div><b>{{number .Stats.TrackCount}}</b> {{unit "unit.tracks" .Stats.TrackCount}}</div>
-              <div><b>{{number .Stats.AlbumCount}}</b> {{unit "unit.albums" .Stats.AlbumCount}}</div>
-              <div><b>{{number .Stats.DaysActive}}</b> {{unit "unit.days" .Stats.DaysActive}}</div>
-              <div><b>{{number .Stats.ListenCount}}</b> {{tr "home.kpi.plays" "Plays"}}</div>
-              <div><b>{{number .Stats.ArtistCount}}</b> {{tr "home.kpi.artists" "Artists"}}</div>
-              <div><b>{{number .Stats.LongestStreak}}</b> {{tr "home.kpi.streak" "Longest streak (days)"}}</div>
-              <div><b>{{decimal .Stats.TracksPerArtist}}</b> {{tr "ui.avg_tracks_artist" "Avg. Tracks / Artist"}}</div>
-              <div><b>{{decimal .Stats.AlbumsPerArtist}}</b> {{tr "ui.avg_albums_artist" "Avg. Albums / Artist"}}</div>
-            </div>
-          {{end}}
-        </section>
-      </div>
-      <div class="home-blocks">
-        {{range .Cards}}
-          {{if ne .Kind "tracks"}}
-            {{template "partial/card" .}}
-          {{end}}
-        {{end}}
-        <section class="tracks">
-          {{range .Cards}}
-            {{if eq .Kind "tracks"}}
-              <h2 class="section-title offset"><a class="section-link" href="{{.URL}}">{{.Title}} →</a></h2>
-              {{if .Error}}
-                <p class="error">{{tr "ui.ranking_unavailable" "Ranking unavailable."}}</p>
-              {{else}}
-                {{- with .Comparison}}{{template "partial/rank-comparison" .}}{{end}}
-                {{template "partial/ranking" .Items}}
-              {{end}}
-            {{end}}
-          {{end}}
-        </section>
+          {{with .Report.Weekdays}}{{template "partial/home-series" .}}{{end}}
+          {{with .Report.Daily}}{{template "partial/home-series" .}}{{end}}
+        </div>
         {{- if or (.Shows "hours") (.Shows "fingerprint")}}
-        <div class="home-listening-pattern{{if and .Fingerprint (.Shows "hours")}} has-fingerprint{{end}}">
+        <div class="home-listening-pattern{{if and .HomeRadar.Personal (.Shows "hours")}} has-fingerprint{{end}}">
         {{- if .Shows "hours"}}
         <section class="listening-hours">
           <h2 class="section-title">{{tr "ui.listening_hours" "Listening hours"}}</h2>
@@ -299,9 +306,12 @@
           {{end}}
         </section>
         {{- end}}
-        {{template "partial/home-fingerprint" .Fingerprint}}
+        {{if .Shows "fingerprint"}}{{template "partial/home-radar" .HomeRadar}}{{end}}
         </div>
         {{- end}}
+        {{if index .Errors "period_facts"}}
+          <p class="error">{{tr "ui.statistics_unavailable_please_retry" "Statistics unavailable. Please retry."}}</p>
+        {{else}}{{with .Report.Facts}}{{template "partial/home-period-facts" .}}{{end}}{{end}}
         {{if .MetadataDisabled}}
           {{template "partial/metadata-disabled" .}}
         {{else if index .Errors "metadata"}}
