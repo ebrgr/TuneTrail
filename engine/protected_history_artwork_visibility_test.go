@@ -21,8 +21,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestListeningVisibility161 exercises the production route table with real sessions and an artwork cache hit.
-func TestListeningVisibility161(t *testing.T) {
+// TestListeningVisibility exercises the production route table with real sessions and an artwork cache hit.
+func TestListeningVisibility(t *testing.T) {
 	a := taskApp139(t)
 	owner, p := owner160(t, a)
 	ctx := context.Background()
@@ -218,8 +218,8 @@ func ordinarySession161(t *testing.T, a *profileTestApp) string {
 	return session.ID.String()
 }
 
-// TestProtectedIngestionAndRelay161 verifies the complete machine entry and outgoing HTTP path.
-func TestProtectedIngestionAndRelay161(t *testing.T) {
+// TestProtectedIngestionAndRelay verifies the complete machine entry and outgoing HTTP path.
+func TestProtectedIngestionAndRelay(t *testing.T) {
 	a := newProfileTestApp(t)
 	require.Equal(t, 303, profileForm332(t, a, a.cookie, 1, url.Values{"require_login_present": {"1"}, "require_login": {"1"}}).Code)
 	type relayRequest struct{ token, path, title string }

@@ -102,10 +102,10 @@ func panoRequest191(a *profileTestApp, method, path, body, key, idempotency stri
 	return w
 }
 
-// TestIssue191PanoLoginValidRevoked covers the login contract Pano depends on:
+// TestPanoLoginValidRevoked covers the login contract Pano depends on:
 // a valid key validates with the owning profile slug, a revoked key keeps the
 // 200/valid:false shape and immediately stops both reading and submission.
-func TestIssue191PanoLoginValidRevoked(t *testing.T) {
+func TestPanoLoginValidRevoked(t *testing.T) {
 	a := newProfileTestApp(t)
 	ctx := context.Background()
 	p1, err := a.store.GetListeningProfileByID(ctx, 1)
@@ -132,11 +132,11 @@ func TestIssue191PanoLoginValidRevoked(t *testing.T) {
 	require.Equal(t, 200, panoRequest191(a, "POST", "/apis/listenbrainz/1/submit-listens", listenBody("single", "First survives", 1730000000), "first-key", "").Code)
 }
 
-// TestIssue191PanoPlayingNowReturnMsid replays the playing_now request with the
+// TestPanoPlayingNowReturnMsid replays the playing_now request with the
 // return_msid=true query parameter. The server acknowledges with the historical
 // body without recording_msid: Pano's nullable DTO tolerates the absence, but
 // the "now playing" state reaching TuneTrail must be confirmed on a device.
-func TestIssue191PanoPlayingNowReturnMsid(t *testing.T) {
+func TestPanoPlayingNowReturnMsid(t *testing.T) {
 	a := newProfileTestApp(t)
 	body := panoBody191("playing_now", []panoListen191{{
 		artist: "Pano Artist", track: "Pano Track", album: "Pano Album",
@@ -166,9 +166,9 @@ func TestIssue191PanoPlayingNowReturnMsid(t *testing.T) {
 	require.Equal(t, 401, panoRequest191(a, "POST", "/apis/listenbrainz/1/submit-listens?return_msid=true", body, "missing-key", "").Code)
 }
 
-// TestIssue191PanoSingleOriginalTime checks that a single listen keeps its
+// TestPanoSingleOriginalTime checks that a single listen keeps its
 // original timestamp and records the declared submission client.
-func TestIssue191PanoSingleOriginalTime(t *testing.T) {
+func TestPanoSingleOriginalTime(t *testing.T) {
 	a := newProfileTestApp(t)
 	const at = int64(1730000000)
 	body := panoBody191("single", []panoListen191{{
@@ -186,9 +186,9 @@ func TestIssue191PanoSingleOriginalTime(t *testing.T) {
 	require.Equal(t, "Pano Scrobbler", client)
 }
 
-// TestIssue191PanoImportBatchOriginalTime checks the offline queue path: one
+// TestPanoImportBatchOriginalTime checks the offline queue path: one
 // import request with several items keeps each original timestamp and order.
-func TestIssue191PanoImportBatchOriginalTime(t *testing.T) {
+func TestPanoImportBatchOriginalTime(t *testing.T) {
 	a := newProfileTestApp(t)
 	entries := []panoListen191{
 		{artist: "Batch Artist", track: "Batch 1", album: "Batch Album", at: 1730000000, durationMs: 200000},
@@ -208,11 +208,11 @@ func TestIssue191PanoImportBatchOriginalTime(t *testing.T) {
 	require.Equal(t, 3, n)
 }
 
-// TestIssue191PanoResendNoDuplicates replays the same single listen, the exact
+// TestPanoResendNoDuplicates replays the same single listen, the exact
 // scenario of Pano's pending queue after a lost response. History never gains
 // a duplicate: with duplicate review disabled the resent receipt is decided as
 // a duplicate, and with review enabled it waits in the review queue.
-func TestIssue191PanoResendNoDuplicates(t *testing.T) {
+func TestPanoResendNoDuplicates(t *testing.T) {
 	body := panoBody191("single", []panoListen191{{
 		artist: "Replay Artist", track: "Replay Track", album: "Replay Album",
 		at: 1730001000, durationMs: 180000,
@@ -260,10 +260,10 @@ func TestIssue191PanoResendNoDuplicates(t *testing.T) {
 	})
 }
 
-// TestIssue191PanoIdempotencyReplay checks the stronger retry path: the same
+// TestPanoIdempotencyReplay checks the stronger retry path: the same
 // body with the same Idempotency-Key replays the original receipt instead of
 // admitting the listen again.
-func TestIssue191PanoIdempotencyReplay(t *testing.T) {
+func TestPanoIdempotencyReplay(t *testing.T) {
 	a := newProfileTestApp(t)
 	body := panoBody191("single", []panoListen191{{
 		artist: "Idem Artist", track: "Idem Track", album: "", at: 1730001200, durationMs: 180000,
@@ -281,9 +281,9 @@ func TestIssue191PanoIdempotencyReplay(t *testing.T) {
 	require.Equal(t, 1, n)
 }
 
-// TestIssue191PanoProfileIsolation checks that two device keys submit the same
+// TestPanoProfileIsolation checks that two device keys submit the same
 // music into independent histories.
-func TestIssue191PanoProfileIsolation(t *testing.T) {
+func TestPanoProfileIsolation(t *testing.T) {
 	a := newProfileTestApp(t)
 	const at = int64(1730001300)
 	body := panoBody191("single", []panoListen191{{
@@ -301,9 +301,9 @@ func TestIssue191PanoProfileIsolation(t *testing.T) {
 	}
 }
 
-// TestIssue191UnsupportedPanoSurfaces404 documents the surfaces Pano calls
+// TestUnsupportedPanoSurfaces404 documents the surfaces Pano calls
 // outside the TuneTrail contract; every one is a plain 404 with no side effect.
-func TestIssue191UnsupportedPanoSurfaces404(t *testing.T) {
+func TestUnsupportedPanoSurfaces404(t *testing.T) {
 	// History is supported since ISSUE-338; the remaining Pano surfaces stay unavailable.
 	a := newProfileTestApp(t)
 	for _, path := range []string{

@@ -6,8 +6,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestRetiredReads342 keeps the Koito probe retired without removing browser history pages.
-func TestRetiredReads342(t *testing.T) {
+// TestRetiredWebReadsKeepBrowserHistoryAvailable keeps the Koito probe retired without removing browser history pages.
+func TestRetiredWebReadsKeepBrowserHistoryAvailable(t *testing.T) {
 	a := newProfileTestApp(t)
 	for _, method := range []string{"GET", "OPTIONS"} {
 		w := a.request(method, "/apis/web/v1/stats", "", "first-key", true)

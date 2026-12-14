@@ -11,8 +11,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestPlayerHistory317 verifies scope, credential precedence and the unchanged anonymous path.
-func TestPlayerHistory317(t *testing.T) {
+// TestPlayerKeysSelectOwnHistoryBeforeSessionCookies verifies scope, credential precedence and the unchanged anonymous path.
+func TestPlayerKeysSelectOwnHistoryBeforeSessionCookies(t *testing.T) {
 	for _, multiple := range []bool{false, true} {
 		for _, private := range []bool{false, true} {
 			t.Run(fmt.Sprintf("multiple=%t/private=%t", multiple, private), func(t *testing.T) {
@@ -87,8 +87,8 @@ func TestPlayerHistory317(t *testing.T) {
 	}
 }
 
-// TestPlayerHistoryBoundaries317 prevents the two read grants from reaching other routes.
-func TestPlayerHistoryBoundaries317(t *testing.T) {
+// TestPlayerHistoryReadGrantCannotReachOtherRoutes prevents the two read grants from reaching other routes.
+func TestPlayerHistoryReadGrantCannotReachOtherRoutes(t *testing.T) {
 	a := newProfileTestApp(t)
 	require.NoError(t, a.store.Exec("UPDATE listening_profiles SET require_login=1"))
 	for _, endpoint := range []string{"stats", "listens", "top/tracks", "now-playing"} {

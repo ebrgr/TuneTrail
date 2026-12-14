@@ -34,9 +34,9 @@ func suffixRule193(pattern string) []string {
 	return []string{"field", "title", "operation", "suffix", "pattern", pattern, "replacement", "", "origin", ""}
 }
 
-// TestMetadataRulesAdminFlow270 creates, previews, turns on, orders and deletes a server rule with plain
+// TestMetadataRulesAdminFlow creates, previews, turns on, orders and deletes a server rule with plain
 // forms in the server configuration, and corrects a listen that another account's player sends.
-func TestMetadataRulesAdminFlow270(t *testing.T) {
+func TestMetadataRulesAdminFlow(t *testing.T) {
 	a := taskApp139(t)
 	owner, p := owner160(t, a)
 	_, err := a.store.SaveApiKey(t.Context(), db.SaveApiKeyOpts{Key: "owner270-key", ProfileID: p.ID})
@@ -146,9 +146,9 @@ func TestMetadataRulesAdminFlow270(t *testing.T) {
 	}
 }
 
-// TestMetadataRulesRefusedForms270 reports a refused form in the section, keeps what was typed and stores
+// TestMetadataRulesRefusedForms reports a refused form in the section, keeps what was typed and stores
 // nothing. The largest accepted texts fit the form limit, and the limit counts the whole server.
-func TestMetadataRulesRefusedForms270(t *testing.T) {
+func TestMetadataRulesRefusedForms(t *testing.T) {
 	a := taskApp139(t)
 	post := func(action string, fields ...string) *httptest.ResponseRecorder {
 		t.Helper()
@@ -209,9 +209,9 @@ func TestMetadataRulesRefusedForms270(t *testing.T) {
 	require.Equal(t, 400, taskRequest139(a, "POST", "/admin/settings/save", a.cookie, settings, nil).Code)
 }
 
-// TestMetadataRulesAdminOnly270 refuses the section and every rule action to accounts that are not
+// TestMetadataRulesAdminOnly refuses the section and every rule action to accounts that are not
 // administrators, and the account pages no longer offer rules.
-func TestMetadataRulesAdminOnly270(t *testing.T) {
+func TestMetadataRulesAdminOnly(t *testing.T) {
 	a := taskApp139(t)
 	owner, p := owner160(t, a)
 	other := ordinarySession161(t, a)
@@ -280,8 +280,8 @@ func TestMetadataRulesAdminOnly270(t *testing.T) {
 	require.Equal(t, []ingest.Rule{rule}, rules)
 }
 
-// TestMetadataRuleService270 requires a live administrator session below the HTTP layer.
-func TestMetadataRuleService270(t *testing.T) {
+// TestMetadataRuleService requires a live administrator session below the HTTP layer.
+func TestMetadataRuleService(t *testing.T) {
 	a := taskApp139(t)
 	ownerCookie, _ := owner160(t, a)
 	user := func(cookie string) *models.User {

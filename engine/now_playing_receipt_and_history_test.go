@@ -30,9 +30,9 @@ func playingBody189(track string, at int64, duration int) string {
 	return fmt.Sprintf(`{"listen_type":"playing_now","payload":[{%s"track_metadata":{"artist_name":"Artist 189","track_name":%q,"release_name":"Album 189","additional_info":{"duration":%d}}}]}`, timestamp, track, duration)
 }
 
-// TestNowPlaying189HTTP checks shared playback state, resolved repeats, receipt timestamps and history admission.
+// TestNowPlayingUsesReceiptTimeWithoutAdmittingHistory checks shared playback state, resolved repeats, receipt timestamps and history admission.
 // The upstream HTTP shape omits started_at; TestListenBrainz337Contract covers its wire projection.
-func TestNowPlaying189HTTP(t *testing.T) {
+func TestNowPlayingUsesReceiptTimeWithoutAdmittingHistory(t *testing.T) {
 	a := newProfileTestApp(t)
 	const submit = "/apis/listenbrainz/1/submit-listens"
 	const api int32 = 1
@@ -118,8 +118,8 @@ func (r *receiptBody189) Read(p []byte) (int, error) {
 	return r.Reader.Read(p)
 }
 
-// TestNowPlaying189ReceiptBoundary proves the fallback precedes decoding and catalog resolution.
-func TestNowPlaying189ReceiptBoundary(t *testing.T) {
+// TestNowPlayingReceiptBoundary proves the fallback precedes decoding and catalog resolution.
+func TestNowPlayingReceiptBoundary(t *testing.T) {
 	a := newProfileTestApp(t)
 	body := &receiptBody189{Reader: strings.NewReader(playingBody189("Receipt 189", 0, 180))}
 	request := httptest.NewRequest("POST", "/apis/listenbrainz/1/submit-listens", body)
@@ -136,8 +136,8 @@ func TestNowPlaying189ReceiptBoundary(t *testing.T) {
 	require.True(t, entry.StartedAt.Before(body.firstRead), "fallback must use handler receipt time")
 }
 
-// TestNowPlaying189ArtworkBeforeHistory checks the typed cache in the artwork visibility gate.
-func TestNowPlaying189ArtworkBeforeHistory(t *testing.T) {
+// TestNowPlayingArtworkBeforeHistory checks the typed cache in the artwork visibility gate.
+func TestNowPlayingArtworkBeforeHistory(t *testing.T) {
 	a := newProfileTestApp(t)
 	response := a.request("POST", "/apis/listenbrainz/1/submit-listens", playingBody189("Artwork 189", 0, 180), "first-key", false)
 	require.Equal(t, 200, response.Code, response.Body.String())

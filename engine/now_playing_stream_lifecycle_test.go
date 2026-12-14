@@ -77,8 +77,8 @@ func (s *stream084) drain(t *testing.T) string {
 	}
 }
 
-// TestNowPlayingStream084 drives the production router over a real server.
-func TestNowPlayingStream084(t *testing.T) {
+// TestNowPlayingStreamsEnforceScopeLimitsAndShutdown drives the production router over a real server.
+func TestNowPlayingStreamsEnforceScopeLimitsAndShutdown(t *testing.T) {
 	a := newProfileTestApp(t)
 	streams, stop := context.WithCancel(context.Background())
 	defer stop()

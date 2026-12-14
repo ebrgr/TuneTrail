@@ -24,8 +24,8 @@ func relayForm268(t *testing.T, a *profileTestApp, page, cookie string, profile 
 	return taskRequest139(a, "POST", fmt.Sprintf("/admin/profile/%d/relay/%s", profile, operation), cookie, form, headers)
 }
 
-// TestRelayCard268 drives the four buttons as the owner and as an administrator, without JavaScript.
-func TestRelayCard268(t *testing.T) {
+// TestRelayCardSupportsOwnerAndRootControls drives the four buttons as the owner and as an administrator, without JavaScript.
+func TestRelayCardSupportsOwnerAndRootControls(t *testing.T) {
 	a := taskApp139(t)
 	cookie, owner := owner160(t, a)
 	var calls atomic.Int32
@@ -118,8 +118,8 @@ func TestRelayCard268(t *testing.T) {
 	}
 }
 
-// TestRelayIsolation268 refuses every button and the visible token outside the owner and the administrators.
-func TestRelayIsolation268(t *testing.T) {
+// TestRelayControlsDoNotExposeOtherProfileSecrets refuses every button and the visible token outside the owner and the administrators.
+func TestRelayControlsDoNotExposeOtherProfileSecrets(t *testing.T) {
 	a := taskApp139(t)
 	cookie, owner := owner160(t, a)
 	require.NoError(t, a.store.SetProfileRelay(t.Context(), 1, "https://default.test", "default-secret"))
@@ -147,8 +147,8 @@ func TestRelayIsolation268(t *testing.T) {
 	require.NoError(t, err)
 }
 
-// TestRelayExceptionsRemoved268 keeps the approval route and the exceptions section out of the product.
-func TestRelayExceptionsRemoved268(t *testing.T) {
+// TestRelayExceptionsRemoved keeps the approval route and the exceptions section out of the product.
+func TestRelayExceptionsRemoved(t *testing.T) {
 	a := taskApp139(t)
 	page := taskRequest139(a, "GET", "/admin/settings/network", a.cookie, nil, nil)
 	require.NotContains(t, page.Body.String(), "relay-exceptions")

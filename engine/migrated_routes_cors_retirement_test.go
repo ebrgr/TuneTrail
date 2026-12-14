@@ -13,13 +13,13 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestMigratedRoutes345 inventories the router and probes every former route with all methods.
-func TestMigratedRoutes345(t *testing.T) {
+// TestMigratedRoutesKeepRetiredCORSPathsClosed inventories the router and probes every former route with all methods.
+func TestMigratedRoutesKeepRetiredCORSPathsClosed(t *testing.T) {
 	// Configuration loads once per process; use a fresh process to exercise global CORS.
 	if os.Getenv("TUNETRAIL_TEST_CORS_345") != "1" {
 		binary, err := os.Executable()
 		require.NoError(t, err)
-		cmd := exec.Command(binary, "-test.run=^TestMigratedRoutes345$", "-test.count=1")
+		cmd := exec.Command(binary, "-test.run=^TestMigratedRoutesKeepRetiredCORSPathsClosed$", "-test.count=1")
 		cmd.Env = append(os.Environ(), "TUNETRAIL_TEST_CORS_345=1")
 		output, err := cmd.CombinedOutput()
 		require.NoError(t, err, "%s", output)
