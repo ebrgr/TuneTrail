@@ -11,11 +11,11 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestIssue227RoleChangeRevokesTokensAndSessions covers the ISSUE-227 decision:
+// TestRoleChangeRevokesTokensAndSessions covers the ISSUE-227 decision:
 // promoting or demoting an account through the profile path revokes its pending
 // activation/reset token and ends its open sessions in the same transaction, while
 // the acting administrator keeps its own session and a same-role change deletes nothing.
-func TestIssue227RoleChangeRevokesTokensAndSessions(t *testing.T) {
+func TestRoleChangeRevokesTokensAndSessions(t *testing.T) {
 	ctx := context.Background()
 	s, err := NewInMemory()
 	require.NoError(t, err)
@@ -72,9 +72,9 @@ func TestIssue227RoleChangeRevokesTokensAndSessions(t *testing.T) {
 	require.NoError(t, authenticate227(t, s, rootSession.ID))
 }
 
-// TestIssue227SoleAdminKeepsAdministration proves that no path drops the only active
+// TestSoleAdminKeepsAdministration proves that no path drops the only active
 // administrator by accident, even though a role change now ends the account's sessions.
-func TestIssue227SoleAdminKeepsAdministration(t *testing.T) {
+func TestSoleAdminKeepsAdministration(t *testing.T) {
 	ctx := context.Background()
 	s, err := NewInMemory()
 	require.NoError(t, err)

@@ -13,9 +13,9 @@ import (
 	"time"
 )
 
-// TestLastActiveAdministrator160 includes pending admins and independent SQLite
+// TestLastActiveAdministrator includes pending admins and independent SQLite
 // connections, so serialization cannot accidentally depend on a process mutex.
-func TestLastActiveAdministrator160(t *testing.T) {
+func TestLastActiveAdministrator(t *testing.T) {
 	for _, mode := range []string{"demote", "deactivate", "delete", "mixed"} {
 		t.Run(mode, func(t *testing.T) {
 			ctx := context.Background()
@@ -100,8 +100,8 @@ func TestLastActiveAdministrator160(t *testing.T) {
 	}
 }
 
-// TestAccessChangesUseCurrentSession160 rejects promotion by a user and stale root sessions.
-func TestAccessChangesUseCurrentSession160(t *testing.T) {
+// TestAccessChangesUseCurrentSession rejects promotion by a user and stale root sessions.
+func TestAccessChangesUseCurrentSession(t *testing.T) {
 	s, err := NewInMemory()
 	require.NoError(t, err)
 	defer s.db.Close()
@@ -129,9 +129,9 @@ func TestAccessChangesUseCurrentSession160(t *testing.T) {
 	require.ErrorIs(t, s.UpdateAccountAccess(ctx, userSession.ID, root.ID, models.UserRoleAdmin, "active"), db.ErrConflict)
 }
 
-// TestActiveGuard160 verifies that only administrators able to sign in count towards the last-administrator
+// TestActiveGuard verifies that only administrators able to sign in count towards the last-administrator
 // guard of the database, without relying on the service's count check.
-func TestActiveGuard160(t *testing.T) {
+func TestActiveGuard(t *testing.T) {
 	ctx := context.Background()
 	s, _, _ := migrationDB(t, currentSchemaVersion)
 	root, err := s.SaveUser(ctx, db.SaveUserOpts{Username: "root", Password: "test-password", Role: models.UserRoleAdmin})

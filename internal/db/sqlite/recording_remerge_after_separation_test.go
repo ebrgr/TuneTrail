@@ -57,8 +57,8 @@ func recordings349(t *testing.T, s *Sqlite, occurrences ...int64) []int {
 	return out
 }
 
-// TestMergeAgainAfterSplit349 merges a pair, separates one side and merges the same pair again.
-func TestMergeAgainAfterSplit349(t *testing.T) {
+// TestMergeAgainAfterSplit merges a pair, separates one side and merges the same pair again.
+func TestMergeAgainAfterSplit(t *testing.T) {
 	for _, test := range []struct {
 		name, mbid     string
 		split, inverse bool // split the second track; merge the second time in the opposite order
@@ -103,9 +103,9 @@ func TestMergeAgainAfterSplit349(t *testing.T) {
 	}
 }
 
-// TestSeparationKeepsSiblingUndo349 separates one of two tracks moved by the same merge: the other
+// TestSeparationKeepsSiblingUndo separates one of two tracks moved by the same merge: the other
 // one stays reversible, and a later merge never carries an older origin with it.
-func TestSeparationKeepsSiblingUndo349(t *testing.T) {
+func TestSeparationKeepsSiblingUndo(t *testing.T) {
 	s, ids := remergeFixture349(t, "")
 	a, b, c := ids[0], ids[1], ids[2]
 	original := recordings349(t, s, a, b, c)
@@ -122,8 +122,8 @@ func TestSeparationKeepsSiblingUndo349(t *testing.T) {
 		"undoing the second merge must not move the sibling the second merge never touched")
 }
 
-// TestSeparationInChain349 covers three tracks merged in a chain, one of them separated afterwards.
-func TestSeparationInChain349(t *testing.T) {
+// TestSeparationInChain covers three tracks merged in a chain, one of them separated afterwards.
+func TestSeparationInChain(t *testing.T) {
 	s, ids := remergeFixture349(t, "")
 	a, b, c := ids[0], ids[1], ids[2]
 	original := recordings349(t, s, a, b, c)
@@ -151,9 +151,9 @@ func TestSeparationInChain349(t *testing.T) {
 	require.NoError(t, checkDatabase(s.db))
 }
 
-// TestSeparatingMiddleOfChain349 separates the middle track of a chain: the later undo still
+// TestSeparatingMiddleOfChain separates the middle track of a chain: the later undo still
 // returns the first track to where it was, without moving the separated one.
-func TestSeparatingMiddleOfChain349(t *testing.T) {
+func TestSeparatingMiddleOfChain(t *testing.T) {
 	s, ids := remergeFixture349(t, "")
 	a, b, c := ids[0], ids[1], ids[2]
 	original := recordings349(t, s, a, b, c)

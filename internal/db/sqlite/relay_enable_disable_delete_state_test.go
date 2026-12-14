@@ -19,8 +19,8 @@ func requireRelay268(t *testing.T, s *Sqlite, profile int32, configured, enabled
 	require.Equal(t, enabled, status.Enabled)
 }
 
-// TestRelayDisable268 keeps the configuration, drops the queue, admits nothing while off and turns on again.
-func TestRelayDisable268(t *testing.T) {
+// TestRelayDisable keeps the configuration, drops the queue, admits nothing while off and turns on again.
+func TestRelayDisable(t *testing.T) {
 	s, _ := relayStoreFixture(t)
 	ctx := t.Context()
 	now := time.Now().Add(time.Minute).UTC()
@@ -74,8 +74,8 @@ func TestRelayDisable268(t *testing.T) {
 	require.NoError(t, checkIntegrity(s.db))
 }
 
-// TestRelayDelete268 stops the delivery, forgets the token and leaves another profile alone.
-func TestRelayDelete268(t *testing.T) {
+// TestRelayDelete stops the delivery, forgets the token and leaves another profile alone.
+func TestRelayDelete(t *testing.T) {
 	s, _ := relayStoreFixture(t)
 	ctx := t.Context()
 	now := time.Now().Add(time.Minute).UTC()
@@ -108,9 +108,9 @@ func TestRelayDelete268(t *testing.T) {
 	requireRelay268(t, s, 2, true, false)
 }
 
-// TestRelayLegacyDraftsTurnOn268 turns on the drafts of earlier versions at startup, keeps the approved
+// TestRelayLegacyDraftsTurnOn turns on the drafts of earlier versions at startup, keeps the approved
 // relays as they were and does not send what was received before.
-func TestRelayLegacyDraftsTurnOn268(t *testing.T) {
+func TestRelayLegacyDraftsTurnOn(t *testing.T) {
 	s, _ := relayStoreFixture(t)
 	ctx := t.Context()
 	now := time.Now().Add(time.Minute).UTC()
@@ -133,8 +133,8 @@ func TestRelayLegacyDraftsTurnOn268(t *testing.T) {
 	require.Len(t, batch.Items, 1)
 }
 
-// TestRelaySavePauses268 lifts a pause that waits for the user and keeps the wait asked by the destination.
-func TestRelaySavePauses268(t *testing.T) {
+// TestRelaySavePauses lifts a pause that waits for the user and keeps the wait asked by the destination.
+func TestRelaySavePauses(t *testing.T) {
 	s, _ := relayStoreFixture(t)
 	ctx := t.Context()
 	const url, token = "https://relay.test/prefix", "relay-fixture"
@@ -151,8 +151,8 @@ func TestRelaySavePauses268(t *testing.T) {
 	require.Equal(t, 1, scalar(t, s, "SELECT count(*) FROM relay_destinations WHERE profile_id=1 AND pause_class='rate_limited' AND paused_until>unixepoch()"))
 }
 
-// TestRelayResumeRespectsOff268 keeps the root API from turning on a relay that its owner turned off.
-func TestRelayResumeRespectsOff268(t *testing.T) {
+// TestRelayResumeRespectsOff keeps the root API from turning on a relay that its owner turned off.
+func TestRelayResumeRespectsOff(t *testing.T) {
 	s, _ := relayStoreFixture(t)
 	ctx := t.Context()
 	execSQL(t, s, "UPDATE users SET role='admin',status='active',password=X'01' WHERE id=1")

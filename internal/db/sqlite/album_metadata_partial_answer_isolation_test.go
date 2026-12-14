@@ -53,13 +53,13 @@ func issue240Isolation(t *testing.T, valueProfile int32, valueSource, valueInsta
 	require.Equal(t, 1, calls, "another scope must not activate a partial marker")
 }
 
-// TestIssue240AlbumValueProfileIsolation excludes album values belonging to another profile.
-func TestIssue240AlbumValueProfileIsolation(t *testing.T) {
+// TestAlbumValueProfileIsolation excludes album values belonging to another profile.
+func TestAlbumValueProfileIsolation(t *testing.T) {
 	issue240Isolation(t, 240, enrichment.SubsonicDescriptor.Source, "nav-instance")
 }
 
-// TestIssue240AlbumValueSourceIsolation excludes other sources and Navidrome instances.
-func TestIssue240AlbumValueSourceIsolation(t *testing.T) {
+// TestAlbumValueSourceIsolation excludes other sources and Navidrome instances.
+func TestAlbumValueSourceIsolation(t *testing.T) {
 	t.Run("source", func(t *testing.T) { issue240Isolation(t, 1, enrichment.MusicBrainzDescriptor.Source, "nav-instance") })
 	t.Run("instance", func(t *testing.T) { issue240Isolation(t, 1, enrichment.SubsonicDescriptor.Source, "other-instance") })
 }

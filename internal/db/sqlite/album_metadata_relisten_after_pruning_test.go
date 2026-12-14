@@ -14,8 +14,8 @@ import (
 	"time"
 )
 
-// TestIssue240AlbumOnlyRelisten verifies album-only answers survive pruning and relistening.
-func TestIssue240AlbumOnlyRelisten(t *testing.T) {
+// TestAlbumOnlyRelisten verifies album-only answers survive pruning and relistening.
+func TestAlbumOnlyRelisten(t *testing.T) {
 	s := convertedOccurrenceFixture(t)
 	navCalls, releaseCalls := 0, 0
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
