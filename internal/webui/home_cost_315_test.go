@@ -135,7 +135,7 @@ func TestHomeSyntheticCost315(t *testing.T) {
 				load := func() {
 					off := ""
 					if hidden {
-						off = "quick_facts,hours,fingerprint,metadata,software,rediscovery,period_comparison,daily_activity,weekday_activity,period_facts"
+						off = "quick_facts,hours,fingerprint,metadata,software,rediscovery,period_comparison,period_facts"
 					}
 					p := &LivePage{Page: Page{Profile: &Profile{ID: 1, Slug: "alpha"}, Period: period}, homeHidden: off, Errors: map[string]bool{}, Options: db.GetItemsOpts{Timeframe: db.Timeframe{Timezone: time.UTC}}}
 					h.loadHome(db.WithProfile(t.Context(), 1), p)

@@ -136,15 +136,13 @@ Home opens on **Week**. Day, Week, Month and Year are rolling windows; All cover
 the dated history. The displayed range and timezone apply to the period rankings,
 quick facts, listening hours and report. Activity and **All time stats** keep their
 historical scope. Home shows activity, historical stats and the three rankings
-before quick facts, weekday activity and the listening patterns.
+before quick facts and the listening patterns.
 
-**Day by day** appears for Week and Month. Current and previous dates align by
-position in their windows. **Day of the week** appears outside Day and shows
-average plays per occurrence of each weekday, counting silent dates and partial
-endpoint dates. Open **Values** for the dates, counts and divisors. For Year,
-the quick-fact miniatures retain their monthly distribution; All uses adaptive
-intervals. The minutes and average cards keep their original miniatures in every
-period. All has no previous-period comparison. Track ranking arrows compare shared
+Quick-fact charts retain their interval colors. In All, segment widths show each
+interval's share of the total in one continuous bar; other periods use columns.
+The strongest interval uses the highlight color. Mouse and keyboard focus show
+short values, and the exact interval totals remain in the accessible table.
+All has no previous-period comparison. Track ranking arrows compare shared
 positions; artist and album cover cards
 retain their original format without position comparisons. A new track has no
 previous position, and an empty baseline has no percentage change.
@@ -156,8 +154,7 @@ that hide their radar. Empty profiles do not contribute; missing artist credits
 are unavailable rather than zero. An incomplete series is identified in the
 legend and is not drawn as a polygon. The original snapshot note and **Values and
 definitions** table describe your profile; the dotted reference only adds a polygon
-and a two-line legend. The new period bar charts use solid bars for both periods,
-with the previous period in the theme’s secondary foreground color.
+and a two-line legend.
 If any profile read fails, the reference is
 unavailable. This aggregate does not unlock protected pages or display individual
 profiles' measures. Rewind retains its existing presentation.
@@ -169,8 +166,13 @@ dates inside the window. All omits facts already present in historical stats.
 
 In **My account → Home page**, choose which sections your profile shows to you
 and every visitor. **Period comparison** also controls previous values and ranking
-movements. **Day by day**, **Day of the week** and **Period facts** have separate
-boxes; **Listening fingerprint** uses the existing radar preference. New sections
+movements. **Period facts** has its own box; **Listening fingerprint** uses the existing radar preference. New sections
 start visible. A section inapplicable to the current period disappears without
 changing its saved preference. Hidden sections omit their exclusive data reads.
 The report and its expandable values work without JavaScript.
+
+All Home block titles use the same inset and space above their content. The
+fingerprint axes and software segments show short values on mouse hover or keyboard
+focus, using the same tooltips as the rest of the interface. The period facts keep
+night listens, active weeks and the period streak where applicable; artist discovery
+stays in the fingerprint.

@@ -158,10 +158,10 @@
 
 {{/* ISSUE-084: always present so the live script has a place to fill. */}}
 {{define "partial/now-playing-card"}}
-  <section class="card home-playing" data-now-playing="{{.PlayingToken}}" aria-label="{{tr "ui.now_playing" "Now Playing"}}"{{if not .Playing}} hidden{{end}}>
+  <section class="home-playing" data-now-playing="{{.PlayingToken}}" aria-label="{{tr "ui.now_playing" "Now Playing"}}"{{if not .Playing}} hidden{{end}}>
     {{if .Playing}}
-          <span class="now-dot"></span>
-          <div><h2>{{tr "ui.now_playing" "Now Playing"}}</h2>
+          <h2 class="section-title">{{tr "ui.now_playing" "Now Playing"}}</h2>
+          <div class="card home-playing-card"><span class="now-dot"></span>
             <div class="media small">
               <img src="{{.Playing.Image.Small}}" width="56" height="56" alt="" data-cover>
               <div class="media-text">
@@ -288,13 +288,6 @@
         </div>
       </section>
       {{- end}}
-        <div class="home-evolution">
-          {{if index .Errors "period_activity"}}
-            <p class="error">{{tr "home.activity_unavailable" "Period activity unavailable. Please retry."}}</p>
-          {{end}}
-          {{with .Report.Weekdays}}{{template "partial/home-series" .}}{{end}}
-          {{with .Report.Daily}}{{template "partial/home-series" .}}{{end}}
-        </div>
         {{- if or (.Shows "hours") (.Shows "fingerprint")}}
         <div class="home-listening-pattern{{if and .HomeRadar.Personal (.Shows "hours")}} has-fingerprint{{end}}">
         {{- if .Shows "hours"}}
@@ -312,7 +305,7 @@
         {{- end}}
         {{if index .Errors "period_facts"}}
           <p class="error">{{tr "ui.statistics_unavailable_please_retry" "Statistics unavailable. Please retry."}}</p>
-        {{else}}{{with .Report.Facts}}{{template "partial/home-period-facts" .}}{{end}}{{end}}
+        {{else}}{{with .PeriodFacts}}{{template "partial/home-period-facts" .}}{{end}}{{end}}
         {{if .MetadataDisabled}}
           {{template "partial/metadata-disabled" .}}
         {{else if index .Errors "metadata"}}
@@ -755,9 +748,16 @@
   {{else}}
     <div class="card sw-card">
       <p class="sw-total"><strong>{{number .Total}}</strong> <span>{{unit "unit.plays" .Total}}</span></p>
-      <svg class="sw-bar" viewBox="0 0 100 12" preserveAspectRatio="none" aria-hidden="true">
-        {{- range .Slices}}<rect class="{{.Class}}" x="{{.X}}" width="{{.Width}}" height="12"/>{{end -}}
-      </svg>
+      <div class="software-plot">
+        <svg class="sw-bar" viewBox="0 0 100 12" preserveAspectRatio="none" aria-hidden="true">
+          {{- range .Slices}}<rect class="{{.Class}}" x="{{.X}}" width="{{.Width}}" height="12"/>{{end -}}
+        </svg>
+        <div class="software-tips">
+          {{range .Slices}}<span class="chart-tip software-tip" tabindex="0" role="img" style="flex-grow:{{.Width}}"
+            data-tip="{{template "partial/software-tip-label" .}}"
+            aria-label="{{template "partial/software-tip-label" .}}"></span>{{end}}
+        </div>
+      </div>
       <ul class="sw-legend">
         {{- range .Slices}}
         <li class="{{.Class}}">

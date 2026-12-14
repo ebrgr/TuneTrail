@@ -101,6 +101,14 @@ func TestHomeBarsMarkup(t *testing.T) {
 	if strings.Count(html, `class="home-bars"`) != 2 {
 		t.Fatal("the original minutes and average miniatures must both remain")
 	}
+	// Only All uses proportional continuous strips; other periods retain columns.
+	for _, period := range []string{"day", "week", "month", "year", "all_time"} {
+		page := pageRequest(h, "/alpha?period="+period).Body.String()
+		count := strings.Count(page, "home-bars-strip")
+		if (period == "all_time" && count != 2) || (period != "all_time" && count != 0) {
+			t.Fatal("wrong chart mode", period, count)
+		}
+	}
 	facts, totals, hours := strings.Index(html, `class="home-kpis"`), strings.Index(html, `class="stats home-totals"`), strings.Index(html, `class="listening-hours"`)
 	if facts < 0 || totals >= facts || facts >= hours {
 		t.Fatal("section order changed")
@@ -163,5 +171,35 @@ func TestHomeBarsZeroDuration(t *testing.T) {
 	bars := buildHomeBars(intervals, []bool{false}, []db.ListenDistribution{{Listens: 1}}, true)
 	if bars.Empty || bars.Rows[0].Height != "0.000" {
 		t.Fatalf("zero-duration listen: %+v", bars)
+	}
+}
+
+// TestHomeBarShares315 verifies that each continuous strip uses the metric total, including zero intervals.
+func TestHomeBarShares315(t *testing.T) {
+	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	intervals := []db.ListenInterval{{From: start, To: start.AddDate(0, 1, 0)}, {From: start.AddDate(0, 1, 0), To: start.AddDate(0, 2, 0)}, {From: start.AddDate(0, 2, 0), To: start.AddDate(0, 3, 0)}}
+	items := []db.ListenDistribution{{Listens: 1, Seconds: 180}, {Listens: 3, Seconds: 60}, {}}
+	for _, minutes := range []bool{false, true} {
+		bars := buildHomeBars(intervals, []bool{false, false, false}, items, minutes)
+		want := []float64{25, 75, 0}
+		if minutes {
+			want = []float64{75, 25, 0}
+		}
+		var sum float64
+		for i, row := range bars.Rows {
+			sum += row.Share
+			if math.Abs(row.Share-want[i]) > .000001 {
+				t.Fatalf("minutes=%v row=%d share=%v want=%v", minutes, i, row.Share, want[i])
+			}
+		}
+		if math.Abs(sum-100) > .000001 {
+			t.Fatal("strip does not conserve its total", sum)
+		}
+	}
+	empty := buildHomeBars(intervals, []bool{false, false, false}, []db.ListenDistribution{{}, {}, {}}, true)
+	for _, row := range empty.Rows {
+		if row.Share != 0 || math.IsNaN(row.Share) {
+			t.Fatal("zero total invented a segment", row)
+		}
 	}
 }

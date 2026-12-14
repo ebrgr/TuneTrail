@@ -144,8 +144,6 @@ type homeSection struct {
 func homeSectionChoices(hidden string) []homeSection {
 	labels := map[string][2]string{
 		models.HomePeriodComparison: {"home.period_comparison", "Period comparison"},
-		models.HomeDailyActivity:    {"home.daily_activity", "Day by day"},
-		models.HomeWeekdayActivity:  {"home.weekday_activity", "Day of the week"},
 		models.HomePeriodFacts:      {"home.period_facts", "Period facts"},
 		models.HomeQuickFacts:       {"home.quick_facts", "Quick Facts"},
 		models.HomeHours:            {"ui.listening_hours", "Listening hours"},

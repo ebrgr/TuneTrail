@@ -16,54 +16,6 @@ import (
 	"github.com/ebrgr/TuneTrail/internal/testfixtures"
 )
 
-// TestHomeCivilReport315 verifies zero dates, partial edges and occurrence means across DST.
-func TestHomeCivilReport315(t *testing.T) {
-	for _, zone := range []string{"UTC", "America/New_York", "Asia/Kathmandu"} {
-		loc, err := time.LoadLocation(zone)
-		if err != nil {
-			t.Fatal(err)
-		}
-		now := time.Date(2026, 3, 10, 12, 0, 0, 0, loc)
-		from := now.AddDate(0, 0, -7)
-		tf := db.Timeframe{Period: db.PeriodWeek, From: from, To: now, Resolved: true, Timezone: loc}
-		items := []db.ListenActivityItem{{Start: from, Listens: 8}, {Start: now, Listens: 4}}
-		cmp, ok := db.ComparisonRanges(tf, now)
-		if !ok {
-			t.Fatal("comparison unavailable")
-		}
-		daily := buildHomeSeries(tf, items, nil, &cmp, false, 1)
-		if len(daily.Rows) != 8 || !daily.Rows[0].Partial || !daily.Rows[7].Partial || daily.Rows[1].Current != 0 || daily.Rows[0].Current != 8 {
-			t.Fatalf("%s daily: %+v", zone, daily)
-		}
-		weekdays := buildHomeSeries(tf, items, nil, &cmp, true, 1)
-		var sum int64
-		dates := 0
-		for _, r := range weekdays.Rows {
-			sum += r.CurrentTotal
-			dates += r.Occurrences
-			if r.Weekday == now.Weekday() && (r.Occurrences != 2 || r.Current != 6) {
-				t.Fatalf("mean includes partial and silent dates: %+v", r)
-			}
-		}
-		if sum != 12 || dates != 8 {
-			t.Fatalf("%s conservation: %d/%d", zone, sum, dates)
-		}
-	}
-	tf := db.Timeframe{Period: db.PeriodAllTime, To: time.Now().UTC(), Resolved: true, Timezone: time.UTC}
-	first := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
-	series := buildHomeSeries(tf, []db.ListenActivityItem{{Start: first, Listens: 1}}, nil, nil, true, 1)
-	if !series.From.Equal(first) {
-		t.Fatal("all-time details exposed zero-time start", series.From)
-	}
-	empty := buildHomeSeries(tf, nil, nil, nil, true, 1)
-	for _, r := range empty.Rows {
-		if r.Occurrences != 0 {
-			t.Fatal("empty history invented date denominator", r)
-		}
-	}
-
-}
-
 // TestHomePeriodNightAndWeeks315 uses real SQL to cover the exact local hour boundaries and ISO year edges.
 func TestHomePeriodNightAndWeeks315(t *testing.T) {
 	s := pageStore(t)
@@ -89,7 +41,7 @@ func TestHomePeriodNightAndWeeks315(t *testing.T) {
 	}
 	for _, period := range []db.Period{db.PeriodDay, db.PeriodWeek, db.PeriodMonth, db.PeriodYear, db.PeriodAllTime} {
 		f := buildHomePeriodFacts(a, period)
-		if f.ShowStreak != (period != db.PeriodDay && period != db.PeriodAllTime) || f.ShowArtists != (period != db.PeriodAllTime) || f.ShowWeeks != (period == db.PeriodMonth || period == db.PeriodYear || period == db.PeriodAllTime) {
+		if f.ShowStreak != (period != db.PeriodDay && period != db.PeriodAllTime) || f.ShowWeeks != (period == db.PeriodMonth || period == db.PeriodYear || period == db.PeriodAllTime) {
 			t.Fatal(period, f)
 		}
 	}
@@ -190,12 +142,10 @@ func TestHomeVisibilityReads315(t *testing.T) {
 		current, previous, peers, aggregate, discovery int
 	}{
 		{"none", "", 0, 0, 0, 0, 0},
-		{"daily", "daily_activity", 1, 0, 0, 0, 0},
-		{"daily comparison", "daily_activity,period_comparison", 1, 1, 0, 0, 0},
-		{"shared", "quick_facts,daily_activity,weekday_activity,metadata,period_comparison", 1, 1, 0, 0, 0},
+		{"shared", "quick_facts,metadata,period_comparison", 1, 1, 0, 0, 0},
 		{"clock", "hours", 0, 0, 0, 1, 0},
-		{"facts", "period_facts", 0, 0, 0, 1, 1},
-		{"clock and facts", "hours,period_facts", 0, 0, 0, 1, 1},
+		{"facts", "period_facts", 0, 0, 0, 1, 0},
+		{"clock and facts", "hours,period_facts", 0, 0, 0, 1, 0},
 		{"radar", "fingerprint", 0, 0, 1, 3, 3},
 		{"radar and facts", "fingerprint,period_facts", 0, 0, 1, 3, 3},
 	} {
@@ -253,9 +203,6 @@ func TestHomeReportHTML315(t *testing.T) {
 					t.Fatalf("%s order %s", period, marker)
 				}
 				previous = at
-			}
-			if strings.Contains(body, `id="home-daily_activity"`) != (period == "week" || period == "month") || strings.Contains(body, `id="home-weekday_activity"`) != (period != "day") {
-				t.Fatal("period matrix", period)
 			}
 			start := strings.Index(body, `class="home-fingerprint"`)
 			end := strings.Index(body[start:], "</section>") + start
@@ -341,7 +288,7 @@ func TestHomeReportFailure315(t *testing.T) {
 		}
 		w := pageRequest(h, "/alpha?period=week")
 		b := w.Body.String()
-		if w.Code != 200 || !strings.Contains(b, "Period activity unavailable") || !strings.Contains(b, "Metadata unavailable") || strings.Contains(b, `class="home-period-count"`) {
+		if w.Code != 200 || !strings.Contains(b, "Metadata unavailable") || strings.Contains(b, `class="home-period-count"`) {
 			t.Fatalf("shared failure: %d %s", w.Code, b)
 		}
 	}
@@ -380,5 +327,21 @@ func TestHomeFingerprintOriginalBlock315(t *testing.T) {
 		if strings.Contains(block, `home-radar-desc`) || strings.Contains(block, "Your listening style") {
 			t.Fatal("custom replacement presentation remained")
 		}
+	}
+}
+
+// TestHomeShortChartTooltips315 keeps the existing short tooltip accessible on every rendered axis and client segment.
+func TestHomeShortChartTooltips315(t *testing.T) {
+	s := pageStore(t)
+	h, err := NewHandler(s, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := pageRequest(h, "/alpha?period=all_time&tz=UTC").Body.String()
+	if strings.Count(body, `class="chart-tip fingerprint-tip`) != 5 || !strings.Contains(body, `class="chart-tip software-tip" tabindex="0" role="img"`) {
+		t.Fatal("chart targets missing keyboard access")
+	}
+	if !strings.Contains(strings.ToLower(body), `data-tip="consistency ·`) || !strings.Contains(body, `data-tip="Not informed ·`) || strings.Contains(body, `style="flex-grow:ZgotmplZ`) {
+		t.Fatal("tooltip label or segment width invalid")
 	}
 }

@@ -22,8 +22,6 @@ type ListeningProfile struct {
 // Home sections an owner can hide (ISSUE-359). The values are stored in listening_profiles.home_hidden.
 const (
 	HomePeriodComparison = "period_comparison"
-	HomeDailyActivity    = "daily_activity"
-	HomeWeekdayActivity  = "weekday_activity"
 	HomePeriodFacts      = "period_facts"
 	HomeQuickFacts       = "quick_facts"
 	HomeHours            = "hours"
@@ -34,4 +32,4 @@ const (
 )
 
 // HomeSections is the display and storage order of the sections that can be hidden.
-var HomeSections = []string{HomePeriodComparison, HomeDailyActivity, HomeWeekdayActivity, HomePeriodFacts, HomeQuickFacts, HomeHours, HomeFingerprint, HomeMetadata, HomeSoftware, HomeRediscovery}
+var HomeSections = []string{HomePeriodComparison, HomePeriodFacts, HomeQuickFacts, HomeHours, HomeFingerprint, HomeMetadata, HomeSoftware, HomeRediscovery}

@@ -263,6 +263,7 @@
       <div class="home-bars-plot">
         {{- range .Rows -}}
           <span class="home-bar-slot activity-level-{{.Level}}{{if .Peak}} home-strip-peak{{end}}" tabindex="0" role="img"
+            {{if $graph.Strip}}style="flex-grow:{{printf "%.9f" .Share}}"{{end}}
             data-tip="{{if $graph.Strip}}{{homeIntervalLabel .From .To $graph.Unit}}
               {{else if eq $graph.Unit "hour"}}{{.From.Format "15:04"}}–{{.To.Format "15:04"}}
               {{else if eq $graph.Unit "month"}}{{tr (printf "date.month.%d.short" .From.Month) (.From.Format "Jan")}}/{{.From.Year}}
@@ -298,8 +299,10 @@
         </div>
       {{end}}
       <p class="sr-only">
-        {{tr "home.bars.legend"
-          "Stronger color = higher total in this chart. Equal widths represent intervals, including partial intervals; zero is neutral."}}
+        {{if .Strip}}{{tr "home.bars.strip_legend"
+          "Segment widths show shares of this total. Color shows intensity; the highlight marks the strongest interval."}}
+        {{else}}{{tr "home.bars.legend"
+          "Stronger color = higher total. The highlight marks the strongest interval; equal widths represent intervals and zero is neutral."}}{{end}}
       </p>
       <div class="sr-only home-bars-values">
         <table>

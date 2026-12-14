@@ -247,6 +247,7 @@
       <p>{{quantity "quantity.plays" .Plays}} · {{tr "fingerprint.note"
         "A snapshot of this period. Small samples can change substantially; higher is not better."}}</p>
       {{if .Complete}}
+        {{if .Compare}}<div class="fingerprint-plot">{{end}}
         <svg class="fingerprint-radar" viewBox="0 0 320 280" role="img" aria-labelledby="radar-title radar-desc">
           <title id="radar-title">{{tr "fingerprint.title" "Listening fingerprint"}}</title>
           <desc id="radar-desc">{{tr "fingerprint.scale"
@@ -267,6 +268,15 @@
           {{end}}
           <text x="164" y="143" class="radar-scale">0</text><text x="164" y="53" class="radar-scale">100%</text>
         </svg>
+        {{if .Compare}}
+          {{range .Measures}}
+            <span class="chart-tip fingerprint-tip{{if lt .X 100.0}} tip-start{{else if gt .X 220.0}} tip-end{{end}}"
+              tabindex="0" role="img"
+              style="left:calc({{printf "%.2f" .X}} * 100% / 320);top:calc({{printf "%.2f" .Y}} * 100% / 280)"
+              data-tip="{{template "partial/fingerprint-tip-label" .}}"
+              aria-label="{{template "partial/fingerprint-tip-label" .}}"></span>
+          {{end}}
+        </div>{{end}}
       {{else}}
         <p>{{tr "fingerprint.incomplete" "The radar needs linked artist credits. Available measures are shown below."}}</p>
       {{end}}

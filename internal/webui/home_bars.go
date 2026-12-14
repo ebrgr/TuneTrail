@@ -12,6 +12,7 @@ type HomeBar struct {
 	From, To       time.Time
 	Count, Seconds int64
 	Minutes        float32
+	Share          float64
 	Y, Height      string
 	Partial        bool
 	Level          int
@@ -142,6 +143,20 @@ func buildHomeBars(intervals []db.ListenInterval, partial []bool, items []db.Lis
 		g.End = g.Rows[len(g.Rows)-1].To
 	}
 	g.TotalMinutes = float32(g.TotalSeconds) / 60
+	// Normalize shares once; flex growth fills the strip without rounding gaps.
+	total := g.TotalCount
+	if minutes {
+		total = g.TotalSeconds
+	}
+	if total > 0 {
+		for i := range g.Rows {
+			value := g.Rows[i].Count
+			if minutes {
+				value = g.Rows[i].Seconds
+			}
+			g.Rows[i].Share = 100 * float64(value) / float64(total)
+		}
+	}
 	// Select the numeric maximum before formatting minutes; the first tie wins.
 	for i := range g.Rows {
 		row := &g.Rows[i]

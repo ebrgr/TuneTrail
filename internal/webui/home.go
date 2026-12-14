@@ -28,25 +28,18 @@ func (h *Pages) loadHome(ctx context.Context, p *LivePage) {
 	p.Options.Timeframe = db.Timeframe{Period: db.Period(p.Period), From: from.Truncate(time.Second), To: to.Truncate(time.Second), Timezone: loc, Resolved: true}
 	// ISSUE-359: a section hidden by the owner is neither queried nor rendered.
 	metadata := p.Shows(models.HomeMetadata)
-	// Share current and previous activity across KPIs, graphs and metadata.
+	// Share current and previous activity across KPIs and metadata.
 	tf := p.Options.Timeframe
-	daily := p.Shows(models.HomeDailyActivity) && (tf.Period == db.PeriodWeek || tf.Period == db.PeriodMonth)
-	weekday := p.Shows(models.HomeWeekdayActivity) && tf.Period != db.PeriodDay
 	quick := p.Shows(models.HomeQuickFacts)
 	comparison := p.Shows(models.HomePeriodComparison)
 	var items, priorItems []db.ListenActivityItem
 	var periodListens int64
 	countOK := false
-	if quick || metadata || daily || weekday {
+	if quick || metadata {
 		items, err = h.store.GetListenActivity(ctx, db.ListenActivityOpts{Timeframe: &tf, Timezone: loc, Step: db.StepDay})
 		countOK = !fail("kpis", err)
-		if !countOK {
-			if metadata {
-				p.Errors["metadata"] = true
-			}
-			if daily || weekday {
-				p.Errors["period_activity"] = true
-			}
+		if !countOK && metadata {
+			p.Errors["metadata"] = true
 		}
 		if countOK {
 			for _, item := range items {
@@ -54,16 +47,11 @@ func (h *Pages) loadHome(ctx context.Context, p *LivePage) {
 			}
 		}
 	}
-	p.Report.Count = periodListens
 	cmp, comparable := db.ComparisonRanges(tf, now)
-	var reportComparison *db.Comparison
 	previousOK := true
-	if comparison && comparable && (quick || daily || weekday) {
+	if comparison && comparable && quick && countOK {
 		priorItems, err = h.store.GetListenActivity(ctx, db.ListenActivityOpts{Timeframe: &cmp.Previous, Timezone: loc, Step: db.StepDay})
 		previousOK = !fail("comparison", err)
-		if previousOK {
-			reportComparison = &cmp
-		}
 	}
 	if quick && countOK {
 		// A non-nil empty slice means the shared read succeeded without activity.
@@ -75,14 +63,6 @@ func (h *Pages) loadHome(ctx context.Context, p *LivePage) {
 		}
 		p.KPIs, _, err = readHomeKPIsWithActivity(ctx, h.store, tf, items, priorItems, comparison && previousOK)
 		fail("kpis", err)
-	}
-	if countOK {
-		if daily {
-			p.Report.Daily = buildHomeSeries(tf, items, priorItems, reportComparison, false, p.WeekStart)
-		}
-		if weekday {
-			p.Report.Weekdays = buildHomeSeries(tf, items, priorItems, reportComparison, true, p.WeekStart)
-		}
 	}
 	if metadata {
 		enabled, enabledErr := h.metadataEnabled(ctx)
@@ -99,11 +79,11 @@ func (h *Pages) loadHome(ctx context.Context, p *LivePage) {
 		fail("software", h.loadClientDistribution(ctx, p))
 	}
 	// Share the personal aggregate among hours, radar and facts.
-	// Discovery evidence is needed only by the radar or the new-artist fact.
+	// Only the radar requires full-history discovery evidence.
 	hours, fingerprint := p.Shows(models.HomeHours), p.Shows(models.HomeFingerprint)
 	facts := p.Shows(models.HomePeriodFacts)
 	if hours || fingerprint || facts {
-		aggregates, fingerprintErr := h.store.GetListeningFingerprint(ctx, p.Options.Timeframe, fingerprint || (facts && tf.Period != db.PeriodAllTime))
+		aggregates, fingerprintErr := h.store.GetListeningFingerprint(ctx, p.Options.Timeframe, fingerprint)
 		if fail("hours", fingerprintErr) {
 			if facts {
 				p.Errors["period_facts"] = true
@@ -113,7 +93,7 @@ func (h *Pages) loadHome(ctx context.Context, p *LivePage) {
 				p.Hours = buildHourGraph(aggregates.Hours)
 			}
 			if facts {
-				p.Report.Facts = buildHomePeriodFacts(aggregates, tf.Period)
+				p.PeriodFacts = buildHomePeriodFacts(aggregates, tf.Period)
 			}
 			if fingerprint {
 				p.HomeRadar, err = h.readHomeRadar(ctx, int32(p.Profile.ID), aggregates, tf, now)

@@ -13,7 +13,7 @@
       
       <link rel="stylesheet" href="/web-assets/themes.css?v=7a234e11da05f97ff6b339ebc3ed6f45352789e6b706f626d9c9aa8c5dabb16a">
       <script src="/web-assets/theme.js?v=d2e8f104a00769aef3b1392f645eebba05e480f08b12f6624e902680d0fc3c40"></script>
-      <link rel="stylesheet" href="/web-assets/ui.css?v=9825bc1febd11ccd30ac952b03c07c4b003dd8f87033c14ea34293f929b697d7">
+      <link rel="stylesheet" href="/web-assets/ui.css?v=c4398af72231a35c9c0dfd1586b5d1d3097c9e0e04fd64e3487a877e62c51955">
       <script defer src="/web-assets/theme-picker.js?v=367a52f916f122851f2fae80ff56f2c4144edd69eb62d8277e72ce7cf1d0e4c2"></script>
       
       <script defer src="/web-assets/ui.js?v=ea8325bf79b4abd89126396760b6fa381531ad2c1a4d7e8284514ebdaa5b65a1"></script>
@@ -46,7 +46,7 @@
       data-cover-fallback-url="/web-assets/icons/Disc3.svg?v=7126dd36422a0ef86efa8d2a4bac38ba04df0dd92a3b33be1a4310558017aa15"
       data-i18n-delete-label="Delete listening record"
       data-assets="/web-assets"
-      data-ui-generation="0.10-cbabc392f2fd87cd5d939b8dce566166556641600f725e3d679f7bb925ee94d5"
+      data-ui-generation="0.10-3cccc9778fb45468e1a6bed864398f1c52f1c15cb8fd0496ece37e77682d8f8a"
       data-timezone="UTC"
       data-week-start="0"
       data-force-timezone="false"
@@ -227,7 +227,7 @@
   <main class="home">
     <div class="home-inner">
       
-  <section class="card home-playing" data-now-playing="none" aria-label="Now Playing" hidden>
+  <section class="home-playing" data-now-playing="none" aria-label="Now Playing" hidden>
     
   </section>
 
@@ -5155,6 +5155,7 @@
         <span>06/01/2024</span>
       </div>
       <div class="home-bars-plot"><span class="home-bar-slot activity-level-1 home-strip-peak" tabindex="0" role="img"
+            style="flex-grow:100.000000000"
             data-tip="05/01–05
                ·
               36.0 min
@@ -5171,6 +5172,7 @@
               </svg>
             </span>
           </span><span class="home-bar-slot activity-level-0" tabindex="0" role="img"
+            style="flex-grow:0.000000000"
             data-tip="05/06–12
                ·
               0.0 min
@@ -5187,6 +5189,7 @@
               </svg>
             </span>
           </span><span class="home-bar-slot activity-level-0" tabindex="0" role="img"
+            style="flex-grow:0.000000000"
             data-tip="05/13–19
                ·
               0.0 min
@@ -5203,6 +5206,7 @@
               </svg>
             </span>
           </span><span class="home-bar-slot activity-level-0" tabindex="0" role="img"
+            style="flex-grow:0.000000000"
             data-tip="05/20–26
                ·
               0.0 min
@@ -5219,6 +5223,7 @@
               </svg>
             </span>
           </span><span class="home-bar-slot activity-level-0" tabindex="0" role="img"
+            style="flex-grow:0.000000000"
             data-tip="05/27–06/01
                ·
               0.0 min
@@ -5262,7 +5267,8 @@
         </div>
       
       <p class="sr-only">
-        Stronger color = higher total in this chart. Equal widths represent intervals, including partial intervals; zero is neutral.
+        Segment widths show shares of this total. Color shows intensity; the highlight marks the strongest interval.
+        
       </p>
       <div class="sr-only home-bars-values">
         <table>
@@ -5351,6 +5357,7 @@
         <span>06/01/2024</span>
       </div>
       <div class="home-bars-plot"><span class="home-bar-slot activity-level-1 home-strip-peak" tabindex="0" role="img"
+            style="flex-grow:100.000000000"
             data-tip="05/01–05
                ·
               12 plays
@@ -5365,6 +5372,7 @@
               </svg>
             </span>
           </span><span class="home-bar-slot activity-level-0" tabindex="0" role="img"
+            style="flex-grow:0.000000000"
             data-tip="05/06–12
                ·
               0 plays
@@ -5379,6 +5387,7 @@
               </svg>
             </span>
           </span><span class="home-bar-slot activity-level-0" tabindex="0" role="img"
+            style="flex-grow:0.000000000"
             data-tip="05/13–19
                ·
               0 plays
@@ -5393,6 +5402,7 @@
               </svg>
             </span>
           </span><span class="home-bar-slot activity-level-0" tabindex="0" role="img"
+            style="flex-grow:0.000000000"
             data-tip="05/20–26
                ·
               0 plays
@@ -5407,6 +5417,7 @@
               </svg>
             </span>
           </span><span class="home-bar-slot activity-level-0" tabindex="0" role="img"
+            style="flex-grow:0.000000000"
             data-tip="05/27–06/01
                ·
               0 plays
@@ -5446,7 +5457,8 @@
         </div>
       
       <p class="sr-only">
-        Stronger color = higher total in this chart. Equal widths represent intervals, including partial intervals; zero is neutral.
+        Segment widths show shares of this total. Color shows intensity; the highlight marks the strongest interval.
+        
       </p>
       <div class="sr-only home-bars-values">
         <table>
@@ -5528,153 +5540,6 @@
           
         </div>
       </section>
-        <div class="home-evolution">
-          
-          
-<section class="home-series" aria-labelledby="home-weekday_activity">
-  <h2 class="section-title" id="home-weekday_activity">Day of the week</h2>
-  <div class="card home-series-card">
-    <div class="home-series-plot" aria-hidden="true">
-      <div class="home-series-slot">
-        <svg viewBox="0 0 20 100" preserveAspectRatio="none">
-          <g transform="translate(0 100) scale(1 -1)">
-            <rect x="1" y="0" width="8" height="0.000"/>
-            
-          </g>
-        </svg>
-        
-          <span>Sun</span>
-        
-      </div><div class="home-series-slot">
-        <svg viewBox="0 0 20 100" preserveAspectRatio="none">
-          <g transform="translate(0 100) scale(1 -1)">
-            <rect x="1" y="0" width="8" height="0.000"/>
-            
-          </g>
-        </svg>
-        
-          <span>Mon</span>
-        
-      </div><div class="home-series-slot">
-        <svg viewBox="0 0 20 100" preserveAspectRatio="none">
-          <g transform="translate(0 100) scale(1 -1)">
-            <rect x="1" y="0" width="8" height="0.000"/>
-            
-          </g>
-        </svg>
-        
-          <span>Tue</span>
-        
-      </div><div class="home-series-slot">
-        <svg viewBox="0 0 20 100" preserveAspectRatio="none">
-          <g transform="translate(0 100) scale(1 -1)">
-            <rect x="1" y="0" width="8" height="100.000"/>
-            
-          </g>
-        </svg>
-        
-          <span>Wed</span>
-        
-      </div><div class="home-series-slot">
-        <svg viewBox="0 0 20 100" preserveAspectRatio="none">
-          <g transform="translate(0 100) scale(1 -1)">
-            <rect x="1" y="0" width="8" height="0.000"/>
-            
-          </g>
-        </svg>
-        
-          <span>Thu</span>
-        
-      </div><div class="home-series-slot">
-        <svg viewBox="0 0 20 100" preserveAspectRatio="none">
-          <g transform="translate(0 100) scale(1 -1)">
-            <rect x="1" y="0" width="8" height="0.000"/>
-            
-          </g>
-        </svg>
-        
-          <span>Fri</span>
-        
-      </div><div class="home-series-slot">
-        <svg viewBox="0 0 20 100" preserveAspectRatio="none">
-          <g transform="translate(0 100) scale(1 -1)">
-            <rect x="1" y="0" width="8" height="0.000"/>
-            
-          </g>
-        </svg>
-        
-          <span>Sat</span>
-        
-      </div>
-    </div>
-    
-    <ul class="home-series-legend">
-      <li>Current period</li>
-      
-    </ul>
-    
-      <p>Average plays per occurrence of each weekday, including silent dates.</p>
-    
-  </div>
-  <details class="graph-values">
-    <summary>Values</summary>
-    <p>05/01/2024 00:00:00 – 06/01/2024 12:00:00 · Partial endpoint dates count as dates. Daily comparisons align dates by position.</p>
-    <div class="graph-table-scroll"><table>
-      <caption>Day of the week</caption>
-      <thead><tr>
-        <th scope="col">Date / weekday</th>
-        <th scope="col">Current period</th>
-        
-      </tr></thead>
-      <tbody><tr>
-        <th scope="row">Sunday</th>
-        <td>
-          0.0 (0 / 4)
-        </td>
-        
-      </tr><tr>
-        <th scope="row">Monday</th>
-        <td>
-          0.0 (0 / 4)
-        </td>
-        
-      </tr><tr>
-        <th scope="row">Tuesday</th>
-        <td>
-          0.0 (0 / 4)
-        </td>
-        
-      </tr><tr>
-        <th scope="row">Wednesday</th>
-        <td>
-          2.4 (12 / 5)
-        </td>
-        
-      </tr><tr>
-        <th scope="row">Thursday</th>
-        <td>
-          0.0 (0 / 5)
-        </td>
-        
-      </tr><tr>
-        <th scope="row">Friday</th>
-        <td>
-          0.0 (0 / 5)
-        </td>
-        
-      </tr><tr>
-        <th scope="row">Saturday</th>
-        <td>
-          0.0 (0 / 5)
-        </td>
-        
-      </tr></tbody>
-    </table></div>
-  </details>
-</section>
-
-          
-        </div>
         <div class="home-listening-pattern has-fingerprint">
         <section class="listening-hours">
           <h2 class="section-title">Listening hours</h2>
@@ -5929,6 +5794,7 @@
       <div class="card fingerprint-card">
       <p>12 plays · A snapshot of this period. Small samples can change substantially; higher is not better.</p>
       
+        <div class="fingerprint-plot">
         <svg class="fingerprint-radar" viewBox="0 0 320 280" role="img" aria-labelledby="radar-title radar-desc">
           <title id="radar-title">Listening fingerprint</title>
           <desc id="radar-desc">Five measures from 0 to 100%. Values and definitions follow in the table.</desc>
@@ -5962,6 +5828,49 @@
           
           <text x="164" y="143" class="radar-scale">0</text><text x="164" y="53" class="radar-scale">100%</text>
         </svg>
+        
+          
+            <span class="chart-tip fingerprint-tip"
+              tabindex="0" role="img"
+              style="left:calc(160.00 * 100% / 320);top:calc(30.00 * 100% / 280)"
+              data-tip="consistency ·
+  3.1%"
+              aria-label="consistency ·
+  3.1%"></span>
+          
+            <span class="chart-tip fingerprint-tip tip-end"
+              tabindex="0" role="img"
+              style="left:calc(269.37 * 100% / 320);top:calc(109.46 * 100% / 280)"
+              data-tip="discovery ·
+  100.0%"
+              aria-label="discovery ·
+  100.0%"></span>
+          
+            <span class="chart-tip fingerprint-tip tip-end"
+              tabindex="0" role="img"
+              style="left:calc(227.60 * 100% / 320);top:calc(238.04 * 100% / 280)"
+              data-tip="repetition ·
+  41.7%"
+              aria-label="repetition ·
+  41.7%"></span>
+          
+            <span class="chart-tip fingerprint-tip tip-start"
+              tabindex="0" role="img"
+              style="left:calc(92.40 * 100% / 320);top:calc(238.04 * 100% / 280)"
+              data-tip="variation ·
+  79.2%"
+              aria-label="variation ·
+  79.2%"></span>
+          
+            <span class="chart-tip fingerprint-tip tip-start"
+              tabindex="0" role="img"
+              style="left:calc(50.63 * 100% / 320);top:calc(109.46 * 100% / 280)"
+              data-tip="concentration ·
+  75.0%"
+              aria-label="concentration ·
+  75.0%"></span>
+          
+        </div>
       
       
       <ul class="home-radar-legend">
@@ -6023,7 +5932,6 @@
   <dl class="card home-fact-list">
     <div><dt>Night listens</dt><dd>0.0% <small>18:00–06:00</small></dd></div>
     <div><dt>Weeks with listens</dt><dd>1</dd></div>
-    
     
   </dl>
 </section>
@@ -6349,7 +6257,24 @@ Portugal</th><td>1</td></tr></tbody>
   
     <div class="card sw-card">
       <p class="sw-total"><strong>12</strong> <span>plays</span></p>
-      <svg class="sw-bar" viewBox="0 0 100 12" preserveAspectRatio="none" aria-hidden="true"><rect class="sw-c0" x="0.000" width="33.333" height="12"/><rect class="sw-c1" x="33.333" width="25.000" height="12"/><rect class="sw-c2" x="58.333" width="8.333" height="12"/><rect class="sw-c3" x="66.667" width="8.333" height="12"/><rect class="sw-c4" x="75.000" width="8.333" height="12"/><rect class="sw-none" x="83.333" width="16.667" height="12"/></svg>
+      <div class="software-plot">
+        <svg class="sw-bar" viewBox="0 0 100 12" preserveAspectRatio="none" aria-hidden="true"><rect class="sw-c0" x="0.000" width="33.333" height="12"/><rect class="sw-c1" x="33.333" width="25.000" height="12"/><rect class="sw-c2" x="58.333" width="8.333" height="12"/><rect class="sw-c3" x="66.667" width="8.333" height="12"/><rect class="sw-c4" x="75.000" width="8.333" height="12"/><rect class="sw-none" x="83.333" width="16.667" height="12"/></svg>
+        <div class="software-tips">
+          <span class="chart-tip software-tip" tabindex="0" role="img" style="flex-grow:33.333"
+            data-tip="Navidrome · 4 plays · 33.3%"
+            aria-label="Navidrome · 4 plays · 33.3%"></span><span class="chart-tip software-tip" tabindex="0" role="img" style="flex-grow:25.000"
+            data-tip="Navibeat · 3 plays · 25.0%"
+            aria-label="Navibeat · 3 plays · 25.0%"></span><span class="chart-tip software-tip" tabindex="0" role="img" style="flex-grow:8.333"
+            data-tip="ListenBrainz · 1 play · 8.3%"
+            aria-label="ListenBrainz · 1 play · 8.3%"></span><span class="chart-tip software-tip" tabindex="0" role="img" style="flex-grow:8.333"
+            data-tip="Plexamp · 1 play · 8.3%"
+            aria-label="Plexamp · 1 play · 8.3%"></span><span class="chart-tip software-tip" tabindex="0" role="img" style="flex-grow:8.333"
+            data-tip="Spotify · 1 play · 8.3%"
+            aria-label="Spotify · 1 play · 8.3%"></span><span class="chart-tip software-tip" tabindex="0" role="img" style="flex-grow:16.667"
+            data-tip="Not informed · 2 plays · 16.7%"
+            aria-label="Not informed · 2 plays · 16.7%"></span>
+        </div>
+      </div>
       <ul class="sw-legend">
         <li class="sw-c0">
           <span class="sw-swatch" aria-hidden="true"></span>

@@ -108,7 +108,7 @@ func TestHomeNowPlayingAppearsBeforePeriodSummary(t *testing.T) {
 		t.Fatal(err)
 	}
 	body := pageRequest(h, "/alpha").Body.String()
-	playing, summary := strings.Index(body, `class="card home-playing"`), strings.Index(body, `class="home-kpis"`)
+	playing, summary := strings.Index(body, `class="home-playing"`), strings.Index(body, `class="home-kpis"`)
 	if playing < 0 || summary < playing || strings.Count(body, `class="now-dot"`) != 1 {
 		t.Fatal("playing must appear once above the summary")
 	}
