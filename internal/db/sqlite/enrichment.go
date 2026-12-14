@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/enrichment"
+	enrichtypes "github.com/ebrgr/TuneTrail/internal/enrichment/types"
 	"github.com/ebrgr/TuneTrail/internal/ingest"
 	"github.com/google/uuid"
 )
@@ -42,35 +42,11 @@ const enrichmentCatalogFingerprint = `SELECT json_object(
 	 FROM artists a WHERE a.id IN (SELECT artist_id FROM artist_tracks WHERE track_id=o.id UNION SELECT artist_id FROM occurrence_credits WHERE occurrence_id=o.id) ORDER BY a.id)))
 	FROM occurrences o JOIN recordings r ON r.id=o.recording_id LEFT JOIN tracks t ON t.id=o.legacy_track_id WHERE o.id=?`
 
-// ResolveNextEnrichment keeps the ISSUE-174 entry point: one provider, no fallback.
-func (s *Sqlite) ResolveNextEnrichment(ctx context.Context, provider enrichment.Provider) (bool, error) {
-	return s.ResolveNextEnrichmentWithFallback(ctx, provider, nil)
-}
-
-// ResolveNextEnrichmentWithFallback keeps the ISSUE-175 entry point: Navidrome first, then
-// ListenBrainz. It builds the two-provider registry those callers implied and runs the chain.
-func (s *Sqlite) ResolveNextEnrichmentWithFallback(ctx context.Context, provider enrichment.Provider, fallback *enrichment.ListenBrainz) (bool, error) {
-	registry := enrichment.NewRegistry()
-	descriptor := enrichment.SubsonicDescriptor
-	descriptor.Chains = []enrichment.Chain{enrichment.ChainIdentity} // The legacy entry point retains its original contract.
-	if err := registry.Register(descriptor, provider); err != nil {
-		return false, err
-	}
-	var listenBrainz enrichment.Provider
-	if fallback != nil {
-		listenBrainz = enrichment.NewListenBrainzProvider(fallback)
-	}
-	if err := registry.Register(enrichment.ListenBrainzDescriptor, listenBrainz); err != nil {
-		return false, err
-	}
-	return s.ResolveNextEnrichmentChain(ctx, registry)
-}
-
 // ResolveNextEnrichmentChain reserves one receipt and walks the identity chain and then the
 // metadata chain, in the stored order, with one fenced write per provider. It makes independent,
 // bounded attempts outside the writer lock; every source decides for itself which fields are still
 // missing, so a later source is only asked for what earlier ones did not resolve.
-func (s *Sqlite) ResolveNextEnrichmentChain(ctx context.Context, registry *enrichment.Registry) (bool, error) {
+func (s *Sqlite) ResolveNextEnrichmentChain(ctx context.Context, registry *enrichtypes.Registry) (bool, error) {
 	claim, err := s.claimEnrichment(ctx)
 	if err != nil || claim.receipt == "" {
 		return false, err
@@ -87,7 +63,7 @@ func (s *Sqlite) ResolveNextEnrichmentChain(ctx context.Context, registry *enric
 	}
 	var answers []enrichmentAnswer
 	metadataCollected := make(map[string]bool)
-	for _, chain := range enrichment.Chains {
+	for _, chain := range enrichtypes.Chains {
 		order, err := s.enrichmentOrder(ctx, registry, chain)
 		if err != nil {
 			return true, err
@@ -99,8 +75,8 @@ func (s *Sqlite) ResolveNextEnrichmentChain(ctx context.Context, registry *enric
 			provider, _ := registry.Provider(descriptor.ID)
 			// Subsonic obtains the same metadata while resolving identity, so avoid a second
 			// network lookup in this pass. Recovered legacy runs must still get a metadata pass.
-			_, subsonic := provider.(*enrichment.Subsonic)
-			if chain == enrichment.ChainMetadata && subsonic && metadataCollected[descriptor.ID] {
+			_, subsonic := provider.(enrichtypes.IdentityCarriesMetadata)
+			if chain == enrichtypes.ChainMetadata && subsonic && metadataCollected[descriptor.ID] {
 				continue
 			}
 			answer, closed, err := s.runEnrichmentStep(ctx, &claim, descriptor, provider, chain)
@@ -108,7 +84,7 @@ func (s *Sqlite) ResolveNextEnrichmentChain(ctx context.Context, registry *enric
 				return true, err
 			}
 			answers = append(answers, answer)
-			if chain == enrichment.ChainIdentity && subsonic && !answer.recovered && answer.status != enrichment.Failed {
+			if chain == enrichtypes.ChainIdentity && subsonic && !answer.recovered && answer.status != enrichtypes.Failed {
 				metadataCollected[descriptor.ID] = true
 			}
 		}
@@ -122,7 +98,7 @@ func (s *Sqlite) ResolveNextEnrichmentChain(ctx context.Context, registry *enric
 
 // enrichmentAnswer is what one provider said about a receipt in this pass.
 type enrichmentAnswer struct {
-	status    enrichment.Status
+	status    enrichtypes.Status
 	instance  string
 	recovered bool
 }
@@ -130,13 +106,13 @@ type enrichmentAnswer struct {
 // enrichmentBinding prepares one provider's request from local evidence and rechecks that evidence
 // under the writer lock. Token-bound sources need more than the snapshot, so they bind specially.
 type enrichmentBinding interface {
-	prepare(ctx context.Context, c *enrichmentClaim, d enrichment.Descriptor, p enrichment.Provider, chain enrichment.Chain) (enrichmentTarget, error)
+	prepare(ctx context.Context, c *enrichmentClaim, d enrichtypes.Descriptor, p enrichtypes.Provider, chain enrichtypes.Chain) (enrichmentTarget, error)
 	// current reports whether the evidence behind the call still holds when the result is written.
 	current(ctx context.Context, q enrichmentReader, c enrichmentClaim, t enrichmentTarget) (bool, error)
 }
 
 type enrichmentTarget struct {
-	request enrichment.Request
+	request enrichtypes.Request
 	timeout time.Duration
 	// metadataEvidence fences identifiers read from per-profile declarations.
 	metadataEvidence string
@@ -151,8 +127,8 @@ type enrichmentTarget struct {
 // bindingFor picks how a provider's request is prepared. Today the only source that needs a profile
 // relay credential is ListenBrainz, so that eligibility selects its binding; a second relay-bound
 // source needs its own binding before it can reuse the eligibility.
-func (s *Sqlite) bindingFor(d enrichment.Descriptor) enrichmentBinding {
-	if d.Eligibility == enrichment.EligibleProfileRelay {
+func (s *Sqlite) bindingFor(d enrichtypes.Descriptor) enrichmentBinding {
+	if d.Eligibility == enrichtypes.EligibleProfileRelay {
 		return listenBrainzBinding{s}
 	}
 	return snapshotBinding{s}
@@ -161,14 +137,14 @@ func (s *Sqlite) bindingFor(d enrichment.Descriptor) enrichmentBinding {
 // snapshotBinding sends the receipt snapshot with the identifiers already known to the catalog.
 type snapshotBinding struct{ s *Sqlite }
 
-func (b snapshotBinding) prepare(ctx context.Context, c *enrichmentClaim, d enrichment.Descriptor, p enrichment.Provider, chain enrichment.Chain) (enrichmentTarget, error) {
+func (b snapshotBinding) prepare(ctx context.Context, c *enrichmentClaim, d enrichtypes.Descriptor, p enrichtypes.Provider, chain enrichtypes.Chain) (enrichmentTarget, error) {
 	var snapshot ingest.Snapshot
 	if err := json.Unmarshal([]byte(c.snapshot), &snapshot); err != nil {
 		return enrichmentTarget{}, err
 	}
 	var evidence string
 	var err error
-	if d.ID == enrichment.MusicBrainzDescriptor.ID && chain == enrichment.ChainMetadata {
+	if d.ID == enrichtypes.MusicBrainzDescriptor.ID && chain == enrichtypes.ChainMetadata {
 		evidence, err = metadataIdentityEvidence(ctx, b.s.db, *c)
 		if err != nil {
 			return enrichmentTarget{}, err
@@ -176,13 +152,13 @@ func (b snapshotBinding) prepare(ctx context.Context, c *enrichmentClaim, d enri
 	}
 	// Legacy rows may carry the raw configured URL as the instance; the key maps them onto the
 	// validated endpoint so the same instance keeps matching without a migration (ISSUE-226).
-	instance := enrichment.InstanceKey(p.Instance())
+	instance := enrichtypes.InstanceKey(p.Instance())
 	// Skip external work for identifiers already known in this profile's catalog.
 	if err := b.s.enrichmentKnownIDs(ctx, c, &snapshot, instance); err != nil {
 		return enrichmentTarget{}, err
 	}
 	excludeSource := d.Source
-	if d.ID == enrichment.MusicBrainzDescriptor.ID && chain == enrichment.ChainMetadata {
+	if d.ID == enrichtypes.MusicBrainzDescriptor.ID && chain == enrichtypes.ChainMetadata {
 		// Metadata lookup needs identifiers from every source, including previous instances.
 		excludeSource = ""
 	}
@@ -196,8 +172,8 @@ func (b snapshotBinding) prepare(ctx context.Context, c *enrichmentClaim, d enri
  AND NOT EXISTS (SELECT 1 FROM metadata_retries r WHERE r.profile_id=m.profile_id AND r.occurrence_id=m.occurrence_id AND r.source_id=m.source_id))`, c.profile, c.occurrence, d.Source, instance).Scan(&metadataPresent); err != nil {
 		return enrichmentTarget{}, err
 	}
-	request := enrichment.Request{ProfileID: c.profile, Snapshot: snapshot, Chain: chain, Prior: prior, MetadataPresent: metadataPresent}
-	if d.ID == enrichment.MusicBrainzDescriptor.ID && chain == enrichment.ChainMetadata {
+	request := enrichtypes.Request{ProfileID: c.profile, Snapshot: snapshot, Chain: chain, Prior: prior, MetadataPresent: metadataPresent}
+	if d.ID == enrichtypes.MusicBrainzDescriptor.ID && chain == enrichtypes.ChainMetadata {
 		request.MetadataTargets, err = b.s.metadataTargets(ctx, *c, snapshot, prior, d.Source, instance)
 		if err != nil {
 			return enrichmentTarget{}, err
@@ -224,43 +200,43 @@ func (snapshotBinding) current(ctx context.Context, q enrichmentReader, c enrich
 
 // runEnrichmentStep asks one provider and stores its answer. It reports closed when the receipt
 // can no longer be worked, so the caller stops the chain.
-func (s *Sqlite) runEnrichmentStep(ctx context.Context, c *enrichmentClaim, d enrichment.Descriptor, p enrichment.Provider, chain enrichment.Chain) (enrichmentAnswer, bool, error) {
+func (s *Sqlite) runEnrichmentStep(ctx context.Context, c *enrichmentClaim, d enrichtypes.Descriptor, p enrichtypes.Provider, chain enrichtypes.Chain) (enrichmentAnswer, bool, error) {
 	// Recheck the mirror before a call selected by an earlier chain snapshot.
 	var enabled bool
 	if err := s.db.QueryRowContext(ctx, `SELECT enabled AND available FROM enrichment_providers WHERE id=?`, d.ID).Scan(&enabled); err != nil {
 		return enrichmentAnswer{}, false, err
 	}
 	if !enabled {
-		return enrichmentAnswer{status: enrichment.Disabled}, false, nil
+		return enrichmentAnswer{status: enrichtypes.Disabled}, false, nil
 	}
 	// A Navidrome marker covers occurrence and release values for this profile and instance.
-	if d.ID == enrichment.SubsonicDescriptor.ID && chain == enrichment.ChainMetadata {
+	if d.ID == enrichtypes.SubsonicDescriptor.ID && chain == enrichtypes.ChainMetadata {
 		var absent bool
 		if err := s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM enrichment_absences a JOIN metadata_sources s ON s.id=a.source_id WHERE a.profile_id=? AND a.occurrence_id=? AND s.source=? AND s.instance=? AND (a.partial=0 OR EXISTS(SELECT 1 FROM descriptive_metadata m WHERE m.profile_id=a.profile_id AND m.source_id=a.source_id AND (m.occurrence_id=a.occurrence_id OR m.release_id=(SELECT release_id FROM occurrences WHERE id=a.occurrence_id)))))`, c.profile, c.occurrence, d.Source, p.Instance()).Scan(&absent); err != nil {
 			return enrichmentAnswer{}, false, err
 		}
 		if absent {
-			return enrichmentAnswer{status: enrichment.Absent, instance: p.Instance()}, false, nil
+			return enrichmentAnswer{status: enrichtypes.Absent, instance: p.Instance()}, false, nil
 		}
 	}
 	var state, instance string
 	err := s.db.QueryRowContext(ctx, `SELECT state,coalesce(instance,'') FROM enrichment_provider_runs WHERE receipt_id=? AND provider=? AND chain=?`,
 		c.receipt, d.ID, string(chain)).Scan(&state, &instance)
-	if err == nil && state != string(enrichment.Failed) {
+	if err == nil && state != string(enrichtypes.Failed) {
 		// A recovered job keeps the answers that were already final instead of repeating their calls.
 		// MusicBrainz rows from earlier versions may carry the raw URL; map them onto the key before
 		// the instance is folded back into the job, so no raw URL is re-copied (ISSUE-226).
-		if d.ID == enrichment.MusicBrainzDescriptor.ID {
-			instance = enrichment.InstanceKey(instance)
+		if d.ID == enrichtypes.MusicBrainzDescriptor.ID {
+			instance = enrichtypes.InstanceKey(instance)
 		}
-		return enrichmentAnswer{status: enrichment.Status(state), instance: instance, recovered: true}, false, nil
+		return enrichmentAnswer{status: enrichtypes.Status(state), instance: instance, recovered: true}, false, nil
 	}
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return enrichmentAnswer{}, false, err
 	}
 	binding := s.bindingFor(d)
 	var identityEvidence string
-	if chain == enrichment.ChainIdentity {
+	if chain == enrichtypes.ChainIdentity {
 		identityEvidence, err = identityLookupEvidence(ctx, s.db, *c)
 		if err != nil {
 			return enrichmentAnswer{}, false, err
@@ -270,7 +246,7 @@ func (s *Sqlite) runEnrichmentStep(ctx context.Context, c *enrichmentClaim, d en
 	if err != nil {
 		return enrichmentAnswer{}, false, err
 	}
-	if chain == enrichment.ChainIdentity {
+	if chain == enrichtypes.ChainIdentity {
 		current, err := identityLookupEvidence(ctx, s.db, *c)
 		if err != nil {
 			return enrichmentAnswer{}, false, err
@@ -286,11 +262,11 @@ func (s *Sqlite) runEnrichmentStep(ctx context.Context, c *enrichmentClaim, d en
 	if err != nil {
 		return enrichmentAnswer{}, false, err
 	}
-	if chain == enrichment.ChainIdentity && d.ID == enrichment.SubsonicDescriptor.ID {
+	if chain == enrichtypes.ChainIdentity && d.ID == enrichtypes.SubsonicDescriptor.ID {
 		// A completed identity does not require repeating Navidrome's metadata lookup.
 		snapshot := target.request.Snapshot
 		recording := uuidFromSnapshot(snapshot.Recording, snapshot.MappedRecording) != uuid.Nil
-		artists := enrichment.MissingArtistNames(snapshot)
+		artists := enrichtypes.MissingArtistNames(snapshot)
 		for _, prior := range target.request.Prior {
 			if prior.Field != "musicbrainz_id" || uuidFromSnapshot(prior.Value) == uuid.Nil {
 				continue
@@ -304,15 +280,15 @@ func (s *Sqlite) runEnrichmentStep(ctx context.Context, c *enrichmentClaim, d en
 		}
 		if recording && len(artists) == 0 {
 			var metadataAbsent bool
-			if err := s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM enrichment_absences a JOIN metadata_sources src ON src.id=a.source_id WHERE a.profile_id=? AND a.occurrence_id=? AND src.source=? AND instance_key(src.instance)=? AND a.partial=0)`, c.profile, c.occurrence, d.Source, enrichment.InstanceKey(p.Instance())).Scan(&metadataAbsent); err != nil {
+			if err := s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM enrichment_absences a JOIN metadata_sources src ON src.id=a.source_id WHERE a.profile_id=? AND a.occurrence_id=? AND src.source=? AND instance_key(src.instance)=? AND a.partial=0)`, c.profile, c.occurrence, d.Source, enrichtypes.InstanceKey(p.Instance())).Scan(&metadataAbsent); err != nil {
 				return enrichmentAnswer{}, false, err
 			}
 			if metadataAbsent {
-				return enrichmentAnswer{status: enrichment.Absent, instance: p.Instance(), recovered: true}, false, nil
+				return enrichmentAnswer{status: enrichtypes.Absent, instance: p.Instance(), recovered: true}, false, nil
 			}
 		}
 	}
-	if chain == enrichment.ChainIdentity {
+	if chain == enrichtypes.ChainIdentity {
 		target.identityFingerprint, err = identityFingerprint(*c, target.request, d.ID)
 		if err != nil {
 			return enrichmentAnswer{}, false, err
@@ -323,7 +299,7 @@ func (s *Sqlite) runEnrichmentStep(ctx context.Context, c *enrichmentClaim, d en
 				return enrichmentAnswer{}, false, err
 			}
 			if marked {
-				return enrichmentAnswer{status: enrichment.Absent, instance: p.Instance(), recovered: true}, false, nil
+				return enrichmentAnswer{status: enrichtypes.Absent, instance: p.Instance(), recovered: true}, false, nil
 			}
 		}
 	}
@@ -354,7 +330,7 @@ func (s *Sqlite) runEnrichmentStep(ctx context.Context, c *enrichmentClaim, d en
 	cancel()
 	if attemptErr != nil {
 		// A provider that returned after its deadline cannot establish any durable answer.
-		result = enrichment.Result{Status: enrichment.Failed}
+		result = enrichtypes.Result{Status: enrichtypes.Failed}
 	}
 	if ctx.Err() != nil {
 		return enrichmentAnswer{}, false, ctx.Err()
@@ -365,7 +341,7 @@ func (s *Sqlite) runEnrichmentStep(ctx context.Context, c *enrichmentClaim, d en
 // enrichmentKnownIDs augments only the transient lookup request, never the receipt.
 // The instance parameter is the comparison key; instance_key maps legacy raw URLs onto it.
 func (s *Sqlite) enrichmentKnownIDs(ctx context.Context, c *enrichmentClaim, snapshot *ingest.Snapshot, instance string) error {
-	instance = enrichment.InstanceKey(instance)
+	instance = enrichtypes.InstanceKey(instance)
 	var catalog, recording sql.NullString
 	err := s.db.QueryRowContext(ctx, `SELECT r.musicbrainz_id,(SELECT min(value) FROM metadata_values
 		WHERE profile_id=? AND recording_id=? AND kind='mbid' AND instance_key(instance)=? HAVING count(DISTINCT value)=1)
@@ -385,7 +361,7 @@ func (s *Sqlite) enrichmentKnownIDs(ctx context.Context, c *enrichmentClaim, sna
 		snapshot.Recording = recording.String
 	}
 	c.artists = make(map[string]int64)
-	missing := enrichment.MissingArtistNames(*snapshot)
+	missing := enrichtypes.MissingArtistNames(*snapshot)
 	for _, name := range snapshot.ArtistCreditNames() {
 		var mbid sql.NullString
 		var artistID, count int64
@@ -409,8 +385,8 @@ func (s *Sqlite) enrichmentKnownIDs(ctx context.Context, c *enrichmentClaim, sna
 
 // enrichmentPrior lists the IDs that other sources already stored for this receipt's recording and
 // linked artists, so a later source leaves those fields alone. Names come from the linked credits.
-func (s *Sqlite) enrichmentPrior(ctx context.Context, c enrichmentClaim, exceptSource string) ([]enrichment.Declaration, error) {
-	var prior []enrichment.Declaration
+func (s *Sqlite) enrichmentPrior(ctx context.Context, c enrichmentClaim, exceptSource string) ([]enrichtypes.Declaration, error) {
+	var prior []enrichtypes.Declaration
 	collect := func(entity, name, query string, args ...any) error {
 		rows, err := s.db.QueryContext(ctx, query, args...)
 		if err != nil {
@@ -422,7 +398,7 @@ func (s *Sqlite) enrichmentPrior(ctx context.Context, c enrichmentClaim, exceptS
 			if err := rows.Scan(&value, &source); err != nil {
 				return err
 			}
-			prior = append(prior, enrichment.Declaration{Entity: entity, Name: name, Field: "musicbrainz_id", Value: value, Source: source})
+			prior = append(prior, enrichtypes.Declaration{Entity: entity, Name: name, Field: "musicbrainz_id", Value: value, Source: source})
 		}
 		return rows.Err()
 	}
@@ -452,7 +428,7 @@ func (s *Sqlite) enrichmentPrior(ctx context.Context, c enrichmentClaim, exceptS
 		if err := rows.Scan(&value, &source); err != nil {
 			return nil, err
 		}
-		prior = append(prior, enrichment.Declaration{Entity: "recording", Field: "isrc", Value: value, Source: source})
+		prior = append(prior, enrichtypes.Declaration{Entity: "recording", Field: "isrc", Value: value, Source: source})
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -543,22 +519,22 @@ func (s *Sqlite) correctedSnapshot(ctx context.Context, receipt, stored string) 
 // Only an answer that changed something is stored (found, ambiguous or failed). "Nothing to add" is
 // by far the most common answer for a listen that already carries its IDs, and keeping a row for it
 // would cost roughly 260 bytes on every listen; a recovered job simply asks such a source again.
-func (s *Sqlite) finishEnrichmentStep(ctx context.Context, c enrichmentClaim, d enrichment.Descriptor, p enrichment.Provider, binding enrichmentBinding,
-	target enrichmentTarget, chain enrichment.Chain, result enrichment.Result) (enrichmentAnswer, bool, error) {
+func (s *Sqlite) finishEnrichmentStep(ctx context.Context, c enrichmentClaim, d enrichtypes.Descriptor, p enrichtypes.Provider, binding enrichmentBinding,
+	target enrichmentTarget, chain enrichtypes.Chain, result enrichtypes.Result) (enrichmentAnswer, bool, error) {
 	var original ingest.Snapshot
 	if err := json.Unmarshal([]byte(c.snapshot), &original); err != nil {
 		return enrichmentAnswer{}, false, err
 	}
-	missingArtists := enrichment.MissingArtistNames(original)
+	missingArtists := enrichtypes.MissingArtistNames(original)
 	// Only the MusicBrainz source stores the credential-free key; the other sources keep recording
 	// their own instance value, exactly as before ISSUE-226. The key still matches legacy rows
 	// recorded with the raw URL in every comparison.
 	instanceKey := p.Instance()
-	if d.ID == enrichment.MusicBrainzDescriptor.ID {
-		instanceKey = enrichment.InstanceKey(instanceKey)
+	if d.ID == enrichtypes.MusicBrainzDescriptor.ID {
+		instanceKey = enrichtypes.InstanceKey(instanceKey)
 	}
 	closed := false
-	answer := enrichmentAnswer{status: enrichment.Failed}
+	answer := enrichmentAnswer{status: enrichtypes.Failed}
 	failJob := func(tx *sql.Conn) error {
 		closed = true
 		return finishClaimedEnrichment(ctx, tx, c, "failed", "")
@@ -588,7 +564,7 @@ func (s *Sqlite) finishEnrichmentStep(ctx context.Context, c enrichmentClaim, d 
 			return err
 		}
 		if !enabled {
-			answer.status = enrichment.Disabled
+			answer.status = enrichtypes.Disabled
 			return nil
 		}
 		var catalog string
@@ -600,13 +576,13 @@ func (s *Sqlite) finishEnrichmentStep(ctx context.Context, c enrichmentClaim, d 
 		}
 		status := result.Status
 		declarations := result.Declarations
-		if chain == enrichment.ChainIdentity {
+		if chain == enrichtypes.ChainIdentity {
 			current, err := identityLookupEvidence(ctx, tx, c)
 			if err != nil {
 				return err
 			}
 			if current != target.identityEvidence {
-				declarations, status = nil, enrichment.Ambiguous
+				declarations, status = nil, enrichtypes.Ambiguous
 				result.IdentityAbsent = false
 			}
 		}
@@ -620,7 +596,7 @@ func (s *Sqlite) finishEnrichmentStep(ctx context.Context, c enrichmentClaim, d 
 				if target.metadataEvidence != "" {
 					return failJob(tx)
 				}
-				declarations, status = nil, enrichment.Ambiguous
+				declarations, status = nil, enrichtypes.Ambiguous
 				result.IdentityAbsent = false
 			}
 		}
@@ -639,7 +615,7 @@ func (s *Sqlite) finishEnrichmentStep(ctx context.Context, c enrichmentClaim, d 
 			}
 		}
 		// Retain identity misses only for completed calls; successful identity claims clear stale marks.
-		if chain == enrichment.ChainIdentity && !result.Retryable && status != enrichment.Failed && status != enrichment.Disabled && status != enrichment.Ambiguous {
+		if chain == enrichtypes.ChainIdentity && !result.Retryable && status != enrichtypes.Failed && status != enrichtypes.Disabled && status != enrichtypes.Ambiguous {
 			identityFound := false
 			for _, declaration := range declarations {
 				if declaration.Source == d.Source && declaration.Field == "musicbrainz_id" {
@@ -653,12 +629,12 @@ func (s *Sqlite) finishEnrichmentStep(ctx context.Context, c enrichmentClaim, d 
 			}
 		}
 		// Persist only conclusive empty answers after checking the lease and catalog binding.
-		if result.DefinitiveAbsent && !result.Retryable && d.ID == enrichment.SubsonicDescriptor.ID {
-			if err := storeEnrichmentAbsence(ctx, tx, c, d.Source, instanceKey, enrichment.MetadataTarget{Entity: "recording"}, false); err != nil {
+		if result.DefinitiveAbsent && !result.Retryable && d.ID == enrichtypes.SubsonicDescriptor.ID {
+			if err := storeEnrichmentAbsence(ctx, tx, c, d.Source, instanceKey, enrichtypes.MetadataTarget{Entity: "recording"}, false); err != nil {
 				return err
 			}
 		}
-		if chain == enrichment.ChainMetadata && d.ID == enrichment.MusicBrainzDescriptor.ID {
+		if chain == enrichtypes.ChainMetadata && d.ID == enrichtypes.MusicBrainzDescriptor.ID {
 			for _, outcome := range result.MetadataOutcomes {
 				if !slices.Contains(target.request.MetadataTargets, outcome.Target) {
 					continue
@@ -697,23 +673,23 @@ func (s *Sqlite) finishEnrichmentStep(ctx context.Context, c enrichmentClaim, d 
 			if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO metadata_retries(profile_id,occurrence_id,source_id) SELECT ?,?,(SELECT id FROM metadata_sources WHERE source=? AND instance_key(instance)=? ORDER BY (instance=?) DESC, id LIMIT 1)`, c.profile, c.occurrence, d.Source, instanceKey, instanceKey); err != nil {
 				return err
 			}
-		} else if status == enrichment.Found || status == enrichment.Absent || (status == enrichment.Ambiguous && result.Status == enrichment.Ambiguous) {
+		} else if status == enrichtypes.Found || status == enrichtypes.Absent || (status == enrichtypes.Ambiguous && result.Status == enrichtypes.Ambiguous) {
 			if _, err := tx.ExecContext(ctx, `DELETE FROM metadata_retries WHERE profile_id=? AND occurrence_id=? AND source_id IN (SELECT id FROM metadata_sources WHERE source=? AND instance_key(instance)=?)`, c.profile, c.occurrence, d.Source, instanceKey); err != nil {
 				return err
 			}
 		}
 		switch status {
-		case enrichment.Found, enrichment.Absent, enrichment.Ambiguous, enrichment.Disabled, enrichment.Failed:
+		case enrichtypes.Found, enrichtypes.Absent, enrichtypes.Ambiguous, enrichtypes.Disabled, enrichtypes.Failed:
 		default:
-			status = enrichment.Failed
+			status = enrichtypes.Failed
 		}
 		// A source that needs a profile credential records its instance only when it contributed.
 		instance := ""
-		if d.Eligibility == enrichment.EligibleConfigured || wrote {
+		if d.Eligibility == enrichtypes.EligibleConfigured || wrote {
 			instance = instanceKey
 		}
 		answer = enrichmentAnswer{status: status, instance: instance}
-		if status == enrichment.Absent || status == enrichment.Disabled {
+		if status == enrichtypes.Absent || status == enrichtypes.Disabled {
 			// Drop a failure stored by an earlier pass, so the answer on file is always the latest.
 			if _, err := tx.ExecContext(ctx, `DELETE FROM enrichment_provider_runs WHERE receipt_id=? AND provider=? AND chain=?`,
 				c.receipt, d.ID, string(chain)); err != nil {
@@ -752,11 +728,11 @@ func (s *Sqlite) finishEnrichmentStep(ctx context.Context, c enrichmentClaim, d 
 // The instance is stored as the caller passes it (the credential-free key for MusicBrainz, the
 // service's own value otherwise); the key is used only for comparisons, which also match legacy
 // rows kept under the raw URL (ISSUE-226).
-func writeDescriptiveDeclaration(ctx context.Context, tx *sql.Conn, c enrichmentClaim, instance string, d enrichment.Declaration) error {
+func writeDescriptiveDeclaration(ctx context.Context, tx *sql.Conn, c enrichmentClaim, instance string, d enrichtypes.Declaration) error {
 	if instance == "" || d.Source == "" || strings.TrimSpace(d.Value) == "" || d.ObservedAt.IsZero() {
 		return nil
 	}
-	key := enrichment.InstanceKey(instance)
+	key := enrichtypes.InstanceKey(instance)
 	allowed := false
 	switch d.Entity {
 	case "recording":
@@ -794,7 +770,7 @@ func writeDescriptiveDeclaration(ctx context.Context, tx *sql.Conn, c enrichment
 	query := `INSERT OR IGNORE INTO descriptive_metadata(profile_id,artist_id,occurrence_id,release_id,source_id,kind,value,observed_at)
  SELECT ?,?,?,?,(SELECT id FROM metadata_sources WHERE source=? AND instance_key(instance)=? ORDER BY (instance=?) DESC, id LIMIT 1),?,?,?`
 	args := []any{c.profile, artist, occurrence, release, d.Source, key, key, d.Field, strings.TrimSpace(d.Value), d.ObservedAt.UTC().Format(time.RFC3339Nano)}
-	if d.Source == enrichment.MusicBrainzDescriptor.Source && (d.Field == "genre" || d.Field == "tag") {
+	if d.Source == enrichtypes.MusicBrainzDescriptor.Source && (d.Field == "genre" || d.Field == "tag") {
 		limit := 2
 		column, entityID := "", any(nil)
 		switch d.Entity {
@@ -812,7 +788,7 @@ func writeDescriptiveDeclaration(ctx context.Context, tx *sql.Conn, c enrichment
 		args = append(args, c.profile, d.Source, d.Field, entityID, limit)
 		query += ` AND NOT EXISTS (SELECT 1 FROM descriptive_metadata m JOIN metadata_sources existing ON existing.id=m.source_id WHERE m.profile_id=? AND existing.source=? AND m.kind=? AND m.` + column + `=? AND m.value=?)`
 		args = append(args, c.profile, d.Source, d.Field, entityID, strings.TrimSpace(d.Value))
-	} else if d.Source == enrichment.MusicBrainzDescriptor.Source {
+	} else if d.Source == enrichtypes.MusicBrainzDescriptor.Source {
 		column, entityID := "", any(nil)
 		switch d.Entity {
 		case "recording":
@@ -834,7 +810,7 @@ func writeDescriptiveDeclaration(ctx context.Context, tx *sql.Conn, c enrichment
 // The instance is stored exactly as the caller passes it: the credential-free key for MusicBrainz,
 // the service's own value for the other sources (ISSUE-226).
 func writeMBIDDeclaration(ctx context.Context, tx *sql.Conn, c enrichmentClaim, event string, original ingest.Snapshot,
-	missingArtists []string, instance string, declaration enrichment.Declaration) error {
+	missingArtists []string, instance string, declaration enrichtypes.Declaration) error {
 	id, err := uuid.Parse(declaration.Value)
 	if err != nil || id == uuid.Nil || declaration.Field != "musicbrainz_id" || declaration.ObservedAt.IsZero() || instance == "" {
 		return nil
@@ -874,7 +850,7 @@ func writeMBIDDeclaration(ctx context.Context, tx *sql.Conn, c enrichmentClaim, 
 // closeEnrichment folds the answers of this pass into the receipt job. The first recorded instance
 // wins, as it did when a single provider owned the job.
 func (s *Sqlite) closeEnrichment(ctx context.Context, c enrichmentClaim, answers []enrichmentAnswer) error {
-	status, instance := enrichment.Disabled, ""
+	status, instance := enrichtypes.Disabled, ""
 	for _, answer := range answers {
 		status = combinedEnrichmentStatus(status, answer.status)
 		if instance == "" {

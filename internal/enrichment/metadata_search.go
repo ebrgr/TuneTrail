@@ -6,13 +6,6 @@ import (
 	"strings"
 )
 
-// MetadataSearcher offers explicit text search without changing catalog identity.
-// Results are suggestions: the owner must save reviewed descriptive fields.
-type MetadataSearcher interface {
-	SearchMetadata(context.Context, Request, string) Result
-	SupportsMetadataSearch(string) bool
-}
-
 // SupportsMetadataSearch covers the entity endpoints that provide descriptive metadata.
 func (*MusicBrainz) SupportsMetadataSearch(entity string) bool {
 	return entity == "recording" || entity == "release" || entity == "artist"

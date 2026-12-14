@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	enrichtypes "github.com/ebrgr/TuneTrail/internal/enrichment/types"
 	"github.com/ebrgr/TuneTrail/internal/ingest"
 	"golang.org/x/text/unicode/norm"
 	"golang.org/x/time/rate"
@@ -24,7 +25,7 @@ import (
 	"github.com/google/uuid"
 )
 
-const sourceSubsonic = "navidrome-subsonic"
+const sourceSubsonic = enrichtypes.SubsonicSource
 
 type cachedResult struct {
 	result Result
@@ -305,41 +306,6 @@ func abs64(v int64) int64 {
 	return v
 }
 
-// MissingArtistNames avoids inferring positions from partial or invalid ID lists.
-func MissingArtistNames(s ingest.Snapshot) []string {
-	// Keep holes in an aligned list and avoid reinterpreting compacted historical lists.
-	names := s.ArtistCreditNames()
-	if len(names) == 0 || (len(s.ArtistMBIDs) > 0 && len(s.ArtistMBIDs) != len(names)) || (len(s.MappedArtistMBIDs) > 0 && len(s.MappedArtistMBIDs) != len(names)) {
-		return nil
-	}
-	known := make(map[string]bool)
-	for _, m := range s.ArtistMbidMappings {
-		if validUUID(m.MBID) {
-			known[m.Name] = true
-		}
-	}
-	for i, name := range names {
-		if (len(s.ArtistMBIDs) == len(names) && validUUID(s.ArtistMBIDs[i])) || (len(s.MappedArtistMBIDs) == len(names) && validUUID(s.MappedArtistMBIDs[i])) {
-			known[name] = true
-		}
-	}
-	var missing []string
-	seen := make(map[string]bool)
-	for _, name := range names {
-		key := strings.ToLower(strings.TrimSpace(name))
-		if key == "" || seen[key] {
-			return nil
-		}
-		seen[key] = true
-		if !known[name] {
-			missing = append(missing, name)
-		}
-	}
-	return missing
-}
-
-func validUUID(raw string) bool { id, err := uuid.Parse(raw); return err == nil && id != uuid.Nil }
-
 // Lookup never chooses between multiple plausible songs or a truncated page.
 func (c *Subsonic) Lookup(ctx context.Context, req Request) Result {
 	s := req.Snapshot
@@ -583,3 +549,12 @@ func (c *Subsonic) lookupQuery(ctx context.Context, s ingest.Snapshot, recording
 	}
 	return result
 }
+
+// IdentityCarriesMetadata marks only the combined Subsonic lookup; other providers must not implement it.
+func (*Subsonic) IdentityCarriesMetadata() {}
+
+// MissingArtistNames shares aligned identity checks with persistence.
+func MissingArtistNames(s ingest.Snapshot) []string { return enrichtypes.MissingArtistNames(s) }
+
+// validUUID uses the same identity validation as the persistence contract.
+func validUUID(raw string) bool { return enrichtypes.ValidUUID(raw) }

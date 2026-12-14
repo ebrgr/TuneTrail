@@ -7,6 +7,7 @@ import (
 
 	"github.com/ebrgr/TuneTrail/internal/cfg"
 	"github.com/ebrgr/TuneTrail/internal/enrichment"
+	enrichtypes "github.com/ebrgr/TuneTrail/internal/enrichment/types"
 	"github.com/ebrgr/TuneTrail/internal/logger"
 	"github.com/ebrgr/TuneTrail/internal/mbz"
 )
@@ -32,11 +33,11 @@ func enrichmentRegistry(ctx context.Context, mbzc mbz.MusicBrainzCaller) *enrich
 		}
 	}
 	// The descriptors are constants and valid, so registration cannot fail.
-	_ = registry.Register(enrichment.SubsonicDescriptor, subsonic)
+	_ = registry.Register(enrichtypes.SubsonicDescriptor, subsonic)
 	// Relay approval is per receipt and may change without restarting the engine.
 	lb := enrichment.NewListenBrainz(cfg.UserAgent(), nil)
 	lb.SetLimits(time.Duration(enrichmentNumber(values, "LISTENBRAINZ_TIMEOUT", 5))*time.Second, enrichmentInterval(values, "LISTENBRAINZ", time.Second/time.Duration(enrichmentNumber(values, "LISTENBRAINZ_RATE", 1))))
-	_ = registry.Register(enrichment.ListenBrainzDescriptor, enrichment.NewListenBrainzProvider(lb))
+	_ = registry.Register(enrichtypes.ListenBrainzDescriptor, enrichment.NewListenBrainzProvider(lb))
 	// The resolver and every MusicBrainz provider draw from the one queue of the real client.
 	if budget, ok := mbzc.(enrichment.Budget); ok {
 		registry.SetBudget(enrichment.BudgetMusicBrainz, musicBrainzEnrichmentBudget(values, budget))
@@ -46,7 +47,7 @@ func enrichmentRegistry(ctx context.Context, mbzc mbz.MusicBrainzCaller) *enrich
 	if mb != nil {
 		mb = enrichmentTimeout{Provider: mb, timeout: time.Duration(enrichmentNumber(values, "MUSICBRAINZ_TIMEOUT", 20)) * time.Second}
 	}
-	_ = registry.Register(enrichment.MusicBrainzDescriptor, mb)
+	_ = registry.Register(enrichtypes.MusicBrainzDescriptor, mb)
 	return registry
 }
 

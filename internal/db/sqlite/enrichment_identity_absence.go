@@ -6,12 +6,12 @@ import (
 	"database/sql"
 	"encoding/json"
 
-	"github.com/ebrgr/TuneTrail/internal/enrichment"
+	enrichtypes "github.com/ebrgr/TuneTrail/internal/enrichment/types"
 	"github.com/ebrgr/TuneTrail/internal/ingest"
 )
 
 // identityFingerprint binds a negative answer to the corrected query and catalog evidence, without credentials or timestamps.
-func identityFingerprint(c enrichmentClaim, req enrichment.Request, provider string) ([]byte, error) {
+func identityFingerprint(c enrichmentClaim, req enrichtypes.Request, provider string) ([]byte, error) {
 	s := req.Snapshot
 	snapshot := ingest.Snapshot{Title: s.Title, Artist: s.Artist, Release: s.Release, DurationMS: s.DurationMS, DiscNumber: s.DiscNumber, TrackNumber: s.TrackNumber, TruncatedFields: s.TruncatedFields, Recording: s.Recording, MappedRecording: s.MappedRecording, ReleaseMBID: s.ReleaseMBID, MappedReleaseMBID: s.MappedReleaseMBID, ArtistNames: s.ArtistNames, ArtistMBIDs: s.ArtistMBIDs, MappedArtistMBIDs: s.MappedArtistMBIDs, ArtistMbidMappings: s.ArtistMbidMappings}
 	// Omit snapshot and catalog fields that these providers never inspect.
@@ -20,16 +20,16 @@ func identityFingerprint(c enrichmentClaim, req enrichment.Request, provider str
 		return nil, err
 	}
 	switch provider {
-	case enrichment.SubsonicDescriptor.ID:
+	case enrichtypes.SubsonicDescriptor.ID:
 		snapshot.ReleaseMBID, snapshot.MappedReleaseMBID = "", ""
 		delete(catalog, "release_mbid")
-	case enrichment.MusicBrainzDescriptor.ID:
+	case enrichtypes.MusicBrainzDescriptor.ID:
 		snapshot.DiscNumber, snapshot.TrackNumber = 0, 0
 		snapshot.ReleaseMBID, snapshot.MappedReleaseMBID = "", ""
 		delete(catalog, "disc")
 		delete(catalog, "track")
 		delete(catalog, "release_mbid")
-	case enrichment.ListenBrainzDescriptor.ID:
+	case enrichtypes.ListenBrainzDescriptor.ID:
 		snapshot.DurationMS, snapshot.DiscNumber, snapshot.TrackNumber = 0, 0, 0
 		delete(catalog, "duration")
 		delete(catalog, "disc")
@@ -38,7 +38,7 @@ func identityFingerprint(c enrichmentClaim, req enrichment.Request, provider str
 	type prior struct{ Entity, Name, Field, Value, Source string }
 	declarations := make([]prior, 0, len(req.Prior))
 	for _, d := range req.Prior {
-		if provider == enrichment.SubsonicDescriptor.ID && d.Field == "isrc" {
+		if provider == enrichtypes.SubsonicDescriptor.ID && d.Field == "isrc" {
 			continue
 		}
 		declarations = append(declarations, prior{d.Entity, d.Name, d.Field, d.Value, d.Source})
@@ -60,20 +60,20 @@ func identityFingerprint(c enrichmentClaim, req enrichment.Request, provider str
 // identityMarked checks only the matching profile, source instance and current evidence.
 func (s *Sqlite) identityMarked(ctx context.Context, c enrichmentClaim, source, instance string, fingerprint []byte) (bool, error) {
 	var marked bool
-	err := s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM identity_absences a JOIN metadata_sources s ON s.id=a.source_id WHERE a.profile_id=? AND a.occurrence_id=? AND s.source=? AND instance_key(s.instance)=? AND a.fingerprint_version=1 AND a.fingerprint=?)`, c.profile, c.occurrence, source, enrichment.InstanceKey(instance), fingerprint).Scan(&marked)
+	err := s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM identity_absences a JOIN metadata_sources s ON s.id=a.source_id WHERE a.profile_id=? AND a.occurrence_id=? AND s.source=? AND instance_key(s.instance)=? AND a.fingerprint_version=1 AND a.fingerprint=?)`, c.profile, c.occurrence, source, enrichtypes.InstanceKey(instance), fingerprint).Scan(&marked)
 	return marked, err
 }
 
 // writeIdentityAbsence replaces a stale mark only after the lookup has passed its transaction fences.
 func writeIdentityAbsence(ctx context.Context, tx *sql.Conn, c enrichmentClaim, source, instance string, fingerprint []byte, absent bool) error {
-	if _, err := tx.ExecContext(ctx, `DELETE FROM identity_absences WHERE profile_id=? AND occurrence_id=? AND source_id IN (SELECT id FROM metadata_sources WHERE source=? AND instance_key(instance)=?)`, c.profile, c.occurrence, source, enrichment.InstanceKey(instance)); err != nil {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM identity_absences WHERE profile_id=? AND occurrence_id=? AND source_id IN (SELECT id FROM metadata_sources WHERE source=? AND instance_key(instance)=?)`, c.profile, c.occurrence, source, enrichtypes.InstanceKey(instance)); err != nil {
 		return err
 	}
 	if !absent {
 		return nil
 	}
 	// New source rows use a credential-free instance key; existing rows keep their established format.
-	key := enrichment.InstanceKey(instance)
+	key := enrichtypes.InstanceKey(instance)
 	if _, err := tx.ExecContext(ctx, `INSERT INTO metadata_sources(source,instance) SELECT ?,? WHERE NOT EXISTS (SELECT 1 FROM metadata_sources WHERE source=? AND instance_key(instance)=?)`, source, key, source, key); err != nil {
 		return err
 	}

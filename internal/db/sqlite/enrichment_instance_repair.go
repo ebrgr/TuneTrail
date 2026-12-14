@@ -6,7 +6,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/enrichment"
+	enrichtypes "github.com/ebrgr/TuneTrail/internal/enrichment/types"
 )
 
 // repairLegacyMusicBrainzInstances rewrites, at startup, the MusicBrainz instance columns that
@@ -39,7 +39,7 @@ func repairLegacyMusicBrainzInstances(ctx context.Context, tx *sql.Conn) (bool, 
 		changed = ok || changed
 	}
 	res, err := tx.ExecContext(ctx, `UPDATE enrichment_provider_runs SET instance=instance_key(instance)
-		WHERE provider=? AND instance IS NOT NULL AND instance_key(instance)<>instance`, enrichment.MusicBrainzDescriptor.ID)
+		WHERE provider=? AND instance IS NOT NULL AND instance_key(instance)<>instance`, enrichtypes.MusicBrainzDescriptor.ID)
 	if err != nil {
 		return false, err
 	}
@@ -51,7 +51,7 @@ func repairLegacyMusicBrainzInstances(ctx context.Context, tx *sql.Conn) (bool, 
 	// A job carries the first recorded instance of the chain; Navidrome hashes and ListenBrainz
 	// keeps its fixed base URL, so any other URL-shaped value is a legacy MusicBrainz endpoint.
 	res, err = tx.ExecContext(ctx, `UPDATE enrichment_jobs SET instance=instance_key(instance)
-		WHERE instance IS NOT NULL AND instance_key(instance)<>instance AND instance<>?`, enrichment.ListenBrainzBase)
+		WHERE instance IS NOT NULL AND instance_key(instance)<>instance AND instance<>?`, enrichtypes.ListenBrainzBase)
 	if err != nil {
 		return false, err
 	}
@@ -72,7 +72,7 @@ func repairMusicBrainzSources(ctx context.Context, tx *sql.Conn) (bool, error) {
 	}
 	var rows []sourceRow
 	queryRows, err := tx.QueryContext(ctx, `SELECT id,instance FROM metadata_sources
-		WHERE source=? AND instance_key(instance)<>instance ORDER BY id`, enrichment.MusicBrainzDescriptor.Source)
+		WHERE source=? AND instance_key(instance)<>instance ORDER BY id`, enrichtypes.MusicBrainzDescriptor.Source)
 	if err != nil {
 		return false, err
 	}
@@ -92,11 +92,11 @@ func repairMusicBrainzSources(ctx context.Context, tx *sql.Conn) (bool, error) {
 
 	changed := false
 	for _, row := range rows {
-		key := enrichment.InstanceKey(row.instance)
+		key := enrichtypes.InstanceKey(row.instance)
 		var survivor int64
 		err := tx.QueryRowContext(ctx, `SELECT id FROM metadata_sources
 			WHERE source=? AND instance_key(instance)=? ORDER BY (instance=?) DESC, id LIMIT 1`,
-			enrichment.MusicBrainzDescriptor.Source, key, key).Scan(&survivor)
+			enrichtypes.MusicBrainzDescriptor.Source, key, key).Scan(&survivor)
 		if err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
 				continue
@@ -289,7 +289,7 @@ func repairMusicBrainzValues(ctx context.Context, tx *sql.Conn) (bool, error) {
 	var rows []valueRow
 	queryRows, err := tx.QueryContext(ctx, `SELECT id,profile_id,coalesce(artist_id,0),coalesce(recording_id,0),coalesce(release_id,0),coalesce(occurrence_id,0),
 		event_id,kind,instance,value,source,observed_at FROM metadata_values
-		WHERE source=? AND instance_key(instance)<>instance ORDER BY id`, enrichment.MusicBrainzDescriptor.Source)
+		WHERE source=? AND instance_key(instance)<>instance ORDER BY id`, enrichtypes.MusicBrainzDescriptor.Source)
 	if err != nil {
 		return false, err
 	}
@@ -310,7 +310,7 @@ func repairMusicBrainzValues(ctx context.Context, tx *sql.Conn) (bool, error) {
 
 	changed := false
 	for _, row := range rows {
-		key := enrichment.InstanceKey(row.instance)
+		key := enrichtypes.InstanceKey(row.instance)
 		// The unique indexes bind the entity column of the row's kind: recording rows use the
 		// occurrence, artist rows the artist and release rows the release.
 		var otherID int64

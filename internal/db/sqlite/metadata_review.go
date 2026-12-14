@@ -11,7 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/ebrgr/TuneTrail/internal/db"
-	"github.com/ebrgr/TuneTrail/internal/enrichment"
+	enrichtypes "github.com/ebrgr/TuneTrail/internal/enrichment/types"
 )
 
 type enrichmentReasonKey struct {
@@ -291,11 +291,11 @@ func (s *Sqlite) metadataReviewPriorities(ctx context.Context) (map[string]int, 
 		source := labels[id]
 		if source == "" {
 			source = id
-			if id == enrichment.MusicBrainzDescriptor.ID {
-				source = enrichment.MusicBrainzDescriptor.Source
+			if id == enrichtypes.MusicBrainzDescriptor.ID {
+				source = enrichtypes.MusicBrainzDescriptor.Source
 			}
-			if id == enrichment.ListenBrainzDescriptor.ID {
-				source = enrichment.ListenBrainzDescriptor.Source
+			if id == enrichtypes.ListenBrainzDescriptor.ID {
+				source = enrichtypes.ListenBrainzDescriptor.Source
 			}
 		}
 		priorities[source] = priority
@@ -439,7 +439,7 @@ func (s *Sqlite) absenceSourceState(ctx context.Context, profile int32, item db.
 	err = s.db.QueryRowContext(ctx, `SELECT coalesce(max(r.state='failed'),0),coalesce(max(r.state='ambiguous'),0)
  FROM enrichment_provider_runs r JOIN ingest_events e ON e.receipt_id=r.receipt_id
  WHERE e.profile_id=? AND e.occurrence_id IN (SELECT l.track_id FROM listens l WHERE l.profile_id=? AND `+absenceEntityCondition(item.Kind)+`)
- AND r.provider=? AND instance_key(r.instance)=?`, profile, profile, item.ID, source.provider, enrichment.InstanceKey(source.instance)).Scan(&failed, &ambiguous)
+ AND r.provider=? AND instance_key(r.instance)=?`, profile, profile, item.ID, source.provider, enrichtypes.InstanceKey(source.instance)).Scan(&failed, &ambiguous)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return "", "", err
 	}
@@ -450,14 +450,14 @@ func (s *Sqlite) absenceSourceState(ctx context.Context, profile int32, item db.
 		state = "failed"
 	}
 	s.enrichmentMu.RLock()
-	reason := s.enrichmentReasons[enrichmentReasonKey{profile, item.ID, source.source, enrichment.InstanceKey(source.instance)}]
+	reason := s.enrichmentReasons[enrichmentReasonKey{profile, item.ID, source.source, enrichtypes.InstanceKey(source.instance)}]
 	s.enrichmentMu.RUnlock()
 	if failed {
 		reason = "provider_failed"
 	} else if ambiguous {
 		reason = "multiple_results"
 	}
-	if source.source == enrichment.SubsonicDescriptor.Source && reason == "" && marked {
+	if source.source == enrichtypes.SubsonicDescriptor.Source && reason == "" && marked {
 		reason = "not_recorded"
 	}
 	return state, reason, nil

@@ -3,6 +3,7 @@ package enrichment
 import (
 	"context"
 	"encoding/json"
+	enrichtypes "github.com/ebrgr/TuneTrail/internal/enrichment/types"
 	"github.com/ebrgr/TuneTrail/internal/ingest"
 	"github.com/ebrgr/TuneTrail/internal/lbtraffic"
 	"github.com/ebrgr/TuneTrail/internal/retry"
@@ -20,21 +21,10 @@ import (
 )
 
 const (
-	ListenBrainzBase   = "https://api.listenbrainz.org/1"
-	ListenBrainzSource = "listenbrainz-lookup"
+	ListenBrainzBase   = enrichtypes.ListenBrainzBase
+	ListenBrainzSource = enrichtypes.ListenBrainzSource
 	maxLookupChars     = 250
 )
-
-// ListenBrainzRequest carries local evidence and the individual fields still eligible.
-type ListenBrainzRequest struct {
-	ProfileID  int32
-	Generation int64
-	Snapshot   ingest.Snapshot
-	Recording  bool
-	Artists    []string
-	// BypassCache skips the in-memory mapper answer for a user-requested reconsult.
-	BypassCache bool
-}
 
 type listenBrainzKey struct {
 	profile    int32

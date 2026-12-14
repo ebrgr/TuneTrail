@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/ebrgr/TuneTrail/internal/enrichment"
+	enrichtypes "github.com/ebrgr/TuneTrail/internal/enrichment/types"
 	"github.com/ebrgr/TuneTrail/internal/ingest"
 	"github.com/google/uuid"
 )
@@ -29,7 +29,7 @@ func metadataIdentityEvidence(ctx context.Context, q enrichmentReader, c enrichm
 }
 
 // metadataLookupKey stores the MBID for a single queried entity.
-func metadataLookupKey(target enrichment.MetadataTarget) ([]byte, error) {
+func metadataLookupKey(target enrichtypes.MetadataTarget) ([]byte, error) {
 	id, err := uuid.Parse(target.MBID)
 	if err != nil || id == uuid.Nil {
 		return nil, fmt.Errorf("invalid metadata MBID")
@@ -38,9 +38,9 @@ func metadataLookupKey(target enrichment.MetadataTarget) ([]byte, error) {
 }
 
 // metadataTargets selects only bound entities that this source has not answered conclusively.
-func (s *Sqlite) metadataTargets(ctx context.Context, c enrichmentClaim, snap ingest.Snapshot, prior []enrichment.Declaration, source, instance string) ([]enrichment.MetadataTarget, error) {
-	instance = enrichment.InstanceKey(instance)
-	var targets []enrichment.MetadataTarget
+func (s *Sqlite) metadataTargets(ctx context.Context, c enrichmentClaim, snap ingest.Snapshot, prior []enrichtypes.Declaration, source, instance string) ([]enrichtypes.MetadataTarget, error) {
+	instance = enrichtypes.InstanceKey(instance)
+	var targets []enrichtypes.MetadataTarget
 	seen := map[string]bool{}
 	uniquePrior := func(entity, name string) uuid.UUID {
 		var found uuid.UUID
@@ -68,7 +68,7 @@ func (s *Sqlite) metadataTargets(ctx context.Context, c enrichmentClaim, snap in
 		if column == "" {
 			return fmt.Errorf("unknown metadata entity %q", entity)
 		}
-		target := enrichment.MetadataTarget{Entity: entity, Name: name, MBID: id.String()}
+		target := enrichtypes.MetadataTarget{Entity: entity, Name: name, MBID: id.String()}
 		if entity == "release" {
 			if group := uuidFromSnapshot(snap.ReleaseGroupMBID); group != uuid.Nil {
 				target.GroupMBID = group.String()
@@ -187,14 +187,14 @@ func (s *Sqlite) metadataTargets(ctx context.Context, c enrichmentClaim, snap in
 }
 
 // storeEnrichmentAbsence stores a source-specific empty answer for one bound entity.
-func storeEnrichmentAbsence(ctx context.Context, tx *sql.Conn, c enrichmentClaim, source, instance string, target enrichment.MetadataTarget, withMBID bool) error {
+func storeEnrichmentAbsence(ctx context.Context, tx *sql.Conn, c enrichmentClaim, source, instance string, target enrichtypes.MetadataTarget, withMBID bool) error {
 	if source == "" || instance == "" {
 		return nil
 	}
 	// The instance is stored as the caller passes it (the credential-free key for MusicBrainz, the
 	// service's own value otherwise); comparisons use the key, which also matches legacy rows
 	// recorded with the raw URL (ISSUE-226).
-	key := enrichment.InstanceKey(instance)
+	key := enrichtypes.InstanceKey(instance)
 	var mbid, group any
 	if withMBID {
 		key, err := metadataLookupKey(target)
@@ -274,8 +274,8 @@ func storeEnrichmentAbsence(ctx context.Context, tx *sql.Conn, c enrichmentClaim
 }
 
 // retainReleaseAbsence preserves an existing marker when a different release identifier succeeds.
-func retainReleaseAbsence(ctx context.Context, tx *sql.Conn, c enrichmentClaim, source, instance string, target enrichment.MetadataTarget) (bool, error) {
-	instance = enrichment.InstanceKey(instance)
+func retainReleaseAbsence(ctx context.Context, tx *sql.Conn, c enrichmentClaim, source, instance string, target enrichtypes.MetadataTarget) (bool, error) {
+	instance = enrichtypes.InstanceKey(instance)
 	if target.Entity != "release" && target.Entity != "release-group" {
 		return false, nil
 	}
@@ -288,8 +288,8 @@ func retainReleaseAbsence(ctx context.Context, tx *sql.Conn, c enrichmentClaim, 
 }
 
 // clearEnrichmentAbsence removes an obsolete negative answer after a successful replacement.
-func clearEnrichmentAbsence(ctx context.Context, tx *sql.Conn, c enrichmentClaim, source, instance string, target enrichment.MetadataTarget) error {
-	instance = enrichment.InstanceKey(instance)
+func clearEnrichmentAbsence(ctx context.Context, tx *sql.Conn, c enrichmentClaim, source, instance string, target enrichtypes.MetadataTarget) error {
+	instance = enrichtypes.InstanceKey(instance)
 	var column string
 	var id int64
 	switch target.Entity {
@@ -315,8 +315,8 @@ func clearEnrichmentAbsence(ctx context.Context, tx *sql.Conn, c enrichmentClaim
 }
 
 // metadataAnswerHasNoStoredValues recognizes a complete answer excluded by source-wide limits.
-func metadataAnswerHasNoStoredValues(ctx context.Context, tx *sql.Conn, c enrichmentClaim, source, instance string, target enrichment.MetadataTarget) (bool, error) {
-	instance = enrichment.InstanceKey(instance)
+func metadataAnswerHasNoStoredValues(ctx context.Context, tx *sql.Conn, c enrichmentClaim, source, instance string, target enrichtypes.MetadataTarget) (bool, error) {
+	instance = enrichtypes.InstanceKey(instance)
 	var column, filter string
 	var id int64
 	switch target.Entity {

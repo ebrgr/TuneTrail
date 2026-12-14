@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/ebrgr/TuneTrail/internal/enrichment"
+	enrichtypes "github.com/ebrgr/TuneTrail/internal/enrichment/types"
 	"github.com/ebrgr/TuneTrail/internal/ingest"
 	"github.com/ebrgr/TuneTrail/internal/mbz"
 	"github.com/stretchr/testify/require"
@@ -769,4 +770,39 @@ func TestSubsonicDivergenceClearsPreviousRetry(t *testing.T) {
 		}
 	}
 	require.Equal(t, 6, calls)
+}
+
+// wrappedChainProvider hides concrete capabilities just as an engine timeout wrapper does.
+type wrappedChainProvider struct{ enrichment.Provider }
+
+// TestSubsonicDescriptorDoesNotImplyCombinedLookup keeps fakes and wrappers on both chains.
+func TestSubsonicDescriptorDoesNotImplyCombinedLookup(t *testing.T) {
+	// A typed nil retains the concrete marker, while embedding Provider hides it.
+	var subsonic *enrichment.Subsonic
+	_, combined := any(subsonic).(enrichtypes.IdentityCarriesMetadata)
+	require.True(t, combined)
+	_, combined = any(wrappedChainProvider{subsonic}).(enrichtypes.IdentityCarriesMetadata)
+	require.False(t, combined)
+
+	for _, wrapped := range []bool{false, true} {
+		t.Run(fmt.Sprint(wrapped), func(t *testing.T) {
+			s := convertedOccurrenceFixture(t)
+			var calls []enrichment.Chain
+			var provider enrichment.Provider = chainProvider{"subsonic-fixture", func(_ context.Context, req enrichment.Request) enrichment.Result {
+				calls = append(calls, req.Chain)
+				return enrichment.Result{Status: enrichment.Absent}
+			}}
+			if wrapped {
+				provider = wrappedChainProvider{provider}
+			}
+			registry := enrichment.NewRegistry()
+			require.NoError(t, registry.Register(enrichment.SubsonicDescriptor, provider))
+			require.NoError(t, s.ConfigureEnrichmentProviders(t.Context(), registry))
+			chainReceipt(t, s, "Both", 1700005100)
+			worked, err := s.ResolveNextEnrichmentChain(t.Context(), registry)
+			require.NoError(t, err)
+			require.True(t, worked)
+			require.Equal(t, []enrichment.Chain{enrichment.ChainIdentity, enrichment.ChainMetadata}, calls)
+		})
+	}
 }

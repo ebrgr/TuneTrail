@@ -3,7 +3,7 @@ package sqlite
 import (
 	"database/sql/driver"
 
-	"github.com/ebrgr/TuneTrail/internal/enrichment"
+	enrichtypes "github.com/ebrgr/TuneTrail/internal/enrichment/types"
 	sqlite3 "modernc.org/sqlite"
 )
 
@@ -25,7 +25,7 @@ func init() {
 			if !ok {
 				return nil, nil
 			}
-			return enrichment.InstanceKey(raw), nil
+			return enrichtypes.InstanceKey(raw), nil
 		},
 	})
 	if err != nil {

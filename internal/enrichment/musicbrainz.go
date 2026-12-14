@@ -3,7 +3,6 @@ package enrichment
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -15,16 +14,14 @@ import (
 	"time"
 	"unicode"
 
+	enrichtypes "github.com/ebrgr/TuneTrail/internal/enrichment/types"
 	"github.com/ebrgr/TuneTrail/internal/ingest"
 	"github.com/google/uuid"
 )
 
-const musicBrainzSource = "musicbrainz-search"
+const musicBrainzSource = enrichtypes.MusicBrainzSource
 
 var errISRCNotFound = errors.New("ISRC not found")
-
-// MusicBrainzDescriptor places open identity lookup between Subsonic and ListenBrainz.
-var MusicBrainzDescriptor = Descriptor{ID: "musicbrainz", Source: musicBrainzSource, Chains: []Chain{ChainIdentity, ChainMetadata}, Priority: 150, Eligibility: EligibleConfigured}
 
 type mbCredit struct {
 	Name   string `json:"name"`
@@ -71,23 +68,6 @@ func NewMusicBrainz(endpoint, userAgent string, budget Budget) (*MusicBrainz, er
 // Instance identifies the configured MusicBrainz server without retaining its URL: the value is a
 // hash of the credential-free endpoint, so no part of the configuration reaches stored data.
 func (m *MusicBrainz) Instance() string { return m.instance }
-
-// InstanceKey maps a configured or previously stored instance string to the key used for equality.
-// URL-shaped values collapse onto the hash of the endpoint without user info, query or fragment,
-// so rows recorded by earlier versions — including URLs with embedded credentials — still match
-// the validated configuration, and opaque values such as the Subsonic hash pass through unchanged.
-func InstanceKey(raw string) string {
-	u, err := url.Parse(raw)
-	if err != nil || u.Host == "" {
-		return raw
-	}
-	u.User = nil
-	u.RawQuery = ""
-	u.Fragment = ""
-	u.Path = strings.TrimRight(u.Path, "/")
-	sum := sha256.Sum256([]byte(u.String()))
-	return hex.EncodeToString(sum[:])
-}
 
 // luceneEscape protects the phrase from Lucene operators and quoted-string delimiters.
 func luceneEscape(s string) string {
@@ -526,3 +506,6 @@ func (m *MusicBrainz) lookupISRC(ctx context.Context, isrc string) Result {
 	}
 	return Result{Status: Found, Declarations: []Declaration{{Entity: "recording", Field: "musicbrainz_id", Value: uuid.MustParse(records[0].ID).String(), Source: musicBrainzSource, ObservedAt: time.Now().UTC()}}}
 }
+
+// InstanceKey preserves the persisted, credential-free endpoint key.
+func InstanceKey(raw string) string { return enrichtypes.InstanceKey(raw) }

@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/enrichment"
+	enrichtypes "github.com/ebrgr/TuneTrail/internal/enrichment/types"
 	"github.com/ebrgr/TuneTrail/internal/ingest"
 )
 
@@ -23,7 +23,7 @@ func (s *Sqlite) QueueHistoricalEnrichment(ctx context.Context) (bool, error) {
 		return false, nil
 	}
 	var available bool
-	if err := s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM enrichment_providers WHERE enabled=1 AND available=1 AND (eligibility='configured' OR eligibility='profile-relay' AND EXISTS(SELECT 1 FROM relay_destinations WHERE awaiting_approval=0 AND token<>'' AND url=? AND (pause_class IS NULL OR paused_until<=unixepoch()))))`, enrichment.ListenBrainzBase).Scan(&available); err != nil || !available {
+	if err := s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM enrichment_providers WHERE enabled=1 AND available=1 AND (eligibility='configured' OR eligibility='profile-relay' AND EXISTS(SELECT 1 FROM relay_destinations WHERE awaiting_approval=0 AND token<>'' AND url=? AND (pause_class IS NULL OR paused_until<=unixepoch()))))`, enrichtypes.ListenBrainzBase).Scan(&available); err != nil || !available {
 		return false, err
 	}
 	s.historyMu.Lock()
@@ -55,7 +55,7 @@ func (s *Sqlite) QueueHistoricalEnrichment(ctx context.Context) (bool, error) {
 		}
 		// Recheck under the lock so admission racing with the scan wins without duplicate work.
 		var eligible bool
-		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM enrichment_providers WHERE enabled=1 AND available=1 AND (eligibility='configured' OR eligibility='profile-relay' AND EXISTS(SELECT 1 FROM relay_destinations WHERE profile_id=? AND awaiting_approval=0 AND token<>'' AND url=? AND (pause_class IS NULL OR paused_until<=unixepoch()))))`, profile, enrichment.ListenBrainzBase).Scan(&eligible); err != nil || !eligible {
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM enrichment_providers WHERE enabled=1 AND available=1 AND (eligibility='configured' OR eligibility='profile-relay' AND EXISTS(SELECT 1 FROM relay_destinations WHERE profile_id=? AND awaiting_approval=0 AND token<>'' AND url=? AND (pause_class IS NULL OR paused_until<=unixepoch()))))`, profile, enrichtypes.ListenBrainzBase).Scan(&eligible); err != nil || !eligible {
 			return err
 		}
 		var covered bool
@@ -96,7 +96,7 @@ func (s *Sqlite) QueueHistoricalEnrichment(ctx context.Context) (bool, error) {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO ingest_events(receipt_id,profile_id,source_instance_id,schema_version,source_type,adapter_version,batch_id,item_ordinal,operation,received_at,listened_at,time_precision,time_semantics,original_snapshot,snapshot_digest,digest_version,state,identity_status,resolution_version,event_id,occurrence_id,recording_id,relay_admission_generation)
-   VALUES(?,?,?,1,?,'1',?,0,'enrichment',unixepoch(),?,'second','unknown',?,?,'history-v1','duplicate','resolved',1,?,?,?,(SELECT generation FROM relay_destinations WHERE profile_id=? AND awaiting_approval=0 AND url=? AND token<>''))`, receipt, profile, integration, historicalSource, receipt, stamp, string(snapshot), receipt, event, occurrence, recording, profile, enrichment.ListenBrainzBase); err != nil {
+   VALUES(?,?,?,1,?,'1',?,0,'enrichment',unixepoch(),?,'second','unknown',?,?,'history-v1','duplicate','resolved',1,?,?,?,(SELECT generation FROM relay_destinations WHERE profile_id=? AND awaiting_approval=0 AND url=? AND token<>''))`, receipt, profile, integration, historicalSource, receipt, stamp, string(snapshot), receipt, event, occurrence, recording, profile, enrichtypes.ListenBrainzBase); err != nil {
 			return err
 		}
 		return reopenEnrichmentJob(ctx, tx, receipt)
@@ -108,7 +108,7 @@ func (s *Sqlite) QueueHistoricalEnrichment(ctx context.Context) (bool, error) {
 }
 
 // ResolveNextHistoricalEnrichmentChain shares all fencing and absence rules with live work.
-func (s *Sqlite) ResolveNextHistoricalEnrichmentChain(ctx context.Context, registry *enrichment.Registry) (bool, error) {
+func (s *Sqlite) ResolveNextHistoricalEnrichmentChain(ctx context.Context, registry *enrichtypes.Registry) (bool, error) {
 	if !s.enrichmentHistory.Load() {
 		return false, nil
 	}

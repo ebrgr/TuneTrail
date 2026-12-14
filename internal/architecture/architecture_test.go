@@ -79,15 +79,17 @@ var sqliteBase = []string{
 	"internal/logger",
 	pkgModels,
 	"internal/retry",
+	"internal/enrichment/types",
 	"internal/utils",
 }
 
 // leafImports keeps technical helpers independent of unlisted application packages.
 // Direct imports only; httpx must remain a leaf with no module dependencies.
 var leafImports = map[string][]string{
-	"internal/settings": {},
-	pkgHTTPX:            {},
-	pkgImageURL:         {"imagecache", pkgDB, pkgModels},
+	"internal/enrichment/types": {pkgIngest},
+	"internal/settings":         {},
+	pkgHTTPX:                    {},
+	pkgImageURL:                 {"imagecache", pkgDB, pkgModels},
 }
 
 type exception struct {
@@ -107,8 +109,6 @@ var exceptions = []exception{
 
 	{ruleSQLiteImport, pkgSQLite, "internal/dedup",
 		"stores deduplication receipts and normalizes names with dedup"},
-	{ruleSQLiteImport, pkgSQLite, "internal/enrichment",
-		"runs the enrichment queue with the types, registry and ListenBrainz provider of enrichment"},
 	{ruleSQLiteImport, pkgSQLite, pkgMBZ,
 		"ingestion resolution takes MusicBrainz release data and its caller"},
 	{ruleSQLiteImport, pkgSQLite, "internal/relay",
@@ -438,6 +438,8 @@ func TestRulesRejectForbiddenImports(t *testing.T) {
 		{"sqlite gains a business import", []sourceFile{
 			imports(pkgSQLite, "internal/importer"), imports("internal/importer")},
 			[]string{ruleSQLiteImport + " internal/db/sqlite"}},
+		{"enrichment leaf imports its parent", []sourceFile{imports("internal/enrichment/types", "internal/enrichment"), imports("internal/enrichment")}, []string{ruleLeaf + " internal/enrichment/types"}},
+		{"SQLite imports enrichment implementation", []sourceFile{imports(pkgSQLite, "internal/enrichment"), imports("internal/enrichment")}, []string{ruleSQLiteImport + " internal/db/sqlite"}},
 		{"leaf gains an import", []sourceFile{
 			imports(pkgImageURL, "internal/catalog", pkgModels), imports("internal/catalog"), imports(pkgModels)},
 			[]string{ruleLeaf + " internal/imageurl"}},

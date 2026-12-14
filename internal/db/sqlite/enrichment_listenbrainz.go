@@ -8,7 +8,7 @@ import (
 	"reflect"
 	"time"
 
-	"github.com/ebrgr/TuneTrail/internal/enrichment"
+	enrichtypes "github.com/ebrgr/TuneTrail/internal/enrichment/types"
 	"github.com/ebrgr/TuneTrail/internal/ingest"
 	"github.com/google/uuid"
 )
@@ -18,7 +18,7 @@ type enrichmentReader interface {
 }
 
 type listenBrainzTarget struct {
-	request enrichment.ListenBrainzRequest
+	request enrichtypes.ListenBrainzRequest
 	version int64
 	token   string
 }
@@ -40,7 +40,7 @@ func (s *Sqlite) enqueueListenBrainzEnrichment(ctx context.Context, tx *sql.Conn
 		AND e.file_format IS NULL
 		AND NOT EXISTS (SELECT 1 FROM enrichment_providers WHERE enabled=1 AND available=1 AND eligibility='configured')
 		AND EXISTS (SELECT 1 FROM enrichment_providers WHERE enabled=1 AND available=1 AND eligibility='profile-relay')`,
-		enrichment.ListenBrainzBase, receipt)
+		enrichtypes.ListenBrainzBase, receipt)
 	return err
 }
 
@@ -54,7 +54,7 @@ func (t listenBrainzTarget) sameEvidence(current listenBrainzTarget) bool {
 type listenBrainzBinding struct{ s *Sqlite }
 
 // prepare reads credentials immediately before the bounded network call.
-func (b listenBrainzBinding) prepare(ctx context.Context, c *enrichmentClaim, _ enrichment.Descriptor, _ enrichment.Provider, chain enrichment.Chain) (enrichmentTarget, error) {
+func (b listenBrainzBinding) prepare(ctx context.Context, c *enrichmentClaim, _ enrichtypes.Descriptor, _ enrichtypes.Provider, chain enrichtypes.Chain) (enrichmentTarget, error) {
 	// Resolve the linked artists the same way as every other source, so the credit map is ready.
 	var scratch ingest.Snapshot
 	if err := json.Unmarshal([]byte(c.snapshot), &scratch); err != nil {
@@ -70,7 +70,7 @@ func (b listenBrainzBinding) prepare(ctx context.Context, c *enrichmentClaim, _ 
 	return enrichmentTarget{
 		timeout:      60 * time.Second,
 		listenBrainz: target,
-		request: enrichment.Request{ProfileID: c.profile, Chain: chain, Generation: target.request.Generation,
+		request: enrichtypes.Request{ProfileID: c.profile, Chain: chain, Generation: target.request.Generation,
 			Snapshot: target.request.Snapshot, Recording: target.request.Recording, Artists: target.request.Artists, Credential: target.token},
 	}, nil
 }
@@ -90,7 +90,7 @@ func (listenBrainzBinding) current(ctx context.Context, q enrichmentReader, c en
 func prepareListenBrainz(ctx context.Context, q enrichmentReader, c enrichmentClaim) (listenBrainzTarget, error) {
 	var target listenBrainzTarget
 	err := q.QueryRowContext(ctx, `SELECT d.generation,d.config_version,d.token `+listenBrainzRelay+
-		` AND e.receipt_id=? AND e.profile_id=?`, enrichment.ListenBrainzBase, c.receipt, c.profile).
+		` AND e.receipt_id=? AND e.profile_id=?`, enrichtypes.ListenBrainzBase, c.receipt, c.profile).
 		Scan(&target.request.Generation, &target.version, &target.token)
 	if errors.Is(err, sql.ErrNoRows) {
 		return target, nil
@@ -139,7 +139,7 @@ func prepareListenBrainz(ctx context.Context, q enrichmentReader, c enrichmentCl
 	}
 	req.Recording = !received && !recording.Valid && count == 0 && uuidFromSnapshot(s.Recording, s.MappedRecording) == uuid.Nil
 
-	for _, name := range enrichment.MissingArtistNames(*s) {
+	for _, name := range enrichtypes.MissingArtistNames(*s) {
 		id := c.artists[name]
 		if id == 0 {
 			continue
@@ -180,11 +180,11 @@ const scopedEnrichmentArtist = `
 	) FROM evidence`
 
 // combinedEnrichmentStatus folds the providers' terminal states into the shared job.
-func combinedEnrichmentStatus(first, second enrichment.Status) enrichment.Status {
-	for _, status := range []enrichment.Status{enrichment.Found, enrichment.Failed, enrichment.Ambiguous, enrichment.Absent} {
+func combinedEnrichmentStatus(first, second enrichtypes.Status) enrichtypes.Status {
+	for _, status := range []enrichtypes.Status{enrichtypes.Found, enrichtypes.Failed, enrichtypes.Ambiguous, enrichtypes.Absent} {
 		if first == status || second == status {
 			return status
 		}
 	}
-	return enrichment.Disabled
+	return enrichtypes.Disabled
 }

@@ -3,6 +3,7 @@ package enrichment
 import (
 	"context"
 	"encoding/json"
+	enrichtypes "github.com/ebrgr/TuneTrail/internal/enrichment/types"
 	"net/http"
 	"net/http/httptest"
 	"sync"
@@ -144,4 +145,12 @@ func TestRegistryBudgetsAreSharedByName(t *testing.T) {
 		require.NoError(t, err)
 	}
 	require.Equal(t, 2, shared.calls)
+}
+
+// TestLeafCompatibilityValues catches accidental drift in the values kept for test callers.
+func TestLeafCompatibilityValues(t *testing.T) {
+	require.Equal(t, enrichtypes.Chains, Chains)
+	require.Equal(t, enrichtypes.SubsonicDescriptor, SubsonicDescriptor)
+	require.Equal(t, enrichtypes.MusicBrainzDescriptor, MusicBrainzDescriptor)
+	require.Equal(t, enrichtypes.ListenBrainzDescriptor, ListenBrainzDescriptor)
 }

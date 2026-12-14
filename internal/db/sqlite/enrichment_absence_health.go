@@ -9,7 +9,7 @@ import (
 	"strings"
 
 	"github.com/ebrgr/TuneTrail/internal/db"
-	"github.com/ebrgr/TuneTrail/internal/enrichment"
+	enrichtypes "github.com/ebrgr/TuneTrail/internal/enrichment/types"
 )
 
 // absencePageSize bounds the health-center listing and each reconsult batch.
@@ -20,17 +20,17 @@ const absencePageSize = 25
 // map together with its marker writes; the health center treats an entry as a source that must have
 // a current empty mark for the entity to count as "sem dado".
 var defaultAbsenceKinds = map[string][]db.EnrichmentAbsenceKind{
-	enrichment.SubsonicDescriptor.Source:     {db.EnrichmentAbsenceTrack},
-	enrichment.ListenBrainzDescriptor.Source: {db.EnrichmentAbsenceTrack},
-	enrichment.MusicBrainzDescriptor.Source:  {db.EnrichmentAbsenceTrack, db.EnrichmentAbsenceRelease, db.EnrichmentAbsenceArtist},
+	enrichtypes.SubsonicDescriptor.Source:     {db.EnrichmentAbsenceTrack},
+	enrichtypes.ListenBrainzDescriptor.Source: {db.EnrichmentAbsenceTrack},
+	enrichtypes.MusicBrainzDescriptor.Source:  {db.EnrichmentAbsenceTrack, db.EnrichmentAbsenceRelease, db.EnrichmentAbsenceArtist},
 }
 
 // absenceSourceNames maps source labels to the names shown in the health center. Unknown labels
 // display as-is, so a simulated or future service still appears.
 var absenceSourceNames = map[string]string{
-	enrichment.SubsonicDescriptor.Source:     "Navidrome",
-	enrichment.MusicBrainzDescriptor.Source:  "MusicBrainz",
-	enrichment.ListenBrainzDescriptor.Source: "ListenBrainz",
+	enrichtypes.SubsonicDescriptor.Source:     "Navidrome",
+	enrichtypes.MusicBrainzDescriptor.Source:  "MusicBrainz",
+	enrichtypes.ListenBrainzDescriptor.Source: "ListenBrainz",
 }
 
 // absenceKindColumn maps one entity kind to the enrichment_absences column that binds it.
@@ -116,7 +116,7 @@ func attendingFor(attending []attendingSource, kind db.EnrichmentAbsenceKind) []
 func attendingLabelsJSON(sources []attendingSource) string {
 	labels := make([]map[string]string, 0, len(sources))
 	for _, source := range sources {
-		labels = append(labels, map[string]string{"provider": source.provider, "source": source.source, "instance": enrichment.InstanceKey(source.instance)})
+		labels = append(labels, map[string]string{"provider": source.provider, "source": source.source, "instance": enrichtypes.InstanceKey(source.instance)})
 	}
 	return string(mustJSON(labels))
 }
@@ -361,7 +361,7 @@ func (s *Sqlite) absenceMarksFor(ctx context.Context, profile int32, byKind map[
 	instances := s.currentInstances()
 	keys := make(map[string]string, len(instances))
 	for label, instance := range instances {
-		keys[label] = enrichment.InstanceKey(instance)
+		keys[label] = enrichtypes.InstanceKey(instance)
 	}
 	out := map[db.EnrichmentAbsenceKind]map[int64]map[string]bool{}
 	for kind, ids := range byKind {
@@ -387,7 +387,7 @@ func (s *Sqlite) absenceMarksFor(ctx context.Context, profile int32, byKind map[
 				rows.Close()
 				return nil, err
 			}
-			if keys[source] == "" || enrichment.InstanceKey(instance) != keys[source] {
+			if keys[source] == "" || enrichtypes.InstanceKey(instance) != keys[source] {
 				continue
 			}
 			if kindMarks[id] == nil {

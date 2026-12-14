@@ -7,7 +7,7 @@ import (
 	"slices"
 
 	"github.com/ebrgr/TuneTrail/internal/cfg"
-	"github.com/ebrgr/TuneTrail/internal/enrichment"
+	enrichtypes "github.com/ebrgr/TuneTrail/internal/enrichment/types"
 )
 
 // EnrichmentProvider is one stored registry row: effective choices (Enabled, Priority) next to
@@ -19,7 +19,7 @@ type EnrichmentProvider struct {
 	Priority    int
 	Identity    bool
 	Metadata    bool
-	Eligibility enrichment.Eligibility
+	Eligibility enrichtypes.Eligibility
 }
 
 // SyncEnrichmentProviderSettings atomically applies a complete set of provider choices.
@@ -75,7 +75,7 @@ func (s *Sqlite) SyncEnrichmentProviderSettings(ctx context.Context, settings []
 // provider exists, the instance its answers are scoped to. The instance feeds the health-center
 // "sem dado" computation, because a mark only covers the instance that answered.
 type enrichmentProviderState struct {
-	descriptor enrichment.Descriptor
+	descriptor enrichtypes.Descriptor
 	available  bool
 	instance   string
 }
@@ -84,15 +84,15 @@ type enrichmentProviderState struct {
 // ListenBrainz provider is always attached, and each receipt still needs an approved relay.
 func (s *Sqlite) ConfigureEnrichment(ctx context.Context, subsonicConfigured bool) error {
 	return s.configureEnrichment(ctx, nil, []enrichmentProviderState{
-		{enrichment.SubsonicDescriptor, subsonicConfigured, ""},
-		{enrichment.ListenBrainzDescriptor, true, enrichment.ListenBrainzBase},
+		{enrichtypes.SubsonicDescriptor, subsonicConfigured, ""},
+		{enrichtypes.ListenBrainzDescriptor, true, enrichtypes.ListenBrainzBase},
 	})
 }
 
 // ConfigureEnrichmentProviders reconciles the stored registry with the providers of this process.
 // Missing rows are inserted with the default order; existing choices are preserved by this legacy
 // entry point. The engine uses ConfigureEnrichmentProvidersWithSettings to apply configuration.
-func (s *Sqlite) ConfigureEnrichmentProviders(ctx context.Context, registry *enrichment.Registry) error {
+func (s *Sqlite) ConfigureEnrichmentProviders(ctx context.Context, registry *enrichtypes.Registry) error {
 	var states []enrichmentProviderState
 	for _, descriptor := range registry.Descriptors() {
 		instance := ""
@@ -111,7 +111,7 @@ func (s *Sqlite) ConfigureEnrichmentProviders(ctx context.Context, registry *enr
 }
 
 // ConfigureEnrichmentProvidersWithSettings reconciles startup availability and effective choices atomically.
-func (s *Sqlite) ConfigureEnrichmentProvidersWithSettings(ctx context.Context, registry *enrichment.Registry, settings []cfg.EnrichmentProviderSetting) error {
+func (s *Sqlite) ConfigureEnrichmentProvidersWithSettings(ctx context.Context, registry *enrichtypes.Registry, settings []cfg.EnrichmentProviderSetting) error {
 	choices := make(map[string]cfg.EnrichmentProviderSetting, len(settings))
 	for _, choice := range settings {
 		if choice.Priority < 0 || choice.ID == "" {
@@ -176,7 +176,7 @@ func (s *Sqlite) configureEnrichment(ctx context.Context, choices map[string]cfg
     identity=excluded.identity,metadata=excluded.metadata,eligibility=excluded.eligibility,
     enabled=CASE WHEN ? THEN excluded.enabled ELSE enrichment_providers.enabled END,
     priority=CASE WHEN ? THEN excluded.priority ELSE enrichment_providers.priority END`,
-				d.ID, enabled, state.available, priority, d.In(enrichment.ChainIdentity), d.In(enrichment.ChainMetadata), string(d.Eligibility), configured, configured); err != nil {
+				d.ID, enabled, state.available, priority, d.In(enrichtypes.ChainIdentity), d.In(enrichtypes.ChainMetadata), string(d.Eligibility), configured, configured); err != nil {
 				return err
 			}
 		}
@@ -186,7 +186,7 @@ func (s *Sqlite) configureEnrichment(ctx context.Context, choices map[string]cfg
 			WHERE state IN ('pending','working')
 			AND NOT EXISTS (SELECT 1 FROM enrichment_providers WHERE enabled=1 AND available=1 AND eligibility='configured')
 			AND NOT EXISTS (SELECT 1 FROM enrichment_providers WHERE enabled=1 AND available=1 AND eligibility='profile-relay'
-				AND EXISTS (SELECT 1 `+listenBrainzRelay+` AND e.receipt_id=enrichment_jobs.receipt_id)) RETURNING receipt_id`, enrichment.ListenBrainzBase)
+				AND EXISTS (SELECT 1 `+listenBrainzRelay+` AND e.receipt_id=enrichment_jobs.receipt_id)) RETURNING receipt_id`, enrichtypes.ListenBrainzBase)
 		if err != nil {
 			return err
 		}
@@ -266,7 +266,7 @@ func (s *Sqlite) EnrichmentProviders(ctx context.Context) ([]EnrichmentProvider,
 		if err := rows.Scan(&p.ID, &p.Enabled, &p.Available, &p.Priority, &p.Identity, &p.Metadata, &eligibility); err != nil {
 			return nil, err
 		}
-		p.Eligibility = enrichment.Eligibility(eligibility)
+		p.Eligibility = enrichtypes.Eligibility(eligibility)
 		out = append(out, p)
 	}
 	return out, rows.Err()
@@ -295,14 +295,14 @@ func (s *Sqlite) SetEnrichmentProvider(ctx context.Context, id string, enabled b
 // enrichmentOrder lists the descriptors of one chain that are enabled, available in this process
 // and present in the registry, in the stored order. Reading it per receipt lets a change of order
 // or of the enabled flag apply without a restart.
-func (s *Sqlite) enrichmentOrder(ctx context.Context, registry *enrichment.Registry, chain enrichment.Chain) ([]enrichment.Descriptor, error) {
+func (s *Sqlite) enrichmentOrder(ctx context.Context, registry *enrichtypes.Registry, chain enrichtypes.Chain) ([]enrichtypes.Descriptor, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT id FROM enrichment_providers WHERE enabled=1 AND available=1
 		AND ((?1='identity' AND identity=1) OR (?1='metadata' AND metadata=1)) ORDER BY priority,id`, string(chain))
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var order []enrichment.Descriptor
+	var order []enrichtypes.Descriptor
 	for rows.Next() {
 		var id string
 		if err := rows.Scan(&id); err != nil {

@@ -7,7 +7,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/ebrgr/TuneTrail/internal/db"
-	"github.com/ebrgr/TuneTrail/internal/enrichment"
+	enrichtypes "github.com/ebrgr/TuneTrail/internal/enrichment/types"
 	"github.com/ebrgr/TuneTrail/internal/ingest"
 )
 
@@ -34,7 +34,7 @@ func (s *Sqlite) metadataSearchControls(ctx context.Context, review *db.Metadata
 			if !ok {
 				continue
 			}
-			searcher, ok := p.(enrichment.MetadataSearcher)
+			searcher, ok := p.(enrichtypes.MetadataSearcher)
 			if !ok || !searcher.SupportsMetadataSearch(reviewSearchEntity(review.Item.Kind)) {
 				continue
 			}
@@ -75,7 +75,7 @@ func (s *Sqlite) SearchMetadataReview(ctx context.Context, profile int32, item d
 	if !ok {
 		return review, db.ErrInvalidInput
 	}
-	searcher, ok := p.(enrichment.MetadataSearcher)
+	searcher, ok := p.(enrichtypes.MetadataSearcher)
 	if !ok {
 		return review, db.ErrInvalidInput
 	}
@@ -85,14 +85,14 @@ func (s *Sqlite) SearchMetadataReview(ctx context.Context, profile int32, item d
 			snapshot.Release = group.Name
 		}
 	}
-	target := enrichment.MetadataTarget{Entity: reviewSearchEntity(item.Kind), Name: review.Title}
+	target := enrichtypes.MetadataTarget{Entity: reviewSearchEntity(item.Kind), Name: review.Title}
 	// Match the existing chain's bounded snapshot-provider lookup window.
 	lookupCtx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
-	result := searcher.SearchMetadata(lookupCtx, enrichment.Request{ProfileID: profile, Snapshot: snapshot, Chain: enrichment.ChainMetadata, BypassCache: true, MetadataTargets: []enrichment.MetadataTarget{target}}, text)
+	result := searcher.SearchMetadata(lookupCtx, enrichtypes.Request{ProfileID: profile, Snapshot: snapshot, Chain: enrichtypes.ChainMetadata, BypassCache: true, MetadataTargets: []enrichtypes.MetadataTarget{target}}, text)
 	review.SearchText, review.SearchProvider, review.SearchStatus = text, provider, string(result.Status)
 	// Ambiguous or failed answers never replace the owner's current form values.
-	if result.Status != enrichment.Found {
+	if result.Status != enrichtypes.Found {
 		return review, nil
 	}
 	candidates := []db.MetadataReviewField{}
@@ -143,7 +143,7 @@ func (s *Sqlite) SearchMetadataReview(ctx context.Context, profile int32, item d
 		}
 	}
 	if len(suggestions.Fields) == 0 {
-		review.SearchStatus = string(enrichment.Absent)
+		review.SearchStatus = string(enrichtypes.Absent)
 	}
 	return review, nil
 }
