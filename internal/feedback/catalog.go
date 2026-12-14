@@ -16,6 +16,22 @@ func FeedbackCatalog(ctx context.Context, store interface {
 	if err != nil {
 		return nil, err
 	}
+	return withMSIDs(catalog)
+}
+
+// FeedbackTracks is FeedbackCatalog for known occurrences, such as those on one page.
+func FeedbackTracks(ctx context.Context, store interface {
+	FeedbackTracks(context.Context, []int32) ([]db.FeedbackTrack, error)
+}, occurrences []int32) ([]db.FeedbackTrack, error) {
+	catalog, err := store.FeedbackTracks(ctx, occurrences)
+	if err != nil {
+		return nil, err
+	}
+	return withMSIDs(catalog)
+}
+
+// withMSIDs derives the portable identity of each entry from its wire metadata.
+func withMSIDs(catalog []db.FeedbackTrack) ([]db.FeedbackTrack, error) {
 	for i := range catalog {
 		raw, err := json.Marshal(catalog[i].Metadata)
 		if err != nil {

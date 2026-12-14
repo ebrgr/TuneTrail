@@ -26,6 +26,8 @@ type FeedbackStore interface {
 	SetRecordingFeedback(context.Context, RecordingFeedback, bool) error
 	RecordingFeedback(context.Context) ([]RecordingFeedback, error)
 	FeedbackCatalog(context.Context) ([]FeedbackTrack, error)
+	// FeedbackTracks returns the catalog entries of the given occurrences only.
+	FeedbackTracks(context.Context, []int32) ([]FeedbackTrack, error)
 }
 
 // ValidateRecordingFeedback rejects malformed archive preferences before any writes.

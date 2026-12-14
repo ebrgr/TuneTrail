@@ -3,6 +3,7 @@ package webui
 import (
 	"context"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -56,7 +57,8 @@ func (h *Pages) favoriteAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := db.WithProfile(r.Context(), profile.ID)
-	catalog, err := feedbackview.FeedbackCatalog(ctx, store)
+	// Only the posted occurrence is resolved, never the whole history.
+	catalog, err := feedbackview.FeedbackTracks(ctx, store, []int32{int32(id)})
 	if err != nil {
 		http.Error(w, "Unable to resolve track", 503)
 		return
@@ -108,19 +110,23 @@ func (h *Pages) favoriteAction(w http.ResponseWriter, r *http.Request) {
 	http.NotFound(w, r)
 }
 
-// favoriteData resolves metadata once per document, including history and ranking markers.
+// favoriteData resolves the whole profile catalog for the favorites page, which
+// must find each preference among everything heard.
 func (h *Pages) favoriteData(ctx context.Context) ([]db.RecordingFeedback, []db.FeedbackTrack, error) {
 	store, ok := h.store.(db.FeedbackStore)
 	if !ok {
 		return nil, nil, nil
 	}
 	feedback, err := store.RecordingFeedback(ctx)
-	if err != nil || len(feedback) == 0 {
+	if err != nil || !slices.ContainsFunc(feedback, loved) {
 		return feedback, nil, err
 	}
 	catalog, err := feedbackview.FeedbackCatalog(ctx, store)
 	return feedback, catalog, err
 }
+
+// loved tells a heart from a stored dislike.
+func loved(f db.RecordingFeedback) bool { return f.Score == 1 }
 
 // feedbackMatches compares portable keys without treating missing identities as equal.
 func feedbackMatches(f db.RecordingFeedback, t db.FeedbackTrack) bool {
@@ -128,67 +134,79 @@ func feedbackMatches(f db.RecordingFeedback, t db.FeedbackTrack) bool {
 }
 
 // markFavorites resolves favorite state for list markers and their mutation labels.
+// Its cost follows the tracks on the page, not the history (ISSUE-360).
 func (h *Pages) markFavorites(ctx context.Context, p *LivePage) error {
-	feedback, catalog, err := h.favoriteData(ctx)
+	store, ok := h.store.(db.FeedbackStore)
+	if !ok {
+		return nil
+	}
+	feedback, err := store.RecordingFeedback(ctx)
+	if err != nil || !slices.ContainsFunc(feedback, loved) {
+		return err
+	}
+	items := trackItems(p)
+	ids := make([]int32, 0, len(items))
+	for _, item := range items {
+		ids = append(ids, item.ID)
+	}
+	slices.Sort(ids)
+	catalog, err := feedbackview.FeedbackTracks(ctx, store, slices.Compact(ids))
 	if err != nil {
 		return err
 	}
 
-	loved := map[int32]bool{}
-	mbids, msids := map[string]bool{}, map[string]bool{}
-	for _, f := range feedback {
-		if f.Score == 1 {
-			if f.RecordingMBID != "" {
-				mbids[f.RecordingMBID] = true
-			}
-			if f.RecordingMSID != "" {
-				msids[f.RecordingMSID] = true
-			}
-		}
-	}
+	marked := map[int32]bool{}
 	for _, t := range catalog {
-		if mbids[t.RecordingMBID] || msids[t.RecordingMSID] {
-			loved[t.OccurrenceID] = true
+		if slices.ContainsFunc(feedback, func(f db.RecordingFeedback) bool { return loved(f) && feedbackMatches(f, t) }) {
+			marked[t.OccurrenceID] = true
 		}
 	}
+	for _, item := range items {
+		item.Favorite = marked[item.ID]
+	}
+	return nil
+}
 
-	mark := func(item *Item) {
+// trackItems lists every track of a document that can carry a heart.
+func trackItems(p *LivePage) []*Item {
+	var items []*Item
+	add := func(item *Item) {
 		if strings.Contains(item.URL, "/track/") {
-			item.Favorite = loved[item.ID]
+			items = append(items, item)
 		}
 	}
 	if p.Playing != nil {
-		mark(p.Playing)
+		add(p.Playing)
 	}
 	for i := range p.Items {
-		mark(&p.Items[i])
+		add(&p.Items[i])
 	}
 	for i := range p.Listens {
-		mark(&p.Listens[i].Item)
+		add(&p.Listens[i].Item)
 	}
 	// The rediscovery list of the Home shows the same heart as every other list (ISSUE-301).
 	if p.Rediscovery != nil {
 		for i := range p.Rediscovery.Items {
-			mark(&p.Rediscovery.Items[i].Item)
+			add(&p.Rediscovery.Items[i].Item)
 		}
 	}
 	for i := range p.Sessions {
 		for j := range p.Sessions[i].Listens {
-			mark(&p.Sessions[i].Listens[j].Item)
+			add(&p.Sessions[i].Listens[j].Item)
 		}
 	}
 	for i := range p.Cards {
 		for j := range p.Cards[i].Items {
-			mark(&p.Cards[i].Items[j])
+			add(&p.Cards[i].Items[j])
 		}
 	}
 	if p.Media != nil {
-		mark(&p.Media.Item)
+		add(&p.Media.Item)
 		for i := range p.Media.TopTracks.Items {
-			mark(&p.Media.TopTracks.Items[i])
+			add(&p.Media.TopTracks.Items[i])
 		}
 	}
-	return nil
+	return items
 }
 
 // serveFavorites keeps orphan preferences visible without borrowing another profile's metadata.

@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"slices"
 	"strconv"
 
@@ -11,25 +12,40 @@ import (
 
 // ListenBrainzHistory uses SELECTs in one snapshot; no receipt or original submission is exposed.
 func (s *Sqlite) ListenBrainzHistory(ctx context.Context, minTS, maxTS *int64, count int) (*db.ListenBrainzHistory, error) {
-	return s.listenBrainzHistory(ctx, minTS, maxTS, count, false)
+	return s.listenBrainzHistory(ctx, minTS, maxTS, count, false, nil)
 }
 
 // listenBrainzHistory also projects each heard occurrence once for feedback identity resolution.
-func (s *Sqlite) listenBrainzHistory(ctx context.Context, minTS, maxTS *int64, count int, catalog bool) (*db.ListenBrainzHistory, error) {
+func (s *Sqlite) listenBrainzHistory(ctx context.Context, minTS, maxTS *int64, count int, catalog bool, only []int32) (*db.ListenBrainzHistory, error) {
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return nil, err
 	}
 	defer tx.Rollback()
 	page := &db.ListenBrainzHistory{Listens: make([]map[string]any, 0)}
-	if err = tx.QueryRowContext(ctx, `SELECT coalesce(min(listened_at),0),coalesce(max(listened_at),0) FROM listens WHERE profile_id=? AND listened_at>=?`, db.ProfileID(ctx), db.DatedListenStart).Scan(&page.Oldest, &page.Latest); err != nil {
-		return nil, err
+	// The history bounds scan every listen, and catalog callers never read them.
+	if !catalog {
+		if err = tx.QueryRowContext(ctx, `SELECT coalesce(min(listened_at),0),coalesce(max(listened_at),0) FROM listens WHERE profile_id=? AND listened_at>=?`, db.ProfileID(ctx), db.DatedListenStart).Scan(&page.Oldest, &page.Latest); err != nil {
+			return nil, err
+		}
 	}
 	where := ` WHERE l.profile_id=? AND l.listened_at>=?`
 	args := []any{db.ProfileID(ctx), db.DatedListenStart}
 	if catalog {
 		where = ` WHERE l.profile_id=?`
 		args = []any{db.ProfileID(ctx)}
+	}
+	source := "listens l"
+	// Restrict the catalog to the requested occurrences (ISSUE-360); nil means all.
+	if only != nil {
+		ids, err := json.Marshal(only)
+		if err != nil {
+			return nil, err
+		}
+		// Left alone, the planner walks the whole profile history in time order.
+		source += " INDEXED BY idx_listens_profile_track"
+		where += ` AND l.track_id IN (SELECT value FROM json_each(?))`
+		args = append(args, string(ids))
 	}
 	direction := "DESC"
 	if minTS != nil {
@@ -54,7 +70,7 @@ func (s *Sqlite) listenBrainzHistory(ctx context.Context, minTS, maxTS *int64, c
  rec.musicbrainz_id,`+listenDurationMS+`,
  (SELECT alias FROM release_aliases WHERE release_id=o.release_id AND is_primary=1 ORDER BY alias LIMIT 1),
  r.musicbrainz_id,o.track_number,o.disc_number,o.track_mbid
- FROM (SELECT * FROM listens l`+where+order+` LIMIT ?) l
+ FROM (SELECT * FROM `+source+where+order+` LIMIT ?) l
  JOIN occurrences o ON o.id=l.track_id JOIN recordings rec ON rec.id=o.recording_id
  LEFT JOIN releases r ON r.id=o.release_id`+order, append(args, count)...)
 	if err != nil {

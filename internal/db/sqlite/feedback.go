@@ -45,7 +45,21 @@ func (s *Sqlite) RecordingFeedback(ctx context.Context) ([]db.RecordingFeedback,
 
 // FeedbackCatalog projects profile-heard metadata for the application to derive MSIDs.
 func (s *Sqlite) FeedbackCatalog(ctx context.Context) ([]db.FeedbackTrack, error) {
-	history, err := s.listenBrainzHistory(ctx, nil, nil, -1, true)
+	return s.feedbackCatalog(ctx, nil)
+}
+
+// FeedbackTracks is FeedbackCatalog limited to some occurrences, so its cost does
+// not follow the size of the history. No occurrence reads nothing.
+func (s *Sqlite) FeedbackTracks(ctx context.Context, occurrences []int32) ([]db.FeedbackTrack, error) {
+	if len(occurrences) == 0 {
+		return nil, nil
+	}
+	return s.feedbackCatalog(ctx, occurrences)
+}
+
+// feedbackCatalog shares one projection so both reads derive the same MSIDs.
+func (s *Sqlite) feedbackCatalog(ctx context.Context, only []int32) ([]db.FeedbackTrack, error) {
+	history, err := s.listenBrainzHistory(ctx, nil, nil, -1, true, only)
 	if err != nil {
 		return nil, err
 	}
