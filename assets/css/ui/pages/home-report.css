@@ -27,8 +27,9 @@
 .software-tips {position:absolute;inset:0;display:flex;}
 .software-tip {position:static;min-width:0;flex-basis:0;height:100%;}
 
-/* Highlight large period values with an existing theme highlight color. */
-.home .home-kpi-value>strong,.home .home-fact-list dd {color:var(--color-info);}
+/* Large period values use each theme's primary color; the share of text color
+   keeps the lightest themes (pearl) above 3:1. */
+.home .home-kpi-value>strong,.home .home-fact-list dd {color:color-mix(in srgb,var(--color-primary) 85%,var(--color-fg));}
 .home .home-fact-list dd small {color:var(--color-fg);}
 
 }
