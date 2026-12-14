@@ -87,7 +87,7 @@ func TestListenBrainz287Privacy(t *testing.T) {
 	require.Equal(t, 200, w.Code)
 	require.JSONEq(t, `{"code":200,"message":"Token invalid.","valid":false}`, w.Body.String())
 	require.Equal(t, 404, a.request("GET", "/apis/listenbrainz/1/user/"+p.Slug+"/listen-count", "", read, true).Code)
-	for _, path := range []string{"delete-listen", "feedback/import", "recording/123/get-feedback", "recommendations"} {
+	for _, path := range []string{"feedback/import", "recording/123/get-feedback", "recommendations"} {
 		for _, method := range []string{"GET", "POST"} {
 			require.Equal(t, 404, a.request(method, "/apis/listenbrainz/1/"+path, `{}`, other, true).Code, path)
 		}

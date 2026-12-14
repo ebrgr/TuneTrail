@@ -116,3 +116,19 @@ func (m LbzTrackMeta) RecordingMSIDInput() MSIDInput {
 	}
 	return input
 }
+
+// DeriveRecordingMSID computes the recording MSID of wire track_metadata exactly
+// like the history endpoint does: the same JSON adapter and normalization. History
+// reads and delete-listen matching both call it, so they can never diverge
+// (ISSUE-353).
+func DeriveRecordingMSID(meta map[string]any) (string, error) {
+	raw, err := json.Marshal(meta)
+	if err != nil {
+		return "", err
+	}
+	var wire LbzTrackMeta
+	if err = json.Unmarshal(raw, &wire); err != nil {
+		return "", err
+	}
+	return RecordingMSID(wire.RecordingMSIDInput()).String(), nil
+}

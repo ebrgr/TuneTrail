@@ -43,6 +43,13 @@ requests; the device test itself is still pending.
   duplicate in history: the repeat is decided as a duplicate or waits in the
   review queue, depending on the profile's duplicate-review setting. A repeated
   request with the same `Idempotency-Key` header replays the original receipt.
+- **Deleting a listen** uses `POST /1/delete-listen` with the same key. The body
+  is `{"listened_at": <epoch seconds>, "recording_msid": "<uuid>"}`, where the
+  MSID is the one returned by the history reads. Every listen of the profile
+  that matches the MSID at that exact second is removed immediately — including
+  repeats that share the second — and the server answers `{"status": "ok"}`
+  (404 when nothing matched). Pano Scrobbler sends this request from its own
+  history view.
 - **Profile isolation** is enforced by the key: the same music sent with two
   keys lands in two independent histories.
 
@@ -72,7 +79,18 @@ privacy rules (a private profile needs its own key).
   a recording MBID or TuneTrail's [derived MSID](/reference/recording-msid).
   If a heard MSID has an MBID, the preference is saved by MBID; otherwise it
   remains an MSID preference. Metadata edits can change a derived MSID.
-- These routes remain unavailable (404): `delete-listen`,
-  `user/{user}/following` and `metadata/lookup`.
+- These routes remain unavailable (404): `user/{user}/following` and
+  `metadata/lookup`.
+- Deleting a listen does not remove it from a **relay destination**: the other
+  server keeps its copy, and TuneTrail does not propagate deletions. Delete it
+  there too if the destination is another player.
+- Restoring an **export or backup made before a deletion** brings the listen
+  back: the API does not remember deletions, so old exports still contain the
+  listen.
+- Editing a track's **title, artist or release** changes its
+  [derived MSID](/reference/recording-msid), so a deletion sent with the MSID
+  read before the edit no longer matches (404).
+- Anyone with the profile key can delete its listens. The delete shares the
+  submission rate limit, and deletions cannot be undone; keep the key private.
 - The ISRC sent by Pano is currently ignored by the server; the listen is still
   recorded normally.

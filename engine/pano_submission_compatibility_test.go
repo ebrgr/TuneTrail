@@ -304,10 +304,11 @@ func TestPanoProfileIsolation(t *testing.T) {
 // TestUnsupportedPanoSurfaces404 documents the surfaces Pano calls
 // outside the TuneTrail contract; every one is a plain 404 with no side effect.
 func TestUnsupportedPanoSurfaces404(t *testing.T) {
-	// History is supported since ISSUE-338; the remaining Pano surfaces stay unavailable.
+	// History is supported since ISSUE-338 and deletion since ISSUE-353; the
+	// remaining Pano surfaces stay unavailable.
 	a := newProfileTestApp(t)
 	for _, path := range []string{
-		"feedback/import", "delete-listen",
+		"feedback/import",
 		"user/second/following", "metadata/lookup",
 	} {
 		for _, method := range []string{"GET", "POST"} {

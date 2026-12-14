@@ -35,6 +35,11 @@ cannot be recovered; equality with an earlier original submission is therefore
 not guaranteed. Catalog edits can change the MSID returned by history reads.
 No MSID is persisted by this endpoint.
 
+`POST /apis/listenbrainz/1/delete-listen` matches the submitted MSID against the
+same calculation over the profile's listens at the submitted second, so a client
+can delete exactly the listens it read from the history, in the same request
+keyed to the same profile.
+
 ## Format
 
 The result is a **UUID version 5** (name-based, SHA-1), calculated with:
@@ -96,7 +101,10 @@ UUIDs must stay stable for clients that stored them. The code lives in
 - Two different tracks with the same title, artist, release, track number and
   duration share an MSID, as in the public service.
 - Editing a track's title, artist or release changes the MSID that new
-  `playing_now` requests receive.
+  `playing_now` requests receive. A `delete-listen` sent with a previously read
+  MSID then finds nothing to delete.
+- Deleting a listen does not remember it: restoring an older export or backup
+  can bring the listen back.
 
 [Recording feedback](/reference/recording-feedback) accepts this derived MSID. A preference
 stored by MSID can lose its catalog match after metadata edits; it remains saved.

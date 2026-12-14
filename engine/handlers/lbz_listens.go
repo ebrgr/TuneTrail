@@ -1,7 +1,6 @@
 package handlers
 
 import (
-	"encoding/json"
 	"fmt"
 	"math/big"
 	"net/http"
@@ -66,14 +65,14 @@ func LbzListensHandler(store db.ListenBrainzHistoryStore) http.HandlerFunc {
 		}
 		user := middleware.ProfileFromContext(r.Context()).Slug
 		for _, item := range page.Listens {
-			// Use the submission adapter so optional values and duration normalization stay identical.
-			raw, err := json.Marshal(item["track_metadata"])
-			var meta listenbrainz.LbzTrackMeta
-			if err != nil || json.Unmarshal(raw, &meta) != nil {
+			// Use the submission adapter so optional values and duration normalization stay
+			// identical; delete-listen matches through the same derivation (ISSUE-353).
+			msid, err := listenbrainz.DeriveRecordingMSID(item["track_metadata"].(map[string]any))
+			if err != nil {
 				listenbrainz.WriteError(w, "Cannot fetch user listens right now.", 503)
 				return
 			}
-			item["recording_msid"] = listenbrainz.RecordingMSID(meta.RecordingMSIDInput()).String()
+			item["recording_msid"] = msid
 			item["user_name"] = user
 		}
 		utils.WriteJSON(w, 200, map[string]any{"payload": map[string]any{"count": len(page.Listens), "listens": page.Listens, "user_id": user, "latest_listen_ts": page.Latest, "oldest_listen_ts": page.Oldest}})

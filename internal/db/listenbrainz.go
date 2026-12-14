@@ -26,3 +26,11 @@ type ListenBrainzHistory struct {
 type ListenBrainzHistoryStore interface {
 	ListenBrainzHistory(context.Context, *int64, *int64, int) (*ListenBrainzHistory, error)
 }
+
+// ListenDeletionStore removes listens by their derived recording identity (ISSUE-353).
+// The derive function maps one candidate's wire track_metadata to its recording
+// MSID; the store calls it inside the deletion transaction, so the persistence
+// layer never imports the derivation itself.
+type ListenDeletionStore interface {
+	DeleteListensByRecordingMSID(ctx context.Context, msid string, listenedAt int64, derive func(map[string]any) (string, error)) (int, error)
+}

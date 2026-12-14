@@ -137,6 +137,7 @@ type DB interface {
 	FeedbackStore
 	// ListenBrainz history has a separate timestamp pagination contract.
 	ListenBrainzHistoryStore
+	ListenDeletionStore
 	ListenBrainzStore
 	AdmitOccurrence(context.Context, ingest.Batch) ([]ingest.Result, error)
 	ProfileStore
