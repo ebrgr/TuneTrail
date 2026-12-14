@@ -49,8 +49,8 @@ func (r blockedReader258) Read([]byte) (int, error) {
 	return 0, io.EOF
 }
 
-// TestImageErrorsAreNotCached258 keeps the long public cache away from error responses.
-func TestImageErrorsAreNotCached258(t *testing.T) {
+// TestImageErrorsAreNotCached keeps the long public cache away from error responses.
+func TestImageErrorsAreNotCached(t *testing.T) {
 	const public, private = "public, max-age=2592000", "private, no-store"
 	dir := t.TempDir()
 	require.NoError(t, cfg.Load(func(k string) string {

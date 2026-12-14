@@ -9,8 +9,8 @@ import (
 	"time"
 )
 
-// TestLiveOrigin087 exercises the API decoder and adapter with a synthetic HTTP request only.
-func TestLiveOrigin087(t *testing.T) {
+// TestLiveOriginPreservesServiceAndSanitizesURL exercises the API decoder and adapter with a synthetic HTTP request only.
+func TestLiveOriginPreservesServiceAndSanitizesURL(t *testing.T) {
 	r := httptest.NewRequest("POST", "/1/submit-listens", strings.NewReader(`{"listen_type":"single","payload":[{"listened_at":1700000000,"track_metadata":{"artist_name":"Fictional artist","track_name":"Fictional track","additional_info":{"music_service":"spotify.com","music_service_name":"Declared Spotify","original_submission_client":"Original fictional client","submission_client":"listenbrainz","origin_url":"https://user:password@fictional.example/track?token=synthetic"}}}]}`))
 	req, err := decodeListenRequest(r.Body)
 	require.NoError(t, err)

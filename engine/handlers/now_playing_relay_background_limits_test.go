@@ -65,7 +65,8 @@ func requireIdleNowPlaying(t *testing.T) {
 	}
 }
 
-func TestIssue256RejectsDraftAndUnpermittedLoopback(t *testing.T) {
+// TestRejectsDraftAndUnpermittedLoopback verifies the best-effort now-playing relay contract.
+func TestRejectsDraftAndUnpermittedLoopback(t *testing.T) {
 	requireIdleNowPlaying(t)
 	for _, tc := range []struct {
 		name     string
@@ -86,8 +87,8 @@ func TestIssue256RejectsDraftAndUnpermittedLoopback(t *testing.T) {
 	}
 }
 
-// TestIssue256AllowedRelayDoesNotFollowRedirect verifies scoped permissions and one attempt.
-func TestIssue256AllowedRelayDoesNotFollowRedirect(t *testing.T) {
+// TestAllowedRelayDoesNotFollowRedirect verifies scoped permissions and one attempt.
+func TestAllowedRelayDoesNotFollowRedirect(t *testing.T) {
 	requireIdleNowPlaying(t)
 	var requests atomic.Int32
 	done := make(chan struct{}, 1)
@@ -116,8 +117,8 @@ func TestIssue256AllowedRelayDoesNotFollowRedirect(t *testing.T) {
 	}
 }
 
-// TestIssue256BoundedBackgroundWork verifies that saturated slots do not block a player.
-func TestIssue256BoundedBackgroundWork(t *testing.T) {
+// TestSaturatedNowPlayingRelayDoesNotBlockPlayer verifies that saturated slots do not block a player.
+func TestSaturatedNowPlayingRelayDoesNotBlockPlayer(t *testing.T) {
 	requireIdleNowPlaying(t)
 	entered := make(chan struct{}, 4)
 	release := make(chan struct{})
@@ -154,8 +155,8 @@ func TestIssue256BoundedBackgroundWork(t *testing.T) {
 	close(release)
 }
 
-// TestIssue256FailureIsSanitizedAndNotRetried checks the best-effort failure path.
-func TestIssue256FailureIsSanitizedAndNotRetried(t *testing.T) {
+// TestNowPlayingRelayFailureIsSanitizedAndNotRetried checks the best-effort failure path.
+func TestNowPlayingRelayFailureIsSanitizedAndNotRetried(t *testing.T) {
 	requireIdleNowPlaying(t)
 	var requests atomic.Int32
 	hit := make(chan struct{}, 1)
@@ -195,9 +196,9 @@ func TestIssue256FailureIsSanitizedAndNotRetried(t *testing.T) {
 	}
 }
 
-// TestIssue256RelayForwardsOriginalBody verifies the relay posts the exact
+// TestRelayForwardsOriginalBody verifies the relay posts the exact
 // submission bytes, including unknown metadata keys, without re-encoding.
-func TestIssue256RelayForwardsOriginalBody(t *testing.T) {
+func TestRelayForwardsOriginalBody(t *testing.T) {
 	requireIdleNowPlaying(t)
 	const body = `{"listen_type":"playing_now","payload":[{"track_metadata":{"artist_name":"A","track_name":"T","additional_info":{"custom_key":"keep-me"}}}]}`
 	received := make(chan string, 1)
@@ -228,8 +229,8 @@ type issue256Log chan string
 
 func (c issue256Log) Write(p []byte) (int, error) { c <- string(p); return len(p), nil }
 
-// TestIssue256AttemptHasShortDeadline checks the deadline includes store access.
-func TestIssue256AttemptHasShortDeadline(t *testing.T) {
+// TestNowPlayingRelayAttemptIncludesStoreInDeadline checks the deadline includes store access.
+func TestNowPlayingRelayAttemptIncludesStoreInDeadline(t *testing.T) {
 	requireIdleNowPlaying(t)
 	deadlines := make(chan time.Duration, 1)
 	store := &issue256Store{deadline: deadlines}
