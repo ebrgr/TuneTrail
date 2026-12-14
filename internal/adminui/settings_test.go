@@ -18,7 +18,10 @@ import (
 	"github.com/google/uuid"
 )
 
-type uncertainSettings struct{ state cfg.SettingsSnapshot }
+type uncertainSettings struct {
+	settingsOperations
+	state cfg.SettingsSnapshot
+}
 
 func (s uncertainSettings) Read(context.Context) (cfg.SettingsSnapshot, error) { return s.state, nil }
 func (s uncertainSettings) Save(context.Context, string, map[string]string) (cfg.SettingsSnapshot, error) {
@@ -54,7 +57,7 @@ func TestSettingsDurabilityWarning(t *testing.T) {
 	}
 }
 
-type unavailableSettings struct{}
+type unavailableSettings struct{ settingsOperations }
 
 func (unavailableSettings) Read(context.Context) (cfg.SettingsSnapshot, error) {
 	return cfg.SettingsSnapshot{}, errors.New("unavailable")

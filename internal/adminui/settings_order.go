@@ -6,8 +6,8 @@ import (
 	"strings"
 
 	"github.com/ebrgr/TuneTrail/internal/adminweb"
-	"github.com/ebrgr/TuneTrail/internal/cfg"
 	"github.com/ebrgr/TuneTrail/internal/i18n"
+	"github.com/ebrgr/TuneTrail/internal/settings"
 )
 
 var sourceNames = []string{"navidrome", "musicbrainz", "listenbrainz"}
@@ -57,10 +57,10 @@ func orderedSources(values map[string]string) (string, bool) {
 }
 
 // sourceOrderLocked treats priorities as one setting when any member has an override.
-func sourceOrderLocked(snap cfg.SettingsSnapshot) bool {
+func sourceOrderLocked(snap settings.SettingsSnapshot) bool {
 	for _, source := range sourceNames {
 		origin := snap.Origins[sourcePriorityKey(source)]
-		if origin == cfg.OriginEnvironment || origin == cfg.OriginFile {
+		if origin == settings.OriginEnvironment || origin == settings.OriginFile {
 			return true
 		}
 	}
@@ -68,7 +68,7 @@ func sourceOrderLocked(snap cfg.SettingsSnapshot) bool {
 }
 
 // sourceOrderField preserves invalid drafts instead of silently selecting a valid sequence.
-func sourceOrderField(snap cfg.SettingsSnapshot, draft map[string]string, locale *i18n.View) (settingField, bool) {
+func sourceOrderField(snap settings.SettingsSnapshot, draft map[string]string, locale *i18n.View) (settingField, bool) {
 	values := snap.Saved
 	locked := sourceOrderLocked(snap)
 	if locked {
@@ -94,7 +94,7 @@ func sourceOrderField(snap cfg.SettingsSnapshot, draft map[string]string, locale
 }
 
 // prepareSourceOrder validates before any write or probe and preserves unchanged numeric priorities.
-func prepareSourceOrder(form *adminweb.PreparedForm, snap cfg.SettingsSnapshot, draft map[string]string) bool {
+func prepareSourceOrder(form *adminweb.PreparedForm, snap settings.SettingsSnapshot, draft map[string]string) bool {
 	values, present := form.Values["source_order"]
 	if sourceOrderLocked(snap) {
 		return !present

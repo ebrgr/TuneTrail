@@ -17,6 +17,7 @@ import (
 )
 
 type correctionStore220 struct {
+	settingsOperations
 	snap     cfg.SettingsSnapshot
 	updates  map[string]string
 	revision string
@@ -169,7 +170,7 @@ func TestConnectionResultPreservesAllDraftFieldsAndRevision(t *testing.T) {
 	form.Values.Set("revision", strings.Repeat("b", 64))
 	form.Values.Set("source_order", "musicbrainz,listenbrainz,navidrome")
 	saved := false
-	h, err := New(db, Options{Settings: savedSettings220{snap, &saved}, DisableRateLimit: true, EnrichmentTest: func(context.Context, string) error { return nil }})
+	h, err := New(db, Options{Settings: savedSettings220{state: snap, saved: &saved}, DisableRateLimit: true, EnrichmentTest: func(context.Context, string) error { return nil }})
 	if err != nil {
 		t.Fatal(err)
 	}

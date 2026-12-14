@@ -18,6 +18,7 @@ import (
 )
 
 type savedSettings220 struct {
+	settingsOperations
 	state cfg.SettingsSnapshot
 	saved *bool
 }
@@ -72,7 +73,7 @@ func TestEnrichmentConnectionUsesConfiguredEndpoint(t *testing.T) {
 	defer store.Close(context.Background())
 	snap, form := fixture220(server.URL)
 	saved := false
-	h, err := New(store, Options{Settings: savedSettings220{snap, &saved}, DisableRateLimit: true})
+	h, err := New(store, Options{Settings: savedSettings220{state: snap, saved: &saved}, DisableRateLimit: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,7 +97,7 @@ func TestEnrichmentSyncFailureReportsSavedFile(t *testing.T) {
 	defer store.Close(context.Background())
 	snap, form := fixture220("http://127.0.0.1:1234")
 	saved := false
-	h, err := New(failedSync220{store}, Options{Settings: savedSettings220{snap, &saved}, DisableRateLimit: true})
+	h, err := New(failedSync220{store}, Options{Settings: savedSettings220{state: snap, saved: &saved}, DisableRateLimit: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -148,7 +149,7 @@ func TestEnrichmentConnectionTargetsStayServerControlled(t *testing.T) {
 	snap.Effective[cfg.SUBSONIC_PARAMS_ENV] = "u=fixture&t=token&s=salt"
 	saved := false
 	var target, params string
-	h, err := New(store, Options{Settings: savedSettings220{snap, &saved}, DisableRateLimit: true,
+	h, err := New(store, Options{Settings: savedSettings220{state: snap, saved: &saved}, DisableRateLimit: true,
 		SubsonicTest:   func(_ context.Context, base, auth string) error { target, params = base, auth; return nil },
 		EnrichmentTest: func(_ context.Context, endpoint string) error { target = endpoint; return nil },
 	})

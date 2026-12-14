@@ -51,6 +51,22 @@ func (s referenceStore) GetInterest(ctx context.Context, o db.GetInterestOpts) (
 // referenceSettings supplies a fictitious, stable server-settings snapshot.
 type referenceSettings struct{}
 
+// TOMLKey returns the managed configuration location.
+func (referenceSettings) TOMLKey(name string) (string, bool) { return cfg.TOMLKey(name) }
+
+// CurrentName returns the current environment alias.
+func (referenceSettings) CurrentName(name string) string { return cfg.CurrentName(name) }
+
+// ValidateSubsonicDraft validates a connection draft without publishing it.
+func (referenceSettings) ValidateSubsonicDraft(raw, params string) (string, error) {
+	return cfg.ValidateSubsonicDraft(raw, params)
+}
+
+// EnrichmentSettings converts managed values into registry settings.
+func (referenceSettings) EnrichmentSettings(values map[string]string) []cfg.EnrichmentProviderSetting {
+	return cfg.EnrichmentSettings(values)
+}
+
 func (referenceSettings) Read(context.Context) (cfg.SettingsSnapshot, error) {
 	// The presentation fixture includes the enabled default without reading operational settings.
 	values := map[string]string{cfg.ENABLE_STRUCTURED_LOGGING_ENV: "false", cfg.SHOW_NEWS_ENV: "true", "TUNETRAIL_ENRICHMENT_ENABLED": "true", "TUNETRAIL_ENRICHMENT_HISTORY_ENABLED": "true"}

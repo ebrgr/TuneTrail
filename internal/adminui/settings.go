@@ -13,11 +13,11 @@ import (
 
 	"github.com/ebrgr/TuneTrail/internal/admin"
 	"github.com/ebrgr/TuneTrail/internal/adminweb"
-	"github.com/ebrgr/TuneTrail/internal/cfg"
 	"github.com/ebrgr/TuneTrail/internal/db"
 	"github.com/ebrgr/TuneTrail/internal/enrichment"
 	"github.com/ebrgr/TuneTrail/internal/i18n"
 	"github.com/ebrgr/TuneTrail/internal/models"
+	"github.com/ebrgr/TuneTrail/internal/settings"
 	"github.com/ebrgr/TuneTrail/internal/webassets"
 )
 
@@ -97,34 +97,34 @@ var settingsFields = []settingSpec{
 	{"TUNETRAIL_ENRICHMENT_LISTENBRAINZ_PER_MINUTE", "ListenBrainz requests per minute", "Maximum requests per minute, within the service limit. Restart to apply.", "number", "enrichment"},
 	{"TUNETRAIL_ENRICHMENT_LISTENBRAINZ_TIMEOUT", "ListenBrainz timeout", "Timeout in seconds.", "number", "enrichment"},
 
-	{cfg.RelayAllowHTTPKey, "Allow relay over HTTP", "Lets every profile send its relay over unencrypted HTTP. Restart to apply.", "bool", "network"},
-	{cfg.RelayAllowPrivateKey, "Allow relay on private networks", "Lets every profile owner use a relay on this server or the local network, through GET /validate-token and POST /submit-listens. Cloud metadata addresses stay blocked. Restart to apply.", "bool", "network"},
-	{cfg.LOG_LEVEL_ENV, "Log level", "Controls the detail written to the application log.", "level", "general"},
+	{settings.RelayAllowHTTPKey, "Allow relay over HTTP", "Lets every profile send its relay over unencrypted HTTP. Restart to apply.", "bool", "network"},
+	{settings.RelayAllowPrivateKey, "Allow relay on private networks", "Lets every profile owner use a relay on this server or the local network, through GET /validate-token and POST /submit-listens. Cloud metadata addresses stay blocked. Restart to apply.", "bool", "network"},
+	{settings.LOG_LEVEL_ENV, "Log level", "Controls the detail written to the application log.", "level", "general"},
 	// This ordinary managed boolean deliberately requires a restart.
-	{cfg.SHOW_NEWS_ENV, "Open release notes automatically", "Show new release notes after an update. About TuneTrail remains available when disabled. Restart to apply.", "checkbox", "general"},
-	{cfg.ENABLE_STRUCTURED_LOGGING_ENV, "Structured logging", "Write logs as JSON. Restart to apply.", "checkbox", "general"},
-	{cfg.MUSICBRAINZ_URL_ENV, "MusicBrainz URL", "Base URL of the MusicBrainz server.", "text", "musicbrainz"},
-	{cfg.MUSICBRAINZ_RATE_LIMIT_ENV, "MusicBrainz rate limit", "Requests per second; the official server requires 1.", "number", "musicbrainz"},
-	{cfg.DISABLE_MUSICBRAINZ_ENV, "Disable MusicBrainz", "Disables all uses of MusicBrainz.", "bool", "musicbrainz"},
-	{cfg.DISABLE_DEEZER_ENV, "Disable Deezer images", "Disables the Deezer artwork provider.", "bool", "images"},
-	{cfg.DISABLE_COVER_ART_ARCHIVE_ENV, "Disable Cover Art Archive", "Disables the Cover Art Archive provider.", "bool", "images"},
-	{cfg.LASTFM_API_KEY_ENV, "Last.fm API key", "Enables Last.fm artwork lookup when set.", "text", "images"},
-	{cfg.SUBSONIC_URL_ENV, "Subsonic URL", "Server used to find artists, albums and artwork.", "text", "subsonic"},
-	{cfg.SUBSONIC_PARAMS_ENV, "Subsonic parameters", "Query parameters used to access the server, such as u, t and s.", "text", "subsonic"},
-	{cfg.FORCE_TZ, "Application time zone", "IANA time zone, for example America/Sao_Paulo. Leave empty for automatic selection.", "text", "general"},
+	{settings.SHOW_NEWS_ENV, "Open release notes automatically", "Show new release notes after an update. About TuneTrail remains available when disabled. Restart to apply.", "checkbox", "general"},
+	{settings.ENABLE_STRUCTURED_LOGGING_ENV, "Structured logging", "Write logs as JSON. Restart to apply.", "checkbox", "general"},
+	{settings.MUSICBRAINZ_URL_ENV, "MusicBrainz URL", "Base URL of the MusicBrainz server.", "text", "musicbrainz"},
+	{settings.MUSICBRAINZ_RATE_LIMIT_ENV, "MusicBrainz rate limit", "Requests per second; the official server requires 1.", "number", "musicbrainz"},
+	{settings.DISABLE_MUSICBRAINZ_ENV, "Disable MusicBrainz", "Disables all uses of MusicBrainz.", "bool", "musicbrainz"},
+	{settings.DISABLE_DEEZER_ENV, "Disable Deezer images", "Disables the Deezer artwork provider.", "bool", "images"},
+	{settings.DISABLE_COVER_ART_ARCHIVE_ENV, "Disable Cover Art Archive", "Disables the Cover Art Archive provider.", "bool", "images"},
+	{settings.LASTFM_API_KEY_ENV, "Last.fm API key", "Enables Last.fm artwork lookup when set.", "text", "images"},
+	{settings.SUBSONIC_URL_ENV, "Subsonic URL", "Server used to find artists, albums and artwork.", "text", "subsonic"},
+	{settings.SUBSONIC_PARAMS_ENV, "Subsonic parameters", "Query parameters used to access the server, such as u, t and s.", "text", "subsonic"},
+	{settings.FORCE_TZ, "Application time zone", "IANA time zone, for example America/Sao_Paulo. Leave empty for automatic selection.", "text", "general"},
 }
 
 // settingGroups shares the configuration read routes with return validation.
 var settingGroups = adminweb.ServerSettingsSections
 
 // originLabel presents where the effective setting was obtained.
-func originLabel(origin cfg.Origin) string {
+func originLabel(origin settings.Origin) string {
 	switch origin {
-	case cfg.OriginEnvironment:
+	case settings.OriginEnvironment:
 		return "Environment"
-	case cfg.OriginFile:
+	case settings.OriginFile:
 		return "Environment file"
-	case cfg.OriginTOML:
+	case settings.OriginTOML:
 		return "Configuration file"
 	default:
 		return "Default"
@@ -132,13 +132,13 @@ func originLabel(origin cfg.Origin) string {
 }
 
 // originKey selects presentation labels without exposing override values.
-func originKey(origin cfg.Origin) string {
+func originKey(origin settings.Origin) string {
 	switch origin {
-	case cfg.OriginEnvironment:
+	case settings.OriginEnvironment:
 		return "environment"
-	case cfg.OriginFile:
+	case settings.OriginFile:
 		return "environment_file"
-	case cfg.OriginTOML:
+	case settings.OriginTOML:
 		return "configuration_file"
 	default:
 		return "default"
@@ -153,13 +153,13 @@ func displaySetting(value string) string {
 
 // renderSettings keeps submitted values and issues a fresh one-use ticket after each response.
 // renderSettings shows the form; profile only fills the shared profile header (ISSUE-123).
-func (h *Handler) renderSettings(r *http.Request, w http.ResponseWriter, id admin.Identity, snap cfg.SettingsSnapshot, draft map[string]string, revision, notice, message string, status int, profile *models.ListeningProfile) {
+func (h *Handler) renderSettings(r *http.Request, w http.ResponseWriter, id admin.Identity, snap settings.SettingsSnapshot, draft map[string]string, revision, notice, message string, status int, profile *models.ListeningProfile) {
 	h.writeSettings(r, w, id, snap, draft, revision, notice, message, status, profile, nil)
 }
 
 // writeSettings renders the configuration document. rules fills the metadata rules section, which has
 // its own forms instead of setting fields (ISSUE-270).
-func (h *Handler) writeSettings(r *http.Request, w http.ResponseWriter, id admin.Identity, snap cfg.SettingsSnapshot, draft map[string]string, revision, notice, message string, status int, profile *models.ListeningProfile, rules *rulesPage) {
+func (h *Handler) writeSettings(r *http.Request, w http.ResponseWriter, id admin.Identity, snap settings.SettingsSnapshot, draft map[string]string, revision, notice, message string, status int, profile *models.ListeningProfile, rules *rulesPage) {
 	token, err := h.csrf.SessionToken(id)
 	if err != nil {
 		h.fail(w, err)
@@ -180,7 +180,7 @@ func (h *Handler) writeSettings(r *http.Request, w http.ResponseWriter, id admin
 		v.Tab = "general"
 	}
 	v.Rules = rules
-	v.MusicBrainzDisabled = snap.Active[cfg.DISABLE_MUSICBRAINZ_ENV] == "true"
+	v.MusicBrainzDisabled = snap.Active[settings.DISABLE_MUSICBRAINZ_ENV] == "true"
 	fieldsByGroup := make(map[string][]settingField, len(settingGroups))
 	for _, spec := range settingsFields {
 		value := snap.Saved[spec.Name]
@@ -190,7 +190,7 @@ func (h *Handler) writeSettings(r *http.Request, w http.ResponseWriter, id admin
 		// Translation keys are prefix-neutral (admin.setting.LOG_LEVEL.label), ISSUE-111.
 		key := "admin.setting." + strings.TrimPrefix(spec.Name, "KOITO_")
 		// Every page field is managed, so the conf.toml key always exists (ISSUE-200).
-		tomlKey, _ := cfg.TOMLKey(spec.Name)
+		tomlKey, _ := h.settings.TOMLKey(spec.Name)
 		field := settingField{Name: spec.Name, Label: adminText(v.Locale, key+".label", spec.Label), Description: adminText(v.Locale, key+".description", spec.Description), Kind: spec.Kind, Value: value, Saved: displaySetting(snap.Saved[spec.Name]), Effective: displaySetting(snap.Effective[spec.Name]), Active: displaySetting(snap.Active[spec.Name]), Source: adminText(v.Locale, "admin.text."+originKey(snap.Origins[spec.Name]), originLabel(snap.Origins[spec.Name])), SavedSource: adminText(v.Locale, "admin.text."+originKey(snap.SavedOrigins[spec.Name]), originLabel(snap.SavedOrigins[spec.Name])), TOMLKey: tomlKey}
 		if snap.Saved[spec.Name] == "" {
 			field.Saved = adminText(v.Locale, "admin.text.not_set", "Not set")
@@ -201,20 +201,20 @@ func (h *Handler) writeSettings(r *http.Request, w http.ResponseWriter, id admin
 		if snap.Active[spec.Name] == "" {
 			field.Active = adminText(v.Locale, "admin.text.not_set", "Not set")
 		}
-		field.Overridden = snap.Origins[spec.Name] == cfg.OriginEnvironment || snap.Origins[spec.Name] == cfg.OriginFile
+		field.Overridden = snap.Origins[spec.Name] == settings.OriginEnvironment || snap.Origins[spec.Name] == settings.OriginFile
 		if field.Overridden {
 			field.Value = snap.Effective[spec.Name]
 			value = field.Value
 			// Show the variable actually used: TUNETRAIL_X, KOITO_X or their _FILE forms (ISSUE-111).
 			field.OverrideVariable = snap.Sources[spec.Name]
 			if field.OverrideVariable == "" {
-				field.OverrideVariable = cfg.CurrentName(spec.Name)
-				if snap.Origins[spec.Name] == cfg.OriginFile {
+				field.OverrideVariable = h.settings.CurrentName(spec.Name)
+				if snap.Origins[spec.Name] == settings.OriginFile {
 					field.OverrideVariable += "_FILE"
 				}
 			}
 			// Flag deprecated KOITO_* names and suggest the TUNETRAIL_* equivalent.
-			if current := cfg.CurrentName(spec.Name); current != spec.Name && strings.HasPrefix(field.OverrideVariable, "KOITO_") {
+			if current := h.settings.CurrentName(spec.Name); current != spec.Name && strings.HasPrefix(field.OverrideVariable, "KOITO_") {
 				field.Deprecated = true
 				field.CurrentVariable = current
 				if strings.HasSuffix(field.OverrideVariable, "_FILE") {
@@ -259,7 +259,7 @@ func (h *Handler) writeSettings(r *http.Request, w http.ResponseWriter, id admin
 		if group.ID == "general" {
 			card.Fields = nil
 			for _, field := range fieldsByGroup[group.ID] {
-				if field.Name == cfg.FORCE_TZ {
+				if field.Name == settings.FORCE_TZ {
 					card.Time = append(card.Time, field)
 				} else {
 					card.Fields = append(card.Fields, field)
@@ -405,7 +405,7 @@ func (h *Handler) settingsAction(w http.ResponseWriter, r *http.Request, id admi
 		names = append(names, "source_order")
 	}
 	for _, spec := range settingsFields {
-		if spec.Group == tab && (!legacyTime || spec.Name == cfg.FORCE_TZ) && !isSourcePriority(spec.Name) {
+		if spec.Group == tab && (!legacyTime || spec.Name == settings.FORCE_TZ) && !isSourcePriority(spec.Name) {
 			names = append(names, spec.Name)
 		}
 	}
@@ -430,15 +430,15 @@ func (h *Handler) settingsAction(w http.ResponseWriter, r *http.Request, id admi
 	}
 	current, readErr := h.settings.Read(r.Context())
 	if readErr != nil {
-		h.renderSettings(r, w, id, cfg.SettingsSnapshot{}, draft, revision, "", "Configuration state is temporarily unavailable. Your draft is shown below.", http.StatusServiceUnavailable, nil)
+		h.renderSettings(r, w, id, settings.SettingsSnapshot{}, draft, revision, "", "Configuration state is temporarily unavailable. Your draft is shown below.", http.StatusServiceUnavailable, nil)
 		return
 	}
 	for _, spec := range settingsFields {
-		if spec.Group != tab || (legacyTime && spec.Name != cfg.FORCE_TZ) || isSourcePriority(spec.Name) {
+		if spec.Group != tab || (legacyTime && spec.Name != settings.FORCE_TZ) || isSourcePriority(spec.Name) {
 			continue
 		}
 		values, present := f.Values[spec.Name]
-		overridden := current.Origins[spec.Name] == cfg.OriginEnvironment || current.Origins[spec.Name] == cfg.OriginFile
+		overridden := current.Origins[spec.Name] == settings.OriginEnvironment || current.Origins[spec.Name] == settings.OriginFile
 		if overridden {
 			if present {
 				h.fail(w, db.ErrInvalidInput)
@@ -464,14 +464,14 @@ func (h *Handler) settingsAction(w http.ResponseWriter, r *http.Request, id admi
 		var testErr error
 		switch strings.TrimPrefix(path, "settings/enrichment/test/") {
 		case "navidrome":
-			base, e := cfg.ValidateSubsonicDraft(current.Effective[cfg.SUBSONIC_URL_ENV], current.Effective[cfg.SUBSONIC_PARAMS_ENV])
+			base, e := h.settings.ValidateSubsonicDraft(current.Effective[settings.SUBSONIC_URL_ENV], current.Effective[settings.SUBSONIC_PARAMS_ENV])
 			if e != nil {
 				testErr = e
 			} else {
-				testErr = h.subsonicTest(r.Context(), base, current.Effective[cfg.SUBSONIC_PARAMS_ENV])
+				testErr = h.subsonicTest(r.Context(), base, current.Effective[settings.SUBSONIC_PARAMS_ENV])
 			}
 		case "musicbrainz":
-			base, parseErr := url.Parse(current.Effective[cfg.MUSICBRAINZ_URL_ENV])
+			base, parseErr := url.Parse(current.Effective[settings.MUSICBRAINZ_URL_ENV])
 			if parseErr != nil || base == nil || (base.Scheme != "http" && base.Scheme != "https") || base.Hostname() == "" || base.User != nil || base.RawQuery != "" || base.Fragment != "" || base.ForceQuery || base.Opaque != "" {
 				testErr = errors.New("invalid MusicBrainz endpoint")
 			} else {
@@ -493,12 +493,12 @@ func (h *Handler) settingsAction(w http.ResponseWriter, r *http.Request, id admi
 		return
 	}
 	if path == "settings/subsonic/test" {
-		base, err := cfg.ValidateSubsonicDraft(draft[cfg.SUBSONIC_URL_ENV], draft[cfg.SUBSONIC_PARAMS_ENV])
+		base, err := h.settings.ValidateSubsonicDraft(draft[settings.SUBSONIC_URL_ENV], draft[settings.SUBSONIC_PARAMS_ENV])
 		notice, message, status := "", "", http.StatusOK
 		if err != nil {
 			message = "Enter a valid Subsonic URL and parameters before testing."
 			status = http.StatusBadRequest
-		} else if err = h.subsonicTest(r.Context(), base, draft[cfg.SUBSONIC_PARAMS_ENV]); err != nil {
+		} else if err = h.subsonicTest(r.Context(), base, draft[settings.SUBSONIC_PARAMS_ENV]); err != nil {
 			message = "Subsonic connection could not be validated. Check the server and parameters."
 			status = http.StatusBadGateway
 		} else {
@@ -518,7 +518,7 @@ func (h *Handler) settingsAction(w http.ResponseWriter, r *http.Request, id admi
 		if name == "source_order" {
 			continue
 		}
-		if current.Origins[name] != cfg.OriginEnvironment && current.Origins[name] != cfg.OriginFile && current.Saved[name] != value {
+		if current.Origins[name] != settings.OriginEnvironment && current.Origins[name] != settings.OriginFile && current.Saved[name] != value {
 			updates[name] = value
 		}
 	}
@@ -529,9 +529,9 @@ func (h *Handler) settingsAction(w http.ResponseWriter, r *http.Request, id admi
 	if err == nil {
 		// Persisted settings are authoritative; a failed mirror is repaired on restart.
 		if syncer, ok := h.store.(interface {
-			SyncEnrichmentProviderSettings(context.Context, []cfg.EnrichmentProviderSetting) error
+			SyncEnrichmentProviderSettings(context.Context, []settings.EnrichmentProviderSetting) error
 		}); ok {
-			if syncErr := syncer.SyncEnrichmentProviderSettings(r.Context(), cfg.EnrichmentSettings(snap.Effective)); syncErr != nil {
+			if syncErr := syncer.SyncEnrichmentProviderSettings(r.Context(), h.settings.EnrichmentSettings(snap.Effective)); syncErr != nil {
 				h.renderSettings(r, w, id, snap, nil, snap.Revision, "", "Configuration was saved, but metadata sources could not be applied. Restart to retry.", http.StatusInternalServerError, nil)
 				return
 			}
@@ -558,34 +558,34 @@ func (h *Handler) settingsAction(w http.ResponseWriter, r *http.Request, id admi
 		http.Redirect(w, r, "/admin/settings/"+tab, http.StatusSeeOther)
 		return
 	}
-	if errors.Is(err, cfg.ErrSettingsDurability) {
+	if errors.Is(err, settings.ErrSettingsDurability) {
 		h.renderSettings(r, w, id, snap, nil, snap.Revision, "", "The configuration was saved, but its durability could not be confirmed. Check the file before continuing.", http.StatusInternalServerError, nil)
 		return
 	}
 	message, status := "Configuration could not be saved. Your draft is shown below.", http.StatusInternalServerError
 	switch {
-	case errors.Is(err, cfg.ErrSettingsOverridden):
+	case errors.Is(err, settings.ErrSettingsOverridden):
 		message = "A setting is now controlled by an environment variable. Your draft is preserved; reload before saving."
 		status = http.StatusConflict
-	case errors.Is(err, cfg.ErrSettingsConflict):
+	case errors.Is(err, settings.ErrSettingsConflict):
 		message = "Configuration changed in another session. Your draft is preserved; reload and reconcile it before saving."
 		status = http.StatusConflict
-	case errors.Is(err, cfg.ErrInvalidSettings):
+	case errors.Is(err, settings.ErrInvalidSettings):
 		message = settingsValidationMessage(err)
 		status = http.StatusBadRequest
-	case errors.Is(err, cfg.ErrUnsupportedSettingsFormat):
+	case errors.Is(err, settings.ErrUnsupportedSettingsFormat):
 		message = "This configuration format cannot be edited here without losing formatting. Edit the file manually."
 		status = http.StatusUnprocessableEntity
-	case errors.Is(err, cfg.ErrSettingsReadOnly), errors.Is(err, os.ErrPermission):
+	case errors.Is(err, settings.ErrSettingsReadOnly), errors.Is(err, os.ErrPermission):
 		message = "The configuration file cannot be written. Check file and directory permissions."
 		status = http.StatusServiceUnavailable
-	case errors.Is(err, cfg.ErrSettingsPath):
+	case errors.Is(err, settings.ErrSettingsPath):
 		message = "The configuration path is not a writable regular file."
 		status = http.StatusServiceUnavailable
 	}
 	current, readErr = h.settings.Read(r.Context())
 	if readErr != nil {
-		current = cfg.SettingsSnapshot{}
+		current = settings.SettingsSnapshot{}
 		message = localMessage(i18n.ViewOf(w), message) + localMessage(i18n.ViewOf(w), " Saved and running values are temporarily unavailable.")
 	}
 	h.renderSettings(r, w, id, current, draft, revision, "", message, status, nil)
@@ -599,7 +599,7 @@ func testEnrichmentEndpoint(ctx context.Context, endpoint string) error {
 	if err != nil {
 		return err
 	}
-	request.Header.Set("User-Agent", "TuneTrail/metadata-connection-test ( "+cfg.ProjectURL+" )")
+	request.Header.Set("User-Agent", "TuneTrail/metadata-connection-test ( "+settings.ProjectURL+" )")
 	client := &http.Client{Timeout: 5 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	response, err := client.Do(request)
 	if err != nil {

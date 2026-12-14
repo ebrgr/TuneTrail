@@ -9,16 +9,18 @@ import (
 	"time"
 
 	"github.com/BurntSushi/toml"
+
+	"github.com/ebrgr/TuneTrail/internal/settings"
 )
 
-// Origin describes the source of an effective configuration value.
-type Origin string
+// Origin preserves the source contract for existing callers.
+type Origin = settings.Origin
 
 const (
-	OriginDefault     Origin = "default"
-	OriginTOML        Origin = "toml"
-	OriginFile        Origin = "file"
-	OriginEnvironment Origin = "environment"
+	OriginDefault     = settings.OriginDefault
+	OriginTOML        = settings.OriginTOML
+	OriginFile        = settings.OriginFile
+	OriginEnvironment = settings.OriginEnvironment
 )
 
 // Document retains the original bytes so future editing can preserve comments.

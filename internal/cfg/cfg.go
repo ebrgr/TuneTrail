@@ -8,6 +8,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/ebrgr/TuneTrail/internal/settings"
 )
 
 const (
@@ -23,21 +25,21 @@ const (
 	SQLITE_ENABLED                 = "KOITO_SQLITE_ENABLED"
 	BIND_ADDR_ENV                  = "KOITO_BIND_ADDR"
 	LISTEN_PORT_ENV                = "KOITO_LISTEN_PORT"
-	ENABLE_STRUCTURED_LOGGING_ENV  = "KOITO_ENABLE_STRUCTURED_LOGGING"
-	LOG_LEVEL_ENV                  = "KOITO_LOG_LEVEL"
-	SHOW_NEWS_ENV                  = "TUNETRAIL_SHOW_NEWS"
-	MUSICBRAINZ_URL_ENV            = "KOITO_MUSICBRAINZ_URL"
-	MUSICBRAINZ_RATE_LIMIT_ENV     = "KOITO_MUSICBRAINZ_RATE_LIMIT"
+	ENABLE_STRUCTURED_LOGGING_ENV  = settings.ENABLE_STRUCTURED_LOGGING_ENV
+	LOG_LEVEL_ENV                  = settings.LOG_LEVEL_ENV
+	SHOW_NEWS_ENV                  = settings.SHOW_NEWS_ENV
+	MUSICBRAINZ_URL_ENV            = settings.MUSICBRAINZ_URL_ENV
+	MUSICBRAINZ_RATE_LIMIT_ENV     = settings.MUSICBRAINZ_RATE_LIMIT_ENV
 	CONFIG_DIR_ENV                 = "KOITO_CONFIG_DIR"
 	DEFAULT_USERNAME_ENV           = "KOITO_DEFAULT_USERNAME"
 	DEFAULT_PASSWORD_ENV           = "KOITO_DEFAULT_PASSWORD"
 	DEFAULT_THEME_ENV              = "KOITO_DEFAULT_THEME"
-	DISABLE_DEEZER_ENV             = "KOITO_DISABLE_DEEZER"
-	DISABLE_COVER_ART_ARCHIVE_ENV  = "KOITO_DISABLE_COVER_ART_ARCHIVE"
-	DISABLE_MUSICBRAINZ_ENV        = "KOITO_DISABLE_MUSICBRAINZ"
-	SUBSONIC_URL_ENV               = "KOITO_SUBSONIC_URL"
-	SUBSONIC_PARAMS_ENV            = "KOITO_SUBSONIC_PARAMS"
-	LASTFM_API_KEY_ENV             = "KOITO_LASTFM_API_KEY"
+	DISABLE_DEEZER_ENV             = settings.DISABLE_DEEZER_ENV
+	DISABLE_COVER_ART_ARCHIVE_ENV  = settings.DISABLE_COVER_ART_ARCHIVE_ENV
+	DISABLE_MUSICBRAINZ_ENV        = settings.DISABLE_MUSICBRAINZ_ENV
+	SUBSONIC_URL_ENV               = settings.SUBSONIC_URL_ENV
+	SUBSONIC_PARAMS_ENV            = settings.SUBSONIC_PARAMS_ENV
+	LASTFM_API_KEY_ENV             = settings.LASTFM_API_KEY_ENV
 	SKIP_IMPORT_ENV                = "KOITO_SKIP_IMPORT"
 	CORS_ORIGINS_ENV               = "KOITO_CORS_ALLOWED_ORIGINS"
 	DISABLE_RATE_LIMIT_ENV         = "KOITO_DISABLE_RATE_LIMIT"
@@ -46,7 +48,7 @@ const (
 	IMPORT_AFTER_UNIX_ENV          = "KOITO_IMPORT_AFTER_UNIX"
 	FETCH_IMAGES_DURING_IMPORT_ENV = "KOITO_FETCH_IMAGES_DURING_IMPORT"
 	ARTIST_SEPARATORS_ENV          = "KOITO_ARTIST_SEPARATORS_REGEX"
-	FORCE_TZ                       = "KOITO_FORCE_TZ"
+	FORCE_TZ                       = settings.FORCE_TZ
 	BACKFILL_MEDIA_ON_STARTUP_ENV  = "KOITO_BACKFILL_MEDIA_ON_STARTUP"
 )
 
@@ -340,15 +342,8 @@ func parseBool(s string) bool {
 	}
 }
 
-// EnrichmentProviderSetting is the effective switch and order mirrored into the registry.
-type EnrichmentProviderSetting struct {
-	ID       string
-	Enabled  bool
-	Priority int
-	// HistoryEnabled and GlobalEnabled are optional only for legacy configuration callers.
-	HistoryEnabled *bool
-	GlobalEnabled  *bool
-}
+// EnrichmentProviderSetting preserves the registry mirror contract.
+type EnrichmentProviderSetting = settings.EnrichmentProviderSetting
 
 // EnrichmentSettings converts validated managed values into the registry mirror.
 func EnrichmentSettings(values map[string]string) []EnrichmentProviderSetting {

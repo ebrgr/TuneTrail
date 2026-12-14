@@ -207,7 +207,8 @@ func bindRoutes(
 		if err != nil {
 			panic(fmt.Errorf("initialize settings: %w", err))
 		}
-		administration, err = adminui.New(adminStore, adminui.Options{Languages: catalog, Settings: settingsStore, RequireSubmissionToken: true, MusicBrainz: mbz, LoginMiddleware: loginLimit, DisableRateLimit: cfg.RateLimitDisabled(), DefaultTheme: cfg.DefaultTheme()})
+		// Bind configuration operations and private file paths at the composition boundary.
+		administration, err = adminui.New(adminStore, adminui.Options{Languages: catalog, Settings: adminSettings{settingsStore}, ReconciliationRoot: cfg.ConfigDir(), RequireSubmissionToken: true, MusicBrainz: mbz, LoginMiddleware: loginLimit, DisableRateLimit: cfg.RateLimitDisabled(), DefaultTheme: cfg.DefaultTheme()})
 		if err != nil {
 			panic(fmt.Errorf("initialize Go administration: %w", err))
 		}

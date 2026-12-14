@@ -41,28 +41,30 @@ const (
 )
 
 const (
-	ruleWeb          = "web-without-sqlite"
-	ruleSQLiteOwner  = "only-engine-imports-sqlite"
-	ruleSQL          = "sql-only-in-sqlite"
-	ruleCore         = "core-without-adapters"
-	ruleDomain       = "domain-without-interface"
-	ruleSQLiteImport = "sqlite-without-new-business-imports"
-	ruleLeaf         = "leaf-stays-narrow"
-	ruleWebLayer     = "web-without-inverted-dependencies"
+	ruleAdminSettings = "adminui-without-cfg"
+	ruleWeb           = "web-without-sqlite"
+	ruleSQLiteOwner   = "only-engine-imports-sqlite"
+	ruleSQL           = "sql-only-in-sqlite"
+	ruleCore          = "core-without-adapters"
+	ruleDomain        = "domain-without-interface"
+	ruleSQLiteImport  = "sqlite-without-new-business-imports"
+	ruleLeaf          = "leaf-stays-narrow"
+	ruleWebLayer      = "web-without-inverted-dependencies"
 )
 
 // sqlStatement is the target of a violation caused by SQL text in a string.
 const sqlStatement = "SQL statement"
 
 var ruleText = map[string]string{
-	ruleWebLayer:     "i18n and webassets must not import admin packages; webui must not import adminui",
-	ruleWeb:          "the web packages must not reach internal/db/sqlite, directly or through another package",
-	ruleSQLiteOwner:  "only engine, which assembles the program, imports internal/db/sqlite",
-	ruleSQL:          "SQL statements and SQL drivers stay inside internal/db/sqlite",
-	ruleCore:         "internal/ingest, internal/models and internal/db must not reach adapters or the web interface",
-	ruleDomain:       "domain packages must not import adminui, webui or engine",
-	ruleSQLiteImport: "internal/db/sqlite must not gain imports of business packages",
-	ruleLeaf:         "a leaf package imports only the module packages listed for it in leafImports",
+	ruleAdminSettings: "adminui receives configuration through Settings and must not import cfg",
+	ruleWebLayer:      "i18n and webassets must not import admin packages; webui must not import adminui",
+	ruleWeb:           "the web packages must not reach internal/db/sqlite, directly or through another package",
+	ruleSQLiteOwner:   "only engine, which assembles the program, imports internal/db/sqlite",
+	ruleSQL:           "SQL statements and SQL drivers stay inside internal/db/sqlite",
+	ruleCore:          "internal/ingest, internal/models and internal/db must not reach adapters or the web interface",
+	ruleDomain:        "domain packages must not import adminui, webui or engine",
+	ruleSQLiteImport:  "internal/db/sqlite must not gain imports of business packages",
+	ruleLeaf:          "a leaf package imports only the module packages listed for it in leafImports",
 }
 
 // sqliteBase lists the module packages internal/db/sqlite may import for good:
@@ -83,8 +85,9 @@ var sqliteBase = []string{
 // leafImports keeps technical helpers independent of unlisted application packages.
 // Direct imports only; httpx must remain a leaf with no module dependencies.
 var leafImports = map[string][]string{
-	pkgHTTPX:    {},
-	pkgImageURL: {"imagecache", pkgDB, pkgModels},
+	"internal/settings": {},
+	pkgHTTPX:            {},
+	pkgImageURL:         {"imagecache", pkgDB, pkgModels},
 }
 
 type exception struct {
@@ -238,6 +241,10 @@ func check(files []sourceFile) []violation {
 	}
 	for _, file := range files {
 		for _, target := range file.imports {
+			// Configuration access belongs to the engine's injected adapter.
+			if within(file.pkg, pkgAdminUI) && within(target, "internal/cfg") {
+				report(ruleAdminSettings, file.pkg, target, file.path)
+			}
 			// Shared presentation helpers cannot depend on authorization or UI adapters.
 			if (within(file.pkg, pkgI18n) || within(file.pkg, pkgWebAssets)) &&
 				(within(target, pkgAdmin) || within(target, pkgAdminWeb) || within(target, pkgAdminUI)) ||
@@ -409,6 +416,7 @@ func TestRulesRejectForbiddenImports(t *testing.T) {
 		files []sourceFile
 		want  []string
 	}{
+		{"admin imports cfg", []sourceFile{imports(pkgAdminUI, "internal/cfg")}, []string{ruleAdminSettings + " " + pkgAdminUI}},
 		{"web imports sqlite", []sourceFile{imports(pkgHandlers, pkgSQLite)},
 			[]string{ruleSQLiteOwner + " engine/handlers", ruleWeb + " engine/handlers"}},
 		{"web reaches sqlite indirectly", []sourceFile{

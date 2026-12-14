@@ -7,6 +7,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/ebrgr/TuneTrail/internal/settings"
 )
 
 // settingField maps the supported environment names to their TOML location and type.
@@ -14,8 +16,8 @@ type settingField struct{ section, key, kind string }
 
 // Relay setting identifiers are used by the panel and TOML, without an environment override.
 const (
-	RelayAllowHTTPKey    = "RELAY_ALLOW_HTTP"
-	RelayAllowPrivateKey = "RELAY_ALLOW_PRIVATE_NETWORK"
+	RelayAllowHTTPKey    = settings.RelayAllowHTTPKey
+	RelayAllowPrivateKey = settings.RelayAllowPrivateKey
 )
 
 // TOMLKey returns the conf.toml location of a managed setting as "section.key", for example "logging.level".

@@ -51,6 +51,7 @@ func TestNewsSettingsCheckboxLocalizationAndLock(t *testing.T) {
 }
 
 type newsSettingsRecorder struct {
+	settingsOperations
 	state   cfg.SettingsSnapshot
 	updates map[string]string
 }

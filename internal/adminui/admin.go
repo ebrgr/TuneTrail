@@ -18,7 +18,6 @@ import (
 
 	"github.com/ebrgr/TuneTrail/internal/admin"
 	"github.com/ebrgr/TuneTrail/internal/adminweb"
-	"github.com/ebrgr/TuneTrail/internal/cfg"
 	"github.com/ebrgr/TuneTrail/internal/db"
 	"github.com/ebrgr/TuneTrail/internal/i18n"
 	"github.com/ebrgr/TuneTrail/internal/images"
@@ -28,6 +27,7 @@ import (
 	"github.com/ebrgr/TuneTrail/internal/models"
 	"github.com/ebrgr/TuneTrail/internal/reconciliation"
 	"github.com/ebrgr/TuneTrail/internal/relay"
+	"github.com/ebrgr/TuneTrail/internal/settings"
 	"github.com/ebrgr/TuneTrail/internal/version"
 	"github.com/ebrgr/TuneTrail/internal/webassets"
 	"github.com/go-chi/httprate"
@@ -51,18 +51,23 @@ type Store interface {
 	importer.UploadStore
 }
 
-// SettingsStore provides configuration without coupling it to the SQLite store.
-type SettingsStore interface {
-	Read(context.Context) (cfg.SettingsSnapshot, error)
-	Save(context.Context, string, map[string]string) (cfg.SettingsSnapshot, error)
+// Settings provides configuration state and operations without depending on its source.
+type Settings interface {
+	Read(context.Context) (settings.SettingsSnapshot, error)
+	Save(context.Context, string, map[string]string) (settings.SettingsSnapshot, error)
+	TOMLKey(string) (string, bool)
+	CurrentName(string) string
+	ValidateSubsonicDraft(string, string) (string, error)
+	EnrichmentSettings(map[string]string) []settings.EnrichmentProviderSetting
 }
 type Options struct {
-	// Reconciliation overrides are used only by synthetic HTTP tests and fixtures.
+	// ReconciliationClient overrides the network client for synthetic tests.
+	// ReconciliationRoot is the configuration directory supplied by the engine.
 	ReconciliationClient   reconciliation.Client
 	ReconciliationRoot     string
 	Now                    func() time.Time
 	Languages              *i18n.Catalog
-	Settings               SettingsStore
+	Settings               Settings
 	SubsonicTest           func(context.Context, string, string) error
 	EnrichmentTest         func(context.Context, string) error
 	RequireSubmissionToken bool
@@ -100,7 +105,7 @@ type Handler struct {
 	reconciliationRoot   string
 	now                  func() time.Time
 	languages            *i18n.Catalog
-	settings             SettingsStore
+	settings             Settings
 	subsonicTest         func(context.Context, string, string) error
 	enrichmentTest       func(context.Context, string) error
 	requireSubmission    bool

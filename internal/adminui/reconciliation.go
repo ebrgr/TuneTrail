@@ -11,7 +11,6 @@ import (
 
 	"github.com/ebrgr/TuneTrail/internal/admin"
 	"github.com/ebrgr/TuneTrail/internal/adminweb"
-	"github.com/ebrgr/TuneTrail/internal/cfg"
 	"github.com/ebrgr/TuneTrail/internal/db"
 	"github.com/ebrgr/TuneTrail/internal/i18n"
 	"github.com/ebrgr/TuneTrail/internal/ingest"
@@ -40,11 +39,7 @@ func (h *Handler) reconciliationManager() (reconciliation.Manager, error) {
 	if !ok {
 		return reconciliation.Manager{}, db.ErrInvalidInput
 	}
-	root := h.reconciliationRoot
-	if root == "" {
-		root = cfg.ConfigDir()
-	}
-	return reconciliation.Manager{Root: root, Client: h.reconciliationClient, Now: h.now, Store: store}, nil
+	return reconciliation.Manager{Root: h.reconciliationRoot, Client: h.reconciliationClient, Now: h.now, Store: store}, nil
 }
 
 // reconciliationContext serves only administrators operating an explicitly authorized account.

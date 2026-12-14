@@ -15,33 +15,22 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/ebrgr/TuneTrail/internal/settings"
 )
 
 var (
-	ErrSettingsConflict          = errors.New("configuration revision conflict")
-	ErrSettingsOverridden        = errors.New("configuration field controlled by environment")
-	ErrInvalidSettings           = errors.New("invalid configuration")
-	ErrUnsupportedSettingsFormat = errors.New("configuration format cannot be edited without losing text")
-	ErrSettingsReadOnly          = errors.New("configuration file is read-only")
-	ErrSettingsPath              = errors.New("configuration path is not a regular file")
-	ErrSettingsDurability        = errors.New("configuration published but durability is uncertain")
+	ErrSettingsConflict          = settings.ErrSettingsConflict
+	ErrSettingsOverridden        = settings.ErrSettingsOverridden
+	ErrInvalidSettings           = settings.ErrInvalidSettings
+	ErrUnsupportedSettingsFormat = settings.ErrUnsupportedSettingsFormat
+	ErrSettingsReadOnly          = settings.ErrSettingsReadOnly
+	ErrSettingsPath              = settings.ErrSettingsPath
+	ErrSettingsDurability        = settings.ErrSettingsDurability
 )
 
-// SettingsSnapshot describes persisted, currently effective and startup values.
-type SettingsSnapshot struct {
-	Revision     string
-	Exists       bool
-	Saved        map[string]string
-	Effective    map[string]string
-	Active       map[string]string
-	Origins      map[string]Origin
-	SavedOrigins map[string]Origin
-	Overridden   []string
-	// Sources names the environment variable that overrides each key, e.g.
-	// TUNETRAIL_LOG_LEVEL or KOITO_DISABLE_DEEZER_FILE (ISSUE-111).
-	Sources         map[string]string
-	RestartRequired bool
-}
+// SettingsSnapshot preserves the public configuration contract.
+type SettingsSnapshot = settings.SettingsSnapshot
 
 // SettingsStore uses the directory discovered at startup; callers cannot select a file path per request.
 type SettingsStore struct {
