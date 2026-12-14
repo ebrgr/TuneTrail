@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.0.218] - 2026-12-14
+
 ### Added
 
 - The ListenBrainz API accepts POST /1/delete-listen: apps like Pano Scrobbler can delete the profile's listens that match the submitted recording MSID and timestamp, using the same key they submit with (ISSUE-353).
