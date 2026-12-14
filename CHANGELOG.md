@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- Home adds period comparisons, period facts and a listening fingerprint with the profile average, consistent headings, compact chart tooltips and proportional all-time quick-fact bars (ISSUE-315).
+
 ## [0.0.214] - 2026-12-14
 
 ### Fixed
@@ -11,8 +15,6 @@
 ## [0.0.213] - 2026-12-14
 
 ### Added
-
-- Home adds period comparisons, period facts and a listening fingerprint with the profile average, consistent headings, compact chart tooltips and proportional all-time quick-fact bars (ISSUE-315).
 
 - My account has a new Home page tab to choose which Home sections you and your visitors see; back up your database before upgrading, because it gains a column and going back to an older version requires that backup (ISSUE-359).
 
