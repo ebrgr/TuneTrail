@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.0.215] - 2026-12-14
+
 ### Added
 
 - Home adds period comparisons, period facts and a listening fingerprint compared with the average of all profiles (protected ones included), consistent headings, compact chart tooltips and proportional all-time quick-fact bars (ISSUE-315).
