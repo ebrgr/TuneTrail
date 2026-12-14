@@ -149,12 +149,16 @@ positions; artist and album cover cards
 retain their original format without position comparisons. A new track has no
 previous position, and an empty baseline has no percentage change.
 
-**Your listening style** overlays this profile's five measures with the arithmetic
+**Listening fingerprint** overlays this profile's five measures with the arithmetic
 mean of each available measure across all profiles. Each profile has equal weight,
 regardless of play count. This aggregate includes protected profiles and profiles
 that hide their radar. Empty profiles do not contribute; missing artist credits
 are unavailable rather than zero. An incomplete series is identified in the
-legend and is not drawn as a polygon. If any profile read fails, the reference is
+legend and is not drawn as a polygon. The original snapshot note and **Values and
+definitions** table describe your profile; the dotted reference only adds a polygon
+and a two-line legend. The new period bar charts use solid bars for both periods,
+with the previous period in the theme’s secondary foreground color.
+If any profile read fails, the reference is
 unavailable. This aggregate does not unlock protected pages or display individual
 profiles' measures. Rewind retains its existing presentation.
 
@@ -166,7 +170,7 @@ dates inside the window. All omits facts already present in historical stats.
 In **My account → Home page**, choose which sections your profile shows to you
 and every visitor. **Period comparison** also controls previous values and ranking
 movements. **Day by day**, **Day of the week** and **Period facts** have separate
-boxes; **Your listening style** uses the existing radar preference. New sections
+boxes; **Listening fingerprint** uses the existing radar preference. New sections
 start visible. A section inapplicable to the current period disappears without
 changing its saved preference. Hidden sections omit their exclusive data reads.
 The report and its expandable values work without JavaScript.

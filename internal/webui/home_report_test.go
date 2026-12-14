@@ -260,10 +260,10 @@ func TestHomeReportHTML315(t *testing.T) {
 			start := strings.Index(body, `class="home-fingerprint"`)
 			end := strings.Index(body[start:], "</section>") + start
 			radar := body[start:end]
-			if strings.Contains(radar, "<p>") || strings.Contains(radar, "<details") || strings.Contains(radar, "Beta") || strings.Contains(radar, "Exclusive Beta") {
+			if !strings.Contains(radar, `class="fingerprint-values"`) || !strings.Contains(radar, `class="graph-values fingerprint-details"`) || strings.Contains(radar, "Beta") || strings.Contains(radar, "Exclusive Beta") {
 				t.Fatal("radar leaks content", radar)
 			}
-			if lang == "pt-BR" && !strings.Contains(body, "Seu jeito de ouvir") {
+			if lang == "pt-BR" && !strings.Contains(body, "Impressão digital de escuta") {
 				t.Fatal("missing Portuguese")
 			}
 		}
@@ -343,6 +343,42 @@ func TestHomeReportFailure315(t *testing.T) {
 		b := w.Body.String()
 		if w.Code != 200 || !strings.Contains(b, "Period activity unavailable") || !strings.Contains(b, "Metadata unavailable") || strings.Contains(b, `class="home-period-count"`) {
 			t.Fatalf("shared failure: %d %s", w.Code, b)
+		}
+	}
+}
+
+// TestHomeFingerprintOriginalBlock315 keeps the original note and two-column definitions, with only reference/legend added.
+func TestHomeFingerprintOriginalBlock315(t *testing.T) {
+	s := pageStore(t)
+	catalog, err := i18n.Load("../../langs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, err := NewHandler(s, Options{Languages: catalog})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, lang := range []string{"en", "pt-BR"} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, requestWithLanguage("/alpha?period=all_time&tz=UTC", lang))
+		body := w.Body.String()
+		start := strings.Index(body, `<section class="home-fingerprint"`)
+		if w.Code != 200 || start < 0 {
+			t.Fatal("missing fingerprint", lang, w.Code)
+		}
+		end := strings.Index(body[start:], "</section>") + start
+		block := body[start:end]
+		view := catalog.Resolve(requestWithLanguage("/", lang))
+		for _, key := range []string{"fingerprint.title", "fingerprint.note", "fingerprint.details", "fingerprint.scale", "fingerprint.consistency_help"} {
+			if !strings.Contains(block, view.T(key)) {
+				t.Fatal("original fingerprint copy missing", lang, key)
+			}
+		}
+		if strings.Count(block, `scope="col"`) != 2 || strings.Count(block, `scope="row"`) != 5 || strings.Count(block, `class="home-radar-legend"`) != 1 || !strings.Contains(block, `class="radar-reference"`) {
+			t.Fatal("extra columns or missing overlay", lang, block)
+		}
+		if strings.Contains(block, `home-radar-desc`) || strings.Contains(block, "Your listening style") {
+			t.Fatal("custom replacement presentation remained")
 		}
 	}
 }

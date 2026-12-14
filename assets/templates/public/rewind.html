@@ -257,6 +257,9 @@
             <line class="radar-grid" x1="160" y1="145" x2="{{printf "%.2f" .X}}" y2="{{printf "%.2f" .Y}}"/>
           {{end}}
           <polygon class="radar-data" points="{{.Points}}"/>
+          {{if .Compare}}{{with .Reference}}{{if .Complete}}
+            <polygon class="radar-reference" points="{{.Points}}"/>
+          {{end}}{{end}}{{end}}
           {{range .Measures}}
             <text x="{{printf "%.2f" .X}}" y="{{printf "%.2f" .Y}}" text-anchor="middle" dominant-baseline="middle">
               {{- tr (printf "fingerprint.%s" .Key) .Key -}}
@@ -267,6 +270,7 @@
       {{else}}
         <p>{{tr "fingerprint.incomplete" "The radar needs linked artist credits. Available measures are shown below."}}</p>
       {{end}}
+      {{if .Compare}}{{template "partial/home-radar-legend" .}}{{end}}
 {{end}}
 
 {{define "partial/fingerprint-values"}}

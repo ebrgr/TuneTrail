@@ -307,7 +307,7 @@
           {{end}}
         </section>
         {{- end}}
-        {{if .Shows "fingerprint"}}{{template "partial/home-radar" .HomeRadar}}{{end}}
+        {{if .Shows "fingerprint"}}{{template "partial/home-fingerprint" .HomeRadar.Personal}}{{end}}
         </div>
         {{- end}}
         {{if index .Errors "period_facts"}}

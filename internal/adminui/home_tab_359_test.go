@@ -78,6 +78,8 @@ func TestHomePageTab359(t *testing.T) {
 
 	page := get("/account/home", owner)
 	require.Equal(t, 200, page.Code)
+	require.Contains(t, page.Body.String(), "Listening fingerprint")
+	require.NotContains(t, page.Body.String(), "Your listening style")
 	require.Equal(t, len(models.HomeSections), strings.Count(page.Body.String(), `name="show_`))
 	require.Equal(t, len(models.HomeSections), strings.Count(page.Body.String(), ` checked>`), "everything is shown by default")
 

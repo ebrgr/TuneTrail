@@ -17,10 +17,13 @@ type FingerprintMeasure struct {
 	X, Y      float64
 }
 type ListeningFingerprint struct {
-	Measures []FingerprintMeasure
-	Points   string
-	Complete bool
-	Plays    int64
+	// Compare and Reference are set only by Home; Rewind retains the original presentation.
+	Compare   bool
+	Reference *ListeningFingerprint
+	Measures  []FingerprintMeasure
+	Points    string
+	Complete  bool
+	Plays     int64
 }
 
 // buildListeningFingerprint counts elapsed civil dates and only their activity, preserving the other period measures.

@@ -149,7 +149,7 @@ func homeSectionChoices(hidden string) []homeSection {
 		models.HomePeriodFacts:      {"home.period_facts", "Period facts"},
 		models.HomeQuickFacts:       {"home.quick_facts", "Quick Facts"},
 		models.HomeHours:            {"ui.listening_hours", "Listening hours"},
-		models.HomeFingerprint:      {"home.fingerprint", "Your listening style"},
+		models.HomeFingerprint:      {"fingerprint.title", "Listening fingerprint"},
 		models.HomeMetadata:         {"account.home.metadata", "Genres, decades and countries"},
 		models.HomeSoftware:         {"software.title", "Reported software"},
 		models.HomeRediscovery:      {"rediscovery.title", "Worth rediscovering"},

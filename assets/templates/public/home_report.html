@@ -1,47 +1,12 @@
-{{/* Home-only presentation keeps Rewind's chart and definitions unchanged. */}}
-{{define "partial/home-radar"}}
-  <section class="home-fingerprint" aria-labelledby="home-radar-title">
-    <h2 class="section-title" id="home-radar-title">{{tr "home.fingerprint" "Your listening style"}}</h2>
-    <div class="card fingerprint-card">
-      {{$radar := .}}
-      {{$axes := .Personal}}{{if not $axes}}{{$axes = .Reference}}{{end}}
-      {{with $axes}}
-      <svg class="fingerprint-radar" viewBox="0 0 320 280" role="img" aria-labelledby="home-radar-title home-radar-desc">
-        <desc id="home-radar-desc">{{tr "home.radar_scale" "Five measures from 0 to 100%."}}
-          {{with $radar.Personal}}{{template "partial/home-radar-description" .}}{{end}}
-          {{with $radar.Reference}}{{tr "home.all_profiles" "All profiles"}}: {{template "partial/home-radar-description" .}}{{end}}
-        </desc>
-        <polygon class="radar-grid" points="160,55 245.6,117.2 212.9,217.8 107.1,217.8 74.4,117.2"/>
-        <polygon class="radar-grid" points="160,100 202.8,131.1 186.5,181.4 133.5,181.4 117.2,131.1"/>
-        {{range .Measures}}
-          <line class="radar-grid" x1="160" y1="145" x2="{{printf "%.2f" .X}}" y2="{{printf "%.2f" .Y}}"/>
-        {{end}}
-        {{with $radar.Personal}}{{if .Complete}}<polygon class="radar-data" points="{{.Points}}"/>{{end}}{{end}}
-        {{with $radar.Reference}}{{if .Complete}}<polygon class="radar-reference" points="{{.Points}}"/>{{end}}{{end}}
-        {{range .Measures}}
-          <text x="{{printf "%.2f" .X}}" y="{{printf "%.2f" .Y}}" text-anchor="middle" dominant-baseline="middle">
-            {{- tr (printf "fingerprint.%s" .Key) .Key -}}
-          </text>
-        {{end}}
-        <text x="164" y="143" class="radar-scale">0</text><text x="164" y="53" class="radar-scale">100%</text>
-      </svg>
-      {{end}}
+{{/* The original chart and values partials own the fingerprint; Home adds only this legend. */}}
+{{define "partial/home-radar-legend"}}
       <ul class="home-radar-legend">
         <li><span class="home-radar-swatch" aria-hidden="true"></span>{{tr "home.this_profile" "This profile"}}
-          {{- if .Personal}}{{if not .Personal.Complete}} · {{tr "home.unavailable" "unavailable"}}{{end}}
-          {{- else}} · {{tr "home.unavailable" "unavailable"}}{{end}}</li>
+          {{- if not .Complete}} · {{tr "home.unavailable" "unavailable"}}{{end}}</li>
         <li><span class="home-radar-swatch reference" aria-hidden="true"></span>{{tr "home.all_profiles" "All profiles"}}
           {{- if .Reference}}{{if not .Reference.Complete}} · {{tr "home.unavailable" "unavailable"}}{{end}}
           {{- else}} · {{tr "home.unavailable" "unavailable"}}{{end}}</li>
       </ul>
-    </div>
-  </section>
-{{end}}
-
-{{define "partial/home-radar-description"}}
-  {{range .Measures}}{{tr (printf "fingerprint.%s" .Key) .Key}}:
-    {{if .Available}}{{decimal .Value}}%{{else}}{{tr "home.unavailable" "unavailable"}}{{end}}.
-  {{end}}
 {{end}}
 
 {{define "partial/home-series"}}

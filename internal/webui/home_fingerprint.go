@@ -14,6 +14,9 @@ type HomeRadar struct{ Personal, Reference *ListeningFingerprint }
 // Reads are sequential and scoped; any failure makes the entire reference unavailable.
 func (h *Pages) readHomeRadar(ctx context.Context, id int32, a db.ListeningFingerprint, tf db.Timeframe, now time.Time) (HomeRadar, error) {
 	r := HomeRadar{Personal: deriveListeningFingerprint(a, tf, now, true)}
+	if r.Personal != nil {
+		r.Personal.Compare = true
+	}
 	profiles, err := h.store.ListListeningProfiles(ctx)
 	if err != nil {
 		return r, fmt.Errorf("home radar profiles: %w", err)
@@ -52,5 +55,8 @@ func (h *Pages) readHomeRadar(ctx context.Context, id int32, a db.ListeningFinge
 		reference.Measures = append(reference.Measures, m)
 	}
 	r.Reference = positionFingerprint(reference)
+	if r.Personal != nil {
+		r.Personal.Reference = r.Reference
+	}
 	return r, nil
 }
