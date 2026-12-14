@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.0.214] - 2026-12-14
+
 ### Fixed
 
 - Profile pages and the favorite button no longer take seconds on a large history once a recording is a favorite (ISSUE-360).
