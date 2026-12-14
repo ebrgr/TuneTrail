@@ -90,6 +90,8 @@ html[data-theme="pearl"] .media-task-dialog { color-scheme:light; }
 }
 .media-task-dialog .section-error { color:color-mix(in srgb,var(--color-error) 45%,var(--color-fg)); }
 .media-task-dialog .section-notice { color:color-mix(in srgb,var(--color-success) 45%,var(--color-fg)); }
+/* ISSUE-308: an image lookup that changed nothing is not a success. */
+.media-task-dialog .section-notice[data-tone="warning"] { color:color-mix(in srgb,var(--color-warning) 45%,var(--color-fg)); }
 /* ISSUE-128: the review cards and the message component inside the dialog, which loads no admin stylesheet. */
 .media-task-dialog .message {
   --message-tone:var(--color-bg-tertiary);

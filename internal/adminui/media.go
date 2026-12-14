@@ -44,24 +44,26 @@ type mediaView struct {
 	Kind                            string
 	ID                              int32
 	Name, MBID, CSRF, Error, Notice string
-	AlbumName                       string
-	SuggestedURL                    string
-	MergeQuery                      string
-	MergeCandidates                 []mergeCandidate
-	MergeUndos                      []mergeUndo
-	Provenance                      []db.ListenProvenance
-	FocusListen                     *models.Listen
-	HistoryReturn                   string
-	ArtistQuery                     string
-	Timezone                        string
-	Location                        *time.Location
-	ReturnTo                        string
-	ArtistResults                   []*models.Artist
-	Aliases                         []models.Alias
-	Various                         bool
-	AmbiguousTime                   bool
-	Artists                         []*models.Artist
-	UnlinkedCredits                 []db.OccurrenceCredit
+	// ISSUE-308: Warning is a lookup that changed nothing; Refetch selects the lookup control.
+	Warning, Refetch string
+	AlbumName        string
+	SuggestedURL     string
+	MergeQuery       string
+	MergeCandidates  []mergeCandidate
+	MergeUndos       []mergeUndo
+	Provenance       []db.ListenProvenance
+	FocusListen      *models.Listen
+	HistoryReturn    string
+	ArtistQuery      string
+	Timezone         string
+	Location         *time.Location
+	ReturnTo         string
+	ArtistResults    []*models.Artist
+	Aliases          []models.Alias
+	Various          bool
+	AmbiguousTime    bool
+	Artists          []*models.Artist
+	UnlinkedCredits  []db.OccurrenceCredit
 	// Recording is the identity behind a standalone occurrence (ISSUE-243); MergeOffer names the
 	// occurrence whose recording already owns a corrected MBID.
 	Recording  *db.OccurrenceRecording
@@ -268,9 +270,13 @@ func (h *Handler) mediaPage(w http.ResponseWriter, r *http.Request, identity adm
 		}
 	}
 	v := mediaView{Task: task, Profile: profile, Kind: kind, ID: id, CSRF: token, Timezone: effectiveZone.String(), Location: effectiveZone, Dialog: dialogRequested(r)}
-	// Notices are written by listen actions; other fragments must not consume them.
+	// Notices are written by listen actions and image lookups; other fragments must not consume them.
 	if section == "" || section == "listens" || section == "task" {
-		v.Notice = h.takeNotice(identity.SessionID, profile.ID, i18n.ViewOf(w))
+		if text, warning := h.takeTonedNotice(identity.SessionID, profile.ID, i18n.ViewOf(w)); warning {
+			v.Warning = text
+		} else {
+			v.Notice = text
+		}
 	}
 	query := r.URL.Query()
 	if r.Method == "POST" && form != nil {
@@ -381,6 +387,11 @@ func (h *Handler) mediaPage(w http.ResponseWriter, r *http.Request, identity adm
 				}
 			}
 		}
+	}
+	// Only the artwork task offers the lookup, for artists and albums (ISSUE-308).
+	if err == nil && task == "image" && kind != "track" &&
+		admin.AuthorizeAction(identity.User, admin.ManageCatalog, nil) == nil {
+		v.Refetch, err = h.refetchControl(ctx, kind, id)
 	}
 	if err == nil {
 		rawQuery := query.Encode()
@@ -820,6 +831,12 @@ func (h *Handler) mediaAction(w http.ResponseWriter, r *http.Request, identity a
 		if err == nil {
 			h.putNotice(identity.SessionID, p.ID, "Listen deleted.")
 		}
+	case "artwork-refetch":
+		if kind == "track" || !fields(f, "profile_id", "profile_slug") {
+			err = db.ErrInvalidInput
+			break
+		}
+		err = h.refetchImage(r.Context(), identity, p.ID, kind, id)
 	case "artwork":
 		if !fields(f, "profile_id", "profile_slug", "image", "image_url") {
 			err = db.ErrInvalidInput
@@ -936,7 +953,7 @@ func actionTask(action string) string {
 		return "add-listen"
 	case "listen-delete":
 		return "listens"
-	case "artwork":
+	case "artwork", "artwork-refetch":
 		return "image"
 	case "merge-undo":
 		return "merge"

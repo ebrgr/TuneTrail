@@ -34,6 +34,21 @@ The other way to replace images is using the Replace Image option, which is the 
 
 Note that you can only edit images on an artist or album page, as the image shown for a track is the same as the image of the album it belongs to.
 
+#### Missing images
+
+Administrators have an **Images** tab under **Health** (`/admin/health?tab=images`)
+that lists the artists and albums without an image. The catalog is shared, so the
+list is the same for every profile. **Search image** asks the configured sources
+again and reports the result; **Upload image** opens the item's artwork task.
+
+The artwork task of an artist or album also offers **Search for the image again**.
+It replaces the current image, including one chosen by URL, only when a source
+returns another one and the file downloads. Uploaded images and images of unknown
+origin are never searched again or replaced. The same source tends to return the
+same image, so upload the right one when a cover stays wrong. An image whose file
+no longer downloads does not appear in the list; search it from the item's
+artwork task.
+
 #### Merging Items
 
 Open **Merge** on a track and choose the occurrence you want to reconcile.

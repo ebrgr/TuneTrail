@@ -27,6 +27,7 @@
             .Name
           }}</h1>
           {{template "admin/message" (msg "success" "manage-notice" .Notice)}}
+          {{template "admin/message" (msg "warning" "manage-warning" .Warning)}}
           {{template "admin/message" (msg "error" "manage-error" .Error)}}
           {{- if ne .Task "listen"}}
           <p>{{trn
@@ -57,6 +58,7 @@
 {{define "manage/message"}}
     {{/* No live roles here: the page's status region announces the message once. */}}
     {{if .Notice}}<p class="section-notice" data-section-message>{{.Notice}}</p>{{end}}
+    {{if .Warning}}<p class="section-notice" data-tone="warning" data-section-message>{{.Warning}}</p>{{end}}
     {{if .Error}}<p class="section-error" data-section-message>{{.Error}}</p>{{end}}
 {{end}}
 
@@ -483,6 +485,25 @@
 
 {{define "manage/image"}}
           <h2>{{tr "admin.text.artwork" "Artwork"}}</h2>
+          {{/* ISSUE-308: the current image stays unless the lookup stores another one. */}}
+          {{if or (eq .Refetch "missing") (eq .Refetch "replace")}}
+            <form method="post" action="/{{.Profile.Slug}}/manage/{{.Kind}}/{{.ID}}/artwork-refetch">
+              <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+              {{if .Submission}}
+                <input type="hidden" name="submission_token" value="{{.Submission}}">
+              {{end}}
+              <input type="hidden" name="profile_id" value="{{.Profile.ID}}">
+              <input type="hidden" name="return_to" value="{{.ReturnTo}}">
+              <input type="hidden" name="profile_slug" value="{{.Profile.Slug}}">
+              <p id="refetch-help">{{if eq .Refetch "replace"}}{{tr "admin.images.replace_help"
+                "This replaces the current image when a source returns another one."}}{{else}}{{tr
+                "admin.images.missing_help" "Asks the configured sources for an image."}}{{end}}</p>
+              <button aria-describedby="refetch-help">{{tr "admin.images.search_again" "Search for the image again"}}</button>
+            </form>
+          {{else if eq .Refetch "kept"}}
+            <p>{{tr "admin.images.kept_help"
+              "This image was uploaded or has an unknown origin, so it is not searched again. Use Replace artwork."}}</p>
+          {{end}}
           {{if .SuggestedURL}}
             <form method="post" action="/{{.Profile.Slug}}/manage/{{.Kind}}/{{.ID}}/artwork">
               <input type="hidden" name="csrf_token" value="{{.CSRF}}">

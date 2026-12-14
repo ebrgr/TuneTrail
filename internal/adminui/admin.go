@@ -44,6 +44,7 @@ type Store interface {
 	admin.ProfileAccountStore
 	db.ProfileStore
 	db.ImageStore
+	db.ImageRefetchStore
 	db.ExportStore
 	db.MetadataRuleStore
 	db.MetadataRuleStore
@@ -136,13 +137,16 @@ type view struct {
 	RelayURL, CSRF, Next, Notice, Error string
 	// ISSUE-128: Warning is a neutral instruction ("Sign in to continue."); Status is the HTTP status
 	// of the document; Problem selects the neutral 401/403/404 state card and is derived by render.
-	Warning                             string
-	Status                              int
-	Problem                             bool
-	Health                              *db.IngestHealth
-	Absences                            *db.EnrichmentAbsencePage
-	Action, Back                        string
-	HealthContext                       bool
+	Warning       string
+	Status        int
+	Problem       bool
+	Health        *db.IngestHealth
+	Absences      *db.EnrichmentAbsencePage
+	Action, Back  string
+	HealthContext bool
+	// ISSUE-308: Images is the Images tab of Health; CatalogAccess shows its link.
+	Images                              *imagesPage
+	CatalogAccess                       bool
 	MetadataReview                      *db.MetadataReview
 	Enrichment                          *db.EnrichmentProgress
 	Discard                             db.IngestDiscardPreview
@@ -829,14 +833,24 @@ func (h *Handler) putNoticeData(id uuid.UUID, profile int32, key, text string, v
 
 // takeNotice consumes a short-lived message only for its original session and profile.
 func (h *Handler) takeNotice(id uuid.UUID, profile int32, locale *i18n.View) string {
+	text, _ := h.takeTonedNotice(id, profile, locale)
+	return text
+}
+
+// noticeWarning marks, among the message values, a result that changed nothing (ISSUE-308).
+const noticeWarning = "Warning"
+
+// takeTonedNotice is takeNotice plus whether the message reports a warning.
+func (h *Handler) takeTonedNotice(id uuid.UUID, profile int32, locale *i18n.View) (string, bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	n, ok := h.notices[id]
 	if !ok || n.profile != profile || time.Now().After(n.expires) {
-		return ""
+		return "", false
 	}
 	delete(h.notices, id)
-	return adminFormat(locale, n.key, n.text, n.values)
+	warning, _ := n.values[noticeWarning].(bool)
+	return adminFormat(locale, n.key, n.text, n.values), warning
 }
 
 // openImage opens only the server-generated staging path returned by the verified parser.

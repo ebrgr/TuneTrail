@@ -88,6 +88,11 @@ func (h *Handler) healthPage(w http.ResponseWriter, r *http.Request) {
 		h.render(w, http.StatusOK, view{Health: &db.IngestHealth{}, MetadataReview: &review, HealthContext: true, Action: fmt.Sprintf("/admin/health/metadata?profile=%d", profile.ID), Back: fmt.Sprintf("/admin/health?profile=%d&tab=metadata#health-absences", profile.ID), Profile: profile, User: identity.User, CSRF: token, Nav: h.navigation(r, identity, profile, "health")})
 		return
 	}
+	// ISSUE-308: the Images tab covers the shared catalog and skips the profile diagnostics.
+	if r.URL.Query().Get("tab") == healthImagesTab {
+		h.healthImages(w, r, identity, profile)
+		return
+	}
 	// The store clamps the page to the current queue after concurrent changes.
 	page := 1
 	if raw := r.URL.Query().Get("review_page"); raw != "" {
@@ -203,9 +208,11 @@ func (h *Handler) healthPage(w http.ResponseWriter, r *http.Request) {
 		serverLogs = &logCounts{Errors: errorCount, Warnings: warningCount}
 	}
 	h.render(w, http.StatusOK, view{
-		Tab:        healthTab(r),
-		ServerLogs: serverLogs,
-		Nav:        h.navigation(r, identity, profile, "health"), Health: &health, Absences: &absences, Enrichment: &progress,
+		Tab: healthTab(r),
+		// Only catalog managers see the Images tab (ISSUE-308).
+		CatalogAccess: admin.AuthorizeAction(identity.User, admin.ManageCatalog, nil) == nil,
+		ServerLogs:    serverLogs,
+		Nav:           h.navigation(r, identity, profile, "health"), Health: &health, Absences: &absences, Enrichment: &progress,
 		Profile: profile, Profiles: profiles, User: identity.User, CSRF: token,
 		Discard: discard, DiscardTarget: discardTarget,
 		InboxClients: clients, InboxClient: client, Inbox: inbox, InboxKeys: keys, InboxDays: days, InboxKey: key, InboxMetadataIssues: metadataIssues,
@@ -228,6 +235,9 @@ func (h *Handler) mutateHealth(w http.ResponseWriter, r *http.Request, identity 
 	defer form.Close()
 	anchor := "health-review"
 	switch r.URL.Path {
+	case healthImagesAction:
+		h.refetchFromHealth(w, r, identity, profile, form)
+		return
 	case "/admin/health/metadata":
 		item, parseErr := metadataReviewRef(form.SingleValue("item"))
 		if parseErr != nil {

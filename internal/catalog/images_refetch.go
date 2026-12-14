@@ -1,0 +1,154 @@
+package catalog
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"strings"
+
+	"github.com/ebrgr/TuneTrail/imagecache"
+	"github.com/ebrgr/TuneTrail/internal/db"
+	"github.com/ebrgr/TuneTrail/internal/imagefetch"
+	"github.com/ebrgr/TuneTrail/internal/logger"
+	"github.com/google/uuid"
+)
+
+// RefetchOutcome tells the administrator what one on-request lookup did (ISSUE-308).
+type RefetchOutcome string
+
+const (
+	// RefetchSaved stored a cover for the item.
+	RefetchSaved RefetchOutcome = "saved"
+	// RefetchUnchanged found the address the current cover already came from.
+	RefetchUnchanged RefetchOutcome = "unchanged"
+	// RefetchNotFound covers "no such image" and unavailable or disabled providers alike,
+	// because the provider lookup does not tell them apart.
+	RefetchNotFound RefetchOutcome = "not_found"
+	// RefetchDownloadFailed found an address whose file could not be stored.
+	RefetchDownloadFailed RefetchOutcome = "download_failed"
+	// RefetchProtected is an upload or a cover of unknown origin, which is never replaced.
+	RefetchProtected RefetchOutcome = "protected"
+	// RefetchBusy means the cover changed, or was being published, while the lookup ran.
+	RefetchBusy RefetchOutcome = "busy"
+)
+
+// RefetchStore is what one on-request lookup reads and writes.
+type RefetchStore interface {
+	db.ArtistStore
+	db.AlbumStore
+	db.ImageRefetchStore
+}
+
+// ReplaceableCover reports whether a lookup may replace the stored cover: there is none, or it
+// came from a web address. Uploads and unknown origins are kept.
+func ReplaceableCover(record db.ImageRecord) bool {
+	if record.Image == "" {
+		return true
+	}
+	source := strings.ToLower(record.Source)
+	return strings.HasPrefix(source, "http://") || strings.HasPrefix(source, "https://")
+}
+
+// RefetchImage looks the image of one artist or album up again. The current cover stays until
+// the new file is downloaded, and it is swapped only if nothing else changed it meanwhile. No
+// file is deleted here; the startup collector removes what loses its association. hold, when
+// set, discards a result that must not be saved anymore.
+func RefetchImage(ctx context.Context, store RefetchStore, kind string, id int32, hold func() bool) (RefetchOutcome, error) {
+	record, err := store.ImageRecord(ctx, kind, id)
+	if err != nil {
+		return "", fmt.Errorf("RefetchImage: %w", err)
+	}
+	if !ReplaceableCover(record) {
+		return RefetchProtected, nil
+	}
+	source, err := lookupItemImage(ctx, store, kind, id)
+	if err != nil {
+		return "", fmt.Errorf("RefetchImage: %w", err)
+	}
+	// Providers swallow their errors, so an expired deadline is checked on its own.
+	if err := ctx.Err(); err != nil {
+		return "", fmt.Errorf("RefetchImage: %w", err)
+	}
+	if source == "" {
+		return RefetchNotFound, nil
+	}
+	if sameCover(record, source) {
+		return RefetchUnchanged, nil
+	}
+
+	image := uuid.New()
+	release, err := imagecache.ReservePublication(ctx, image)
+	if err != nil {
+		return "", fmt.Errorf("RefetchImage: reserve: %w", err)
+	}
+	defer release()
+	if err := imagecache.DownloadImageContext(ctx, image, source); err != nil {
+		if ctx.Err() != nil {
+			return "", fmt.Errorf("RefetchImage: %w", ctx.Err())
+		}
+		logger.FromContext(ctx).Warn().Err(err).Msg("RefetchImage: Failed to download the image; the current cover is kept")
+		return RefetchDownloadFailed, nil
+	}
+
+	// Deferred after release, so the gate is free again when the reservation is dropped.
+	unlock, err := imagecache.LockPublicationContext(ctx)
+	if err != nil {
+		return "", fmt.Errorf("RefetchImage: %w", err)
+	}
+	defer unlock()
+	// A cover another publication still holds is left alone.
+	if old, parseErr := uuid.Parse(record.Image); parseErr == nil && imagecache.PublicationReservedLocked(old) {
+		return RefetchBusy, nil
+	}
+	if hold != nil && hold() {
+		return RefetchBusy, nil
+	}
+	saved, err := store.ReplaceFetchedImage(ctx, kind, id, record.Image, image, source)
+	if err != nil {
+		return "", fmt.Errorf("RefetchImage: %w", err)
+	}
+	if !saved {
+		return RefetchBusy, nil
+	}
+	return RefetchSaved, nil
+}
+
+// lookupItemImage asks the providers for one item. A provider error counts as "not found".
+func lookupItemImage(ctx context.Context, store RefetchStore, kind string, id int32) (string, error) {
+	var source string
+	var lookupErr error
+	switch kind {
+	case "artist":
+		artist, err := store.GetArtist(ctx, db.GetArtistOpts{ID: id})
+		if err != nil {
+			return "", err
+		}
+		source, lookupErr = lookupArtistImage(ctx, artistImageOpts(ctx, store, artist))
+	case "album":
+		album, err := store.GetAlbum(ctx, db.GetAlbumOpts{ID: id})
+		if err != nil {
+			return "", err
+		}
+		source, lookupErr = lookupAlbumImage(ctx, albumImageOpts(album))
+	default:
+		return "", db.ErrInvalidInput
+	}
+	if lookupErr != nil {
+		logger.FromContext(ctx).Debug().Err(lookupErr).Msg("RefetchImage: No image from the providers")
+		return "", nil
+	}
+	return source, nil
+}
+
+// sameCover reports that the found address is the current cover's and its file is still cached.
+// A missing file is downloaded again under a new ID.
+func sameCover(record db.ImageRecord, source string) bool {
+	image, err := uuid.Parse(record.Image)
+	if err != nil || strings.TrimSuffix(record.Source, "#"+imagefetch.PublicSourceFragment) != source {
+		return false
+	}
+	_, err = os.Stat(imagecache.BuildImagePath(image, imagecache.ImageSizeSource))
+	return !errors.Is(err, fs.ErrNotExist)
+}

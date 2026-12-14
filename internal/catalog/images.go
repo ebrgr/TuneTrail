@@ -114,6 +114,27 @@ func FetchMissingArtistImages(ctx context.Context, store db.ArtistStore) error {
 	return nil
 }
 
+// artistImageOpts asks the providers by every alias, falling back to the name.
+func artistImageOpts(ctx context.Context, store db.ArtistStore, artist *models.Artist) images.ArtistImageOpts {
+	var aliases []string
+	if aliasrow, err := store.GetAllArtistAliases(ctx, artist.ID); err == nil {
+		aliases = utils.FlattenAliases(aliasrow)
+	}
+	if len(aliases) == 0 {
+		aliases = []string{artist.Name}
+	}
+	return images.ArtistImageOpts{Aliases: aliases}
+}
+
+// albumImageOpts is the album counterpart of artistImageOpts.
+func albumImageOpts(album *models.Album) images.AlbumImageOpts {
+	return images.AlbumImageOpts{
+		Artists:      utils.FlattenSimpleArtistNames(album.Artists),
+		Album:        album.Title,
+		ReleaseMbzID: album.MbzID,
+	}
+}
+
 // fetchArtistImage looks one artist photo up and stores it. It reports whether the providers
 // returned one; hold, when set, discards a result that must not be saved anymore.
 func fetchArtistImage(ctx context.Context, store db.ArtistStore, artist *models.Artist, hold func() bool) bool {
@@ -122,17 +143,7 @@ func fetchArtistImage(ctx context.Context, store db.ArtistStore, artist *models.
 		Str("title", artist.Name).
 		Msg("FetchMissingArtistImages: Attempting to fetch missing artist image")
 
-	var aliases []string
-	if aliasrow, err := store.GetAllArtistAliases(ctx, artist.ID); err == nil {
-		aliases = utils.FlattenAliases(aliasrow)
-	}
-	if len(aliases) == 0 {
-		aliases = []string{artist.Name}
-	}
-
-	imgUrl, imgErr := lookupArtistImage(ctx, images.ArtistImageOpts{
-		Aliases: aliases,
-	})
+	imgUrl, imgErr := lookupArtistImage(ctx, artistImageOpts(ctx, store, artist))
 	if imgErr != nil || imgUrl == "" {
 		l.Err(imgErr).
 			Str("name", artist.Name).
@@ -193,11 +204,7 @@ func fetchAlbumImage(ctx context.Context, store db.AlbumStore, album *models.Alb
 		Str("title", album.Title).
 		Msg("FetchMissingAlbumImages: Attempting to fetch missing album image")
 
-	imgUrl, imgErr := lookupAlbumImage(ctx, images.AlbumImageOpts{
-		Artists:      utils.FlattenSimpleArtistNames(album.Artists),
-		Album:        album.Title,
-		ReleaseMbzID: album.MbzID,
-	})
+	imgUrl, imgErr := lookupAlbumImage(ctx, albumImageOpts(album))
 	if imgErr != nil || imgUrl == "" {
 		l.Err(imgErr).
 			Str("name", album.Title).

@@ -1,6 +1,13 @@
 {{/* Only the profile-authorized diagnostic projection is rendered here. */}}
 {{define "admin/ingest-health"}}
- {{if .MetadataReview}}{{template "admin/metadata-review" .}}{{else}}
+ {{if .MetadataReview}}{{template "admin/metadata-review" .}}
+ {{else if .Images}}
+  {{/* ISSUE-308: the catalog is shared, so this tab has no profile selector or profile badges. */}}
+  <div class="ingestion-health">
+  {{template "admin/health-tabs" .}}
+  {{template "admin/health-images" .}}
+  </div>
+ {{else}}
   <div class="ingestion-health">
   {{if .Profiles}}
     <form class="health-profile" method="get" action="/admin/health">
@@ -31,17 +38,7 @@
     </a>
 
   </nav>
-  {{/* ISSUE-324: document links work without scripting; legacy section fragments reveal their panel. */}}
-  <nav class="underline-tabs health-tabs" aria-label="{{tr "admin.health.sections" "Health sections"}}">
-    <a data-health-tab="quality" href="/admin/health?profile={{.Profile.ID}}&amp;tab=quality"
-      {{if eq .Tab "quality"}}aria-current="page"{{end}}>{{tr "admin.health.quality" "History quality"}}</a>
-    <a data-health-tab="reviews" href="/admin/health?profile={{.Profile.ID}}&amp;tab=reviews"
-      {{if eq .Tab "reviews"}}aria-current="page"{{end}}>{{tr "admin.health.tab_reviews" "Reviews"}}</a>
-    <a data-health-tab="metadata" href="/admin/health?profile={{.Profile.ID}}&amp;tab=metadata"
-      {{if eq .Tab "metadata"}}aria-current="page"{{end}}>{{tr "admin.health.tab_metadata" "Metadata"}}</a>
-    <a data-health-tab="deliveries" href="/admin/health?profile={{.Profile.ID}}&amp;tab=deliveries"
-      {{if eq .Tab "deliveries"}}aria-current="page"{{end}}>{{tr "admin.health.tab_deliveries" "Deliveries"}}</a>
-  </nav>
+  {{template "admin/health-tabs" .}}
   <div class="health-panel account-grid" data-health-panel="quality" data-active="{{eq .Tab "quality"}}">
   <section class="account-card ingestion-diagnostics" aria-labelledby="health-quality">
     <h2 id="health-quality">{{tr "admin.health.quality_duration" "Listens and duration"}}</h2>
@@ -709,4 +706,77 @@
  {{else if eq . "identity_missing"}}{{tr "admin.health.identity_missing" "No identification"}}
  {{else if eq . "not_recorded"}}{{tr "metadata.reason.not_recorded" "Earlier answer; reason not recorded"}}
  {{else if eq . "found"}}{{tr "admin.health.source_found" "found data"}}{{end}}
+{{end}}
+
+{{define "admin/health-tabs"}}
+  {{/* ISSUE-324: document links work without scripting; legacy section fragments reveal their panel. */}}
+  <nav class="underline-tabs health-tabs" aria-label="{{tr "admin.health.sections" "Health sections"}}">
+    <a data-health-tab="quality" href="/admin/health?profile={{.Profile.ID}}&amp;tab=quality"
+      {{if eq .Tab "quality"}}aria-current="page"{{end}}>{{tr "admin.health.quality" "History quality"}}</a>
+    <a data-health-tab="reviews" href="/admin/health?profile={{.Profile.ID}}&amp;tab=reviews"
+      {{if eq .Tab "reviews"}}aria-current="page"{{end}}>{{tr "admin.health.tab_reviews" "Reviews"}}</a>
+    <a data-health-tab="metadata" href="/admin/health?profile={{.Profile.ID}}&amp;tab=metadata"
+      {{if eq .Tab "metadata"}}aria-current="page"{{end}}>{{tr "admin.health.tab_metadata" "Metadata"}}</a>
+    <a data-health-tab="deliveries" href="/admin/health?profile={{.Profile.ID}}&amp;tab=deliveries"
+      {{if eq .Tab "deliveries"}}aria-current="page"{{end}}>{{tr "admin.health.tab_deliveries" "Deliveries"}}</a>
+    {{- if .CatalogAccess}}
+    <a data-health-tab="images" href="/admin/health?profile={{.Profile.ID}}&amp;tab=images"
+      {{if eq .Tab "images"}}aria-current="page"{{end}}>{{tr "admin.health.tab_images" "Images"}}</a>
+    {{- end}}
+  </nav>
+{{end}}
+
+{{define "admin/health-images"}}
+  <div class="health-panel account-grid" data-health-panel="images" data-active="true">
+  <section class="account-card ingestion-diagnostics health-images" aria-labelledby="health-images">
+    <h2 id="health-images">{{tr "admin.images.title" "Missing images"}}</h2>
+    <p>{{tr "admin.images.intro"
+      "Artists and albums without an image. The catalog is shared, so this list is the same for every profile."}}</p>
+    <nav class="underline-tabs health-image-kinds" aria-label="{{tr "admin.images.kinds" "Item type"}}">
+      <a href="/admin/health?profile={{.Profile.ID}}&amp;tab=images&amp;kind=artist"
+        {{if eq .Images.Kind "artist"}}aria-current="page"{{end}}>{{tr "admin.images.artists" "Artists"}}: {{.Images.Artists}}</a>
+      <a href="/admin/health?profile={{.Profile.ID}}&amp;tab=images&amp;kind=album"
+        {{if eq .Images.Kind "album"}}aria-current="page"{{end}}>{{tr "admin.images.albums" "Albums"}}: {{.Images.Albums}}</a>
+    </nav>
+    {{- if .Images.Items}}
+    <ul class="health-image-list">
+      {{- range .Images.Items}}
+      <li>
+        <div class="health-image-name">
+          <a href="/{{$.Profile.Slug}}/manage/{{$.Images.Kind}}/{{.ID}}/image">{{.Name}}</a>
+          {{- if .By}}<small>{{.By}}</small>{{end}}
+        </div>
+        <form method="post" action="/admin/health/image-refetch?profile={{$.Profile.ID}}">
+          <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+          <input type="hidden" name="kind" value="{{$.Images.Kind}}">
+          <input type="hidden" name="id" value="{{.ID}}">
+          <input type="hidden" name="after" value="{{$.Images.After}}">
+          <button type="submit" aria-label="{{trn "admin.images.search_named" "Search for an image of {{.Name}}" "Name" .Name}}">
+            {{- tr "admin.images.search" "Search image" -}}
+          </button>
+        </form>
+        <a class="health-image-upload" href="/{{$.Profile.Slug}}/manage/{{$.Images.Kind}}/{{.ID}}/image"
+          aria-label="{{trn "admin.images.upload_named" "Upload an image for {{.Name}}" "Name" .Name}}">
+          {{- tr "admin.images.upload" "Upload image" -}}
+        </a>
+      </li>
+      {{- end}}
+    </ul>
+    {{- else}}
+    <p>{{tr "admin.images.empty" "No items without an image here."}}</p>
+    {{- end}}
+    {{- if or .Images.After .Images.Next}}
+    <p class="health-image-pages">
+      {{- if .Images.After}}
+      <a href="/admin/health?profile={{.Profile.ID}}&amp;tab=images&amp;kind={{.Images.Kind}}">{{tr "admin.images.first" "Back to the start"}}</a>
+      {{- end}}
+      {{- if .Images.Next}}
+      <a href="/admin/health?profile={{.Profile.ID}}&amp;tab=images&amp;kind={{.Images.Kind}}&amp;after={{.Images.Next}}">
+        {{- tr "admin.images.next" "Next items" -}}
+      </a>
+      {{- end}}
+    </p>
+    {{- end}}
+  </section>
+  </div>
 {{end}}

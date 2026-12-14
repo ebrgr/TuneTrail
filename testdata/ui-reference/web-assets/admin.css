@@ -561,6 +561,18 @@ html[data-theme="pearl"] .admin-main .reconciliation-pick input:checked::before 
 .admin-main .ingestion-discard-check {flex-direction:row;align-items:center;min-height:44px;}
 .admin-main .ingestion-discard-warning {flex-basis:100%;}
 .admin-main [aria-labelledby="health-discard"] {border-style:dashed;}
+/* ISSUE-308: items without an image; actions drop below the name on narrow screens. */
+.admin-main .health-image-list {list-style:none;margin:0;padding:0;}
+.admin-main .health-image-list li {
+  display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2) var(--space-3);
+  padding:var(--space-3) 0;border-top:1px solid var(--color-border);}
+.admin-main .health-image-name {display:grid;flex:1 1 14rem;min-width:0;}
+.admin-main .health-image-name small {color:var(--color-fg-secondary);}
+.admin-main .health-image-list form {margin:0;}
+.admin-main .health-image-list button {min-height:44px;}
+.admin-main .health-image-upload, .admin-main .health-image-name a, .admin-main .health-image-pages a {
+  display:inline-flex;align-items:center;min-height:44px;}
+.admin-main .health-image-pages {display:flex;flex-wrap:wrap;gap:var(--space-4);}
 /* All sections stay in the document so legacy fragment-only links still reveal the owning tab. */
 .health-panel[data-active="false"] {display:none;}
 .ingestion-health:has(.health-panel :target) .health-panel {display:none;}

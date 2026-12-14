@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- Administrators get an Images tab in Health that lists artists and albums without an image, and can search an image again from the list or the artwork task; uploads are never replaced (ISSUE-308).
+
 ## [0.0.218] - 2026-12-14
 
 ### Added
