@@ -223,28 +223,29 @@
         </section>
       </div>
       <div class="home-blocks">
-        {{/* Home keeps all three rankings in the same compact row. */}}
-        <div class="home-rankings">
-          {{range .Cards}}
-          <section>
-            <h2 class="section-title"><a class="section-link" href="{{.URL}}">{{.Title}} →</a></h2>
-            {{if .Error}}<p class="error">{{tr "ui.ranking_unavailable" "Ranking unavailable."}}</p>
-            {{else}}
-              {{with .Comparison}}{{template "partial/rank-comparison" .}}{{end}}
-              {{if .Items}}
-                {{with index .Items 0}}{{template "partial/ranking-leader" .}}{{end}}
-                {{if gt (len .Items) 1}}{{template "partial/ranking" (slice .Items 1)}}{{end}}
-              {{else}}{{template "partial/ranking" .Items}}{{end}}
-            {{end}}
-          </section>
+        {{range .Cards}}
+          {{if ne .Kind "tracks"}}
+            {{template "partial/card" .}}
           {{end}}
-        </div>
+        {{end}}
+        <section class="tracks">
+          {{range .Cards}}
+            {{if eq .Kind "tracks"}}
+              <h2 class="section-title offset"><a class="section-link" href="{{.URL}}">{{.Title}} →</a></h2>
+              {{if .Error}}
+                <p class="error">{{tr "ui.ranking_unavailable" "Ranking unavailable."}}</p>
+              {{else}}
+                {{- with .Comparison}}{{template "partial/rank-comparison" .}}{{end}}
+                {{template "partial/ranking" .Items}}
+              {{end}}
+            {{end}}
+          {{end}}
+        </section>
       {{- /* ISSUE-359: sections the owner hides are left out for every viewer. */}}
       {{- if .Shows "quick_facts"}}
       <section class="home-kpis" aria-labelledby="home-quick-facts">
         {{/* ISSUE-260: the heading follows the page language. */}}
         <h2 class="section-title" id="home-quick-facts">{{tr "home.quick_facts" "Quick Facts"}}</h2>
-        {{if and (ne .Period "all_time") (not (index .Errors "kpis"))}}<p class="home-period-count">{{quantity "quantity.plays" .Report.Count}}</p>{{end}}
         <div class="home-kpi-cards">
           {{if index .Errors "kpis"}}
             <p class="error">{{tr "ui.statistics_unavailable_please_retry" "Statistics unavailable. Please retry."}}</p>

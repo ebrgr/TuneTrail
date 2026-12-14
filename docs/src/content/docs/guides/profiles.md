@@ -143,9 +143,11 @@ position in their windows. **Day of the week** appears outside Day and shows
 average plays per occurrence of each weekday, counting silent dates and partial
 endpoint dates. Open **Values** for the dates, counts and divisors. For Year,
 the quick-fact miniatures retain their monthly distribution; All uses adaptive
-intervals. All has no previous-period comparison. Ranking arrows compare shared
-positions; a new item has no previous position, and an empty baseline has no
-percentage change.
+intervals. The minutes and average cards keep their original miniatures in every
+period. All has no previous-period comparison. Track ranking arrows compare shared
+positions; artist and album cover cards
+retain their original format without position comparisons. A new track has no
+previous position, and an empty baseline has no percentage change.
 
 **Your listening style** overlays this profile's five measures with the arithmetic
 mean of each available measure across all profiles. Each profile has equal weight,

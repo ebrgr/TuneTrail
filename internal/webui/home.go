@@ -75,13 +75,6 @@ func (h *Pages) loadHome(ctx context.Context, p *LivePage) {
 		}
 		p.KPIs, _, err = readHomeKPIsWithActivity(ctx, h.store, tf, items, priorItems, comparison && previousOK)
 		fail("kpis", err)
-		if tf.Period == db.PeriodWeek || tf.Period == db.PeriodMonth {
-			for i := range p.KPIs {
-				if p.KPIs[i].Key == "average" {
-					p.KPIs[i].Bars = nil
-				}
-			}
-		}
 	}
 	if countOK {
 		if daily {
@@ -146,8 +139,8 @@ func (h *Pages) loadHome(ctx context.Context, p *LivePage) {
 		bad := fail(kind, err)
 		q := "?period=" + p.Period
 		card := Card{Kind: kind, Title: translated(p.Locale, "card."+kind, "Top "+kind), URL: "/" + p.Profile.Slug + "/chart/top/" + kind + q, Items: items, Error: bad}
-		// Compare each visible category in one batch, never one read per row.
-		if cmp, ok := db.ComparisonRanges(p.Options.Timeframe, now); ok && comparison && !bad {
+		// Preserve the original track-only comparison; cover cards never request previous positions.
+		if cmp, ok := db.ComparisonRanges(p.Options.Timeframe, now); ok && comparison && kind == "tracks" && !bad {
 			card.Comparison = h.compareRanking(ctx, kind, o, cmp, card.Items, p.Locale)
 		}
 		p.Cards = append(p.Cards, card)

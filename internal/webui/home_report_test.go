@@ -241,7 +241,11 @@ func TestHomeReportHTML315(t *testing.T) {
 			if w.Code != 200 || strings.Contains(body, "ZgotmplZ") || strings.Contains(body, "NaN") {
 				t.Fatal(period, w.Code)
 			}
-			positions := []string{`class="activity"`, `class="stats home-totals"`, `class="home-rankings"`, `class="home-kpis"`, `class="home-listening-pattern`}
+			// Preserve the original cover cards and track list, changing only their place before the KPIs.
+			if strings.Contains(body, "home-rankings") || strings.Contains(body, "ranking-leader") || strings.Count(body, `class="feature-section"`) != 2 || !strings.Contains(body, `class="hero"`) {
+				t.Fatal("Home replaced its original cover cards or track list")
+			}
+			positions := []string{`class="activity"`, `class="stats home-totals"`, `class="feature-section"`, `class="tracks"`, `class="home-kpis"`, `class="home-listening-pattern`}
 			previous := -1
 			for _, marker := range positions {
 				at := strings.Index(body, marker)
@@ -271,7 +275,7 @@ type homeRanks315 struct {
 	kinds []string
 }
 
-// RankPositions returns a nonempty deterministic baseline to exercise every Home category.
+// RankPositions returns a nonempty deterministic baseline to exercise the original Home track comparison.
 func (s *homeRanks315) RankPositions(_ context.Context, kind string, _ db.GetItemsOpts, ids []int32) (db.RankPositions, error) {
 	s.kinds = append(s.kinds, kind)
 	ranks := db.RankPositions{Listened: true, Ranks: map[int32]int64{}}
@@ -281,7 +285,7 @@ func (s *homeRanks315) RankPositions(_ context.Context, kind string, _ db.GetIte
 	return ranks, nil
 }
 
-// TestHomeRankAndRewindIsolation315 verifies one batch per category, comparison gating and unchanged Rewind reads.
+// TestHomeRankAndRewindIsolation315 verifies the track-only batch, comparison gating and unchanged Rewind reads.
 func TestHomeRankAndRewindIsolation315(t *testing.T) {
 	s := pageStore(t)
 	spy := &homeRanks315{ReadStore: s}
@@ -290,7 +294,7 @@ func TestHomeRankAndRewindIsolation315(t *testing.T) {
 		t.Fatal(err)
 	}
 	pageRequest(h, "/alpha?period=week")
-	if strings.Join(spy.kinds, ",") != "artists,albums,tracks" {
+	if strings.Join(spy.kinds, ",") != "tracks" {
 		t.Fatal("rank batches", spy.kinds)
 	}
 	if err := s.SetProfileHomeHidden(t.Context(), 1, "period_comparison"); err != nil {
