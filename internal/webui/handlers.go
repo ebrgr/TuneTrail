@@ -123,6 +123,7 @@ func (h *Pages) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		p.Prefetch = p.Prefetch && !profile.RequireLogin
 		public := publicProfile(*profile)
 		p.Profile = &public
+		p.homeHidden = profile.HomeHidden
 		r = r.WithContext(db.WithProfile(r.Context(), profile.ID))
 		p.Section = "home"
 		if len(parts) > 1 {

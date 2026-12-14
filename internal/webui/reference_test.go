@@ -394,6 +394,8 @@ INSERT INTO descriptive_metadata(profile_id,artist_id,source_id,kind,value,obser
 			save("admin/account-"+tab+locale.suffix, webassets.AccountTabURL(true, 1, tab), locale.handler, session)
 			save("admin/operated-"+tab+locale.suffix, webassets.AccountTabURL(false, 1, tab), locale.handler, session)
 		}
+		// ISSUE-359: the Home page tab exists only on the own account.
+		save("admin/account-home"+locale.suffix, webassets.AccountTabURL(true, 1, webassets.TabHome), locale.handler, session)
 		for _, section := range adminweb.ServerSettingsSections {
 			if section.ID == "enrichment" {
 				continue // Already exported with the populated health fixtures above.

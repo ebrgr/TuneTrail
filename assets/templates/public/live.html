@@ -194,6 +194,8 @@
     <div class="home-inner">
       {{template "partial/now-playing-card" .}}
       {{template "partial/periods" .}}
+      {{- /* ISSUE-359: sections the owner hides are left out for every viewer. */}}
+      {{- if .Shows "quick_facts"}}
       <section class="home-kpis" aria-labelledby="home-quick-facts">
         {{/* ISSUE-260: the heading follows the page language. */}}
         <h2 class="section-title" id="home-quick-facts">{{tr "home.quick_facts" "Quick Facts"}}</h2>
@@ -238,6 +240,7 @@
           {{end}}
         </div>
       </section>
+      {{- end}}
       <div class="overview">
         <section class="activity">
           <h2 class="section-title offset">{{tr "ui.activity" "Activity"}}</h2>
@@ -284,7 +287,9 @@
             {{end}}
           {{end}}
         </section>
-        <div class="home-listening-pattern{{if .Fingerprint}} has-fingerprint{{end}}">
+        {{- if or (.Shows "hours") (.Shows "fingerprint")}}
+        <div class="home-listening-pattern{{if and .Fingerprint (.Shows "hours")}} has-fingerprint{{end}}">
+        {{- if .Shows "hours"}}
         <section class="listening-hours">
           <h2 class="section-title">{{tr "ui.listening_hours" "Listening hours"}}</h2>
           {{if index .Errors "hours"}}
@@ -293,8 +298,10 @@
             {{template "partial/listening-hours" .Hours}}
           {{end}}
         </section>
+        {{- end}}
         {{template "partial/home-fingerprint" .Fingerprint}}
         </div>
+        {{- end}}
         {{if .MetadataDisabled}}
           {{template "partial/metadata-disabled" .}}
         {{else if index .Errors "metadata"}}
@@ -302,6 +309,7 @@
         {{else}}
           {{range .MetadataGraphs}}{{template "partial/metadata-graph" .}}{{end}}
         {{end}}
+        {{- if .Shows "software"}}
         <section class="software-informed">
           <h2 class="section-title">{{tr "software.title" "Reported software"}}</h2>
           {{if index .Errors "software"}}
@@ -310,6 +318,7 @@
             {{template "partial/software-informed" .Software}}
           {{end}}
         </section>
+        {{- end}}
         {{- /* ISSUE-301: forgotten favorites sit right above the recent history. */ -}}
         {{- template "partial/rediscovery" .Rediscovery}}
         <section class="last-played">

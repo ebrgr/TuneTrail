@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -158,6 +159,32 @@ func UpdateProfile(ctx context.Context, store db.ProfileStore, user *models.User
 	// A visibility change reaches open live streams at once (ISSUE-084).
 	listening.Notify(id)
 	return store.GetListeningProfileByID(ctx, id)
+}
+
+// SetHomeSections keeps the given sections on the Home of the profile and hides all the others, for
+// every viewer. Only the owner decides it: the administrator role grants nothing here (ISSUE-359).
+func SetHomeSections(ctx context.Context, store db.ProfileStore, user *models.User, id int32, expected string, shown []string) error {
+	profileMu.Lock()
+	defer profileMu.Unlock()
+	profile, err := Profile(ctx, store, user, id, expected)
+	if err != nil {
+		return err
+	}
+	if profile.UserID != user.ID {
+		return ErrForbidden
+	}
+	for _, key := range shown {
+		if !slices.Contains(models.HomeSections, key) {
+			return db.ErrInvalidInput
+		}
+	}
+	var hidden []string
+	for _, key := range models.HomeSections {
+		if !slices.Contains(shown, key) {
+			hidden = append(hidden, key)
+		}
+	}
+	return store.SetProfileHomeHidden(ctx, id, strings.Join(hidden, ","))
 }
 
 // CreateKey generates an ingestion key for exactly one already resolved profile.

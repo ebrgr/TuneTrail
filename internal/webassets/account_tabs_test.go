@@ -7,7 +7,7 @@ import "testing"
 // left the account tabs for the server configuration (ISSUE-270).
 func TestAccountTabs126(t *testing.T) {
 	self := AccountTabs(true, 7, TabKeys)
-	want := []string{"/account", "/account/keys", "/account/history", "/account/relay", "/account/reconciliation"}
+	want := []string{"/account", "/account/keys", "/account/history", "/account/relay", "/account/reconciliation", "/account/home"}
 	if len(self) != len(want) {
 		t.Fatalf("got %d tabs, want %d", len(self), len(want))
 	}
@@ -19,7 +19,11 @@ func TestAccountTabs126(t *testing.T) {
 			t.Errorf("self tab %q current = %v", tab.URL, tab.Current)
 		}
 	}
+	// ISSUE-359: an operated account has no Home page tab.
 	context := AccountTabs(false, 7, TabAccount)
+	if len(context) != len(want)-1 {
+		t.Fatalf("context has %d tabs", len(context))
+	}
 	wantContext := []string{"/admin?profile=7", "/admin?section=keys&profile=7",
 		"/admin?section=import&profile=7", "/admin?section=relay&profile=7", "/admin/profile/7/reconciliation"}
 	for i, tab := range context {

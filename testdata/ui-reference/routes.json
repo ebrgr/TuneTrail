@@ -25,6 +25,16 @@
     "Status": 200
   },
   {
+    "Name": "admin/account-home",
+    "Route": "/account/home",
+    "Status": 200
+  },
+  {
+    "Name": "admin/account-home-pt-BR",
+    "Route": "/account/home",
+    "Status": 200
+  },
+  {
     "Name": "admin/account-keys",
     "Route": "/account/keys",
     "Status": 200

@@ -27,6 +27,8 @@
         {{template "admin/account-session" .}}
         {{template "admin/account-danger" .}}
       {{end}}
+    {{else if eq .Tab "home"}}
+      {{template "admin/card-profile-home" .}}
     {{else if eq .Tab "keys"}}
       {{template "admin/card-profile-keys" .}}
     {{else if eq .Tab "reconciliation"}}
@@ -165,6 +167,33 @@
         {{- end -}}
       </small>
       <button class="account-action">{{tr "admin.identity.save" "Save account"}}</button>
+    </form>
+  </section>
+{{end}}
+
+{{/* ISSUE-359: the owner chooses the Home sections everyone sees on this profile. */}}
+{{define "admin/card-profile-home"}}
+  {{$a := .AccountPage}}
+  {{$mine := eq $a.Card "profile-home"}}
+  <section id="profile-home" class="account-card" data-section aria-labelledby="profile-home-title">
+    <h2 id="profile-home-title">{{tr "account.home.title" "Home page sections"}}</h2>
+    {{if $mine}}{{template "admin/message" (msg "success" "profile-home-notice" $a.Notice "section")}}{{end}}
+    <p id="profile-home-help">
+      {{- tr "account.home.help" (print "Applies to you and to everyone who visits your profile. "
+        "The data is still available on other pages, such as Rewind and the rankings.") -}}
+    </p>
+    <form method="post" class="account-form" action="/admin/profile/{{.Profile.ID}}/home" data-enhance>
+      <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+      <input type="hidden" name="submission_token" value="{{.Submission}}">
+      <input type="hidden" name="profile_slug" value="{{.Profile.Slug}}">
+      <input type="hidden" name="sections_present" value="1">
+      <fieldset class="home-sections" aria-describedby="profile-home-help">
+        <legend>{{tr "account.home.show" "Show"}}</legend>
+        {{range .HomeSections}}
+          <label><input type="checkbox" name="show_{{.Key}}" value="1" {{if .Shown}}checked{{end}}> {{tr .Label .Fallback}}</label>
+        {{end}}
+      </fieldset>
+      <button class="account-action">{{tr "account.home.save" "Save"}}</button>
     </form>
   </section>
 {{end}}

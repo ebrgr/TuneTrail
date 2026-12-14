@@ -37,7 +37,7 @@ func IsAction(path string) bool {
 	if len(p) >= 4 && p[0] == "admin" && p[1] == "profile" {
 		if len(p) == 4 {
 			switch p[3] {
-			case "save", "avatar", "avatar-clear", "delete", "import", "account-token", "account-role":
+			case "save", "home", "avatar", "avatar-clear", "delete", "import", "account-token", "account-role":
 				return true
 			}
 		}

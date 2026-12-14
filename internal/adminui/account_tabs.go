@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/ebrgr/TuneTrail/internal/admin"
@@ -30,6 +31,7 @@ var cardTab = map[string]string{
 	"profile-keys":     webassets.TabKeys,
 	"profile-relay":    webassets.TabRelay,
 	"account-role":     webassets.TabAccount,
+	"profile-home":     webassets.TabHome,
 }
 
 // operationTab maps a profile POST operation to the tab it belongs to, so that the redirect
@@ -40,6 +42,8 @@ func operationTab(operation string) string {
 		return webassets.TabKeys
 	case strings.HasPrefix(operation, "relay/"):
 		return webassets.TabRelay
+	case operation == "home":
+		return webassets.TabHome
 	case operation == "import":
 		return webassets.TabHistory
 	}
@@ -57,6 +61,8 @@ func operationCard(operation string) string {
 		return "profile-keys"
 	case strings.HasPrefix(operation, "relay/"):
 		return "profile-relay"
+	case operation == "home":
+		return "profile-home"
 	case operation == "account-role":
 		return "account-role"
 	}
@@ -128,6 +134,52 @@ func (h *Handler) accountTab(w http.ResponseWriter, r *http.Request) {
 	h.renderProfileTab(w, r, identity, own, tab, true, accountState{}, http.StatusOK, "")
 }
 
+// homeSection is one box of the Home page tab (ISSUE-359).
+type homeSection struct {
+	Key, Label, Fallback string
+	Shown                bool
+}
+
+// homeSectionChoices reuses the Home headings as box labels, in storage order.
+func homeSectionChoices(hidden string) []homeSection {
+	labels := map[string][2]string{
+		models.HomeQuickFacts:  {"home.quick_facts", "Quick Facts"},
+		models.HomeHours:       {"ui.listening_hours", "Listening hours"},
+		models.HomeFingerprint: {"fingerprint.title", "Listening fingerprint"},
+		models.HomeMetadata:    {"account.home.metadata", "Genres, decades and countries"},
+		models.HomeSoftware:    {"software.title", "Reported software"},
+		models.HomeRediscovery: {"rediscovery.title", "Worth rediscovering"},
+	}
+	off := strings.Split(hidden, ",")
+	choices := make([]homeSection, 0, len(models.HomeSections))
+	for _, key := range models.HomeSections {
+		choices = append(choices, homeSection{Key: key, Label: labels[key][0], Fallback: labels[key][1], Shown: !slices.Contains(off, key)})
+	}
+	return choices
+}
+
+// shownHomeSections reads the checked boxes and refuses unknown fields or values (ISSUE-359).
+func shownHomeSections(f *adminweb.PreparedForm) ([]string, bool) {
+	names := []string{"profile_slug", "sections_present"}
+	for _, key := range models.HomeSections {
+		names = append(names, "show_"+key)
+	}
+	if !fields(f, names...) || f.SingleValue("sections_present") != "1" {
+		return nil, false
+	}
+	var shown []string
+	for _, key := range models.HomeSections {
+		switch value, sent := f.Values["show_"+key]; {
+		case !sent:
+		case value[0] == "1":
+			shown = append(shown, key)
+		default:
+			return nil, false
+		}
+	}
+	return shown, true
+}
+
 // renderProfileTab renders one tab of the account shell for the target profile, or only the
 // card named by fragment. self is true for the session's own profile and false for a root
 // operating another account; callers derive it from the session, never from the request.
@@ -166,6 +218,9 @@ func (h *Handler) renderProfileTab(w http.ResponseWriter, r *http.Request, id ad
 			// HTTP refresh works without scripts and always returns to the authorized account context.
 			w.Header().Set("Refresh", "2; url="+v.Reconciliation.Target)
 		}
+	case webassets.TabHome:
+		// The boxes show what is stored now (ISSUE-359).
+		v.HomeSections = homeSectionChoices(profile.HomeHidden)
 	case webassets.TabKeys:
 		v.Keys, err = admin.Keys(r.Context(), h.store, id.User, profile.ID, profile.Slug)
 	case webassets.TabRelay:

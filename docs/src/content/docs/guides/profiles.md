@@ -68,6 +68,20 @@ decisions. See [Listening history ingestion](/guides/active-ingestion#ingestion-
 For account activation, recovery, deletion and SQLite upgrades, see
 [Multiuser operations](/guides/multiuser-operations).
 
+## Choose your Home page sections
+
+**My account → Home page** (`/account/home`) lists the sections of your profile's
+Home page that can be hidden: **Quick Facts**, **Listening hours**, **Listening
+fingerprint**, **Genres, decades and countries**, **Reported software** and
+**Worth rediscovering**. Everything is shown until you uncheck it and save. The
+choice belongs to the profile: you and every visitor see the same Home page, and
+only the owner can change it, not an administrator acting on your account.
+
+Hiding a section tidies the Home page; it does not restrict access. The same data
+stays available elsewhere, such as Rewind, the genre, decade and country
+rankings and the read APIs. To restrict who can read your history, require login
+on the profile. The choice is not part of the history export.
+
 ## Track rankings
 
 Open **Top Tracks** in a profile to see plays grouped **By recording**. Select

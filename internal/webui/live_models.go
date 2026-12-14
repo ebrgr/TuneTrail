@@ -7,6 +7,8 @@ import (
 	"github.com/ebrgr/TuneTrail/internal/models"
 	"github.com/ebrgr/TuneTrail/internal/webassets"
 	"net/url"
+	"slices"
+	"strings"
 	"time"
 )
 
@@ -99,6 +101,14 @@ type LivePage struct {
 
 	// PlayingToken identifies the shown playback state for live updates (ISSUE-084).
 	PlayingToken string
+
+	// homeHidden is the owner's stored list of hidden Home sections (ISSUE-359).
+	homeHidden string
+}
+
+// Shows reports whether the profile owner keeps a Home section visible, for every viewer (ISSUE-359).
+func (p LivePage) Shows(section string) bool {
+	return !slices.Contains(strings.Split(p.homeHidden, ","), section)
 }
 
 // ManageListening controls listen actions independently of catalog management.

@@ -161,6 +161,7 @@ type ProfileStore interface {
 	CreateListeningProfileAsRoot(ctx context.Context, session uuid.UUID, name, slug, icon, token string) (*models.ListeningProfile, error)
 	DeleteListeningProfileAsRoot(ctx context.Context, session uuid.UUID, id int32, slug, name string, count int64) error
 	SetProfileAvatar(ctx context.Context, id int32, image, icon, color *string) error
+	SetProfileHomeHidden(ctx context.Context, id int32, hidden string) error
 	ProfileListenCount(ctx context.Context, id int32) (int64, error)
 	ListListeningProfiles(ctx context.Context) ([]models.ListeningProfile, error)
 	GetListeningProfile(ctx context.Context, slug string) (*models.ListeningProfile, error)

@@ -479,6 +479,12 @@ html[data-theme="pearl"] .admin-main .reconciliation-pick input:checked::before 
   .admin-main .reconciliation-pick input::before { content:none; }
 }
 }
+/* ISSUE-359: one box per row; the whole row is the target. */
+@layer pages {
+.admin-main .home-sections { border:0; margin:0; padding:0; min-width:0; }
+.admin-main .home-sections legend { font-weight:600; padding:0; }
+.admin-main .home-sections label { min-height:44px; }
+}
 /* ISSUE-128: the single message component, the narrow centred column of the sign-in, redemption,
    sign-out and refusal documents, and the review cards. Only theme tokens and the shared states
    (global a:hover, the global :focus-visible ring) are used; account.css owns card, form and button looks. */

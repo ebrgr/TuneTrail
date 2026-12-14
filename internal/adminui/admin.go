@@ -164,6 +164,8 @@ type view struct {
 	Account                             db.AccountDetails
 	IssuedToken                         string
 	AccountPage                         *accountState
+	// HomeSections are the boxes of the Home page tab (ISSUE-359).
+	HomeSections []homeSection
 	// Rules is the metadata rules tab of the own profile (ISSUE-193).
 	Rules *rulesPage
 	// ISSUE-294: Logs is the server log document; ServerLogs feeds the health summary of administrators.

@@ -5,6 +5,7 @@ import (
 	"github.com/ebrgr/TuneTrail/internal/db"
 	"github.com/ebrgr/TuneTrail/internal/listening"
 	"github.com/ebrgr/TuneTrail/internal/logger"
+	"github.com/ebrgr/TuneTrail/internal/models"
 	"time"
 )
 
@@ -25,30 +26,51 @@ func (h *Pages) loadHome(ctx context.Context, p *LivePage) {
 	now := h.options.Now().In(loc)
 	from, to := db.TimeframeToTimeRangeAt(db.Timeframe{Period: db.Period(p.Period), Timezone: loc}, now)
 	p.Options.Timeframe = db.Timeframe{Period: db.Period(p.Period), From: from.Truncate(time.Second), To: to.Truncate(time.Second), Timezone: loc, Resolved: true}
+	// ISSUE-359: a section hidden by the owner is neither queried nor rendered.
+	metadata := p.Shows(models.HomeMetadata)
 	var periodListens int64
-	p.KPIs, periodListens, err = readHomeKPIs(ctx, h.store, p.Options.Timeframe)
-	kpisOK := !fail("kpis", err)
-	enabled, enabledErr := h.metadataEnabled(ctx)
-	if !fail("metadata", enabledErr) {
-		p.MetadataDisabled = !enabled
-		if enabled && kpisOK {
-			fail("metadata", h.loadMetadataGraphs(ctx, p, periodListens))
+	countOK := false
+	if p.Shows(models.HomeQuickFacts) {
+		p.KPIs, periodListens, err = readHomeKPIs(ctx, h.store, p.Options.Timeframe)
+		countOK = !fail("kpis", err)
+	} else if metadata {
+		// The graphs still need the same denominator the quick facts would have produced.
+		periodListens, err = countPeriodListens(ctx, h.store, p.Options.Timeframe)
+		countOK = !fail("metadata", err)
+	}
+	if metadata {
+		enabled, enabledErr := h.metadataEnabled(ctx)
+		if !fail("metadata", enabledErr) {
+			p.MetadataDisabled = !enabled
+			if enabled && countOK {
+				fail("metadata", h.loadMetadataGraphs(ctx, p, periodListens))
+			}
 		}
 	}
 	// ISSUE-302: the client distribution reads listens.client directly and is independent
 	// of enrichment and of the KPI result; a private profile keeps its own slice only.
-	fail("software", h.loadClientDistribution(ctx, p))
+	if p.Shows(models.HomeSoftware) {
+		fail("software", h.loadClientDistribution(ctx, p))
+	}
 	// The fingerprint replaces the clock read, adding no SQL statements to Home.
-	aggregates, fingerprintErr := h.store.GetListeningFingerprint(ctx, p.Options.Timeframe, true)
-	if !fail("hours", fingerprintErr) {
-		p.Hours = buildHourGraph(aggregates.Hours)
-		p.Fingerprint = buildListeningFingerprint(aggregates, p.Options.Timeframe, now)
+	// Discovery evidence reads the whole history, so only the fingerprint asks for it.
+	hours, fingerprint := p.Shows(models.HomeHours), p.Shows(models.HomeFingerprint)
+	if hours || fingerprint {
+		aggregates, fingerprintErr := h.store.GetListeningFingerprint(ctx, p.Options.Timeframe, fingerprint)
+		if !fail("hours", fingerprintErr) {
+			if hours {
+				p.Hours = buildHourGraph(aggregates.Hours)
+			}
+			if fingerprint {
+				p.Fingerprint = buildListeningFingerprint(aggregates, p.Options.Timeframe, now)
+			}
+		}
 	}
 	// Secondary facts retain their historical universe below the period cards.
 	p.Stats, err = listening.ReadStatsAt(ctx, h.store, all, h.options.Now())
 	fail("stats", err)
 	// ISSUE-301: fewer than ten listens cannot produce a suggestion.
-	if p.Errors["stats"] || p.Stats.ListenCount >= 10 {
+	if p.Shows(models.HomeRediscovery) && (p.Errors["stats"] || p.Stats.ListenCount >= 10) {
 		fail("rediscovery", h.loadRediscovery(ctx, p, now))
 	}
 	p.Activity, err = readActivity(ctx, h.store, db.ListenActivityOpts{Timezone: loc}, p.WeekStart, 100, h.options.Now())

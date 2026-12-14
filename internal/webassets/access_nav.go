@@ -120,6 +120,8 @@ const (
 	TabHistory        = "history"
 	TabRelay          = "relay"
 	TabReconciliation = "reconciliation"
+	// TabHome exists only on the session's own account (ISSUE-359).
+	TabHome = "home"
 )
 
 // ISSUE-270: the metadata rules moved from the account tabs to the server configuration. The old tab
@@ -136,6 +138,7 @@ var accountTabOrder = []struct{ Tab, Label, Fallback string }{
 	{TabHistory, "account.tab.history", "History"},
 	{TabRelay, "account.tab.relay", "Relay"},
 	{TabReconciliation, "account.tab.reconciliation", "ListenBrainz reconciliation"},
+	{TabHome, "account.tab.home", "Home page"},
 }
 
 // AccountTabURL returns the address of a tab. In self mode the target is the session's own
@@ -182,6 +185,10 @@ func TabFromSection(section string) (string, bool) {
 func AccountTabs(self bool, profileID int32, current string) []NavLink {
 	tabs := make([]NavLink, 0, len(accountTabOrder))
 	for _, t := range accountTabOrder {
+		// Only the owner edits the Home page, so an operated account has no such tab (ISSUE-359).
+		if !self && t.Tab == TabHome {
+			continue
+		}
 		tabs = append(tabs, NavLink{URL: AccountTabURL(self, profileID, t.Tab), Label: t.Label, Fallback: t.Fallback, Current: t.Tab == current})
 	}
 	return tabs

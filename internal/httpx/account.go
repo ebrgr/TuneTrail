@@ -10,7 +10,7 @@ const LoginDestination = "/login"
 func IsAccountPath(p string) bool {
 	switch p {
 	case AccountDestination, AccountDestination + "/profile", AccountDestination + "/keys",
-		AccountDestination + "/history", AccountDestination + "/relay", AccountDestination + "/reconciliation", AccountDestination + "/rules":
+		AccountDestination + "/history", AccountDestination + "/relay", AccountDestination + "/reconciliation", AccountDestination + "/rules", AccountDestination + "/home":
 		return true
 	}
 	return false

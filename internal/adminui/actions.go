@@ -144,6 +144,17 @@ func (h *Handler) action(w http.ResponseWriter, r *http.Request, identity admin.
 		return
 	}
 	switch operation {
+	case "home":
+		// The marker tells an empty selection apart from a form that did not send the boxes (ISSUE-359).
+		// Every box has its own name because this parser accepts one value per field.
+		shown, ok := shownHomeSections(f)
+		if !ok {
+			err = db.ErrInvalidInput
+			break
+		}
+		if err = admin.SetHomeSections(r.Context(), h.store, identity.User, id, slug, shown); err == nil {
+			h.putNotice(identity.SessionID, id, "Changes saved.")
+		}
 	case "account-token":
 		if !fields(f, "profile_slug") {
 			err = db.ErrInvalidInput

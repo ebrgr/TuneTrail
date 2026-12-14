@@ -15,4 +15,19 @@ type ListeningProfile struct {
 	// AvatarColor is a palette entry (AvatarPalette) chosen as the avatar background; nil keeps the theme colour (ISSUE-202).
 	AvatarColor *string `json:"avatar_color,omitempty"`
 	CreatedAt   int64   `json:"created_at"`
+	// HomeHidden lists the Home sections the owner hides from every viewer (ISSUE-359).
+	HomeHidden string `json:"-"`
 }
+
+// Home sections an owner can hide (ISSUE-359). The values are stored in listening_profiles.home_hidden.
+const (
+	HomeQuickFacts  = "quick_facts"
+	HomeHours       = "hours"
+	HomeFingerprint = "fingerprint"
+	HomeMetadata    = "metadata"
+	HomeSoftware    = "software"
+	HomeRediscovery = "rediscovery"
+)
+
+// HomeSections is the display and storage order of the sections that can be hidden.
+var HomeSections = []string{HomeQuickFacts, HomeHours, HomeFingerprint, HomeMetadata, HomeSoftware, HomeRediscovery}

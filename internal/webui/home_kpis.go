@@ -85,6 +85,20 @@ func homeValues(ctx context.Context, s listening.StatsStore, tf db.Timeframe, ch
 	return values, peak, count, bars, nil
 }
 
+// countPeriodListens is the listen total of the quick facts, read alone when they are hidden (ISSUE-359).
+// It counts dated listens like homeValues does; CountListens would also count undated ones in all time.
+func countPeriodListens(ctx context.Context, s listening.StatsStore, tf db.Timeframe) (int64, error) {
+	items, err := s.GetListenActivity(ctx, db.ListenActivityOpts{Timeframe: &tf, Timezone: tf.Timezone, Step: db.StepDay})
+	if err != nil {
+		return 0, fmt.Errorf("home listen count: %w", err)
+	}
+	var count int64
+	for _, item := range items {
+		count += item.Listens
+	}
+	return count, nil
+}
+
 func readHomeKPIs(ctx context.Context, s listening.StatsStore, tf db.Timeframe) ([]HomeKPI, int64, error) {
 	// Compare adjacent inclusive ranges with equal elapsed seconds, including across DST.
 	current, date, count, bars, err := homeValues(ctx, s, tf, true)

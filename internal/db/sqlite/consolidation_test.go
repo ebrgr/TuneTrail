@@ -154,7 +154,7 @@ func frozenSchemaOf(t testing.TB, conn *sql.DB) map[string][]string {
 func TestFrozenSchemaManifest(t *testing.T) {
 	var want map[string]map[string][]string
 	frozenManifest(t, "frozen_schema.json", &want)
-	require.Equal(t, []string{"3", "4", "5", "6"}, slices.Sorted(maps.Keys(want)))
+	require.Equal(t, []string{"3", "4", "5", "6", "7"}, slices.Sorted(maps.Keys(want)))
 	for version := int64(3); version <= currentSchemaVersion; version++ {
 		for _, fromKoito := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%d/koito=%v", version, fromKoito), func(t *testing.T) {
