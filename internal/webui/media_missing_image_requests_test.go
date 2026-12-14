@@ -8,7 +8,7 @@ import (
 )
 
 // Only an artist or album page without its image asks for a background lookup (ISSUE-307).
-func TestMediaRequestsMissingImage307(t *testing.T) {
+func TestMediaRequestsMissingImage(t *testing.T) {
 	var asked []string
 	h, err := NewHandler(pageStore(t), Options{RequestImage: func(kind string, id int32) {
 		asked = append(asked, fmt.Sprintf("%s/%d", kind, id))

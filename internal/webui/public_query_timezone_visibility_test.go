@@ -9,12 +9,12 @@ import (
 	"time"
 )
 
-// TestIssue176PublicPagesHideQueryTimezone walks the public pages rendered with
+// TestPublicPagesHideQueryTimezone walks the public pages rendered with
 // a distinctive non-UTC zone and fails when the zone name, its abbreviation or
 // a numeric offset shows up in visible text or tooltips. Invisible script
 // carriers (data-timezone, machine datetime attributes, hidden tz inputs) are
 // exempt and stripped before scanning.
-func TestIssue176PublicPagesHideQueryTimezone(t *testing.T) {
+func TestPublicPagesHideQueryTimezone(t *testing.T) {
 	clock := time.Date(2026, 11, 5, 12, 0, 0, 0, time.UTC)
 	loc, err := time.LoadLocation("Asia/Kathmandu")
 	if err != nil {

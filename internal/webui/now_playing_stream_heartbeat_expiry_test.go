@@ -13,9 +13,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestNowPlayingExpiryAndRecheck084 covers the two changes nothing announces:
+// TestNowPlayingExpiryAndRecheck covers the two changes nothing announces:
 // a track reaching its end and an access rule changing without a signal.
-func TestNowPlayingExpiryAndRecheck084(t *testing.T) {
+func TestNowPlayingExpiryAndRecheck(t *testing.T) {
 	s := pageStore(t)
 	h, err := NewHandler(s, Options{Heartbeat: 20 * time.Millisecond})
 	require.NoError(t, err)

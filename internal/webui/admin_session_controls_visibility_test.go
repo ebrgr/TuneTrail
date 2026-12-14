@@ -12,8 +12,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestAdminSessionRejectsOrdinaryAccount159 keeps public management controls exclusive to admins.
-func TestAdminSessionRejectsOrdinaryAccount159(t *testing.T) {
+// TestAdminSessionRejectsOrdinaryAccount keeps public management controls exclusive to admins.
+func TestAdminSessionRejectsOrdinaryAccount(t *testing.T) {
 	store := pageStore(t)
 	h, err := NewHandler(store, Options{Sessions: store})
 	require.NoError(t, err)

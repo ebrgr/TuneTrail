@@ -46,9 +46,9 @@ func requestWithLanguage(path, language string) *http.Request {
 	return req
 }
 
-// TestIssue176RewindInProgress caps the current year YTD at the query instant,
+// TestRewindInProgressCapsCivilAverageAtQueryTime caps the current year YTD at the query instant,
 // labels it "So far"/"Até agora" and never shows the query timezone.
-func TestIssue176RewindInProgress(t *testing.T) {
+func TestRewindInProgressCapsCivilAverageAtQueryTime(t *testing.T) {
 	clock := time.Date(2026, 11, 5, 12, 0, 0, 0, time.UTC)
 	h := issue176PageStore(t, clock)
 	for _, tc := range []struct {
@@ -80,9 +80,9 @@ func TestIssue176RewindInProgress(t *testing.T) {
 	}
 }
 
-// TestIssue176HomeAllTimeAverage checks the Home fact average over
+// TestHomeAllTimeAverageUsesCivilDaysSinceFirstListen checks the Home fact average over
 // the civil days from the first listen to the frozen today.
-func TestIssue176HomeAllTimeAverage(t *testing.T) {
+func TestHomeAllTimeAverageUsesCivilDaysSinceFirstListen(t *testing.T) {
 	clock := time.Date(2026, 11, 5, 12, 0, 0, 0, time.UTC)
 	h := issue176PageStore(t, clock)
 	w := httptest.NewRecorder()
@@ -104,9 +104,9 @@ func TestIssue176HomeAllTimeAverage(t *testing.T) {
 	}
 }
 
-// TestIssue176RewindCompletedMonthKeepsFullLength pins a completed month to its
+// TestRewindCompletedMonthKeepsFullCivilLength pins a completed month to its
 // full civil length with no in-progress label.
-func TestIssue176RewindCompletedMonthKeepsFullLength(t *testing.T) {
+func TestRewindCompletedMonthKeepsFullCivilLength(t *testing.T) {
 	clock := time.Date(2026, 11, 5, 12, 0, 0, 0, time.UTC)
 	h := issue176PageStore(t, clock)
 	w := httptest.NewRecorder()
@@ -127,9 +127,9 @@ func TestIssue176RewindCompletedMonthKeepsFullLength(t *testing.T) {
 	}
 }
 
-// TestIssue176HomeKPIsShareResolvedBounds keeps the four dashboard KPIs on the
+// TestHomeKPIsShareResolvedBounds keeps the four dashboard KPIs on the
 // same resolved interval the averages use.
-func TestIssue176HomeKPIsShareResolvedBounds(t *testing.T) {
+func TestHomeKPIsShareResolvedBounds(t *testing.T) {
 	clock := time.Date(2026, 11, 5, 12, 0, 0, 0, time.UTC)
 	h := issue176PageStore(t, clock)
 	w := httptest.NewRecorder()

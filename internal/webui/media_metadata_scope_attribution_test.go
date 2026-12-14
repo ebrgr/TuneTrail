@@ -30,8 +30,8 @@ func TestMediaMetadataScopeAndAttribution(t *testing.T) {
 	}
 }
 
-// TestMediaMetadataDetails212 checks localized countries, source names and distinct date fields.
-func TestMediaMetadataDetails212(t *testing.T) {
+// TestMediaMetadataLocalizesCountriesSourcesAndDates checks localized countries, source names and distinct date fields.
+func TestMediaMetadataLocalizesCountriesSourcesAndDates(t *testing.T) {
 	s := pageStore(t)
 	err := s.Exec(`INSERT INTO metadata_sources VALUES(101,'manual','test'),(102,'musicbrainz','test');
  INSERT INTO descriptive_metadata(profile_id,artist_id,source_id,kind,value,observed_at) VALUES(1,1,101,'artist_origin_country','BR','2026'),(1,1,102,'genre','Fictional Genre','2026');

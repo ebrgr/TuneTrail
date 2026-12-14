@@ -12,8 +12,8 @@ import (
 	"testing"
 )
 
-// TestEnrichmentViews212 keeps the clock visible and limits the settings link to administrators.
-func TestEnrichmentViews212(t *testing.T) {
+// TestEnrichmentNoticesKeepClockAndRestrictSettingsLink keeps the clock visible and limits the settings link to administrators.
+func TestEnrichmentNoticesKeepClockAndRestrictSettingsLink(t *testing.T) {
 	s := pageStore(t)
 	enabled := true
 	h, err := NewHandler(s, Options{Sessions: s, EnrichmentEnabled: func(context.Context) (bool, error) { return enabled, nil }})
