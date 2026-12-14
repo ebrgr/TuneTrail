@@ -66,6 +66,7 @@ type LbzAdditionalInfo struct {
 	ReleaseGroupMBID         string          `json:"release_group_mbid,omitempty"`
 	ArtistMBIDs              []string        `json:"artist_mbids,omitempty"`
 	ArtistNames              []string        `json:"artist_names,omitempty"`
+	SpotifyArtistIDs         optionalStrings `json:"spotify_artist_ids,omitempty"`
 	RecordingMBID            string          `json:"recording_mbid,omitempty"`
 	DurationPlayed           json.RawMessage `json:"duration_played,omitempty"`
 	DurationPlayedMs         json.RawMessage `json:"duration_played_ms,omitempty"`

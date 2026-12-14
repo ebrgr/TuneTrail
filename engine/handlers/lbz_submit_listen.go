@@ -295,8 +295,9 @@ func LbzSubmitListenHandler(store submitListenHandlerStore, mbzc mbz.MusicBrainz
 				nowPlayingMeta.TrackMeta = req.rawTrackMeta[i]
 			}
 			opts := catalog.SubmitListenOpts{
-				MbzCaller:          mbzc,
-				ArtistNames:        payload.TrackMeta.AdditionalInfo.ArtistNames,
+				MbzCaller: mbzc,
+				// A comma-joined credit splits only when Spotify artist IDs confirm the count (ISSUE-299).
+				ArtistNames:        payload.TrackMeta.InferredArtistNames(),
 				Artist:             payload.TrackMeta.ArtistName,
 				ArtistMbzIDs:       artistMbzIDs,
 				TrackTitle:         payload.TrackMeta.TrackName,

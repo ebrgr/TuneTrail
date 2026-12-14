@@ -14,7 +14,8 @@ import (
 func ListenBrainzSnapshot(meta listenbrainz.LbzTrackMeta) Snapshot {
 	info := meta.AdditionalInfo
 	s := Snapshot{Artist: meta.ArtistName, Title: meta.TrackName, Release: meta.ReleaseName,
-		ArtistNames: info.ArtistNames, DurationMS: int64(info.DurationMs), Client: info.SubmissionClient,
+		// A comma-joined credit splits only when Spotify artist IDs confirm the count (ISSUE-299).
+		ArtistNames: meta.InferredArtistNames(), DurationMS: int64(info.DurationMs), Client: info.SubmissionClient,
 		ClientVersion: info.SubmissionClientVersion,
 		MediaPlayer:   info.MediaPlayer, SubmissionClient: info.SubmissionClient,
 		MusicService: info.MusicService, MusicServiceName: info.MusicServiceName,
