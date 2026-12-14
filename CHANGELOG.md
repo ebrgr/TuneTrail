@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.0.212] - 2026-12-14
+
 ### Fixed
 
 - ListenBrainz submissions and imports split a comma-joined artist credit like "A, B" into separate artists only when Spotify artist IDs confirm one ID per name; without matching IDs the credit stays whole, so names like "Tyler, The Creator" are preserved (ISSUE-299).
