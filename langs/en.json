@@ -1327,6 +1327,7 @@
   "rediscovery.pending": "Still going through your history. The list will show up on a later visit.",
   "rediscovery.last": "last on {{.Date}}",
   "software.title": "Reported software",
+  "software.others_one": "Others (1 name)",
   "software.others": "Others ({{.N}} names)",
   "software.not_informed": "Not informed",
   "software.not_informed_hint": "(no declared client)",

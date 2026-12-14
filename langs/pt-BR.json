@@ -1327,6 +1327,7 @@
   "rediscovery.pending": "Ainda percorrendo o seu histórico. A lista aparece numa próxima visita.",
   "rediscovery.last": "última em {{.Date}}",
   "software.title": "Software informado",
+  "software.others_one": "Outros (1 nome)",
   "software.others": "Outros ({{.N}} nomes)",
   "software.not_informed": "Não informado",
   "software.not_informed_hint": "(sem cliente declarado)",

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -24,6 +25,7 @@ func TestNormalizeClient302(t *testing.T) {
 		{"spotify", "Spotify", false},
 		{" Spotify ", "Spotify", false},
 		{"SPOTIFY", "Spotify", false},
+		{"ſpotify", "Spotify", false},
 		{"navidrome", "Navidrome", false},
 		{"Navibeat", "Navibeat", false},
 		{"LISTENBRAINZ", "ListenBrainz", false},
@@ -111,7 +113,7 @@ func TestBuildSoftwareDistribution302(t *testing.T) {
 }
 
 // TestBuildSoftwareDistributionCaseVariants merges case and edge whitespace of known
-// names while keeping unknown near-duplicates apart.
+// names and unknown case variants without merging other near-duplicates.
 func TestBuildSoftwareDistributionCaseVariants(t *testing.T) {
 	dist := buildSoftwareDistribution([]db.ClientCount{
 		{Client: "spotify", Count: 5},
@@ -137,13 +139,13 @@ func TestBuildSoftwareDistributionCaseVariants(t *testing.T) {
 	if uninformed != 3 {
 		t.Fatalf("not informed: %d", uninformed)
 	}
-	// Unknown names are not collapsed by case: FOO and foo stay distinct.
+	// Equal play counts choose the bytewise smaller spelling, independently of map order.
 	counts := map[string]int64{}
 	for _, row := range dist.Table {
 		counts[row.Label] = row.Count
 	}
-	if counts["foo"] != 2 || counts["FOO"] != 2 {
-		t.Fatalf("unknown case variants must stay distinct: %v", counts)
+	if counts["foo"] != 0 || counts["FOO"] != 4 {
+		t.Fatalf("unknown case variants must merge: %v", counts)
 	}
 }
 
@@ -276,6 +278,121 @@ func TestSoftwareHome302Portuguese(t *testing.T) {
 	} {
 		if !strings.Contains(body, fragment) {
 			t.Fatal("missing", fragment)
+		}
+	}
+}
+
+// TestSoftwareCaseGrouping354 checks frequency by plays, stable ties, Unicode case
+// folding and the Top 5 cut after grouping, while preserving other name differences.
+func TestSoftwareCaseGrouping354(t *testing.T) {
+	rows := []db.ClientCount{
+		{Client: " Plexamp ", Count: 3}, {Client: "Plexamp", Count: 5}, {Client: "plexamp", Count: 7},
+		{Client: "Σ", Count: 2}, {Client: "ς", Count: 3}, {Client: "σ", Count: 1},
+		{Client: "ÉCHO", Count: 2}, {Client: "écho", Count: 2},
+		{Client: "player 1", Count: 1}, {Client: "player  1", Count: 1},
+		{Client: "player 2", Count: 1}, {Client: "  ", Count: 2},
+	}
+	want := buildSoftwareDistribution(rows)
+	counts := map[string]int64{}
+	for _, row := range want.Table {
+		counts[row.Label] = row.Count
+	}
+	for label, count := range map[string]int64{"Plexamp": 15, "ς": 6, "ÉCHO": 4, "player 1": 1, "player  1": 1, "player 2": 1, "": 2} {
+		if counts[label] != count {
+			t.Fatalf("%q: got %v", label, counts)
+		}
+	}
+	if len(want.Table) != 7 || want.Total != 30 || want.Slices[5].OthersNames != 1 || !want.Slices[6].NotInformed {
+		t.Fatalf("grouping/cut: %+v", want)
+	}
+	// Reverse and rotate the input to catch frequency-by-row and order-dependent labels.
+	for i, j := 0, len(rows)-1; i < j; i, j = i+1, j-1 {
+		rows[i], rows[j] = rows[j], rows[i]
+	}
+	for range rows {
+		rows = append(rows[1:], rows[0])
+		if got := buildSoftwareDistribution(rows); !reflect.DeepEqual(got, want) {
+			t.Fatalf("unstable result: %+v", got)
+		}
+	}
+	// Six spellings become five names, removing a spurious Others slice.
+	cut := buildSoftwareDistribution([]db.ClientCount{{Client: "A", Count: 1}, {Client: "a", Count: 1}, {Client: "B", Count: 1}, {Client: "C", Count: 1}, {Client: "D", Count: 1}, {Client: "E", Count: 1}})
+	if len(cut.Slices) != 5 || cut.Total != 6 {
+		t.Fatalf("cut before grouping: %+v", cut)
+	}
+}
+
+// softwareCountStore354 supplies five, six or seven names with optional missing clients.
+type softwareCountStore354 struct {
+	ReadStore
+	names   int
+	missing bool
+}
+
+// ClientDistribution supplies deterministic counts for the localized rendering matrix.
+func (s softwareCountStore354) ClientDistribution(context.Context, db.Timeframe) ([]db.ClientCount, error) {
+	rows := []db.ClientCount{}
+	for i := 0; i < s.names; i++ {
+		rows = append(rows, db.ClientCount{Client: fmt.Sprintf("Player-%d", i), Count: int64(10 - i)})
+	}
+	if s.missing {
+		rows = append(rows, db.ClientCount{Count: 2})
+	}
+	return rows, nil
+}
+
+// TestSoftwareLabels354 checks the same localized singular/plural in the legend,
+// data-tip and aria-label, including the English fallback without a catalog.
+func TestSoftwareLabels354(t *testing.T) {
+	catalog, err := i18n.Load("../../langs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, locale := range []string{"fallback", "en", "pt-BR"} {
+		for _, names := range []int{5, 6, 7} {
+			for _, missing := range []bool{false, true} {
+				t.Run(fmt.Sprintf("%s/%d/missing=%v", locale, names, missing), func(t *testing.T) {
+					opts := Options{}
+					if locale != "fallback" {
+						opts.Languages = catalog
+					}
+					h, err := NewHandler(softwareCountStore354{pageStore(t), names, missing}, opts)
+					if err != nil {
+						t.Fatal(err)
+					}
+					req := httptest.NewRequest("GET", "/alpha?period=all_time&tz=UTC", nil)
+					req.Header.Set("Accept-Language", locale)
+					w := httptest.NewRecorder()
+					h.ServeHTTP(w, req)
+					body := w.Body.String()
+					if names == 5 {
+						if strings.Contains(body, `class="sw-others"`) {
+							t.Fatal("unexpected Others")
+						}
+						return
+					}
+					label := "Others (1 name)"
+					if names == 7 {
+						label = "Others (2 names)"
+					}
+					if locale == "pt-BR" {
+						label = "Outros (1 nome)"
+						if names == 7 {
+							label = "Outros (2 nomes)"
+						}
+					}
+					if strings.Count(body, label) != 3 || !strings.Contains(body, `data-tip="`+label+` ·`) || !strings.Contains(body, `aria-label="`+label+` ·`) {
+						t.Fatalf("legend/tooltip/aria label mismatch: %q", label)
+					}
+					slices := min(names, 6)
+					if missing {
+						slices++
+					}
+					if strings.Count(body, `class="sw-separator"`) != slices-1 {
+						t.Fatal("missing boundaries")
+					}
+				})
+			}
 		}
 	}
 }

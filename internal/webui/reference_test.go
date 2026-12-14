@@ -48,6 +48,18 @@ func (s referenceStore) GetInterest(ctx context.Context, o db.GetInterestOpts) (
 	return []db.InterestBucket{{BucketStart: time.Date(2024, 5, 1, 0, 0, 0, 0, time.UTC), BucketEnd: time.Date(2024, 6, 1, 12, 0, 0, 0, time.UTC), ListenCount: count}}, nil
 }
 
+// softwareReferenceStore354 keeps the full reference surface while exposing both
+// Others labels and all seven chart colors, without changing stored fixture listens.
+type softwareReferenceStore354 struct {
+	referenceStore
+	names int
+}
+
+// ClientDistribution reuses the label-test counts in the full reference handler.
+func (s softwareReferenceStore354) ClientDistribution(ctx context.Context, tf db.Timeframe) ([]db.ClientCount, error) {
+	return (softwareCountStore354{names: s.names, missing: true}).ClientDistribution(ctx, tf)
+}
+
 // referenceSettings supplies a fictitious, stable server-settings snapshot.
 type referenceSettings struct{}
 
@@ -220,6 +232,17 @@ INSERT INTO descriptive_metadata(profile_id,artist_id,source_id,kind,value,obser
 		t.Fatal(localeErr)
 	}
 	languageCookie := &http.Cookie{Name: "tunetrail_language", Value: "pt-BR"}
+	// ISSUE-354: dedicated software fixtures pin singular/plural across all text surfaces.
+	for _, names := range []int{6, 7} {
+		software, err := NewHandler(softwareReferenceStore354{referenceStore{s}, names}, Options{Languages: catalog, Now: func() time.Time { return now }})
+		if err != nil {
+			t.Fatal(err)
+		}
+		name := fmt.Sprintf("public/home-software-%d", names)
+		save(name, "/alpha?period=all_time&tz=UTC", software, nil)
+		save(name+"-pt-BR", "/alpha?period=all_time&tz=UTC", software, languageCookie)
+	}
+
 	for name, route := range map[string]string{"home": "/alpha?period=all_time&tz=America%2FSao_Paulo", "artist": "/alpha/artist/1", "album": "/alpha/album/1", "track": "/alpha/track/1", "artists": "/alpha/chart/top/artists?period=all_time", "albums": "/alpha/chart/top/albums?period=all_time", "tracks": "/alpha/chart/top/tracks?period=all_time", "genres": "/alpha/chart/top/genres?period=all_time", "decades": "/alpha/chart/top/decades?period=all_time", "countries": "/alpha/chart/top/countries?period=all_time"} {
 		save("public/"+name+"-pt-BR", route, localized, languageCookie)
 	}

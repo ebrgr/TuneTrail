@@ -332,26 +332,35 @@ html:has(.home .period-selector) { scroll-padding-top: calc(var(--space-2) + 8re
 .sw-total strong { font-family:'League Spartan',sans-serif; font-weight:700; font-size:var(--step-2); line-height:1.15; }
 .sw-total span { color:var(--color-fg-secondary); }
 .sw-bar { display:block; width:100%; height:.75rem; border-radius:4px; overflow:hidden; }
-/* Five categorical hues plus two neutral grays; all derive from theme tokens so every
-   palette keeps distinguishable segments on light and dark surfaces. The rects reuse the
-   legend classes, so bar and legend can never disagree. */
-.sw-bar rect.sw-c0 { fill:var(--color-primary); }
-.sw-bar rect.sw-c1 { fill:var(--color-accent); }
-.sw-bar rect.sw-c2 { fill:var(--color-success); }
-.sw-bar rect.sw-c3 { fill:var(--color-warning); }
-.sw-bar rect.sw-c4 { fill:color-mix(in srgb,var(--color-primary) 45%,var(--color-accent)); }
-.sw-bar rect.sw-others { fill:color-mix(in srgb,var(--color-fg-tertiary) 62%,var(--color-bg-secondary)); }
-.sw-bar rect.sw-none { fill:color-mix(in srgb,var(--color-fg-tertiary) 42%,var(--color-bg-secondary)); }
+/* ISSUE-354: component-owned categorical colors reuse the centrally derived theme tone.
+   Rects and legend swatches share each variable; theme accent colors remain independent. */
+.software-informed {
+ --sw-0:#68a7ff; --sw-1:#e684c2; --sw-2:#54c5a5; --sw-3:#efbd57; --sw-4:#b69bfa;
+ --sw-others:#a2aab8; --sw-none:#505b6d;
+}
+[data-theme-tone="light"] .software-informed {
+ --sw-0:#2866ba; --sw-1:#ad3582; --sw-2:#18765b; --sw-3:#976000; --sw-4:#7350ae;
+ --sw-others:#6b7280; --sw-none:#b9c0cc;
+}
+.sw-bar rect.sw-c0 { fill:var(--sw-0); }
+.sw-bar rect.sw-c1 { fill:var(--sw-1); }
+.sw-bar rect.sw-c2 { fill:var(--sw-2); }
+.sw-bar rect.sw-c3 { fill:var(--sw-3); }
+.sw-bar rect.sw-c4 { fill:var(--sw-4); }
+.sw-bar rect.sw-others { fill:var(--sw-others); }
+.sw-bar rect.sw-none { fill:var(--sw-none); }
+/* Screen-space hairlines preserve the slice geometry and tooltip hit areas. */
+.sw-separator { stroke:var(--color-bg-secondary); stroke-width:1px; vector-effect:non-scaling-stroke; pointer-events:none; }
 .sw-legend { list-style:none; margin:var(--space-4) 0 0; padding:0; display:grid; gap:var(--space-3); }
 .sw-legend li { display:flex; align-items:baseline; gap:var(--space-3); flex-wrap:wrap; }
 .sw-swatch { width:.75rem; height:.75rem; border-radius:3px; flex:0 0 .75rem; align-self:center; }
-.sw-c0 .sw-swatch { background:var(--color-primary); }
-.sw-c1 .sw-swatch { background:var(--color-accent); }
-.sw-c2 .sw-swatch { background:var(--color-success); }
-.sw-c3 .sw-swatch { background:var(--color-warning); }
-.sw-c4 .sw-swatch { background:color-mix(in srgb,var(--color-primary) 45%,var(--color-accent)); }
-.sw-others .sw-swatch { background:color-mix(in srgb,var(--color-fg-tertiary) 62%,var(--color-bg-secondary)); }
-.sw-none .sw-swatch { background:color-mix(in srgb,var(--color-fg-tertiary) 42%,var(--color-bg-secondary)); }
+.sw-c0 .sw-swatch { background:var(--sw-0); }
+.sw-c1 .sw-swatch { background:var(--sw-1); }
+.sw-c2 .sw-swatch { background:var(--sw-2); }
+.sw-c3 .sw-swatch { background:var(--sw-3); }
+.sw-c4 .sw-swatch { background:var(--sw-4); }
+.sw-others .sw-swatch { background:var(--sw-others); }
+.sw-none .sw-swatch { background:var(--sw-none); }
 .sw-legend li>span:nth-child(2) { flex:1; min-width:0; overflow-wrap:anywhere; }
 .sw-legend strong { font-weight:600; }
 .sw-legend .sw-none { color:var(--color-fg-secondary); }
@@ -364,7 +373,7 @@ html:has(.home .period-selector) { scroll-padding-top: calc(var(--space-2) + 8re
 .sw-empty { margin:0; padding:var(--space-4) 0; color:var(--color-fg-secondary); }
 @media (forced-colors:active) {
  .sw-bar { forced-color-adjust:none; }
- .sw-bar rect { stroke:CanvasText; stroke-width:1; }
+ .sw-separator { stroke:CanvasText; }
 }
 
 /* ISSUE-301: rediscovery list above the recent history, one column that wraps long names. */

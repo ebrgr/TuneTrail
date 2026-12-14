@@ -751,6 +751,8 @@
       <div class="software-plot">
         <svg class="sw-bar" viewBox="0 0 100 12" preserveAspectRatio="none" aria-hidden="true">
           {{- range .Slices}}<rect class="{{.Class}}" x="{{.X}}" width="{{.Width}}" height="12"/>{{end -}}
+          {{/* Separators overlay boundaries without shrinking proportional rects. */}}
+          {{- range $i, $slice := .Slices}}{{if $i}}<line class="sw-separator" x1="{{.X}}" x2="{{.X}}" y1="0" y2="12"/>{{end}}{{end -}}
         </svg>
         <div class="software-tips">
           {{range .Slices}}<span class="chart-tip software-tip" tabindex="0" role="img" style="flex-grow:{{.Width}}"
@@ -764,7 +766,7 @@
           <span class="sw-swatch" aria-hidden="true"></span>
           <span>{{if .NotInformed}}
             {{- tr "software.not_informed" "Not informed"}} <span class="sw-sub">{{tr "software.not_informed_hint" "(no declared client)"}}</span>
-          {{- else if .OthersNames}}{{tr1 "software.others" "Others ({{.N}} names)" "N" .OthersNames}}{{else}}{{.Label}}{{end}}</span>
+          {{- else if .OthersNames}}{{template "partial/software-others-label" .}}{{else}}{{.Label}}{{end}}</span>
           <strong>{{number .Count}} · {{decimal .Percent}}%</strong>
         </li>
         {{- end}}

@@ -28,6 +28,12 @@
 
 {{define "partial/software-tip-label"}}
   {{- if .NotInformed}}{{tr "software.not_informed" "Not informed"}}
-  {{- else if .OthersNames}}{{tr1 "software.others" "Others ({{.N}} names)" "N" .OthersNames}}
+  {{- else if .OthersNames}}{{template "partial/software-others-label" .}}
   {{- else}}{{.Label}}{{end}} · {{quantity "quantity.plays" .Count}} · {{decimal .Percent}}%
 {{- end}}
+
+{{/* ISSUE-354: legend, tooltip and accessible name use the same plural decision. */}}
+{{define "partial/software-others-label"}}
+  {{- if eq .OthersNames 1}}{{tr "software.others_one" "Others (1 name)"}}
+  {{- else}}{{tr1 "software.others" "Others ({{.N}} names)" "N" .OthersNames}}{{end -}}
+{{end}}

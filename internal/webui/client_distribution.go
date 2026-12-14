@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"unicode"
 
 	"github.com/ebrgr/TuneTrail/internal/db"
 )
@@ -37,26 +38,40 @@ type SoftwareDistribution struct {
 	Table        []SoftwareRow
 }
 
-// canonicalClients maps the known declared clients by lowercase name (study 094, section 7).
-// Nothing else is collapsed: protocol, origin or similarity never rename an unknown client.
+// canonicalClients maps known declared clients by Unicode simple-fold key (study 094, section 7).
+// Protocol, origin and similarity never rename an unknown client.
 var canonicalClients = map[string]string{
-	"navidrome":    "Navidrome",
-	"navibeat":     "Navibeat",
-	"spotify":      "Spotify",
-	"listenbrainz": "ListenBrainz",
+	"NAVIDROME":    "Navidrome",
+	"NAVIBEAT":     "Navibeat",
+	"SPOTIFY":      "Spotify",
+	"LISTENBRAINZ": "ListenBrainz",
 }
 
-// normalizeClient trims and applies only the conservative canonical labels. Unknown names
-// stay distinct and unmodified; an empty client reports notInformed instead of a label.
+// normalizeClient trims and applies known canonical labels; unknown spellings remain
+// available for frequency selection, and empty clients report notInformed.
 func normalizeClient(raw string) (label string, notInformed bool) {
 	name := strings.TrimSpace(raw)
 	if name == "" {
 		return "", true
 	}
-	if canonical, ok := canonicalClients[strings.ToLower(name)]; ok {
+	if canonical, ok := canonicalClients[clientCaseKey(name)]; ok {
 		return canonical, false
 	}
 	return name, false
+}
+
+// clientCaseKey uses Unicode simple case folding, matching strings.EqualFold without
+// collapsing accents, internal spaces, punctuation or version suffixes.
+func clientCaseKey(name string) string {
+	return strings.Map(func(r rune) rune {
+		key := r
+		for next := unicode.SimpleFold(r); next != r; next = unicode.SimpleFold(next) {
+			if next < key {
+				key = next
+			}
+		}
+		return key
+	}, name)
 }
 
 type clientEntry struct {
@@ -64,11 +79,11 @@ type clientEntry struct {
 	count int64
 }
 
-// buildSoftwareDistribution merges normalized labels, keeps the Top 5 plus one Others
-// segment and the not-informed group, and preserves every distinct name in the table.
+// buildSoftwareDistribution merges case-equivalent names, selects the most-played
+// spelling and keeps the Top 5 plus Others and not-informed, with every group in the table.
 func buildSoftwareDistribution(rows []db.ClientCount) SoftwareDistribution {
 	dist := SoftwareDistribution{}
-	merged := map[string]int64{}
+	merged := map[string]map[string]int64{}
 	var notInformed int64
 	for _, row := range rows {
 		label, empty := normalizeClient(row.Client)
@@ -76,11 +91,24 @@ func buildSoftwareDistribution(rows []db.ClientCount) SoftwareDistribution {
 			notInformed += row.Count
 			continue
 		}
-		merged[label] += row.Count
+		key := clientCaseKey(label)
+		if merged[key] == nil {
+			merged[key] = map[string]int64{}
+		}
+		merged[key][label] += row.Count
 	}
 	entries := make([]clientEntry, 0, len(merged))
-	for label, count := range merged {
-		entries = append(entries, clientEntry{label: label, count: count})
+	for _, spellings := range merged {
+		entry := clientEntry{}
+		var best int64
+		// Select by summed plays per trimmed spelling, then bytewise lexical order.
+		for label, count := range spellings {
+			entry.count += count
+			if entry.label == "" || count > best || (count == best && label < entry.label) {
+				entry.label, best = label, count
+			}
+		}
+		entries = append(entries, entry)
 	}
 	// Deterministic order: count descending, then label ascending.
 	sort.Slice(entries, func(i, j int) bool {

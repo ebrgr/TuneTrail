@@ -83,3 +83,28 @@ test('palette luminance drives tone on startup, live theme changes and custom co
   current.api.apply('custom', {...palettes.yuu, bg:'#000000ff'});
   assert.equal(current.root.dataset.themeTone, 'dark');
 });
+
+// ISSUE-354: every bundled theme selects the categorical palette through the existing
+// tone classifier, with at least the same perceptual separation as the candidate mockup.
+test('software colors stay distinct across all 32 theme tones', () => {
+  const css = readFileSync(new URL('../../assets/css/ui/pages/home.css', import.meta.url), 'utf8');
+  const blocks = [...css.matchAll(/(?:\[data-theme-tone="light"\] )?\.software-informed \{\s*([^}]*--sw-0[^}]*)\}/g)];
+  assert.equal(blocks.length, 2);
+  const colors = blocks.map(block => [...block[1].matchAll(/--sw-[\w-]+:(#[0-9a-f]+)/g)].map(match => match[1]));
+  const lab = hex => {
+    const [r,g,b] = hex.slice(1).match(/../g).map(v => parseInt(v,16)/255).map(v => v <= .04045 ? v/12.92 : ((v+.055)/1.055)**2.4);
+    const f = v => v > .008856 ? Math.cbrt(v) : 7.787*v+16/116;
+    const x = f((r*.4124+g*.3576+b*.1805)/.95047), y = f(r*.2126+g*.7152+b*.0722), z = f((r*.0193+g*.1192+b*.9505)/1.08883);
+    return [116*y-16,500*(x-y),200*(y-z)];
+  };
+  assert.equal(Object.keys(palettes).length,32);
+  for (const theme of Object.keys(palettes)) {
+    const tone = startup({theme}).root.dataset.themeTone;
+    const selected = colors[tone === 'light' ? 1 : 0].map(lab);
+    assert.equal(selected.length,7,theme);
+    for (let i=0;i<selected.length;i++) for (let j=i+1;j<selected.length;j++) {
+      const distance = Math.hypot(...selected[i].map((v,k) => v-selected[j][k]));
+      assert.ok(distance >= 24, `${theme}: colors ${i}/${j}, ΔE76=${distance}`);
+    }
+  }
+});

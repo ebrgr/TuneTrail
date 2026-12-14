@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Reported software uses distinct chart colors in every theme, correct singular labels for Others, and combines names that differ only in letter case (ISSUE-354).
+
 ## [0.0.215] - 2026-12-14
 
 ### Added
