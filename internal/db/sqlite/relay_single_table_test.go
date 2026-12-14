@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/netip"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -17,27 +16,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// saveRelayBefore30 runs the statements SetProfileRelay used up to schema 29, where triggers on
-// profile_relays kept the queue state. Historical fixtures and the equivalence tests rely on it.
-func saveRelayBefore30(t *testing.T, s *Sqlite, profile int, url, token string) error {
-	t.Helper()
-	if url == "" && token == "" {
-		_, err := s.db.Exec(`DELETE FROM profile_relays WHERE profile_id=?`, profile)
-		return err
-	}
-	if canonical, _, err := canonicalRelay(url); err == nil {
-		url = canonical
-	}
-	_, err := s.db.Exec(`INSERT INTO profile_relays(profile_id,url,token) VALUES(?,?,?)
-		ON CONFLICT(profile_id) DO UPDATE SET url=excluded.url,token=excluded.token`, profile, url, token)
-	return err
-}
-
-// The two layouts of one profile's relay: endpoint, token and every queue state column.
+// relayState30 reads the endpoint, token and every queue state column of the supported layout.
 const (
-	relayState29 = `SELECT d.generation,d.config_version,d.open_count,d.paused_until,d.pause_class,d.backoff_count,
-		d.lease_owner,d.lease_until,d.work_version,d.last_claim_at,d.awaiting_approval,r.url,r.token
-		FROM relay_destinations d LEFT JOIN profile_relays r USING(profile_id) WHERE d.profile_id=?`
 	relayState30 = `SELECT generation,config_version,open_count,paused_until,pause_class,backoff_count,
 		lease_owner,lease_until,work_version,last_claim_at,awaiting_approval,url,token
 		FROM relay_destinations WHERE profile_id=?`
@@ -61,125 +41,10 @@ func relayState(t *testing.T, s *Sqlite, query string, profile int) string {
 	return fmt.Sprintf("gen=%v config=%v open=%v until=%v pause=%v backoff=%v lease=%v/%v work=%v claim=%v draft=%v url=%v token=%v", values...)
 }
 
-// relayWriter is one side of the equivalence tests: a store and the way its schema saves a relay.
-type relayWriter struct {
-	store *Sqlite
-	state string
-	save  func(t *testing.T, profile int, url, token string) error
-}
-
-// relayWriters pairs the schema 29 triggers with the current single statement writers.
-func relayWriters(t *testing.T) (before, after relayWriter) {
-	t.Helper()
-	// The reference side is the schema 29 of the archived chain, with its synchronization triggers.
-	old := chainStore(t, 29)
-	current, _, _ := migrationDB(t, currentSchemaVersion)
-	before = relayWriter{store: old, state: relayState29, save: func(t *testing.T, profile int, url, token string) error {
-		return saveRelayBefore30(t, old, profile, url, token)
-	}}
-	after = relayWriter{store: current, state: relayState30, save: func(t *testing.T, profile int, url, token string) error {
-		return current.SetProfileRelay(t.Context(), int32(profile), url, token)
-	}}
-	return before, after
-}
-
 // dirtyRelayState gives every state column a distinct value, so a change or a missing reset shows.
 const dirtyRelayState = `UPDATE relay_destinations SET open_count=7,paused_until=999,pause_class='server',backoff_count=3,
 	lease_owner='worker',lease_until=888,work_version=5,last_claim_at=6,generation=generation+3,config_version=config_version+4
 	WHERE profile_id=?`
-
-// withoutDraft drops the approval flag, which saving no longer sets (ISSUE-268).
-func withoutDraft(states []string) []string {
-	for i, state := range states {
-		states[i] = strings.NewReplacer(" draft=0", "", " draft=1", "").Replace(state)
-	}
-	return states
-}
-
-// TestRelaySingleTableTransitions compares every save and removal, from every kind of starting state,
-// with what the schema 29 triggers did, apart from the approval flag.
-func TestRelaySingleTableTransitions(t *testing.T) {
-	const url, token = "https://relay.test/a", "fictional-one"
-	configure := func(t *testing.T, w relayWriter, profile int, url, token string, approved bool) {
-		require.NoError(t, w.save(t, profile, url, token))
-		execSQL(t, w.store, dirtyRelayState, profile)
-		if approved {
-			execSQL(t, w.store, `UPDATE relay_destinations SET awaiting_approval=0 WHERE profile_id=?`, profile)
-		}
-	}
-	permission := func(t *testing.T, w relayWriter, profile int) {
-		require.NoError(t, w.store.SetRelayPermission(t.Context(), int32(profile),
-			RelayPermission{HostPort: "relay.test:443", Prefix: netip.MustParsePrefix("10.0.0.1/32"), Private: true}))
-	}
-	starts := []struct {
-		name  string
-		setup func(t *testing.T, w relayWriter, profile int)
-	}{
-		{"never configured", func(*testing.T, relayWriter, int) {}},
-		{"only a permission", permission},
-		{"only a permission, paused", func(t *testing.T, w relayWriter, profile int) {
-			permission(t, w, profile)
-			execSQL(t, w.store, dirtyRelayState, profile)
-		}},
-		{"removed", func(t *testing.T, w relayWriter, profile int) {
-			configure(t, w, profile, url, token, true)
-			require.NoError(t, w.save(t, profile, "", ""))
-		}},
-		{"removed draft, paused", func(t *testing.T, w relayWriter, profile int) {
-			configure(t, w, profile, url, token, false)
-			require.NoError(t, w.save(t, profile, "", ""))
-			execSQL(t, w.store, `UPDATE relay_destinations SET pause_class='auth',backoff_count=2,open_count=1 WHERE profile_id=?`, profile)
-		}},
-		{"draft", func(t *testing.T, w relayWriter, profile int) { configure(t, w, profile, url, token, false) }},
-		{"approved", func(t *testing.T, w relayWriter, profile int) { configure(t, w, profile, url, token, true) }},
-		// A blocked endpoint kept by the schema 12 upgrade stays as typed, not canonical.
-		{"approved, stored as typed", func(t *testing.T, w relayWriter, profile int) {
-			configure(t, w, profile, url, token, true)
-			table := "relay_destinations"
-			if w.state == relayState29 {
-				table = "profile_relays"
-			}
-			execSQL(t, w.store, `UPDATE `+table+` SET url='HTTPS://RELAY.test.:443/a' WHERE profile_id=?`, profile)
-		}},
-		{"approved, empty token", func(t *testing.T, w relayWriter, profile int) { configure(t, w, profile, url, "", true) }},
-		{"approved, empty endpoint", func(t *testing.T, w relayWriter, profile int) { configure(t, w, profile, "", token, true) }},
-		{"approved, unreadable endpoint", func(t *testing.T, w relayWriter, profile int) { configure(t, w, profile, "not a url", token, true) }},
-	}
-	operations := []struct{ name, url, token string }{
-		{"same", url, token},
-		{"other spelling", "HTTPS://RELAY.TEST.:443/a/", token},
-		{"new endpoint", "https://relay.test/b", token},
-		{"new token", url, "fictional-two"},
-		{"new endpoint and token", "https://else.test", "fictional-two"},
-		{"empty token", url, ""},
-		{"empty endpoint", "", token},
-		{"unreadable endpoint", "not a url", token},
-		{"remove", "", ""},
-	}
-	before, after := relayWriters(t)
-	profile := 0
-	for _, start := range starts {
-		for _, operation := range operations {
-			profile++
-			name := start.name + ", " + operation.name
-			states := map[string][]string{}
-			for side, w := range map[string]relayWriter{"before": before, "after": after} {
-				testfixtures.Profile(t, w.store, profile, fmt.Sprintf("p%d", profile), "Profile", 0)
-				start.setup(t, w, profile)
-				states[side] = append(states[side], relayState(t, w.store, w.state, profile))
-				require.NoError(t, w.save(t, profile, operation.url, operation.token), name)
-				states[side] = append(states[side], relayState(t, w.store, w.state, profile))
-				// A second save of the same values must settle in the same place on both sides.
-				require.NoError(t, w.save(t, profile, operation.url, operation.token), name)
-				states[side] = append(states[side], relayState(t, w.store, w.state, profile))
-			}
-			require.Equal(t, withoutDraft(states["before"]), withoutDraft(states["after"]), name)
-		}
-	}
-	// A relay cannot be saved for a profile that does not exist, and removing one is harmless.
-	require.Error(t, after.store.SetProfileRelay(t.Context(), 9999, url, token))
-	require.NoError(t, after.store.SetProfileRelay(t.Context(), 9999, "", ""))
-}
 
 // TestRelaySingleTableFirstSave states the transitions in absolute terms.
 func TestRelaySingleTableFirstSave(t *testing.T) {
@@ -400,4 +265,88 @@ func TestBootstrapRelaySingleTableFromV2(t *testing.T) {
 	require.Equal(t, []string{"https://8.8.8.8/prefix", "fictional"}, []string{url, token})
 	v2.requireListens(t, upgraded)
 	v2.requireCatalog(t, upgraded)
+}
+
+// relayContractStates records all 99 transitions, including the repeat save and approval flag.
+func relayContractStates(t *testing.T) map[string][]string {
+	const url, token = "https://relay.test/a", "fictional-one"
+	configure := func(t *testing.T, s *Sqlite, profile int, url, token string, approved bool) {
+		require.NoError(t, s.SetProfileRelay(t.Context(), int32(profile), url, token))
+		execSQL(t, s, dirtyRelayState, profile)
+		if approved {
+			execSQL(t, s, `UPDATE relay_destinations SET awaiting_approval=0 WHERE profile_id=?`, profile)
+		}
+	}
+	permission := func(t *testing.T, s *Sqlite, profile int) {
+		require.NoError(t, s.SetRelayPermission(t.Context(), int32(profile),
+			RelayPermission{HostPort: "relay.test:443", Prefix: netip.MustParsePrefix("10.0.0.1/32"), Private: true}))
+	}
+	starts := []struct {
+		name  string
+		setup func(t *testing.T, s *Sqlite, profile int)
+	}{
+		{"never configured", func(*testing.T, *Sqlite, int) {}},
+		{"only a permission", permission},
+		{"only a permission, paused", func(t *testing.T, s *Sqlite, profile int) {
+			permission(t, s, profile)
+			execSQL(t, s, dirtyRelayState, profile)
+		}},
+		{"removed", func(t *testing.T, s *Sqlite, profile int) {
+			configure(t, s, profile, url, token, true)
+			require.NoError(t, s.SetProfileRelay(t.Context(), int32(profile), "", ""))
+		}},
+		{"removed draft, paused", func(t *testing.T, s *Sqlite, profile int) {
+			configure(t, s, profile, url, token, false)
+			require.NoError(t, s.SetProfileRelay(t.Context(), int32(profile), "", ""))
+			execSQL(t, s, `UPDATE relay_destinations SET pause_class='auth',backoff_count=2,open_count=1 WHERE profile_id=?`, profile)
+		}},
+		{"draft", func(t *testing.T, s *Sqlite, profile int) { configure(t, s, profile, url, token, false) }},
+		{"approved", func(t *testing.T, s *Sqlite, profile int) { configure(t, s, profile, url, token, true) }},
+		// A blocked endpoint kept by the schema 12 upgrade stays as typed, not canonical.
+		{"approved, stored as typed", func(t *testing.T, s *Sqlite, profile int) {
+			configure(t, s, profile, url, token, true)
+			execSQL(t, s, `UPDATE relay_destinations SET url='HTTPS://RELAY.test.:443/a' WHERE profile_id=?`, profile)
+		}},
+		{"approved, empty token", func(t *testing.T, s *Sqlite, profile int) { configure(t, s, profile, url, "", true) }},
+		{"approved, empty endpoint", func(t *testing.T, s *Sqlite, profile int) { configure(t, s, profile, "", token, true) }},
+		{"approved, unreadable endpoint", func(t *testing.T, s *Sqlite, profile int) { configure(t, s, profile, "not a url", token, true) }},
+	}
+	operations := []struct{ name, url, token string }{
+		{"same", url, token},
+		{"other spelling", "HTTPS://RELAY.TEST.:443/a/", token},
+		{"new endpoint", "https://relay.test/b", token},
+		{"new token", url, "fictional-two"},
+		{"new endpoint and token", "https://else.test", "fictional-two"},
+		{"empty token", url, ""},
+		{"empty endpoint", "", token},
+		{"unreadable endpoint", "not a url", token},
+		{"remove", "", ""},
+	}
+	current, _, _ := migrationDB(t, currentSchemaVersion)
+	states := map[string][]string{}
+	profile := 0
+	for _, start := range starts {
+		for _, operation := range operations {
+			profile++
+			name := start.name + ", " + operation.name
+			testfixtures.Profile(t, current, profile, fmt.Sprintf("p%d", profile), "Profile", 0)
+			start.setup(t, current, profile)
+			states[name] = append(states[name], relayState(t, current, relayState30, profile))
+			for range 2 {
+				require.NoError(t, current.SetProfileRelay(t.Context(), int32(profile), operation.url, operation.token), name)
+				states[name] = append(states[name], relayState(t, current, relayState30, profile))
+			}
+		}
+	}
+	require.Error(t, current.SetProfileRelay(t.Context(), 9999, url, token))
+	require.NoError(t, current.SetProfileRelay(t.Context(), 9999, "", ""))
+	return states
+}
+
+// TestRelaySingleTableTransitions uses fixed states rather than replaying obsolete synchronization triggers.
+func TestRelaySingleTableTransitions(t *testing.T) {
+	var want map[string][]string
+	frozenManifest(t, "frozen_relay_transitions.json", &want)
+	require.Len(t, want, 99)
+	require.Equal(t, want, relayContractStates(t))
 }

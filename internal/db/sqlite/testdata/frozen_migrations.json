@@ -1,0 +1,11 @@
+{
+  "Version": 6,
+  "Files": {
+    "001_initial_schema.sql": "c201015ffed3fba08cc32cce08f5be8ca819bf4219674e2f496896e2f9047f6c",
+    "002_unique_mbid.sql": "f8bd55ffee827508b013d42d5f93bdccddd07d317f5ed6cb1fef1a4c89b1e3a1",
+    "003_consolidated_schema.sql": "2cc4efc29027003e923e25b2c47ffbd5c5e6fefbd21a5b7772b82f97ceef4020",
+    "004_server_metadata_rules.sql": "e9f2d893f3cb5eeaccd2a1db68d43bb406506937a39aa9b204cc24a3f941ae2a",
+    "005_regex_metadata_rules.sql": "80e96bddf363d7bc2d78d250e23f64fb3a009d4aa03e3b60e3946533f8a0a05c",
+    "006_recording_feedback.sql": "112c2301f877b4a7c991de6c1a53e14f91def14dc0879707f3e149679397b696"
+  }
+}

@@ -30,7 +30,7 @@ Para acrescentar uma jornada, crie o script com `--binary` e diretório descart�
 ## Ferramentas manuais
 
 - `validate_container.py --image <imagem>` — sobe a imagem Docker com volume novo; exige Docker.
-- `validate_schema_refusal.py --binary ./tunetrail` — também na suíte; monta com a cadeia antiga de migrações (`internal/db/sqlite/testdata/chain/`) um banco de cada versão de desenvolvimento (3 a 33) e confere que o servidor o recusa sem alterar um byte.
+- `validate_schema_refusal.py --binary ./tunetrail` — também na suíte; monta fixtures mínimas de linhagem sem a marca consolidada para cada versão de desenvolvimento (3 a 33), com dados confirmados no WAL, e confere 62 recusas pelo servidor real (os dois nomes de banco) sem alterar um byte. Não depende das migrações históricas.
 - `validate_upgrade.py` — atualização sobre uma **cópia somente leitura** de um banco legado; nunca aponte para o banco em uso.
 - `validate_rollback.py --binary ./tunetrail --previous-binary <build 0.5>` — rollback para a última versão que lê `koito.db` e volta a partir do `.bak`, em dados fictícios (instruções de build no próprio script).
 - `serve_roadmap06.py --binary ./tunetrail --work-dir <novo>` — mantém um servidor com a fixture fictícia para capturas.

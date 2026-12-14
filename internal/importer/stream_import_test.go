@@ -6,10 +6,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -156,6 +154,41 @@ func TestReplayOfFileImportedBeforeStreaming(t *testing.T) {
 	}
 }
 
+// TestReplayOfResolvedFileCountsDuplicates checks public counters after receipts leave the pending state.
+func TestReplayOfResolvedFileCountsDuplicates(t *testing.T) {
+	store := freshStore(t)
+	require.NoError(t, store.SetIngestReview(t.Context(), 1, false))
+	path := writeFile(t, "resolved.json", `[
+ {"ts":"2024-01-02T03:04:05Z","reason_end":"trackdone","master_metadata_track_name":"First","master_metadata_album_artist_name":"Artist"},
+ {"ts":"2024-01-02T03:05:05Z","reason_end":"trackdone","master_metadata_track_name":"Second","master_metadata_album_artist_name":"Artist"}]`)
+	first, err := upload(t, store, "spotify", path)
+	require.NoError(t, err)
+	require.Equal(t, 2, first.Pending)
+	for range 2 {
+		found, err := store.ResolveNextIngest(t.Context(), &mbz.MbzErrorCaller{})
+		require.NoError(t, err)
+		require.True(t, found)
+	}
+	count, err := store.Count(`SELECT count(*) FROM ingest_events WHERE state='accepted'`)
+	require.NoError(t, err)
+	require.Equal(t, 2, count)
+	store.results = nil
+	replay, err := upload(t, store, "spotify", path)
+	require.NoError(t, err)
+	require.Equal(t, 2, replay.Processed)
+	require.Equal(t, 2, replay.Duplicates)
+	require.Zero(t, replay.Pending)
+	require.Zero(t, replay.Imported)
+	require.Len(t, store.results, 2)
+	for _, receipt := range store.results {
+		require.True(t, receipt.Replay)
+		require.False(t, receipt.Pending)
+	}
+	count, err = store.Count(`SELECT count(*) FROM listens`)
+	require.NoError(t, err)
+	require.Equal(t, 2, count, "a resolved replay must not create new listens")
+}
+
 // writeFile writes a generated document into a temp dir and returns its path.
 func writeFile(t *testing.T, name, doc string) string {
 	t.Helper()
@@ -235,61 +268,4 @@ func TestStreamedImportAboveOldCeiling(t *testing.T) {
 		}
 	}
 	require.Equal(t, []int{skipped, skipped + 1, skipped + 2}, ordinals, "ordinals stay absolute across skipped rows")
-}
-
-// TestMeasureStreamedHeap reports peak heap while importing a large synthetic Spotify
-// history (ISSUE-298). It is a manual measurement: TUNETRAIL_MEASURE_ITEMS=200000 go test -run TestMeasureStreamedHeap -v.
-func TestMeasureStreamedHeap(t *testing.T) {
-	var items int
-	if _, err := fmt.Sscan(os.Getenv("TUNETRAIL_MEASURE_ITEMS"), &items); err != nil || items <= 0 {
-		t.Skip("set TUNETRAIL_MEASURE_ITEMS to run the heap measurement")
-	}
-	path := filepath.Join(t.TempDir(), "history.json")
-	file, err := os.Create(path)
-	require.NoError(t, err)
-	start := time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
-	file.WriteString("[")
-	for i := 0; i < items; i++ {
-		if i > 0 {
-			file.WriteString(",")
-		}
-		fmt.Fprintf(file, `{"ts":%q,"platform":"ios","ms_played":200000,"conn_country":"BR","ip_addr":"203.0.113.7","master_metadata_track_name":"Track %d","master_metadata_album_artist_name":"Artist %d","master_metadata_album_album_name":"Album %d","spotify_track_uri":"spotify:track:%022d","episode_name":null,"reason_start":"trackdone","reason_end":"trackdone","shuffle":false,"skipped":false,"offline":false,"incognito_mode":false}`,
-			start.Add(time.Duration(i)*time.Minute).Format(time.RFC3339), i, i%900, i%1500, i)
-	}
-	file.WriteString("]")
-	require.NoError(t, file.Close())
-	info, err := os.Stat(path)
-	require.NoError(t, err)
-
-	store := freshStore(t)
-	store.discard = true
-	runtime.GC()
-	var base runtime.MemStats
-	runtime.ReadMemStats(&base)
-	var peak atomic.Uint64
-	done := make(chan struct{})
-	stopped := make(chan struct{})
-	go func() {
-		defer close(stopped)
-		for {
-			var m runtime.MemStats
-			runtime.ReadMemStats(&m)
-			if m.HeapAlloc > peak.Load() {
-				peak.Store(m.HeapAlloc)
-			}
-			select {
-			case <-done:
-				return
-			case <-time.After(10 * time.Millisecond):
-			}
-		}
-	}()
-	began := time.Now()
-	result, err := upload(t, store, "spotify", path)
-	elapsed := time.Since(began)
-	close(done)
-	<-stopped
-	require.NoError(t, err)
-	t.Logf("MEASURE file=%.1f MiB items=%d baseline_heap=%.1f MiB peak_heap=%.1f MiB elapsed=%s imported=%d pending=%d dup=%d",
-		float64(info.Size())/(1<<20), items, float64(base.HeapAlloc)/(1<<20), float64(peak.Load())/(1<<20), elapsed.Round(time.Second), result.Imported, result.Pending, result.Duplicates)
 }

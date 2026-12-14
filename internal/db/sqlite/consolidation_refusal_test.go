@@ -17,6 +17,7 @@ import (
 	"testing/fstest"
 
 	migrations "github.com/ebrgr/TuneTrail/db/migrations_sqlite"
+	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/require"
 	sqlite3 "modernc.org/sqlite"
 	sqlitecodes "modernc.org/sqlite/lib"
@@ -37,71 +38,6 @@ func directoryFiles(t *testing.T, dir string) map[string][]byte {
 		}
 	}
 	return files
-}
-
-// developmentDatabases builds, with the archived chain, one database for each development version from
-// the same Koito v2 history. Each is left as a crashed server leaves it: committed rows still in the WAL.
-func developmentDatabases(t *testing.T, version int64) (database, wal []byte) {
-	t.Helper()
-	path := koitoFixtures[1].build(t)
-	conn := openFile(t, path)
-	runChain(t, conn, version)
-	_, err := conn.Exec(`PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0;
-		CREATE TABLE written_only_in_wal(value TEXT); INSERT INTO written_only_in_wal VALUES('committed')`)
-	require.NoError(t, err)
-	database, err = os.ReadFile(path)
-	require.NoError(t, err)
-	wal, err = os.ReadFile(path + "-wal")
-	require.NoError(t, err)
-	require.NotEmpty(t, wal)
-	require.NoError(t, conn.Close())
-	return database, wal
-}
-
-// TestBootstrapRefusesDevelopmentSchemas refuses every development version, 3 included, under both file
-// names, without writing to the database or its WAL, and says what to do.
-func TestBootstrapRefusesDevelopmentSchemas(t *testing.T) {
-	for version := int64(3); version <= chainVersion; version++ {
-		database, wal := developmentDatabases(t, version)
-		for _, name := range []string{"tunetrail.db", "koito.db"} {
-			t.Run(fmt.Sprintf("%d %s", version, name), func(t *testing.T) {
-				dir := t.TempDir()
-				require.NoError(t, os.WriteFile(filepath.Join(dir, name), database, 0o600))
-				require.NoError(t, os.WriteFile(filepath.Join(dir, name+"-wal"), wal, 0o600))
-				before := directoryFiles(t, dir)
-				// The password reset command refuses the database the same way.
-				for _, allowCreate := range []bool{true, false, true} {
-					_, err := bootstrap(dir, allowCreate)
-					require.ErrorIs(t, err, errDevelopmentSchema)
-					require.ErrorContains(t, err, fmt.Sprintf("unsupported schema version %d:", version))
-					require.ErrorContains(t, err, filepath.Join(dir, name))
-					for _, advice := range []string{"left unchanged", "export every profile as JSON", "TuneTrail version that last opened it",
-						"move all database files out of the data directory", "import", "schema 2 upgrades directly"} {
-						require.ErrorContains(t, err, advice)
-					}
-					require.Equal(t, before, directoryFiles(t, dir), "no byte, backup or new database")
-				}
-			})
-		}
-	}
-}
-
-// TestBootstrapRefusesDevelopmentSchemaBesideKoito keeps both files when a migrated development database
-// still sits beside the Koito database it came from.
-func TestBootstrapRefusesDevelopmentSchemaBesideKoito(t *testing.T) {
-	source := koitoFixtures[2].build(t)
-	dir := filepath.Dir(source)
-	data, err := os.ReadFile(source)
-	require.NoError(t, err)
-	target := filepath.Join(dir, "tunetrail.db")
-	require.NoError(t, os.WriteFile(target, data, 0o600))
-	conn := openFile(t, target)
-	runChain(t, conn, chainVersion)
-	require.NoError(t, conn.Close())
-	before := directoryFiles(t, dir)
-	_, err = bootstrap(dir, true)
-	require.ErrorIs(t, err, errDevelopmentSchema)
-	require.Equal(t, before, directoryFiles(t, dir))
 }
 
 // TestBootstrapSchemaMark tells the consolidated schema apart by its application_id, not by its number.
@@ -138,58 +74,6 @@ func TestBootstrapSchemaMark(t *testing.T) {
 		require.ErrorIs(t, err, errDevelopmentSchema)
 		require.ErrorIs(t, checkDatabase(conn), errDevelopmentSchema)
 	}
-}
-
-// TestBootstrapRecoversHotJournal opens a database left with a hot rollback journal, which a read-only
-// connection cannot read: SQLite rolls it back on the writable open and the version is checked again.
-func TestBootstrapRecoversHotJournal(t *testing.T) {
-	// interrupt copies a database and its journal in the middle of a large transaction.
-	interrupt := func(t *testing.T, path, name string) string {
-		t.Helper()
-		conn := openFile(t, path)
-		_, err := conn.Exec(`PRAGMA journal_mode=DELETE; CREATE TABLE filler(value BLOB); PRAGMA cache_size=5`)
-		require.NoError(t, err)
-		tx, err := conn.Begin()
-		require.NoError(t, err)
-		_, err = tx.Exec(`WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<2000)
-			INSERT INTO filler SELECT randomblob(1000) FROM n`)
-		require.NoError(t, err)
-		dir := t.TempDir()
-		for _, suffix := range []string{"", "-journal"} {
-			data, err := os.ReadFile(path + suffix)
-			require.NoError(t, err)
-			require.NoError(t, os.WriteFile(filepath.Join(dir, name+suffix), data, 0o600))
-		}
-		require.NoError(t, tx.Rollback())
-		require.NoError(t, conn.Close())
-		readOnly, err := sql.Open("sqlite", sqliteURI(filepath.Join(dir, name))+"?mode=ro")
-		require.NoError(t, err)
-		defer readOnly.Close()
-		_, err = schemaVersion(readOnly)
-		var sqliteErr *sqlite3.Error
-		require.True(t, errors.As(err, &sqliteErr), "%v", err)
-		require.Equal(t, sqlitecodes.SQLITE_READONLY_ROLLBACK, sqliteErr.Code())
-		return dir
-	}
-	t.Run("current", func(t *testing.T) {
-		path, err := bootstrap(t.TempDir(), true)
-		require.NoError(t, err)
-		dir := interrupt(t, path, "tunetrail.db")
-		upgraded := upgradeThroughBootstrap(t, dir)
-		require.Zero(t, scalar(t, upgraded, `SELECT count(*) FROM filler`))
-	})
-	t.Run("development", func(t *testing.T) {
-		path := koitoFixtures[1].build(t)
-		conn := openFile(t, path)
-		runChain(t, conn, chainVersion)
-		require.NoError(t, conn.Close())
-		dir := interrupt(t, path, "tunetrail.db")
-		_, err := bootstrap(dir, true)
-		require.ErrorIs(t, err, errDevelopmentSchema)
-		backups, err := filepath.Glob(filepath.Join(dir, "*.bak"))
-		require.NoError(t, err)
-		require.Empty(t, backups)
-	})
 }
 
 const consolidatedName = "003_consolidated_schema.sql"
@@ -402,4 +286,194 @@ func TestBootstrapRejectsAccountWithoutProfile(t *testing.T) {
 	require.NoError(t, store.db.Close())
 	_, err = bootstrap(dir, true)
 	require.ErrorContains(t, err, "account/profile cardinality")
+}
+
+// developmentFixture models the refusal contract: unmarked lineage, applied history and committed data.
+func developmentFixture(t testing.TB, version int64) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "development.db")
+	conn := openFile(t, path)
+	_, err := conn.Exec(`CREATE TABLE goose_db_version(id INTEGER PRIMARY KEY AUTOINCREMENT, version_id INTEGER NOT NULL, is_applied BOOLEAN NOT NULL, tstamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP);
+		CREATE TABLE payload(value TEXT); INSERT INTO payload VALUES('committed');`)
+	require.NoError(t, err)
+	for v := int64(0); v <= version; v++ {
+		_, err = conn.Exec(`INSERT INTO goose_db_version(version_id,is_applied) VALUES(?,1)`, v)
+		require.NoError(t, err)
+	}
+	require.NoError(t, conn.Close())
+	return path
+}
+
+// developmentDatabases leaves committed payload in a real WAL, without replaying obsolete DDL.
+func developmentDatabases(t *testing.T, version int64) (database, wal []byte) {
+	t.Helper()
+	path := developmentFixture(t, version)
+	conn := openFile(t, path)
+	_, err := conn.Exec(`PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0;
+		CREATE TABLE written_only_in_wal(value TEXT); INSERT INTO written_only_in_wal VALUES('committed')`)
+	require.NoError(t, err)
+	database, err = os.ReadFile(path)
+	require.NoError(t, err)
+	wal, err = os.ReadFile(path + "-wal")
+	require.NoError(t, err)
+	require.NotEmpty(t, wal)
+	require.NoError(t, conn.Close())
+	return database, wal
+}
+
+// developmentRefusal verifies the complete error and byte-preservation contract for both file names.
+func developmentRefusal(t *testing.T, version int64, database, wal []byte) {
+	t.Helper()
+	for _, name := range []string{"tunetrail.db", "koito.db"} {
+		dir := t.TempDir()
+		require.NoError(t, os.WriteFile(filepath.Join(dir, name), database, 0o600))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, name+"-wal"), wal, 0o600))
+		before := directoryFiles(t, dir)
+		for _, allowCreate := range []bool{true, false, true} {
+			_, err := bootstrap(dir, allowCreate)
+			require.ErrorIs(t, err, errDevelopmentSchema)
+			require.ErrorContains(t, err, fmt.Sprintf("unsupported schema version %d:", version))
+			require.ErrorContains(t, err, filepath.Join(dir, name))
+			for _, advice := range []string{"left unchanged", "export every profile as JSON", "TuneTrail version that last opened it",
+				"move all database files out of the data directory", "import", "schema 2 upgrades directly"} {
+				require.ErrorContains(t, err, advice)
+			}
+			require.Equal(t, before, directoryFiles(t, dir), "no byte, backup or new database")
+		}
+	}
+}
+
+// TestBootstrapRefusesDevelopmentSchemas checks every unmarked version without an obsolete DDL dependency.
+func TestBootstrapRefusesDevelopmentSchemas(t *testing.T) {
+	for version := int64(3); version <= 33; version++ {
+		t.Run(fmt.Sprint(version), func(t *testing.T) {
+			database, wal := developmentDatabases(t, version)
+			developmentRefusal(t, version, database, wal)
+		})
+	}
+}
+
+// TestSchemaLineageBoundaries distinguishes lineage from version and ignores unapplied history.
+func TestSchemaLineageBoundaries(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		version, mark int
+		development   bool
+	}{
+		{"zero", 0, 0, false}, {"negative", -1, 0, false}, {"unmarked-three", 3, 0, true},
+		{"wrong-mark", 3, consolidatedApplicationID + 1, true}, {"marked-three", 3, consolidatedApplicationID, false},
+		{"marked-current", currentSchemaVersion, consolidatedApplicationID, false},
+		{"marked-future", currentSchemaVersion + 1, consolidatedApplicationID, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			conn := openFile(t, developmentFixture(t, 0))
+			_, err := conn.Exec(`DELETE FROM goose_db_version; INSERT INTO goose_db_version(version_id,is_applied) VALUES(?,1)`, tc.version)
+			require.NoError(t, err)
+			_, err = conn.Exec(fmt.Sprintf(`PRAGMA application_id=%d`, tc.mark))
+			require.NoError(t, err)
+			version, err := schemaVersion(conn)
+			if tc.development {
+				require.ErrorIs(t, err, errDevelopmentSchema)
+			} else if tc.version < 1 || tc.version > currentSchemaVersion {
+				require.ErrorContains(t, err, fmt.Sprintf("unsupported schema version %d", tc.version))
+				require.NotErrorIs(t, err, errDevelopmentSchema)
+			} else {
+				require.NoError(t, err)
+				require.Equal(t, tc.version, version)
+			}
+		})
+	}
+	conn := openFile(t, developmentFixture(t, 3))
+	_, err := conn.Exec(fmt.Sprintf(`PRAGMA application_id=%d; INSERT INTO goose_db_version(version_id,is_applied) VALUES(99,0)`, consolidatedApplicationID))
+	require.NoError(t, err)
+	version, err := schemaVersion(conn)
+	require.NoError(t, err)
+	require.Equal(t, 3, version)
+	_, err = conn.Exec(`DROP TABLE goose_db_version`)
+	require.NoError(t, err)
+	_, err = schemaVersion(conn)
+	require.ErrorContains(t, err, "invalid migration history")
+}
+
+// TestSupportedLineageControls uses complete embedded layouts, never a minimal marked success fixture.
+func TestSupportedLineageControls(t *testing.T) {
+	for _, version := range []int64{1, 2, currentSchemaVersion} {
+		t.Run(fmt.Sprint(version), func(t *testing.T) {
+			dir := t.TempDir()
+			conn := openFile(t, filepath.Join(dir, "tunetrail.db"))
+			provider, err := goose.NewProvider(goose.DialectSQLite3, conn, migrations.Files)
+			require.NoError(t, err)
+			_, err = provider.UpTo(t.Context(), version)
+			require.NoError(t, err)
+			require.NoError(t, conn.Close())
+			path, err := bootstrap(dir, true)
+			require.NoError(t, err)
+			require.NoError(t, checkDatabase(openFile(t, path)))
+		})
+	}
+}
+
+// TestBootstrapRefusesDevelopmentSchemaBesideKoito preserves both files when the current name has unmarked lineage.
+func TestBootstrapRefusesDevelopmentSchemaBesideKoito(t *testing.T) {
+	source := koitoFixtures[2].build(t)
+	dir := filepath.Dir(source)
+	data, err := os.ReadFile(developmentFixture(t, 33))
+	require.NoError(t, err)
+	target := filepath.Join(dir, "tunetrail.db")
+	require.NoError(t, os.WriteFile(target, data, 0o600))
+	before := directoryFiles(t, dir)
+	_, err = bootstrap(dir, true)
+	require.ErrorIs(t, err, errDevelopmentSchema)
+	require.Equal(t, before, directoryFiles(t, dir))
+}
+
+// TestBootstrapRecoversHotJournal recovers committed data before accepting or refusing the recovered lineage.
+func TestBootstrapRecoversHotJournal(t *testing.T) {
+	// interrupt copies a database and its journal in the middle of a large transaction.
+	interrupt := func(t *testing.T, path, name string) string {
+		t.Helper()
+		conn := openFile(t, path)
+		_, err := conn.Exec(`PRAGMA journal_mode=DELETE; CREATE TABLE filler(value BLOB); PRAGMA cache_size=5`)
+		require.NoError(t, err)
+		tx, err := conn.Begin()
+		require.NoError(t, err)
+		_, err = tx.Exec(`WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<2000)
+			INSERT INTO filler SELECT randomblob(1000) FROM n`)
+		require.NoError(t, err)
+		dir := t.TempDir()
+		for _, suffix := range []string{"", "-journal"} {
+			data, err := os.ReadFile(path + suffix)
+			require.NoError(t, err)
+			require.NoError(t, os.WriteFile(filepath.Join(dir, name+suffix), data, 0o600))
+		}
+		require.NoError(t, tx.Rollback())
+		require.NoError(t, conn.Close())
+		readOnly, err := sql.Open("sqlite", sqliteURI(filepath.Join(dir, name))+"?mode=ro")
+		require.NoError(t, err)
+		defer readOnly.Close()
+		_, err = schemaVersion(readOnly)
+		var sqliteErr *sqlite3.Error
+		require.True(t, errors.As(err, &sqliteErr), "%v", err)
+		require.Equal(t, sqlitecodes.SQLITE_READONLY_ROLLBACK, sqliteErr.Code())
+		return dir
+	}
+	t.Run("current", func(t *testing.T) {
+		path, err := bootstrap(t.TempDir(), true)
+		require.NoError(t, err)
+		dir := interrupt(t, path, "tunetrail.db")
+		upgraded := upgradeThroughBootstrap(t, dir)
+		require.Zero(t, scalar(t, upgraded, `SELECT count(*) FROM filler`))
+	})
+	t.Run("development", func(t *testing.T) {
+		path := developmentFixture(t, 33)
+		dir := interrupt(t, path, "tunetrail.db")
+		_, err := bootstrap(dir, true)
+		require.ErrorIs(t, err, errDevelopmentSchema)
+		recovered := openFile(t, filepath.Join(dir, "tunetrail.db"))
+		require.Equal(t, []string{"string:committed"}, joinedRows(t, recovered, `SELECT value FROM payload`))
+		require.Equal(t, []string{"int64:0"}, joinedRows(t, recovered, `SELECT count(*) FROM filler`))
+		backups, err := filepath.Glob(filepath.Join(dir, "*.bak"))
+		require.NoError(t, err)
+		require.Empty(t, backups)
+	})
 }

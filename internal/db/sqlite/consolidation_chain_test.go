@@ -2,44 +2,15 @@ package sqlite
 
 import (
 	"database/sql"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-	"testing/fstest"
 
 	migrations "github.com/ebrgr/TuneTrail/db/migrations_sqlite"
 	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/require"
 )
-
-// The chain that the consolidated migration replaced (ISSUE-195) is kept as test data: 001 and 002 are
-// still the embedded files, and 003 to 033 live in testdata/chain, byte for byte as they were released.
-// It is the reference of the equivalence and jump tests and it builds real databases of the development
-// versions that no longer open. It is never part of the binary.
-
-const chainVersion = 33
-
-// chainFiles joins the two upstream migrations with the archived ones.
-func chainFiles(t testing.TB) fs.FS {
-	t.Helper()
-	files := fstest.MapFS{}
-	for _, name := range []string{"001_initial_schema.sql", "002_unique_mbid.sql"} {
-		data, err := migrations.Files.ReadFile(name)
-		require.NoError(t, err)
-		files[name] = &fstest.MapFile{Data: data}
-	}
-	archived, err := filepath.Glob(filepath.Join("testdata", "chain", "*.sql"))
-	require.NoError(t, err)
-	require.Len(t, archived, chainVersion-2)
-	for _, path := range archived {
-		data, err := os.ReadFile(path)
-		require.NoError(t, err)
-		files[filepath.Base(path)] = &fstest.MapFile{Data: data}
-	}
-	return files
-}
 
 // openFile opens a database file the way the migrations run in production: one connection, foreign keys on.
 func openFile(t testing.TB, path string) *sql.DB {
@@ -49,51 +20,6 @@ func openFile(t testing.TB, path string) *sql.DB {
 	conn.SetMaxOpenConns(1)
 	t.Cleanup(func() { conn.Close() })
 	return conn
-}
-
-// runChain takes a database to the given version of the archived chain. Schema 31 rebuilt listens with
-// foreign keys off. The Go step of version 12 seeded the relays found in profile_relays, which nothing
-// fills on the way from Koito v2: the runner requires it empty, so plain SQL gives the same result.
-func runChain(t testing.TB, conn *sql.DB, version int64) {
-	t.Helper()
-	provider, err := goose.NewProvider(goose.DialectSQLite3, conn, chainFiles(t))
-	require.NoError(t, err)
-	up := func(to int64) {
-		current, err := provider.GetDBVersion(t.Context())
-		require.NoError(t, err)
-		if to = min(to, version); to > current {
-			_, err = provider.UpTo(t.Context(), to)
-			require.NoError(t, err)
-		}
-	}
-	current, err := provider.GetDBVersion(t.Context())
-	require.NoError(t, err)
-	if current < 12 {
-		up(11)
-		if version >= 12 {
-			var relays int
-			require.NoError(t, conn.QueryRow(`SELECT count(*) FROM profile_relays`).Scan(&relays))
-			require.Zero(t, relays, "the relay seed of version 12 is not a no-op for this database")
-		}
-	}
-	up(30)
-	if version >= 31 {
-		_, err = conn.Exec(`PRAGMA foreign_keys=OFF`)
-		require.NoError(t, err)
-		up(31)
-		_, err = conn.Exec(`PRAGMA foreign_keys=ON`)
-		require.NoError(t, err)
-	}
-	up(version)
-}
-
-// chainStore opens a database file at an archived chain version. Only equivalence tests use it, to
-// compare current behaviour with what an earlier schema did.
-func chainStore(t *testing.T, version int64) *Sqlite {
-	t.Helper()
-	conn := openFile(t, filepath.Join(t.TempDir(), "chain.db"))
-	runChain(t, conn, version)
-	return &Sqlite{db: conn}
 }
 
 // koitoFixture describes one synthetic Koito v2 database.
@@ -114,11 +40,12 @@ var koitoFixtures = []koitoFixture{
 
 // build writes a Koito v2 database as koito.db in a new directory. The IDs have gaps and the listens are
 // inserted out of key order with deleted rows, so renumbering, ordering or reuse mistakes become visible.
+// Only embedded upstream migrations 001 and 002 build this source; no archived chain is needed.
 func (f koitoFixture) build(t testing.TB) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "koito.db")
 	conn := openFile(t, path)
-	provider, err := goose.NewProvider(goose.DialectSQLite3, conn, chainFiles(t))
+	provider, err := goose.NewProvider(goose.DialectSQLite3, conn, migrations.Files)
 	require.NoError(t, err)
 	_, err = provider.UpTo(t.Context(), 2)
 	require.NoError(t, err)

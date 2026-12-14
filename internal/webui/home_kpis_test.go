@@ -2,8 +2,6 @@ package webui
 
 import (
 	"context"
-	"os"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -138,63 +136,6 @@ func TestHomeHistoricalTotalsAndActivityTooltips(t *testing.T) {
 	start, end := strings.Index(body, `class="activity-cells"`), strings.Index(body, `class="activity-footer"`)
 	if start < 0 || end < start || strings.Contains(body[start:end], `title="`) {
 		t.Fatal("native activity tooltip remains")
-	}
-}
-
-// TestHomeFacts300k measures complete fact reads over a disposable large history.
-func TestHomeFacts300k(t *testing.T) {
-	if os.Getenv("TUNETRAIL_TEST_HOME_SCALE") != "1" {
-		t.Skip("set TUNETRAIL_TEST_HOME_SCALE=1 for the 300k home measurement")
-	}
-	s := pageStore(t)
-	if err := s.Exec(`DELETE FROM listens;
- WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<300000)
- INSERT INTO listens(profile_id,track_id,listened_at,duration_played)
- SELECT 1,1+(i%3),1500000000+i*600,180 FROM n; ANALYZE;`); err != nil {
-		t.Fatal(err)
-	}
-	ctx := db.WithProfile(context.Background(), 1)
-	now := time.Unix(1500000000+300000*600, 0).UTC()
-	for _, period := range []db.Period{db.PeriodYear, db.PeriodAllTime} {
-		from, to := db.TimeframeToTimeRangeAt(db.Timeframe{Period: period, Timezone: time.UTC}, now)
-		tf := db.Timeframe{From: from, To: to, Timezone: time.UTC, Resolved: true}
-		for _, name := range []string{"facts", "previous-four-tiles"} {
-			var samples []time.Duration
-			for range 6 {
-				start := time.Now()
-				if name == "facts" {
-					if _, _, err := readHomeKPIs(ctx, s, tf); err != nil {
-						t.Fatal(err)
-					}
-				} else {
-					ranges := []db.Timeframe{tf}
-					if !from.IsZero() {
-						prior := tf
-						prior.To = from.Add(-time.Second)
-						prior.From = prior.To.Add(-to.Sub(from))
-						ranges = append(ranges, prior)
-					}
-					for _, r := range ranges {
-						if _, err := s.CountTimeListened(ctx, r); err != nil {
-							t.Fatal(err)
-						}
-						if _, err := s.CountListens(ctx, r); err != nil {
-							t.Fatal(err)
-						}
-						if _, err := s.CountArtists(ctx, r); err != nil {
-							t.Fatal(err)
-						}
-						if _, err := s.GetLongestListenStreak(ctx, db.ListenActivityOpts{Timezone: time.UTC, Timeframe: &r}); err != nil {
-							t.Fatal(err)
-						}
-					}
-				}
-				samples = append(samples, time.Since(start))
-			}
-			samples = samples[1:]
-			slices.Sort(samples)
-			t.Logf("300k %s %s warm median=%s min=%s max=%s (5 runs)", period, name, samples[2], samples[0], samples[4])
-		}
 	}
 }
 

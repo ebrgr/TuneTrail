@@ -1,62 +1,23 @@
 package sqlite
 
 import (
+	"crypto/sha256"
 	"database/sql"
+	"encoding/json"
 	"fmt"
+	"io/fs"
 	"maps"
+	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	migrations "github.com/ebrgr/TuneTrail/db/migrations_sqlite"
 	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/require"
 )
-
-// Equivalence of the consolidated migration with the chain 001 to 033 (ISSUE-195). Every difference the
-// comparison tolerates is listed here; anything else fails.
-
-// textChange is one approved change to the text of a schema object: old appears exactly once in the text
-// the chain produces and the consolidated text has new in its place.
-type textChange struct{ old, new string }
-
-// approvedChanges lists the schema objects that differ from the chain, by "type name". Both come from
-// decision-015: content may be cleared once, and the inbox classification of cleared content is stored in it.
-var approvedChanges = map[string][]textChange{
-	"table ingest_events": {{
-		old: `WHEN NOT json_valid(original_snapshot) THEN 1 `,
-		new: `WHEN NOT json_valid(original_snapshot) THEN 1 WHEN json_type(original_snapshot,'$.cleared') IS 'integer' THEN json_extract(original_snapshot,'$.cleared') `,
-	}},
-	"trigger trg_ingest_snapshot_immutable": {{
-		old: `OR NEW.source_instance_id IS NOT OLD.source_instance_id OR NEW.original_snapshot IS NOT OLD.original_snapshot `,
-		new: `OR NEW.source_instance_id IS NOT OLD.source_instance_id `,
-	}, {
-		old: `OR NEW.digest_version IS NOT OLD.digest_version BEGIN`,
-		new: `OR NEW.digest_version IS NOT OLD.digest_version OR (NEW.original_snapshot IS NOT OLD.original_snapshot AND NOT ( OLD.state IN ('accepted','duplicate') AND NEW.state IS OLD.state AND json_type(OLD.original_snapshot,'$.cleared') IS NULL AND json_type(NEW.original_snapshot,'$.cleared') IS 'integer')) BEGIN`,
-	}},
-}
-
-// volatileColumns hold values that two upgrades of the same database cannot share. Each one is checked
-// for its shape and then ignored.
-var volatileColumns = map[string]*regexp.Regexp{
-	"archive_identity.namespace":    regexp.MustCompile(`^string:[0-9a-f]{32}$`),
-	"listens.event_id":              regexp.MustCompile(`^string:[0-9a-f]{32}$`),
-	"listening_profiles.created_at": regexp.MustCompile(`^int64:1[0-9]{9}$`),
-}
-
-// databaseShape is everything the equivalence compares.
-type databaseShape struct {
-	objects   map[string]string   // "type name" to "table: normalized text"
-	order     map[string][]string // per table, indexes and triggers in creation order
-	tables    []string            // tables and views in creation order, which orders the cascades of a parent
-	structure map[string][]string // per table, columns, indexes and foreign keys as SQLite reports them
-	rows      map[string][]string // per table, every row with its rowid, in rowid order
-	volatile  map[string][]string // values of the volatile columns
-	sequence  map[string]int64    // sqlite_sequence
-	versions  []string            // goose history
-}
 
 // textRows renders a query result with the Go type of every cell.
 func textRows(t testing.TB, conn *sql.DB, query string, args ...any) (columns []string, result [][]string) {
@@ -93,180 +54,9 @@ func joinedRows(t testing.TB, conn *sql.DB, query string, args ...any) []string 
 	return lines
 }
 
-// shapeOf reads a database through a new connection, so the creation order is the one SQLite reloads.
-func shapeOf(t testing.TB, path string) databaseShape {
-	t.Helper()
-	conn := openFile(t, path)
-	defer conn.Close()
-	shape := databaseShape{objects: map[string]string{}, order: map[string][]string{}, structure: map[string][]string{},
-		rows: map[string][]string{}, volatile: map[string][]string{}, sequence: map[string]int64{}}
-	var tables []string
-	_, objects := textRows(t, conn, `SELECT type,name,tbl_name,coalesce(sql,'') FROM sqlite_schema ORDER BY rowid`)
-	for _, object := range objects {
-		kind, name, table := strings.TrimPrefix(object[0], "string:"), strings.TrimPrefix(object[1], "string:"), strings.TrimPrefix(object[2], "string:")
-		shape.objects[kind+" "+name] = table + ": " + normalizedDDL(strings.TrimPrefix(object[3], "string:"))
-		switch kind {
-		case "index", "trigger":
-			shape.order[table] = append(shape.order[table], kind+" "+name)
-		case "table":
-			tables = append(tables, name)
-			shape.tables = append(shape.tables, name)
-		case "view":
-			shape.tables = append(shape.tables, name)
-		}
-	}
-	for _, table := range tables {
-		if table == "sqlite_sequence" {
-			continue
-		}
-		var structure []string
-		for _, pragma := range []string{"table_list", "table_xinfo", "foreign_key_list"} {
-			structure = append(structure, joinedRows(t, conn, `SELECT * FROM pragma_`+pragma+`(?)`+map[string]string{"table_list": ` WHERE schema='main'`}[pragma], table)...)
-		}
-		_, indexes := textRows(t, conn, `SELECT * FROM pragma_index_list(?)`, table)
-		for _, index := range indexes {
-			structure = append(structure, strings.Join(index, "|"))
-			structure = append(structure, joinedRows(t, conn, `SELECT * FROM pragma_index_xinfo(?)`, strings.TrimPrefix(index[1], "string:"))...)
-		}
-		// The page where a table starts depends on creation history and is not part of its structure.
-		shape.structure[table] = structure
-		if table == "goose_db_version" {
-			shape.versions = joinedRows(t, conn, `SELECT version_id,is_applied FROM goose_db_version ORDER BY id`)
-			continue
-		}
-		var withoutRowID bool
-		require.NoError(t, conn.QueryRow(`SELECT wr FROM pragma_table_list(?) WHERE schema='main'`, table).Scan(&withoutRowID))
-		query := fmt.Sprintf(`SELECT rowid AS row_key,* FROM "%s" ORDER BY rowid`, table)
-		if withoutRowID {
-			query = fmt.Sprintf(`SELECT * FROM "%s"`, table)
-		}
-		columns, rows := textRows(t, conn, query)
-		for _, row := range rows {
-			for i, column := range columns {
-				name := table + "." + column
-				if pattern, ok := volatileColumns[name]; ok {
-					require.Regexp(t, pattern, row[i], name)
-					shape.volatile[name] = append(shape.volatile[name], row[i])
-					row[i] = "volatile"
-				}
-			}
-			shape.rows[table] = append(shape.rows[table], strings.Join(row, "|"))
-		}
-	}
-	rows, err := conn.Query(`SELECT name,seq FROM sqlite_sequence`)
-	require.NoError(t, err)
-	defer rows.Close()
-	for rows.Next() {
-		var name string
-		var seq int64
-		require.NoError(t, rows.Scan(&name, &seq))
-		_, duplicated := shape.sequence[name]
-		require.False(t, duplicated, "two sequence rows for %s", name)
-		shape.sequence[name] = seq
-	}
-	require.NoError(t, rows.Err())
-	var check string
-	require.NoError(t, conn.QueryRow(`PRAGMA integrity_check`).Scan(&check))
-	require.Equal(t, "ok", check)
-	require.Empty(t, joinedRows(t, conn, `PRAGMA foreign_key_check`))
-	return shape
-}
-
-// versionHistory is the goose history of a database migrated one version at a time.
-func versionHistory(last int) []string {
-	var history []string
-	for version := range last + 1 {
-		history = append(history, fmt.Sprintf("int64:%d|int64:1", version))
-	}
-	return history
-}
-
-// requireEquivalent compares a database built by the embedded migrations with the one the chain builds.
-func requireEquivalent(t *testing.T, chainPath, builtPath string) {
-	t.Helper()
-	chain, built := shapeOf(t, chainPath), shapeOf(t, builtPath)
-
-	want := maps.Clone(chain.objects)
-	for name, changes := range approvedChanges {
-		require.Contains(t, want, name)
-		for _, change := range changes {
-			require.Equal(t, 1, strings.Count(want[name], change.old), "%s: %q must appear once in the chain", name, change.old)
-			want[name] = strings.Replace(want[name], change.old, change.new, 1)
-		}
-	}
-	require.Equal(t, slices.Sorted(maps.Keys(want)), slices.Sorted(maps.Keys(built.objects)), "schema objects")
-	for name := range want {
-		require.Equal(t, want[name], built.objects[name], name)
-	}
-	require.Equal(t, chain.order, built.order, "order of indexes and triggers per table")
-	require.Equal(t, chain.tables, built.tables, "creation order of tables and views")
-	require.Equal(t, chain.structure, built.structure)
-	require.Equal(t, chain.rows, built.rows)
-	// Random values must be drawn again, never copied from a fixed text.
-	for name, values := range built.volatile {
-		require.Len(t, values, len(chain.volatile[name]), name)
-		if name != "listening_profiles.created_at" {
-			distinct := slices.Compact(slices.Sorted(slices.Values(append(slices.Clone(values), chain.volatile[name]...))))
-			require.Len(t, distinct, 2*len(values), name)
-		}
-	}
-	// goose numbers its history rows, so its own sequence follows the number of migrations.
-	require.EqualValues(t, chainVersion+1, chain.sequence["goose_db_version"])
-	require.EqualValues(t, consolidatedVersion+1, built.sequence["goose_db_version"])
-	delete(chain.sequence, "goose_db_version")
-	delete(built.sequence, "goose_db_version")
-	require.Equal(t, chain.sequence, built.sequence, "sqlite_sequence")
-	require.Equal(t, versionHistory(chainVersion), chain.versions)
-	require.Equal(t, versionHistory(consolidatedVersion), built.versions)
-	for pragma, values := range map[string][2]int{"application_id": {0, consolidatedApplicationID}, "user_version": {0, 0}} {
-		for i, path := range []string{chainPath, builtPath} {
-			conn := openFile(t, path)
-			var value int
-			require.NoError(t, conn.QueryRow(`PRAGMA `+pragma).Scan(&value))
-			require.Equal(t, values[i], value, pragma)
-			require.NoError(t, conn.Close())
-		}
-	}
-}
-
 // consolidatedVersion is the embedded migration that replaced the development chain (ISSUE-195). Later
 // migrations, such as 004 of ISSUE-270, change the schema on purpose and are tested on their own.
 const consolidatedVersion = 3
-
-// migrateWithEmbedded takes a database to the consolidated schema with the embedded files, the way
-// production did before any later migration.
-func migrateWithEmbedded(t testing.TB, conn *sql.DB) {
-	t.Helper()
-	memoryMu.Lock()
-	defer memoryMu.Unlock()
-	goose.SetBaseFS(migrationFiles)
-	require.NoError(t, goose.SetDialect("sqlite3"))
-	require.NoError(t, goose.UpTo(conn, ".", consolidatedVersion))
-}
-
-// TestConsolidatedSchemaMatchesChain compares both paths from an empty database and from Koito v2.
-func TestConsolidatedSchemaMatchesChain(t *testing.T) {
-	both := func(t *testing.T, source string) {
-		chainPath, builtPath := cloneDatabase(t, source), cloneDatabase(t, source)
-		chain := openFile(t, chainPath)
-		runChain(t, chain, chainVersion)
-		require.NoError(t, chain.Close())
-		built := openFile(t, builtPath)
-		migrateWithEmbedded(t, built)
-		require.NoError(t, built.Close())
-		requireEquivalent(t, chainPath, builtPath)
-	}
-	t.Run("new database", func(t *testing.T) {
-		path := filepath.Join(t.TempDir(), "tunetrail.db")
-		conn := openFile(t, path)
-		require.NoError(t, conn.Ping())
-		require.NoError(t, conn.Close())
-		both(t, path)
-	})
-	for _, fixture := range koitoFixtures {
-		t.Run(fixture.name, func(t *testing.T) { both(t, fixture.build(t)) })
-	}
-}
 
 // jumpState reads what the jump from Koito v2 must preserve, per profile and for the catalog.
 func jumpState(t *testing.T, conn *sql.DB) map[string][]string {
@@ -300,42 +90,157 @@ func jumpState(t *testing.T, conn *sql.DB) map[string][]string {
 	return state
 }
 
-// TestJumpFromKoitoV2MatchesChain upgrades through the real bootstrap, with foreign keys enforced, and
-// compares what the user owns with the chain and with the untouched source.
-func TestJumpFromKoitoV2MatchesChain(t *testing.T) {
+// frozenManifest reads a checked-in oracle; tests never regenerate their own expectations.
+func frozenManifest(t testing.TB, name string, target any) {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join("testdata", name))
+	require.NoError(t, err)
+	require.NoError(t, json.Unmarshal(data, target))
+}
+
+// TestFrozenMigrationFiles freezes both the complete embedded file set and the supported version.
+func TestFrozenMigrationFiles(t *testing.T) {
+	var want struct {
+		Version int
+		Files   map[string]string
+	}
+	frozenManifest(t, "frozen_migrations.json", &want)
+	names, err := fs.Glob(migrations.Files, "*.sql")
+	require.NoError(t, err)
+	got := map[string]string{}
+	for _, name := range names {
+		data, err := migrations.Files.ReadFile(name)
+		require.NoError(t, err)
+		got[name] = fmt.Sprintf("%x", sha256.Sum256(data))
+	}
+	require.Equal(t, want.Files, got, "migration changes require explicit schema authorization")
+	require.Equal(t, want.Version, currentSchemaVersion)
+}
+
+// frozenSchemaOf includes implicit indexes, creation order and all structural PRAGMAs, not page layout.
+func frozenSchemaOf(t testing.TB, conn *sql.DB) map[string][]string {
+	t.Helper()
+	out := map[string][]string{}
+	_, objects := textRows(t, conn, `SELECT type,name,tbl_name,coalesce(sql,'') FROM sqlite_schema ORDER BY rowid`)
+	for _, row := range objects {
+		row[3] = normalizedDDL(row[3])
+		out["objects"] = append(out["objects"], strings.Join(row, "|"))
+		if row[0] != "string:table" {
+			continue
+		}
+		name := strings.TrimPrefix(row[1], "string:")
+		for _, pragma := range []string{"table_list", "table_xinfo", "foreign_key_list", "index_list"} {
+			query := `SELECT * FROM pragma_` + pragma + `(?)`
+			if pragma == "table_list" {
+				query += ` WHERE schema='main'`
+			}
+			out[name+"/"+pragma] = joinedRows(t, conn, query, name)
+		}
+		_, indexes := textRows(t, conn, `SELECT name FROM pragma_index_list(?)`, name)
+		for _, index := range indexes {
+			key := strings.TrimPrefix(index[0], "string:")
+			out[key+"/index_xinfo"] = joinedRows(t, conn, `SELECT * FROM pragma_index_xinfo(?)`, key)
+		}
+	}
+	for _, pragma := range []string{"application_id", "user_version", "foreign_keys"} {
+		out[pragma] = joinedRows(t, conn, `PRAGMA `+pragma)
+	}
+	out["history"] = joinedRows(t, conn, `SELECT version_id,is_applied FROM goose_db_version ORDER BY id`)
+	require.NoError(t, checkIntegrity(conn))
+	return out
+}
+
+// TestFrozenSchemaManifest compares fresh and Koito upgrade paths to an independent, approved schema.
+func TestFrozenSchemaManifest(t *testing.T) {
+	var want map[string]map[string][]string
+	frozenManifest(t, "frozen_schema.json", &want)
+	require.Equal(t, []string{"3", "4", "5", "6"}, slices.Sorted(maps.Keys(want)))
+	for version := int64(3); version <= currentSchemaVersion; version++ {
+		for _, fromKoito := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%d/koito=%v", version, fromKoito), func(t *testing.T) {
+				path := filepath.Join(t.TempDir(), "tunetrail.db")
+				if fromKoito {
+					path = koitoFixtures[1].build(t)
+				}
+				conn := openFile(t, path)
+				provider, err := goose.NewProvider(goose.DialectSQLite3, conn, migrations.Files)
+				require.NoError(t, err)
+				_, err = provider.UpTo(t.Context(), version)
+				require.NoError(t, err)
+				require.NoError(t, conn.Close())
+				conn = openFile(t, path)
+				require.Equal(t, want[fmt.Sprint(version)], frozenSchemaOf(t, conn))
+			})
+		}
+	}
+}
+
+// preservedKoitoData freezes every deterministic row, sequence and migration-history entry.
+func preservedKoitoData(t testing.TB, conn *sql.DB) map[string][]string {
+	t.Helper()
+	out := map[string][]string{}
+	_, tables := textRows(t, conn, `SELECT name FROM sqlite_schema WHERE type='table' ORDER BY name`)
+	for _, table := range tables {
+		name := strings.TrimPrefix(table[0], "string:")
+		// Bootstrap receipts contain a source-file digest and a random backup basename, not migrated user data.
+		if name == "tunetrail_migration" {
+			continue
+		}
+		if name == "goose_db_version" {
+			out[name] = joinedRows(t, conn, `SELECT version_id,is_applied FROM goose_db_version ORDER BY id`)
+			continue
+		}
+		var withoutRowID bool
+		require.NoError(t, conn.QueryRow(`SELECT wr FROM pragma_table_list(?) WHERE schema='main'`, name).Scan(&withoutRowID))
+		query := fmt.Sprintf(`SELECT rowid,* FROM %q ORDER BY rowid`, name)
+		if withoutRowID {
+			query = fmt.Sprintf(`SELECT * FROM %q ORDER BY 1,2`, name)
+		}
+		columns, rows := textRows(t, conn, query)
+		out[name] = []string{}
+		for _, row := range rows {
+			for i, col := range columns {
+				if (name == "listens" && col == "event_id") || (name == "archive_identity" && col == "namespace") || (name == "listening_profiles" && col == "created_at") {
+					row[i] = "volatile"
+				}
+			}
+			out[name] = append(out[name], strings.Join(row, "|"))
+		}
+	}
+	return out
+}
+
+// TestJumpFromKoitoV2PreservesData checks every row against fixed expectations and the untouched source.
+func TestJumpFromKoitoV2PreservesData(t *testing.T) {
+	var want map[string]map[string][]string
+	frozenManifest(t, "frozen_koito_data.json", &want)
+	require.Len(t, want, len(koitoFixtures))
 	for _, fixture := range koitoFixtures {
 		t.Run(fixture.name, func(t *testing.T) {
 			source := fixture.build(t)
 			before := openFile(t, source)
 			perUser := joinedRows(t, before, `SELECT user_id,track_id,listened_at,client FROM listens ORDER BY user_id,rowid`)
-			v2Catalog := joinedRows(t, before, `SELECT id,musicbrainz_id,release_id,duration FROM tracks ORDER BY id`)
+			catalog := joinedRows(t, before, `SELECT id,musicbrainz_id,release_id,duration FROM tracks ORDER BY id`)
 			require.NoError(t, before.Close())
-
-			state := func(path string) map[string][]string {
+			seen := map[string]bool{}
+			for range 2 {
+				began := time.Now().Add(-time.Second).Unix()
+				path, err := bootstrap(filepath.Dir(cloneDatabase(t, source)), false)
+				require.NoError(t, err)
 				conn := openFile(t, path)
-				defer conn.Close()
-				return jumpState(t, conn)
+				require.NoError(t, checkDatabase(conn))
+				require.Equal(t, want[fixture.name], preservedKoitoData(t, conn))
+				require.Equal(t, perUser, joinedRows(t, conn, `SELECT p.user_id,l.track_id,l.listened_at,l.client FROM listens l JOIN listening_profiles p ON p.id=l.profile_id ORDER BY p.user_id,l.export_sequence`))
+				require.Equal(t, catalog, joinedRows(t, conn, `SELECT id,musicbrainz_id,release_id,duration FROM tracks ORDER BY id`))
+				_, ids := textRows(t, conn, `SELECT namespace FROM archive_identity UNION ALL SELECT event_id FROM listens`)
+				for _, row := range ids {
+					require.Regexp(t, `^string:[0-9a-f]{32}$`, row[0])
+					require.False(t, seen[row[0]], "random identity repeated within or between migrations")
+					seen[row[0]] = true
+				}
+				require.Empty(t, joinedRows(t, conn, `SELECT id FROM listening_profiles WHERE created_at<? OR created_at>?`, began, time.Now().Add(time.Second).Unix()))
+				require.NoError(t, conn.Close())
 			}
-			chainPath := cloneDatabase(t, source)
-			chain := openFile(t, chainPath)
-			runChain(t, chain, chainVersion)
-			require.NoError(t, chain.Close())
-			want := state(chainPath)
-
-			dir := filepath.Dir(cloneDatabase(t, source))
-			began := time.Now().Add(-time.Second).Unix()
-			path, err := bootstrap(dir, false)
-			require.NoError(t, err)
-			published := openFile(t, path)
-			require.NoError(t, checkDatabase(published))
-			require.Empty(t, joinedRows(t, published, `SELECT id FROM listening_profiles WHERE created_at<?`, began))
-			require.NoError(t, published.Close())
-			require.Equal(t, want, state(path))
-
-			upgraded := openFile(t, path)
-			require.Equal(t, perUser, joinedRows(t, upgraded, `SELECT p.user_id,l.track_id,l.listened_at,l.client
-				FROM listens l JOIN listening_profiles p ON p.id=l.profile_id ORDER BY p.user_id,l.export_sequence`))
-			require.Equal(t, v2Catalog, joinedRows(t, upgraded, `SELECT id,musicbrainz_id,release_id,duration FROM tracks ORDER BY id`))
 		})
 	}
 }

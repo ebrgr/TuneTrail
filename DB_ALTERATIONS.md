@@ -204,4 +204,4 @@ artists ── * artist_releases ── releases           artists ── * arti
 
 ## Changing the schema from here
 
-A change to the schema is a new file (`004_…`) on top of `003_consolidated_schema.sql`. The consolidated file is not edited after release. The development migrations 003 to 033 that it replaced are in the Git history and, as test data for the equivalence tests, in `internal/db/sqlite/testdata/chain/`.
+A change to the schema is a new file (`004_…`) on top of `003_consolidated_schema.sql`. The consolidated file is not edited after release. The development migrations 003 to 033 that it replaced remain in Git history. Tests now use the fixed manifests in `internal/db/sqlite/testdata/frozen_migrations.json` and `frozen_schema.json` to guard the approved schema; minimal unmarked fixtures verify harmless refusal of development databases without replaying the historical chain. Updating a schema reference requires explicit authorization for that schema change.

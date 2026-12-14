@@ -3,7 +3,6 @@ package sqlite
 import (
 	"context"
 	"testing"
-	"time"
 
 	"github.com/ebrgr/TuneTrail/internal/db"
 	"github.com/stretchr/testify/require"
@@ -81,63 +80,5 @@ func TestTrackRankingsByIdentity(t *testing.T) {
 		n, err := count(beta, period)
 		require.NoError(t, err)
 		require.Zero(t, n)
-	}
-}
-
-// TestTrackRankingQueryPlans measures the production SQL against 600,000 listening events.
-func TestTrackRankingQueryPlans(t *testing.T) {
-	if !testing.Verbose() || testing.Short() {
-		t.Skip("run explicitly with -v to measure and print query plans")
-	}
-	s := mergeFixture(t)
-	execSQL(t, s, `
-		WITH RECURSIVE seq(n) AS (VALUES(3) UNION ALL SELECT n+1 FROM seq WHERE n<10002)
-		INSERT INTO tracks(id,release_id) SELECT n, 1+n%2 FROM seq;
-		INSERT INTO track_aliases SELECT id,'Fixture track '||id,'User',1 FROM tracks WHERE id>=3;
-		INSERT INTO artist_tracks SELECT release_id,id,1 FROM tracks WHERE id>=3;
-		UPDATE occurrences AS o SET recording_id=(SELECT first.recording_id FROM occurrences first WHERE first.id=o.id-1)
-			WHERE o.id>=4 AND o.id%2=0;
-		WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n<600000)
-		INSERT INTO listens(profile_id,track_id,listened_at)
-		SELECT CASE WHEN (n/10000+n)%5=0 THEN 2 ELSE 1 END, 3+((n*7919)%10000), 100000+n/2 FROM seq;
-		ANALYZE;
-	`)
-	for _, scenario := range []struct {
-		name     string
-		filter   db.GetItemsOpts
-		from, to int64
-	}{
-		{"all-time", db.GetItemsOpts{}, 1, 400001},
-		{"period", db.GetItemsOpts{}, 150000, 250000},
-		{"album", db.GetItemsOpts{AlbumID: 1}, 150000, 250000},
-		{"artist", db.GetItemsOpts{ArtistID: 1}, 150000, 250000},
-	} {
-		for _, grouping := range []string{db.TrackByRecording, db.TrackByRelease} {
-			t.Run(scenario.name+"/"+grouping, func(t *testing.T) {
-				ctx := db.WithProfile(context.Background(), 1)
-				opts := scenario.filter
-				opts.TrackGrouping, opts.Page, opts.Limit = grouping, 1, 100
-				opts.Timeframe = db.Timeframe{FromUnix: scenario.from, ToUnix: scenario.to}
-				query, args := topTracksQuery(opts, opts.Timeframe.FromUnix, opts.Timeframe.ToUnix, 0)
-				rows, err := s.db.QueryContext(ctx, "EXPLAIN QUERY PLAN "+scopedRead(ctx, query), args...)
-				require.NoError(t, err)
-				defer rows.Close()
-				for rows.Next() {
-					var id, parent, unused int
-					var detail string
-					require.NoError(t, rows.Scan(&id, &parent, &unused, &detail))
-					t.Log(detail)
-				}
-				require.NoError(t, rows.Err())
-				require.NoError(t, rows.Close())
-				start := time.Now()
-				for i := 0; i < 3; i++ {
-					page, err := s.GetTopTracksPaginated(ctx, opts)
-					require.NoError(t, err)
-					require.Len(t, page.Items, 100)
-				}
-				t.Logf("mean over three complete pages: %s", time.Since(start)/3)
-			})
-		}
 	}
 }

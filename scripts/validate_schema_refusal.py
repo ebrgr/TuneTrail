@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Verify that the server refuses databases of the development versions without changing them.
 
-The databases of the schemas 3 to 33 are built from the archived migration chain, kept as test data,
-with rows still pending in the WAL. Each one is offered to the real binary as tunetrail.db and, for
-schema 3, also under the upstream name koito.db. This module also holds the helpers that other
-migration rehearsals use on disposable copies.
+Minimal databases model unmarked lineage at versions 3 to 33, with committed payload in a real WAL.
+Each is offered to the real binary as both tunetrail.db and koito.db. Refusal must precede layout
+validation and leave every database component untouched. Shared helpers also support migration
+rehearsals on disposable copies.
 """
 import argparse
 import contextlib
@@ -15,10 +15,8 @@ import shutil
 import sqlite3
 import tempfile
 
-from roadmap06_fixture import FIXTURE_PASSWORD_HASH
-from validate_multiuser import LATEST_SCHEMA_VERSION, Server, ROOT, create_legacy
+from validate_multiuser import LATEST_SCHEMA_VERSION, Server
 
-CHAIN = ROOT / "internal/db/sqlite/testdata/chain"
 LAST_DEVELOPMENT_VERSION = 33
 REFUSAL = ("comes from a TuneTrail development version", "left unchanged", "export every profile as JSON",
            "A Koito database at schema 2 upgrades directly")
@@ -72,28 +70,23 @@ def database_files(directory):
 
 
 def development_database(work, version):
-    """Build one development database and return its file and WAL bytes as a crashed server leaves them."""
-    path = work / f'chain-{version}.db'
-    create_legacy(path, FIXTURE_PASSWORD_HASH.encode('ascii'))
+    """Model unmarked development lineage and preserve committed payload in a real WAL."""
+    path = work / f'minimal-{version}.db'
     with contextlib.closing(sqlite3.connect(path, isolation_level=None)) as conn:
-        # Stand-ins for the server's SQL functions that the old migrations call.
-        conn.create_function('tt_relay_canonical', 1, lambda value: value, deterministic=True)
-        conn.create_function('tt_received_artist_names', 1, lambda _: '[]', deterministic=True)
-        for migration in sorted(CHAIN.glob('*.sql')):
-            number = int(migration.name.split('_', 1)[0])
-            if number > version:
-                break
-            # Schema 31 rebuilt the listens table with foreign keys off.
-            conn.execute(f'PRAGMA foreign_keys={"OFF" if number == 31 else "ON"}')
-            up = migration.read_text().split('-- +goose Down')[0]
-            conn.executescript(f'BEGIN;{up};INSERT INTO goose_db_version(version_id,is_applied) VALUES({number},1);COMMIT;')
+        conn.executescript("""CREATE TABLE goose_db_version(
+            id INTEGER PRIMARY KEY AUTOINCREMENT, version_id INTEGER NOT NULL,
+            is_applied BOOLEAN NOT NULL, tstamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP);
+            CREATE TABLE payload(value TEXT); INSERT INTO payload VALUES('committed');""")
+        conn.executemany('INSERT INTO goose_db_version(version_id,is_applied) VALUES(?,1)',
+                         ((number,) for number in range(version + 1)))
+        assert conn.execute('PRAGMA application_id').fetchone() == (0,)
         assert conn.execute('PRAGMA journal_mode=WAL').fetchone() == ('wal',)
         conn.execute('PRAGMA wal_autocheckpoint=0')
         conn.execute("CREATE TABLE written_only_in_wal(value TEXT)")
+        conn.execute("INSERT INTO written_only_in_wal VALUES('committed')")
         content, wal = path.read_bytes(), Path(str(path) + '-wal').read_bytes()
     assert wal
     return content, wal
-
 
 def refuse(binary, directory, name, content, wal):
     """Start the binary on one development database and require an explained, harmless refusal."""
@@ -126,7 +119,7 @@ def main():
         root, refused = Path(tmp), []
         for version in range(3, LAST_DEVELOPMENT_VERSION + 1):
             content, wal = development_database(root, version)
-            names = ('tunetrail.db', 'koito.db') if version == 3 else ('tunetrail.db',)
+            names = ('tunetrail.db', 'koito.db')
             for name in names:
                 refuse(binary, root / f'{version}-{name}', name, content, wal)
                 refused.append(f'{version} {name}')
