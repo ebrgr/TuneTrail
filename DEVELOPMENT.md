@@ -44,9 +44,11 @@ O esquema é montado por `001`, `002` (legadas) e `003_consolidated_schema.sql`,
 | `core-without-adapters` | `internal/ingest`, `internal/models` e `internal/db` alcançarem `internal/db/sqlite`, `internal/mbz` ou a interface web (`adminui`, `adminweb`, `webui`, `webassets`, `engine`) |
 | `domain-without-interface` | um pacote de domínio importar `adminui`, `webui` ou `engine` (e subpacotes). Domínio é todo pacote fora de `engine/...`, `adminui`, `webui` e `cmd/...`, inclusive os novos |
 | `sqlite-without-new-business-imports` | `internal/db/sqlite` importar um pacote do projeto fora da lista `sqliteBase` (contratos, tipos e auxiliares técnicos) |
-| `leaf-stays-narrow` | um pacote folha importar um pacote do projeto fora da sua lista em `leafImports`. `internal/httpx` não importa pacotes do projeto; `internal/imageurl` importa só `imagecache`, `internal/db` e `internal/models` (imports diretos) |
+| `leaf-stays-narrow` | um pacote folha importar um pacote do projeto fora da sua lista em `leafImports`. `internal/httpx` e `internal/settings` não importam pacotes do projeto; `internal/imageurl` importa só `imagecache`, `internal/db` e `internal/models` (imports diretos) |
 
 A regra `web-without-inverted-dependencies` impede `i18n` e `webassets` de importar `admin`, `adminweb` ou `adminui`, e impede `webui` de importar `adminui` (ISSUE-326). Os helpers HTTP e de reconhecimento de páginas ficam em `internal/httpx`; `adminweb` fornece as decisões de autorização para a navegação de `webassets`. A busca por SQL em strings reconhece apenas comandos com palavras-chave em maiúsculas, como o projeto os escreve. As migrações em `db/migrations_sqlite` fazem parte do adaptador SQLite.
+
+A regra `adminui-without-cfg` impede `adminui` de importar `internal/cfg`: a configuração chega pela interface `adminui.Settings`, implementada em `engine`, e os contratos compartilhados ficam em `internal/settings` (ISSUE-328).
 
 #### Exceções
 
