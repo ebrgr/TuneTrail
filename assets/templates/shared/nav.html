@@ -55,31 +55,40 @@
           {{icon "Plus"}}<span class="nav-label">{{tr "ui.more" "More"}}</span>
         </summary>
         <div class="nav-options">
-          <h2 class="nav-group-title">{{tr "ui.listening" "Listening"}}</h2>
-          {{/* Keep profile switching reachable on mobile, including administrator sessions. */}}
-          <a class="nav-button" href="/" aria-label="{{tr "ui.choose_listening_profile" "Choose listening profile"}}"
-            {{if ne .Kind "admin"}}data-dialog="profiles-dialog"{{end}}>
-            {{icon "UsersRound"}}<span>{{tr "ui.choose_listening_profile" "Choose listening profile"}}</span>
-          </a>
-          {{/* Favorites left the main bar and now lives in More, beside the other collections. */}}
-          {{if .Profile}}
-          <a class="nav-button" href="/{{.Profile.Slug}}/favorites"
-            {{if eq .Section "favorites"}}aria-current="page"{{end}}>
-            <span aria-hidden="true">♥</span><span>{{tr "favorites.title" "Favorites"}}</span>
-          </a>
-          {{end}}
-          {{/* ISSUE-303: keep the collection reachable without adding another mobile dock icon. */}}
-          {{if and .Profile (ne .Kind "preview")}}
-          <a class="nav-button" href="/{{.Profile.Slug}}/milestones{{if .Timezone}}?tz={{.Timezone}}{{end}}"
-            {{if eq .Section "milestones"}}aria-current="page"{{end}}>
-            {{icon "Award"}}<span>{{tr "milestones.title" "History milestones"}}</span>
-          </a>
-          {{end}}
-          <h2 class="nav-group-title">{{tr "ui.appearance" "Appearance"}}</h2>
-          <button class="nav-button" type="button" popovertarget="theme-panel"
-            aria-label="{{tr "ui.appearance_language" "Theme and language"}}">
-            {{icon "Palette"}}<span>{{tr "ui.appearance_language" "Theme and language"}}</span>
-          </button>
+          {{/* Groups are separated by a thin rule; headings stay for screen readers only. */}}
+          <section class="nav-group" aria-labelledby="nav-listening-title">
+            <h2 class="nav-group-title sr-only" id="nav-listening-title">{{tr "ui.listening" "Listening"}}</h2>
+            {{/* Favorites left the main bar and now lives in More, beside the other collections. */}}
+            {{if .Profile}}
+            <a class="nav-button" href="/{{.Profile.Slug}}/favorites"
+              {{if eq .Section "favorites"}}aria-current="page"{{end}}>
+              <span aria-hidden="true">♥</span><span>{{tr "favorites.title" "Favorites"}}</span>
+            </a>
+            {{end}}
+            {{/* ISSUE-303: keep the collection reachable without adding another mobile dock icon. */}}
+            {{if and .Profile (ne .Kind "preview")}}
+            <a class="nav-button" href="/{{.Profile.Slug}}/milestones{{if .Timezone}}?tz={{.Timezone}}{{end}}"
+              {{if eq .Section "milestones"}}aria-current="page"{{end}}>
+              {{icon "Award"}}<span>{{tr "milestones.title" "History milestones"}}</span>
+            </a>
+            {{end}}
+            {{/* Keep profile switching reachable on mobile, including administrator sessions. */}}
+            <a class="nav-button" href="/" aria-label="{{tr "ui.choose_listening_profile" "Choose listening profile"}}"
+              {{if ne .Kind "admin"}}data-dialog="profiles-dialog"{{end}}>
+              {{icon "UsersRound"}}<span>{{tr "ui.choose_listening_profile" "Choose listening profile"}}</span>
+            </a>
+          </section>
+          <section class="nav-group" aria-labelledby="nav-appearance-title">
+            <h2 class="nav-group-title sr-only" id="nav-appearance-title">{{tr "ui.appearance" "Appearance"}}</h2>
+            <button class="nav-button" type="button" popovertarget="theme-panel"
+              aria-label="{{tr "ui.appearance_language" "Theme and language"}}">
+              {{icon "Palette"}}<span>{{tr "ui.appearance_language" "Theme and language"}}</span>
+            </button>
+            {{/* ISSUE-289: About opens release notes; the link remains useful without JavaScript. */}}
+            <a class="nav-button" href="https://github.com/ebrgr/TuneTrail" data-news-open aria-haspopup="dialog">
+              {{icon "Info"}}<span>{{tr "ui.about" "About"}} TuneTrail {{.Version}}</span>
+            </a>
+          </section>
           {{template "partial/admin-actions" .}}
           {{/* ISSUE-156: the time period selector is no longer repeated in More; every page keeps its own. */}}
         </div>
@@ -123,26 +132,21 @@
     {{if eq .Kind "preview"}}
       <p class="nav-preview-notice">{{tr "ui.preview_admin_unavailable" "Preview: administration unavailable"}}</p>
     {{else}}
-      {{with .Login}}{{template "partial/nav-link" .}}{{end}}
-      {{if .AccountLinks}}
-        <section class="nav-admin-actions" aria-labelledby="nav-account-title">
-          <h2 class="nav-group-title" id="nav-account-title">{{tr "ui.account" "Account"}}</h2>
+      {{if or .Login .AccountLinks}}
+        <section class="nav-group nav-admin-actions" aria-labelledby="nav-account-title">
+          <h2 class="nav-group-title sr-only" id="nav-account-title">{{tr "ui.account" "Account"}}</h2>
+          {{with .Login}}{{template "partial/nav-link" .}}{{end}}
           {{range .AccountLinks}}{{template "partial/nav-link" .}}{{end}}
           {{with .SignOut}}{{template "partial/nav-link" .}}{{end}}
         </section>
       {{end}}
       {{if .RootLinks}}
-        <section class="nav-admin-actions" aria-labelledby="nav-admin-title">
-          <h2 class="nav-group-title" id="nav-admin-title">{{tr "ui.administration" "Administration"}}</h2>
+        <section class="nav-group nav-admin-actions" aria-labelledby="nav-admin-title">
+          <h2 class="nav-group-title sr-only" id="nav-admin-title">{{tr "ui.administration" "Administration"}}</h2>
           {{range .RootLinks}}{{template "partial/nav-link" .}}{{end}}
         </section>
       {{end}}
     {{end}}
-    <h2 class="nav-group-title">{{tr "ui.about" "About"}} TuneTrail</h2>
-    {{/* ISSUE-289: About opens release notes; the link remains useful without JavaScript. */}}
-    <a class="nav-button" href="https://github.com/ebrgr/TuneTrail" data-news-open aria-haspopup="dialog">
-      {{icon "Info"}}<span>{{tr "ui.about" "About"}} TuneTrail {{.Version}}</span>
-    </a>
 {{end}}
 
 {{define "partial/nav-link"}}

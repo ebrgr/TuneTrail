@@ -8,7 +8,7 @@
 
 ### Changed
 
-- Favorites moved from the main navigation bar to the More (+) menu (ISSUE-303).
+- Favorites moved from the main navigation bar to the More (+) menu, and the menu groups items by use (content, appearance and About, account, administration) with thin dividers instead of visible headings; the headings stay for screen readers (ISSUE-303).
 
 ## [0.0.223] - 2026-12-15
 

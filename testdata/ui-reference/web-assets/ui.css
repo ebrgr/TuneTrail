@@ -433,6 +433,9 @@ html {
 .nav-options .nav-button { justify-content: flex-start; gap: var(--space-3); flex-shrink: 0; width: 100%; text-align: left; }
 .nav-options .nav-button span { overflow-wrap: anywhere; }
 .nav-group-title { font-size: var(--step--1); color: var(--color-fg-tertiary); margin: var(--space-3) var(--space-1) var(--space-1); }
+.nav-group { display: flex; flex-direction: column; }
+/* A thin rule replaces the visible group headings (ISSUE-303). */
+.nav-group + .nav-group, .nav-group + .nav-preview-notice { border-top: 1px solid var(--color-border); margin-top: var(--space-2); padding-top: var(--space-2); }
 .nav-admin-actions { display: flex; flex-direction: column; }
 .nav-preview-notice { padding: var(--space-2); }
 footer {

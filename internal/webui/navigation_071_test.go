@@ -56,7 +56,7 @@ func TestNavigationHasNoLabelsChoice(t *testing.T) {
 	}
 }
 
-// TestMoreGroupsReplaceSecondSidebar checks the visitor baseline without JavaScript.
+// TestMoreGroupsReplaceSecondSidebar checks the visitor baseline without JavaScript; headings are screen-reader only (ISSUE-303).
 func TestMoreGroupsReplaceSecondSidebar(t *testing.T) {
 	h, err := NewHandler(pageStore(t), Options{})
 	if err != nil {
@@ -66,7 +66,7 @@ func TestMoreGroupsReplaceSecondSidebar(t *testing.T) {
 	start := strings.Index(body, `<div class="nav-options">`)
 	end := strings.Index(body[start:], `</details>`)
 	menu := body[start : start+end]
-	for _, want := range []string{`Listening</h2>`, `Appearance</h2>`, `About TuneTrail</h2>`, `href="/login?next=%2Falpha"`} {
+	for _, want := range []string{`Listening</h2>`, `Appearance</h2>`, `Account</h2>`, `About TuneTrail `, `href="/login?next=%2Falpha"`, `nav-group-title sr-only`} {
 		if !strings.Contains(menu, want) {
 			t.Fatalf("More missing %s", want)
 		}
