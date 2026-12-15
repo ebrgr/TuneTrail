@@ -198,3 +198,123 @@ func (s *Sqlite) ListenBrainzArtistEvolution(ctx context.Context, tf db.Timefram
 	snapshot.LastUpdated = time.Now().UTC().Unix()
 	return snapshot, nil
 }
+
+// ListenBrainzDailyActivity groups dated listens by UTC weekday and hour; the
+// handler owns the upstream zero-filled 7x24 grid.
+func (s *Sqlite) ListenBrainzDailyActivity(ctx context.Context, tf db.Timeframe) (*db.ListenBrainzStatistics, error) {
+	cte := `WITH Entities AS (
+  SELECT CAST(strftime('%w',listened_at,'unixepoch') AS INTEGER) AS weekday,
+    CAST(strftime('%H',listened_at,'unixepoch') AS INTEGER) AS hour,count(*) AS listen_count
+  FROM listens WHERE profile_id=? AND listened_at BETWEEN ? AND ? GROUP BY weekday,hour)`
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return nil, fmt.Errorf("ListenBrainz daily activity: %w", err)
+	}
+	defer tx.Rollback() // Rollback after Commit is a harmless sql.ErrTxDone.
+	snapshot := &db.ListenBrainzStatistics{Items: make([]map[string]any, 0)}
+	args := []any{db.ProfileID(ctx), tf.From.Unix(), tf.To.Unix()}
+	if err := tx.QueryRowContext(ctx, cte+` SELECT count(*) FROM Entities`, args...).Scan(&snapshot.Total); err != nil {
+		return nil, fmt.Errorf("ListenBrainz daily activity total: %w", err)
+	}
+	rows, err := tx.QueryContext(ctx, cte+` SELECT json_object('weekday',weekday,'hour',hour,'listen_count',listen_count)
+  FROM Entities ORDER BY weekday,hour`, args...)
+	if err != nil {
+		return nil, fmt.Errorf("ListenBrainz daily activity items: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var data []byte
+		if err := rows.Scan(&data); err != nil {
+			return nil, fmt.Errorf("ListenBrainz daily activity row: %w", err)
+		}
+		var item map[string]any
+		if err := json.Unmarshal(data, &item); err != nil {
+			return nil, fmt.Errorf("ListenBrainz daily activity item: %w", err)
+		}
+		snapshot.Items = append(snapshot.Items, item)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("ListenBrainz daily activity rows: %w", err)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, fmt.Errorf("ListenBrainz daily activity close: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, fmt.Errorf("ListenBrainz daily activity commit: %w", err)
+	}
+	snapshot.LastUpdated = time.Now().UTC().Unix()
+	return snapshot, nil
+}
+
+// ListenBrainzGenreActivity groups dated listens by UTC hour and the preferred
+// genre of their occurrence, reusing the web genre chart rules: manual values
+// win, then the closest scope (occurrence, release, artist), and only
+// kind='genre' qualifies. The top ten genres per hour survive, mirroring the
+// upstream Spark cutoff; ties break alphabetically for stable local rows.
+func (s *Sqlite) ListenBrainzGenreActivity(ctx context.Context, tf db.Timeframe) (*db.ListenBrainzStatistics, error) {
+	cte := `WITH heard AS MATERIALIZED (
+  SELECT track_id,CAST(strftime('%H',listened_at,'unixepoch') AS INTEGER) AS hour,count(*) AS n
+  FROM listens WHERE profile_id=? AND listened_at BETWEEN ? AND ? GROUP BY track_id,hour
+  ), candidates AS (
+  SELECT h.track_id,h.hour,h.n,m.kind,m.value,src.source,0 AS level,0 AS artist FROM heard h
+    JOIN descriptive_metadata m ON m.occurrence_id=h.track_id AND m.profile_id=?
+    JOIN metadata_sources src ON src.id=m.source_id
+  UNION ALL
+  SELECT h.track_id,h.hour,h.n,m.kind,m.value,src.source,1,0 FROM heard h
+    JOIN occurrences o ON o.id=h.track_id
+    JOIN descriptive_metadata m ON m.release_id=o.release_id AND m.profile_id=?
+    JOIN metadata_sources src ON src.id=m.source_id
+  UNION ALL
+  SELECT h.track_id,h.hour,h.n,m.kind,m.value,src.source,2,a.artist_id FROM heard h
+    JOIN (SELECT track_id,artist_id FROM artist_tracks UNION SELECT occurrence_id,artist_id FROM occurrence_credits WHERE artist_id IS NOT NULL) a ON a.track_id=h.track_id
+    JOIN descriptive_metadata m ON m.artist_id=a.artist_id AND m.profile_id=?
+    JOIN metadata_sources src ON src.id=m.source_id
+  ), ranked AS (
+  SELECT *,dense_rank() OVER (PARTITION BY track_id,kind,CASE WHEN kind='artist_origin_country' THEN artist ELSE 0 END
+    ORDER BY CASE WHEN source='manual' THEN 0 ELSE 1 END,level) AS preference FROM candidates
+  ), genre_hours AS (
+  SELECT hour,lower(trim(value)) AS genre,sum(n) AS listen_count FROM ranked
+    WHERE kind='genre' AND preference=1 GROUP BY hour,lower(trim(value))
+  ), top AS (
+  SELECT hour,genre,listen_count,row_number() OVER (PARTITION BY hour ORDER BY listen_count DESC,genre) AS rank
+    FROM genre_hours
+  )`
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return nil, fmt.Errorf("ListenBrainz genre activity: %w", err)
+	}
+	defer tx.Rollback() // Rollback after Commit is a harmless sql.ErrTxDone.
+	snapshot := &db.ListenBrainzStatistics{Items: make([]map[string]any, 0)}
+	args := []any{db.ProfileID(ctx), tf.From.Unix(), tf.To.Unix(), db.ProfileID(ctx), db.ProfileID(ctx), db.ProfileID(ctx)}
+	if err := tx.QueryRowContext(ctx, cte+` SELECT count(*) FROM top`, args...).Scan(&snapshot.Total); err != nil {
+		return nil, fmt.Errorf("ListenBrainz genre activity total: %w", err)
+	}
+	rows, err := tx.QueryContext(ctx, cte+` SELECT json_object('genre',genre,'hour',hour,'listen_count',listen_count)
+  FROM top WHERE rank<=10 ORDER BY genre,hour`, args...)
+	if err != nil {
+		return nil, fmt.Errorf("ListenBrainz genre activity items: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var data []byte
+		if err := rows.Scan(&data); err != nil {
+			return nil, fmt.Errorf("ListenBrainz genre activity row: %w", err)
+		}
+		var item map[string]any
+		if err := json.Unmarshal(data, &item); err != nil {
+			return nil, fmt.Errorf("ListenBrainz genre activity item: %w", err)
+		}
+		snapshot.Items = append(snapshot.Items, item)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("ListenBrainz genre activity rows: %w", err)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, fmt.Errorf("ListenBrainz genre activity close: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, fmt.Errorf("ListenBrainz genre activity commit: %w", err)
+	}
+	snapshot.LastUpdated = time.Now().UTC().Unix()
+	return snapshot, nil
+}

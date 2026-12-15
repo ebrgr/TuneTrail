@@ -110,22 +110,12 @@ func TestListenBrainz352ArtistEvolution(t *testing.T) {
 		var body struct {
 			Payload struct {
 				Rows []map[string]any `json:"artist_evolution_activity"`
-				User string            `json:"user_id"`
+				User string           `json:"user_id"`
 			} `json:"payload"`
 		}
 		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
 		require.Equal(t, "default", body.Payload.User)
 		return body.Payload.Rows
-	}
-	unitStrings := func(t *testing.T, query string) map[string]int64 {
-		t.Helper()
-		units := map[string]int64{}
-		for _, row := range rows(t, query) {
-			require.Equal(t, "Shared Artist", row["artist_name"])
-			require.Nil(t, row["artist_mbid"])
-			units[row["time_unit"].(string)] += int64(row["listen_count"].(float64))
-		}
-		return units
 	}
 
 	// all_time counts calendar years and carries the local source marker.
@@ -142,22 +132,50 @@ func TestListenBrainz352ArtistEvolution(t *testing.T) {
 	require.Contains(t, w.Body.String(), `"source":"sqlite"`)
 	require.Contains(t, w.Body.String(), `"range":"all_time"`)
 
-	// this_week names weekdays, this_month counts month days, this_year months.
-	// (The plain week/month windows cover the previous period only, so the
-	// now-relative listens use the current-period ranges.)
-	week := unitStrings(t, "?range=this_week")
-	require.Equal(t, int64(1), week[time.Unix(ts1, 0).UTC().Weekday().String()])
-	require.Equal(t, int64(1), week[time.Unix(ts2, 0).UTC().Weekday().String()])
-	month := unitStrings(t, "?range=this_month")
-	require.Equal(t, int64(1), month[strconv.Itoa(time.Unix(ts1, 0).UTC().Day())])
-	require.Equal(t, int64(1), month[strconv.Itoa(time.Unix(ts2, 0).UTC().Day())])
-	year := unitStrings(t, "?range=this_year")
-	month1, month2 := time.Unix(ts1, 0).UTC().Month().String(), time.Unix(ts2, 0).UTC().Month().String()
-	if month1 == month2 {
-		require.EqualValues(t, 2, year[month1])
-	} else {
-		require.EqualValues(t, 2, year[month1]+year[month2])
+	// The series uses the generic stats selector periods, so unit checks pin
+	// timestamps inside each previous period instead of relying on the current
+	// weekday: week counts weekdays, month counts month days, year counts
+	// months, regardless of the date the suite runs on.
+	unitRows := func(t *testing.T, rangeValue string, ts1, ts2 time.Time) map[string]int64 {
+		t.Helper()
+		a := newProfileTestApp(t)
+		require.Equal(t, 200, a.request("POST", "/apis/listenbrainz/1/submit-listens", listenBody("single", "Song A", ts1.Unix()), "first-key", false).Code)
+		require.Equal(t, 200, a.request("POST", "/apis/listenbrainz/1/submit-listens", listenBody("single", "Song B", ts2.Unix()), "first-key", false).Code)
+		resolveFixtureHistory(t, a)
+		w := a.request("GET", base+"?range="+rangeValue, "", "", false)
+		require.Equal(t, 200, w.Code, w.Body.String())
+		var body struct {
+			Payload struct {
+				Rows []map[string]any `json:"artist_evolution_activity"`
+			} `json:"payload"`
+		}
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
+		units := map[string]int64{}
+		for _, row := range body.Payload.Rows {
+			require.Equal(t, "Shared Artist", row["artist_name"])
+			require.Nil(t, row["artist_mbid"])
+			units[row["time_unit"].(string)] += int64(row["listen_count"].(float64))
+		}
+		return units
 	}
+	day := time.Now().UTC()
+	day = time.Date(day.Year(), day.Month(), day.Day(), 0, 0, 0, 0, time.UTC)
+	monday := day.AddDate(0, 0, -(int(day.Weekday())+6)%7)
+	w1 := monday.AddDate(0, 0, -7).Add(time.Hour) // Monday 01:00, previous week.
+	week := unitRows(t, "week", w1, w1.Add(25*time.Hour))
+	require.Equal(t, int64(1), week["Monday"])
+	require.Equal(t, int64(1), week["Tuesday"])
+
+	monthStart := time.Date(day.Year(), day.Month(), 1, 0, 0, 0, 0, time.UTC)
+	m1 := monthStart.AddDate(0, -1, 0).Add(time.Hour) // 01:00 on the first of the previous month.
+	month := unitRows(t, "month", m1, m1.Add(25*time.Hour))
+	require.Equal(t, int64(1), month[strconv.Itoa(m1.UTC().Day())])
+	require.Equal(t, int64(1), month[strconv.Itoa(m1.Add(25*time.Hour).UTC().Day())])
+
+	yearStart := time.Date(day.Year(), 1, 1, 0, 0, 0, 0, time.UTC)
+	y1 := yearStart.AddDate(-1, 0, 0).Add(time.Hour) // 01:00 on January 1 of the previous year.
+	year := unitRows(t, "year", y1, y1.Add(25*time.Hour))
+	require.EqualValues(t, 2, year["January"])
 
 	// A history outside the requested window keeps the bare 204.
 	old := time.Date(2023, 3, 1, 0, 0, 0, 0, time.UTC).Unix()

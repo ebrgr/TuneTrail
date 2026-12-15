@@ -54,15 +54,17 @@ func lbzEvolutionLabel(unit, bucket string) string {
 
 // LbzArtistEvolutionHandler follows the upstream artist-evolution-activity
 // envelope: raw per-unit rows without count/offset pagination. The timeframe
-// reuses the listening-activity comparison windows; a unit only appears when
-// some artist has listens in it, so empty history stays a bare 204.
+// reuses the generic stats selector periods (lbzTimeframe, the same calendar
+// windows as the rankings — upstream dates_for_stats_range), not the
+// listening-activity comparison windows; a unit only appears when some artist
+// has listens in it, so empty history stays a bare 204.
 func LbzArtistEvolutionHandler(store db.ListenBrainzArtistEvolutionStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		value := "all_time"
 		if v, ok := r.URL.Query()["range"]; ok {
 			value = v[0]
 		}
-		tf, _, _, err := lbzActivityBounds(value, time.Now().UTC())
+		tf, err := lbzTimeframe(value, time.Now().UTC())
 		if err != nil {
 			listenbrainz.WriteError(w, "Invalid range: "+value, 400)
 			return

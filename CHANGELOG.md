@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Added
+
+- The ListenBrainz API serves GET /1/stats/user/{user}/daily-activity, a complete Monday..Sunday grid of 24 UTC hours with zero-filled cells over the ranking calendar periods (ISSUE-350).
+- The ListenBrainz API serves GET /1/stats/user/{user}/genre-activity, the profile's enriched genres per UTC hour (top ten per hour, no source field); coverage is partial and the vocabulary mixes MusicBrainz, Navidrome and manual genres (ISSUE-350).
+
+### Fixed
+
+- GET /1/stats/user/{user}/artist-evolution-activity now uses the same calendar periods as the other statistics (the generic stats selector) instead of the listening-activity comparison windows (ISSUE-350).
+
 ## [0.0.222] - 2026-12-15
 
 - No user-visible changes (ISSUE-363).

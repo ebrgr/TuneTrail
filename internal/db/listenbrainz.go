@@ -23,6 +23,18 @@ type ListenBrainzArtistEvolutionStore interface {
 	ListenBrainzArtistEvolution(context.Context, Timeframe, string) (*ListenBrainzStatistics, error)
 }
 
+// ListenBrainzDailyActivityStore provides the weekday/hour cells over dated
+// listens; the handler fills the missing 7x24 grid cells with zeros.
+type ListenBrainzDailyActivityStore interface {
+	ListenBrainzDailyActivity(context.Context, Timeframe) (*ListenBrainzStatistics, error)
+}
+
+// ListenBrainzGenreActivityStore provides raw genre/hour rows from the
+// profile's enriched catalog metadata, without zero-fill.
+type ListenBrainzGenreActivityStore interface {
+	ListenBrainzGenreActivity(context.Context, Timeframe) (*ListenBrainzStatistics, error)
+}
+
 // ListenBrainzHistory contains profile-wide bounds and a bounded page from one snapshot.
 type ListenBrainzHistory struct {
 	Latest  int64

@@ -140,6 +140,8 @@ type DB interface {
 	ListenDeletionStore
 	ListenBrainzStore
 	ListenBrainzArtistEvolutionStore
+	ListenBrainzDailyActivityStore
+	ListenBrainzGenreActivityStore
 	AdmitOccurrence(context.Context, ingest.Batch) ([]ingest.Result, error)
 	ProfileStore
 	ArtistStore

@@ -67,6 +67,8 @@ All examples and numbers are fictional.
 | 1 | `GET /stats/user/{u}/releases` | `payload.releases[]` with release/artist names, available MBIDs, listen_count and total_release_count; same ranking pagination and 204 policy |
 | 1 | `GET /stats/user/{u}/listening-activity` | `payload.listening_activity[]` with from_ts, to_ts, time_range and listen_count; UTC comparison periods, no pagination; 204 without dated data |
 | 1 | `GET /stats/user/{u}/artist-evolution-activity` | `payload.artist_evolution_activity[]` with `time_unit, artist_name, artist_mbid, listen_count`; raw rows, no pagination; units follow the range (`week`/`this_week` weekdays, `month`/`this_month` month days, longer ranges month names, `all_time` calendar years); null `artist_mbid` when unknown; 204 without dated data |
+| 1 | `GET /stats/user/{u}/daily-activity` | `payload.daily_activity` object with Monday..Sunday keys, 24 UTC hours each (`hour, listen_count`), always fully zero-filled; ranking calendar periods, no pagination (count/offset ignored); 204 without dated data |
+| 1 | `GET /stats/user/{u}/genre-activity` | `payload.genre_activity[]` with `genre, hour, listen_count`; raw rows without zero-fill and without a `source` field; at most ten genres per hour (alphabetical tiebreak); 204 without data |
 | 1 | `GET /user/{u}/playing-now` | `{payload:{count:0,user_id:"casa",playing_now:true,listens:[]}}`; at most one transient catalog projection; no listened_at or MSID |
 | 1 | `GET /user/{u}/listens` | `payload.listens[]`, count, user_id, latest_listen_ts and oldest_listen_ts; catalog metadata, derived recording_msid, inserted_at=0 (unknown); only dated history |
 | 2 | `GET /apis/tunetrail/v1/stats` | Flat object below, no LB payload wrapper; key selects profile; legacy 401/409/404/500 statuses retained, advisory rate headers |
@@ -287,10 +289,14 @@ snapshots. Empty local data produces 204 rather than claiming a remote job
 has run. A page beyond an existing release ranking returns 200 with an empty
 array and its unchanged total.
 
-`daily-activity` and `genre-activity` remain unavailable. Daily activity can
-be derived from dated UTC events as weekday/hour counts without schema changes.
-Genre activity needs reliable recording-to-genre metadata; local catalog labels
-do not establish parity with ListenBrainz's genre dataset. Assessment is tracked
-in ISSUE-347; neither route is promised here.
+`daily-activity` derives its weekday/hour grid from dated UTC events without
+schema changes. `genre-activity` answers only from the profile's enriched
+catalog metadata (`descriptive_metadata`, kind `genre`, with the same
+preference rules as the web genre chart: manual values first, then
+occurrence, release and artist scope, values lowercased): coverage is
+limited to enriched items, the vocabulary mixes MusicBrainz tags, Navidrome
+genres and manual corrections, and it deliberately does not match
+ListenBrainz's external genre dataset — treat its rows as local labels, not
+canonical genres.
 
 Recording feedback and favorites are also supported; see the [feedback contract](/reference/recording-feedback/).

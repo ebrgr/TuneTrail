@@ -22,6 +22,18 @@ func (unavailableLB321) ListenBrainzStatistics(context.Context, string, db.Timef
 	return nil, errors.New("fictional secret storage detail")
 }
 
+type unavailableLB350 struct{}
+
+// ListenBrainzDailyActivity injects a storage failure without exposing its internal detail to clients.
+func (unavailableLB350) ListenBrainzDailyActivity(context.Context, db.Timeframe) (*db.ListenBrainzStatistics, error) {
+	return nil, errors.New("fictional secret storage detail")
+}
+
+// ListenBrainzGenreActivity supplies the same failure at the genre boundary.
+func (unavailableLB350) ListenBrainzGenreActivity(context.Context, db.Timeframe) (*db.ListenBrainzStatistics, error) {
+	return nil, errors.New("fictional secret storage detail")
+}
+
 // TestListenBrainz321Unavailable fixes the 503 error envelope without leaking underlying storage errors.
 func TestListenBrainz321Unavailable(t *testing.T) {
 	for _, handler := range []struct {
@@ -42,6 +54,12 @@ func TestListenBrainz321Unavailable(t *testing.T) {
 		}},
 		{"recordings", func(w *httptest.ResponseRecorder) {
 			LbzStatsHandler(unavailableLB321{}, "recordings").ServeHTTP(w, httptest.NewRequest("GET", "/stats/user/casa/recordings", nil))
+		}},
+		{"daily-activity", func(w *httptest.ResponseRecorder) {
+			LbzDailyActivityHandler(unavailableLB350{}).ServeHTTP(w, httptest.NewRequest("GET", "/stats/user/casa/daily-activity", nil))
+		}},
+		{"genre-activity", func(w *httptest.ResponseRecorder) {
+			LbzGenreActivityHandler(unavailableLB350{}).ServeHTTP(w, httptest.NewRequest("GET", "/stats/user/casa/genre-activity", nil))
 		}},
 	} {
 		t.Run(handler.name, func(t *testing.T) {

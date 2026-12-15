@@ -160,7 +160,7 @@ func bindRoutes(
 		if !cfg.RateLimitDisabled() {
 			lbLimit = middleware.ListenBrainzRateLimit(30, 10*time.Second)
 		}
-		for _, path := range []string{"/submit-listens", "/delete-listen", "/validate-token", "/user/{user}/listen-count", "/user/{user}/playing-now", "/user/{user}/listens", "/stats/user/{user}/artists", "/stats/user/{user}/recordings", "/stats/user/{user}/releases", "/stats/user/{user}/listening-activity", "/stats/user/{user}/artist-evolution-activity", "/search/users"} {
+		for _, path := range []string{"/submit-listens", "/delete-listen", "/validate-token", "/user/{user}/listen-count", "/user/{user}/playing-now", "/user/{user}/listens", "/stats/user/{user}/artists", "/stats/user/{user}/recordings", "/stats/user/{user}/releases", "/stats/user/{user}/listening-activity", "/stats/user/{user}/artist-evolution-activity", "/stats/user/{user}/daily-activity", "/stats/user/{user}/genre-activity", "/search/users"} {
 			r.Options(path, func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) })
 		}
 		r.With(lbLimit, middleware.ListenBrainzIngestion(db)).
@@ -183,8 +183,10 @@ func bindRoutes(
 		// Additional statistics reuse the same profile gate and shared request budget.
 		r.With(lbLimit, middleware.ListenBrainzStats(db)).Get("/stats/user/{user}/releases", handlers.LbzStatsHandler(db, "releases"))
 		r.With(lbLimit, middleware.ListenBrainzStats(db)).Get("/stats/user/{user}/listening-activity", handlers.LbzActivityHandler(db))
-		// The evolution series and the user directory close the upstream family.
+		// The evolution series, the activity grids and the user directory close the upstream family.
 		r.With(lbLimit, middleware.ListenBrainzStats(db)).Get("/stats/user/{user}/artist-evolution-activity", handlers.LbzArtistEvolutionHandler(db))
+		r.With(lbLimit, middleware.ListenBrainzStats(db)).Get("/stats/user/{user}/daily-activity", handlers.LbzDailyActivityHandler(db))
+		r.With(lbLimit, middleware.ListenBrainzStats(db)).Get("/stats/user/{user}/genre-activity", handlers.LbzGenreActivityHandler(db))
 		r.With(lbLimit).Get("/search/users", handlers.LbzSearchUsersHandler(db))
 		// Unsupported machine routes must never reach HTML actions or ingestion.
 		r.NotFound(func(w http.ResponseWriter, r *http.Request) { listenbrainz.WriteError(w, "Not Found", 404) })
