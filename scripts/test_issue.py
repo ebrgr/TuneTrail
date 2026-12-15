@@ -69,7 +69,7 @@ class PublishTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
-        for name in ("issue.py", "version.py"):
+        for name in ("issue.py", "issue_github.py", "version.py"):
             (self.root / "scripts").mkdir(exist_ok=True)
             (self.root / "scripts" / name).write_text((HERE / name).read_text())
         fake = self.root.parent / f"{self.root.name}-backlog"
@@ -89,7 +89,7 @@ class PublishTests(unittest.TestCase):
             p.write_text("".join(place.replace("@", "0.0.7").rstrip("\n") + "\n" for place in places))
         (self.root / "CHANGELOG.md").write_text("# Changelog\n\n## [Unreleased]\n\n- Visible fix (ISSUE-001).\n")
         # backlog/ is untracked (ISSUE-276); the ignore rule mirrors the project's.
-        (self.root / ".gitignore").write_text("/backlog/\n")
+        (self.root / ".gitignore").write_text("/backlog/\n__pycache__/\n")
         (self.root / "backlog").mkdir()
         (self.root / "backlog/config.yml").write_text(f'task_prefix: "{self.prefix}"\n')
         self.task("Done", "Aceite: aprovada.")

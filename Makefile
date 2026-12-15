@@ -26,10 +26,13 @@ help:
 	@echo "make ui.check        Check Go pages, preview and their JavaScript"
 	@echo "make demo            Start a disposable server with fictional data (own folder and port)"
 	@echo "make demo.stop       Stop the demo server and delete its temporary data"
-	@echo "make issue.new T=..  Create a Backlog.md task (TYPE=bug L=ui M=m-6)"
+	@echo "make issue.new T=..  Create a task, mirrored to GitHub (TYPE=bug L=ui M=m-6 D=.. LOCAL=1)"
 	@echo "make issue.start ISSUE=N   Branch <type>/issue-NNN-slug and mark it in progress"
 	@echo "make issue.review ISSUE=N MSG=..  Run checks and send for acceptance"
+	@echo "make issue.accept ISSUE=N MSG=..  Record the user's acceptance (Done)"
 	@echo "make issue.publish ISSUE=N     Publish an accepted task: version, tag (DRY=1, PUSH=1)"
+	@echo "make issue.sync [ISSUE=N]      Send pending changes to GitHub and report differences"
+	@echo "make issue.migrate [APPLY=1]   Copy the open tasks to GitHub Issues (dry run by default)"
 
 setup: doctor
 	@test -f .env || cp .env.example .env
@@ -133,11 +136,12 @@ version.bump:
 
 # Backlog.md task cycle (see /.agents/issue-first). ISSUE accepts 60, 060 or ISSUE-060.
 # issue.publish pushes only with PUSH=1, which requires the user's authorization.
+# Once backlog/github.json exists, the cycle is mirrored to GitHub Issues (ISSUE-277).
 TYPE ?= bug
-.PHONY: issue.new issue.start issue.worktree issue.review issue.publish issue.test
+.PHONY: issue.new issue.start issue.worktree issue.review issue.accept issue.publish issue.sync issue.migrate issue.test
 issue.new:
-	@test -n "$(T)" || (echo 'use: make issue.new T="Título" [TYPE=bug] [L=ui] [M=m-6]' && exit 1)
-	python3 scripts/issue.py new "$(T)" --type $(TYPE) --labels "$(L)" --milestone "$(M)"
+	@test -n "$(T)" || (echo 'use: make issue.new T="Título" [TYPE=bug] [L=ui] [M=m-6] [D="..."] [LOCAL=1]' && exit 1)
+	python3 scripts/issue.py new "$(T)" --type $(TYPE) --labels "$(L)" --milestone "$(M)" --description "$(D)" $(if $(LOCAL),--local)
 
 issue.start:
 	@test -n "$(ISSUE)" || (echo 'use: make issue.start ISSUE=60' && exit 1)
@@ -152,12 +156,23 @@ issue.review:
 	@test -n "$(ISSUE)" -a -n "$(MSG)" || (echo 'use: make issue.review ISSUE=60 MSG="Verificação: ..."' && exit 1)
 	python3 scripts/issue.py review $(ISSUE) -m "$(MSG)"
 
+issue.accept:
+	@test -n "$(ISSUE)" -a -n "$(MSG)" || (echo 'use: make issue.accept ISSUE=60 MSG="aprovada pelo usuário em DD/MM/AAAA"' && exit 1)
+	python3 scripts/issue.py accept $(ISSUE) -m "$(MSG)"
+
+issue.sync:
+	python3 scripts/issue.py sync $(ISSUE)
+
+# APPLY=1 writes to a public repository and requires the user's authorization.
+issue.migrate:
+	python3 scripts/github_migrate.py $(if $(APPLY),--apply) $(if $(DIR),--dir "$(DIR)")
+
 issue.publish:
 	@test -n "$(ISSUE)" || (echo 'use: make issue.publish ISSUE=60 [DRY=1] [PUSH=1]' && exit 1)
 	python3 scripts/issue.py publish $(ISSUE) $(if $(DRY),--dry-run) $(if $(PUSH),--push)
 
 issue.test:
-	python3 -m unittest scripts/test_version.py scripts/test_issue.py
+	python3 -m unittest scripts/test_version.py scripts/test_issue.py scripts/test_issue_github.py
 
 # Export a new fixture reference; refuse to overwrite an existing baseline.
 .PHONY: ui.reference ui.compare

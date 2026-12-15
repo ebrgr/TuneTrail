@@ -23,7 +23,7 @@ python3 scripts/e2e.py --binary ./tunetrail --only admin public
 | legacy-env | `validate_standalone.py --legacy-env` (nomes `KOITO_*` descontinuados ainda iniciam, com aviso) |
 | shutdown | `validate_shutdown.py` |
 | vscode | `test_vscode_launch.py` |
-| tools | `test_version.py`, `test_issue.py`, `test_roadmap06_fixture.py` |
+| tools | `test_version.py`, `test_issue.py`, `test_issue_github.py`, `test_roadmap06_fixture.py` |
 
 Para acrescentar uma jornada, crie o script com `--binary` e diretório descartável e registre-o em `JOURNEYS` no `e2e.py`. Não use número de issue no nome: o histórico fica na tarefa.
 
@@ -79,7 +79,22 @@ só aceita tarefa Done com comentário de aceite, roda `make check`, incrementa 
 versão com `version.py`, cria a seção da versão no `CHANGELOG.md`, faz
 fast-forward no `main` e cria a tag; `DRY=1` simula e `PUSH=1` envia.
 Desde a ISSUE-276 o `backlog/` é só local: o registro da tarefa não é commitado, as worktrees o ligam ao checkout principal (`orca-setup.sh`) e a mensagem do commit de publicação é `ISSUE-NNN: Publish version X`.
-`make issue.test` testa o fluxo em repositórios descartáveis.
+`make issue.test` testa o fluxo em repositórios descartáveis, com um `gh` falso.
+
+### Espelho no GitHub Issues (ISSUE-277)
+
+O Backlog.md continua sendo o registro principal. Depois que `make issue.migrate APPLY=1`
+cria `backlog/github.json` (mapa `ISSUE-NNN` → número no GitHub), cada `make issue.*`
+grava primeiro a tarefa local e depois envia a diferença ao GitHub: status em labels
+`status:*`, critérios e aceite em lista de tarefas, versão publicada em comentário e
+fechamento só com a tarefa Done **e** com comentário `Aceite`. Sem rede, o registro local
+fica salvo e o próximo comando reenvia. `make issue.sync` envia pendências e aponta
+divergências; `ISSUE_GITHUB=0` desliga o espelho.
+
+O repositório é público: texto com caminho da máquina, referência a `backlog/` ou
+`.agents/`, e-mail ou `@nome` não é enviado, e `make issue.new LOCAL=1` cria uma tarefa
+que nunca vai ao GitHub. A migração lê um arquivo por tarefa (`--dir`), simula por
+padrão, pode ser repetida e exige Issues ativadas no repositório.
 
 ## Referência de interface (ISSUE-065)
 

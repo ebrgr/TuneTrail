@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Drive the Backlog.md issue cycle: create, start, send for review and publish.
+"""Drive the Backlog.md issue cycle: create, start, send for review, accept and publish.
+
+The local Backlog.md record is written first; scripts/issue_github.py then mirrors it to
+GitHub Issues when that is enabled (ISSUE-277).
 
 Publishing an accepted task (status Done with an "Aceite" comment) rebases its
 branch onto main, runs the checks, bumps the 0.0.N patch version, rolls the CHANGELOG,
@@ -15,6 +18,9 @@ import shutil
 import subprocess
 import sys
 import unicodedata
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import issue_github  # noqa: E402  (sibling module, also when loaded by the tests)
 
 ROOT = Path(__file__).resolve().parent.parent
 TASKS = ROOT / "backlog/tasks"
@@ -140,6 +146,59 @@ def read_task(num):
     return parse_task(path.read_text(), path)
 
 
+def front_list(front, key):
+    # Block lists such as "labels:\n  - api"; an inline "[]" is an empty list.
+    match = re.search(rf"^{key}:[ \t]*\n((?:[ \t]+- .*\n?)*)", front, re.M)
+    return [line.strip()[2:].strip("'\"") for line in match[1].splitlines()] if match else []
+
+
+def section(text, name):
+    match = re.search(rf"<!-- {name}:BEGIN -->\n?(.*?)<!-- {name}:END -->", text, re.S)
+    return match[1].strip() if match else ""
+
+
+def criteria_of(text):
+    # Acceptance criteria as (checked, text); wrapped lines belong to the previous item.
+    items = []
+    for line in section(text, "AC").splitlines():
+        match = re.match(r"- \[([ xX])\] (?:#\d+ )?(.*)", line)
+        if match:
+            items.append((match[1] != " ", match[2].strip()))
+        elif items and line.strip():
+            items[-1] = (items[-1][0], f"{items[-1][1]} {line.strip()}")
+    return items
+
+
+def record(ref):
+    """Everything the GitHub mirror reads from a local task; None when the file is gone."""
+    try:
+        text = task_file(task_number(ref)).read_text()
+    except Fail:
+        return None
+    front = text.split("---", 2)[1] if text.startswith("---") else ""
+    task = parse_task(text, None)
+    versions = re.findall(r"^Publicação: versão (\d+(?:\.\d+)+)", text, re.M)
+    return {"title": plain_title(task["title"]), "status": task["status"], "type": task["type"],
+            "accepted": task["accepted"], "priority": front_field(front, "priority"),
+            "labels": front_list(front, "labels"), "milestone": front_field(front, "milestone"),
+            "description": section(text, "SECTION:DESCRIPTION"), "criteria": criteria_of(text),
+            "version": versions[-1] if versions else ""}
+
+
+def mirror():
+    return issue_github.Mirror(ROOT, record)
+
+
+def open_refs():
+    refs = []
+    for path in sorted(TASKS.glob(f"{PREFIX}-*.md")):
+        # Subtasks (ISSUE-001.1) are outside the make issue.* cycle and are not mirrored.
+        match = re.match(rf"{PREFIX}-(\d+) ", path.name)
+        if match and parse_task(path.read_text(), path)["status"] != "Done":
+            refs.append(task_id(f"{int(match[1]):03d}"))
+    return refs
+
+
 def plain_title(title):
     # Drop the "NNN — " prefix used by task titles.
     return re.sub(r"^\d+\s*[—-]\s*", "", title)
@@ -198,6 +257,9 @@ def cmd_new(args):
     if num != guess:
         backlog("task", "edit", task_id(num), "-t", f"{num} — {args.title}")
     print(f"{task_id(num)} criada: {num} — {args.title}")
+    github = mirror()
+    github.register(task_id(num), local_only=args.local)
+    github.flush()
     print(f"Próximo passo: make issue.start ISSUE={int(num)}")
 
 
@@ -218,6 +280,7 @@ def cmd_start(args):
     if task["status"] != "Em andamento":
         backlog("task", "edit", task_id(num), "-s", "Em andamento", "-a", f"@{author()}",
                 "--comment", note, "--comment-author", author())
+    mirror().flush()
     print(f"{task_id(num)} em andamento na branch {branch}")
     print(f"Commits devem começar com '{task_id(num)}: '")
 
@@ -249,6 +312,7 @@ def cmd_worktree(args):
     backlog("task", "edit", task_id(num), "-s", "Em andamento", "-a", f"@{author()}", "--comment",
             f"Início: worktree Orca `{path}` na branch `{branch}` criada a partir de `{MAIN}`.",
             "--comment-author", author(), cwd=ROOT)
+    mirror().flush()
     print(f"{task_id(num)} em andamento na worktree {path} (branch {branch})")
     print(f"Commits devem começar com '{task_id(num)}: '")
 
@@ -281,11 +345,41 @@ def cmd_review(args):
     run(*shlex.split(CHECK_CMD), capture=False)
     backlog("task", "edit", task_id(num), "-s", "Aguardando aceite",
             "--comment", args.message, "--comment-author", author())
+    mirror().flush()
     # Agents must relay this notice: the acceptance step is optional but never silent.
     print(f"{task_id(num)} aguardando aceite do usuário")
     print(f"AVISO ao usuário: {task_id(num)} — {plain_title(task['title'])} está em Aguardando aceite.")
     print(f"  Verificação: {args.message}")
     print(f"  Para publicar: registrar o aceite (Done) e rodar make issue.publish ISSUE={int(num)}")
+
+
+def cmd_accept(args):
+    # Records the user's explicit acceptance; agents run it only after the user says so.
+    num = task_number(args.iss)
+    task = read_task(num)
+    if task["status"] == "Done" and task["accepted"]:
+        print(f"{task_id(num)} já está Done com aceite")
+    else:
+        backlog("task", "edit", task_id(num), "-s", "Done",
+                "--comment", f"Aceite: {args.message}", "--comment-author", author())
+        print(f"{task_id(num)} aceita pelo usuário (Done)")
+    mirror().flush()
+
+
+def cmd_sync(args):
+    # Send pending changes; with an ID, also open the issue of a task made outside issue.new.
+    github = mirror()
+    if not github.enabled():
+        print("GitHub: espelhamento desativado (sem backlog/github.json ou ISSUE_GITHUB=0)")
+        return
+    if args.iss:
+        num = task_number(args.iss)
+        read_task(num)
+        github.register(task_id(num))
+    github.flush()
+    if not args.iss:
+        for line in github.report(open_refs()):
+            print(line)
 
 
 def roll_changelog(text, version, today, ref):
@@ -381,6 +475,7 @@ def cmd_publish(args):
         print(f"Enviado para {REMOTE}: {MAIN} e {tag}")
     else:
         print(f"Para enviar (com autorização): git push {REMOTE} {MAIN} {tag}")
+    mirror().flush()
 
 
 def main():
@@ -392,6 +487,7 @@ def main():
     p.add_argument("--labels", default="")
     p.add_argument("--description", default="")
     p.add_argument("--milestone", default="")
+    p.add_argument("--local", action="store_true", help="não abrir issue no GitHub (tarefa sensível)")
     p.set_defaults(func=cmd_new)
     p = sub.add_parser("start", help="criar/abrir a branch e marcar Em andamento")
     p.add_argument("iss")
@@ -404,6 +500,13 @@ def main():
     p.add_argument("iss")
     p.add_argument("-m", "--message", required=True, help="comentário de verificação")
     p.set_defaults(func=cmd_review)
+    p = sub.add_parser("accept", help="registrar o aceite do usuário (Done)")
+    p.add_argument("iss")
+    p.add_argument("-m", "--message", required=True, help="o que o usuário aprovou")
+    p.set_defaults(func=cmd_accept)
+    p = sub.add_parser("sync", help="enviar pendências ao GitHub e apontar divergências")
+    p.add_argument("iss", nargs="?")
+    p.set_defaults(func=cmd_sync)
     p = sub.add_parser("publish", help="publicar tarefa Done com nova versão")
     p.add_argument("iss")
     p.add_argument("--dry-run", action="store_true")
