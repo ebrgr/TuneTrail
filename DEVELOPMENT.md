@@ -1,109 +1,133 @@
-# Desenvolvimento local
+# Local development
 
-TuneTrail registra escutas e fornece uma API compatível com ListenBrainz e uma interface web Go. Não é necessário Docker nem PostgreSQL para desenvolver. O esquema consolidado do SQLite é a versão 3; as migrações são executadas na inicialização.
+TuneTrail records listens and serves a ListenBrainz-compatible API and a Go web interface. Developing it needs neither Docker nor PostgreSQL. The SQLite schema is at version 8: a consolidated baseline (`003`) plus the authorized migrations `004` to `008`. Migrations run at startup.
 
-## Preparação e execução
+## Setup and running
 
-Instale Go na versão indicada por `go.mod` e `make`. A aplicação e seu processamento de imagens compilam com `CGO_ENABLED=0`, sem compilador C ou libvips. Node.js é necessário para os testes dos pequenos scripts da interface e para o site de documentação. O detector de corridas (`make api.race`) usa CGO e exige compilador C.
+Install `make` and the Go version named in `go.mod`. The application and its image processing build with `CGO_ENABLED=0`, so no C compiler or libvips is needed. Node.js is needed for the tests of the small interface scripts and for the documentation site. The race detector (`make api.race`) uses CGO and needs a C compiler.
 
 ```sh
-make setup       # módulos Go, Delve local e .env se ainda não existir
-make api.dev     # API e interface em http://127.0.0.1:4110
-make check       # Go sem CGO, vet, testes da interface e suíte e2e (make e2e)
-make e2e         # só as jornadas de ponta a ponta, em dados fictícios descartáveis
-make api.race    # opcional: detector de corridas, requer compilador C
-make build       # binário ./tunetrail com templates e assets incorporados
-make multiuser.check  # só a jornada multiusuário (também incluída em make e2e)
+make setup       # Go modules, local Delve and a .env if none exists yet
+make doctor      # check local prerequisites
+make api.dev     # API and interface at http://127.0.0.1:4110
+make check       # Go without CGO, vet, interface tests and the e2e suite (make e2e)
+make e2e         # only the end-to-end journeys, on disposable fictional data
+make api.race    # optional: race detector, needs a C compiler
+make build       # ./tunetrail binary with templates and assets embedded
+make multiuser.check  # only the multiuser journey (also part of make e2e)
+make demo        # disposable server with fictional data on port 14180
+make demo.stop   # stop the demo and delete its temporary data
 ```
 
-A raiz permite selecionar um perfil, `/<slug>` abre sua página e `/admin` acessa a administração. O `.env` é carregado pelo Makefile e pela configuração do VS Code, não por `go run` diretamente. Dados locais ficam em `.local/tunetrail` (configurado em `TUNETRAIL_CONFIG_DIR`); não os use para testes destrutivos. Consulte `docs/src/content/docs/guides` para importação e configuração.
+The root page lets you pick a profile, `/<slug>` opens it and `/admin` opens administration. The Makefile and the VS Code configuration load `.env`; plain `go run` does not. Local data lives in `.local/tunetrail` (set by `TUNETRAIL_CONFIG_DIR`), so do not use it for destructive tests. Import and configuration guides are in `docs/src/content/docs/guides`.
 
-O React foi removido. `KOITO_WEB_UI` pode ser omitida ou definida como `go`; o antigo valor `react` impede a inicialização com mensagem explícita. Para voltar a uma versão antiga é necessário planejar separadamente a compatibilidade do banco e dos dados posteriores ao backup.
+React has been removed. `KOITO_WEB_UI` may be unset or set to `go`; the old value `react` stops startup with an explicit message. Going back to an older version needs its own plan for database compatibility and for data written after the backup.
 
-## Depuração
+When the server starts on a database with an older schema, it logs one warning, `DATABASE UPGRADE`, with the versions involved and the path of the backup it saved before migrating (ISSUE-362). Running `make api.dev` against your own data directory migrates that database, so keep a copy first if you may need to go back.
 
-No VS Code, instale a extensão Go e use **TuneTrail: Desenvolvimento Go (localhost:4110)** com F5. O Delve inicia a aplicação e abre o navegador quando ela estiver pronta. Pare uma instância anterior se a porta estiver ocupada. `make api.debug` inicia o Delve no terminal. Reinicie o servidor após alterar código, templates ou assets incorporados.
+## Debugging
 
-## Estrutura e validação
+In VS Code, install the Go extension and press F5 on `TuneTrail: Desenvolvimento Go (localhost:4110)`. Delve starts the application and opens the browser when it is ready. Stop any earlier instance if the port is taken. `make api.debug` starts Delve in the terminal. Restart the server after changing code, templates or embedded assets.
 
-`cmd/api` contém a entrada; `engine` concentra rotas e handlers; `internal/webui` e `internal/adminui` implementam as páginas públicas e administrativas; `internal/db/sqlite` e `db/migrations_sqlite` contêm persistência e migrações. `internal/importer`, `internal/relay`, `internal/catalog` e `queue` cuidam das demais operações. A documentação Astro fica em `docs`; `make docs.dev` exige suas dependências próprias.
+## Structure and validation
 
-O esquema é montado por `001`, `002` (legadas) e `003_consolidated_schema.sql`, que leva um banco legado v2 ao esquema do TuneTrail num único passo (`DB_ALTERATIONS.md`). O esquema está congelado desde 29/11/2026 (decision-017): qualquer mudança depende de autorização explícita do mantenedor. Uma mudança autorizada é um arquivo novo (`004_…`); a `003` não é editada depois de publicada. Bancos das versões de desenvolvimento 3 a 33 são recusados antes da validação de layout, distinguidos pelo `PRAGMA application_id`; fixtures mínimas com WAL verificam a recusa nos dois nomes de arquivo, sem reproduzir a cadeia histórica. `TestFrozenMigrationFiles` fixa os nomes e hashes das migrações embedded 001–006 e a versão corrente 6; `TestFrozenSchemaManifest` compara os layouts suportados 3–6 com uma referência independente. Os manifestos em `internal/db/sqlite/testdata/frozen_migrations.json` e `frozen_schema.json` não são regenerados pelos testes: atualizar qualquer referência de esquema exige autorização explícita para a mudança correspondente. As migrações autorizadas 004–006 e seus testes permanecem.
+`cmd/api` holds the entry point and `engine` holds routes and handlers. `internal/webui` and `internal/adminui` implement the public and administration pages. `internal/db/sqlite` and `db/migrations_sqlite` hold persistence and migrations. `internal/importer`, `internal/relay`, `internal/catalog` and `queue` handle the remaining operations. The Astro documentation lives in `docs`; `make docs.dev` needs its own dependencies.
 
-`make e2e` roda as jornadas de `scripts/e2e.py` (administração, páginas públicas, permissões, isolamento, migração, encerramento) contra o binário real, com bancos novos e migrados criados em diretórios descartáveis, sem acessar o banco configurado em `.env`; o que cada jornada cobre está em `scripts/README.md`. Para validar uma cópia de banco de exemplo, use `python3 scripts/validate_multiuser.py --binary ./tunetrail --example-db /caminho/copia.db`; o original é aberto somente para leitura. A prévia fictícia isolada é iniciada por `make ui.preview`. Para ver o servidor real com dados fictícios (perfis, escutas, capas), use `make demo` e `make demo.stop`: pasta temporária, porta 14180 e nenhuma chamada externa (detalhes em `scripts/README.md`).
+The schema is built from `001` and `002` (legacy) and `003_consolidated_schema.sql`, which takes a legacy v2 database to the TuneTrail schema in one step (`DB_ALTERATIONS.md`). The authorized migrations after it are `004` and `005` (metadata rules), `006` (recording feedback), `007` (Home sections hidden by the owner) and `008` (permanent profile awards and listening certifications, ISSUE-303).
 
-### Camadas e imports
+The schema has been frozen since 29 November 2026 (decision-017): any change needs explicit authorization from the maintainer. An authorized change is a new file (`009_…` and so on), and a published migration is never edited. Development databases from versions 3 to 33 are refused before layout validation, told apart by `PRAGMA application_id`. Minimal WAL fixtures check the refusal under both file names without replaying the historical chain. `TestFrozenMigrationFiles` pins the names and hashes of the embedded migrations `001` to `008` and the current version 8. `TestFrozenSchemaManifest` compares the supported layouts 3 to 8 with an independent reference. The manifests in `internal/db/sqlite/testdata/frozen_migrations.json` and `frozen_schema.json` are not regenerated by the tests, and updating either one needs explicit authorization for the matching change.
 
-`internal/architecture` contém um teste que lê os imports do código de produção (arquivos `.go` que não terminam em `_test.go`) e falha quando um pacote depende do que não deve. Ele roda com `go test ./...`, portanto em `make check`; para rodar só ele: `go test ./internal/architecture`.
+`make e2e` runs the journeys in `scripts/e2e.py` (administration, public pages, permissions, isolation, migration, shutdown) against the real binary, using new and migrated databases in disposable directories. It never touches the database configured in `.env`. `scripts/README.md` lists what each journey covers. To validate a copy of an example database, run `python3 scripts/validate_multiuser.py --binary ./tunetrail --example-db /path/to/copy.db`; the original is opened read-only. `make ui.preview` starts the isolated preview with fictional data.
 
-| Regra | O que proíbe |
+### Demo server
+
+`make demo` starts the real server on fictional data: three profiles (`ana`, `bruno` and `carla`), listens spread over 13 months and generated covers. It uses a temporary folder and port 14180 and makes no external calls. Sign in at `/admin` as `ana` with the password `validation-password`. `make demo.stop` stops it and deletes the folder. `scripts/README.md` has the details, and `scripts/test_demo.py` tests the tool.
+
+### Layers and imports
+
+`internal/architecture` has a test that reads the imports of production code (`.go` files not ending in `_test.go`) and fails when a package depends on something it should not. It runs with `go test ./...`, so it is part of `make check`. To run only this test: `go test ./internal/architecture`.
+
+| Rule | What it forbids |
 | --- | --- |
-| `web-without-sqlite` | `internal/adminui`, `internal/webui`, `internal/adminweb` e `engine/handlers` alcançarem `internal/db/sqlite`, mesmo por intermédio de outro pacote |
-| `only-engine-imports-sqlite` | qualquer pacote além de `engine`, que monta o programa, importar `internal/db/sqlite` |
-| `sql-only-in-sqlite` | fora de `internal/db/sqlite`, importar `database/sql` ou um driver SQL, ou escrever comandos SQL em strings |
-| `core-without-adapters` | `internal/ingest`, `internal/models` e `internal/db` alcançarem `internal/db/sqlite`, `internal/mbz` ou a interface web (`adminui`, `adminweb`, `webui`, `webassets`, `engine`) |
-| `domain-without-interface` | um pacote de domínio importar `adminui`, `webui` ou `engine` (e subpacotes). Domínio é todo pacote fora de `engine/...`, `adminui`, `webui` e `cmd/...`, inclusive os novos |
-| `sqlite-without-new-business-imports` | `internal/db/sqlite` importar um pacote do projeto fora da lista `sqliteBase` (contratos, tipos e auxiliares técnicos) |
-| `leaf-stays-narrow` | um pacote folha importar um pacote do projeto fora da sua lista em `leafImports`. `internal/httpx` e `internal/settings` não importam pacotes do projeto; `internal/enrichment/types` importa só `internal/ingest`; `internal/relay/policy` importa só `internal/db`; `internal/imageurl` importa só `imagecache`, `internal/db` e `internal/models` (imports diretos) |
+| `web-without-sqlite` | `internal/adminui`, `internal/webui`, `internal/adminweb` and `engine/handlers` reaching `internal/db/sqlite`, even through another package |
+| `only-engine-imports-sqlite` | any package other than `engine`, which assembles the program, importing `internal/db/sqlite` |
+| `sql-only-in-sqlite` | importing `database/sql` or a SQL driver, or writing SQL commands in strings, outside `internal/db/sqlite` |
+| `core-without-adapters` | `internal/ingest`, `internal/models` and `internal/db` reaching `internal/db/sqlite`, `internal/mbz` or the web interface (`adminui`, `adminweb`, `webui`, `webassets`, `engine`) |
+| `domain-without-interface` | a domain package importing `adminui`, `webui` or `engine` (and their subpackages). Domain means every package outside `engine/...`, `adminui`, `webui` and `cmd/...`, including new ones |
+| `sqlite-without-new-business-imports` | `internal/db/sqlite` importing a project package that is not in the `sqliteBase` list (contracts, types and technical helpers) |
+| `leaf-stays-narrow` | a leaf package importing a project package outside its entry in `leafImports`. `internal/httpx` and `internal/settings` import no project packages. `internal/enrichment/types` imports only `internal/ingest`, `internal/relay/policy` imports only `internal/db`, and `internal/imageurl` imports only `imagecache`, `internal/db` and `internal/models` (direct imports) |
 
-A regra `web-without-inverted-dependencies` impede `i18n` e `webassets` de importar `admin`, `adminweb` ou `adminui`, e impede `webui` de importar `adminui` (ISSUE-326). Os helpers HTTP e de reconhecimento de páginas ficam em `internal/httpx`; `adminweb` fornece as decisões de autorização para a navegação de `webassets`. A busca por SQL em strings reconhece apenas comandos com palavras-chave em maiúsculas, como o projeto os escreve. As migrações em `db/migrations_sqlite` fazem parte do adaptador SQLite.
+The rule `web-without-inverted-dependencies` keeps `i18n` and `webassets` from importing `admin`, `adminweb` or `adminui`, and keeps `webui` from importing `adminui` (ISSUE-326). The HTTP helpers and page recognition live in `internal/httpx`, and `adminweb` supplies the authorization decisions for the navigation in `webassets`. The search for SQL in strings only recognizes commands with uppercase keywords, the way this project writes them. The migrations in `db/migrations_sqlite` belong to the SQLite adapter.
 
-A regra `adminui-without-cfg` impede `adminui` de importar `internal/cfg`: a configuração chega pela interface `adminui.Settings`, implementada em `engine`, e os contratos compartilhados ficam em `internal/settings` (ISSUE-328).
+The rule `adminui-without-cfg` keeps `adminui` from importing `internal/cfg`. Configuration reaches it through the `adminui.Settings` interface, implemented in `engine`, and the shared contracts live in `internal/settings` (ISSUE-328).
 
-#### Exceções
+#### Exceptions
 
-SQLite usa os contratos de `internal/enrichment/types` e `internal/relay/policy`, sem importar as implementações de `internal/enrichment` e `internal/relay` (ISSUE-329). O registro em memória, os helpers de identidade e as validações locais ficam nas folhas; os clientes externos continuam nas implementações. O engine configura probe e log via `ConfigureRelayRuntime` uma única vez, antes dos workers; claim e resume recusam um store sem runtime. `FinishRelayBatch` mantém a liberação das leases e o log após o commit. `internal/db` não deve importar `internal/relay/policy`, para evitar ciclo.
+SQLite uses the contracts in `internal/enrichment/types` and `internal/relay/policy` without importing the implementations in `internal/enrichment` and `internal/relay` (ISSUE-329). The in-memory registry, the identity helpers and the local validations live in the leaves, and the external clients stay in the implementations. The engine configures the probe and the log through `ConfigureRelayRuntime` once, before the workers start. Claim and resume refuse a store that has no runtime. `FinishRelayBatch` keeps releasing the leases and logging after the commit. `internal/db` must not import `internal/relay/policy`, to avoid a cycle.
 
-Restam duas exceções SQLite de negócio: `internal/mbz` fornece caller e DTOs usados na verificação de ocorrência; `internal/dedup` fornece Receipt e a normalização Unicode compartilhada. Extrair o fechamento de modelos MBZ ou dividir o pequeno classificador de deduplicação fica fora desta refatoração. A exceção SQL de testfixtures permanece restrita ao suporte de testes.
+Two business exceptions remain for SQLite. `internal/mbz` supplies the caller and the DTOs used to verify an occurrence, and `internal/dedup` supplies Receipt and the shared Unicode normalization. Extracting the MBZ model closure or splitting the small deduplication classifier is outside this refactoring. The SQL exception for testfixtures stays limited to test support.
 
-O que já quebrava uma regra quando o teste foi criado está na lista `exceptions` de `internal/architecture/architecture_test.go`, com o motivo de cada item. **A lista só pode diminuir:** ao remover uma dependência, apague a entrada na mesma mudança (o teste falha enquanto houver exceção sem uso).
+Whatever already broke a rule when the test was created is in the `exceptions` list in `internal/architecture/architecture_test.go`, with the reason for each entry. The list can only shrink: when you remove a dependency, delete its entry in the same change, because the test fails while an unused exception remains.
 
-Quando o teste falhar, remova a dependência: declare no pacote que consome uma interface com o que ele precisa, ou leve o tipo compartilhado para um pacote de contratos (`internal/db`, `internal/ingest`, `internal/models`). Se não houver como, uma exceção nova precisa ser aprovada na issue que a introduz:
+When the test fails, remove the dependency. Declare an interface with what you need in the consuming package, or move the shared type into a contracts package (`internal/db`, `internal/ingest`, `internal/models`). If that is impossible, a new exception must be approved in the issue that introduces it:
 
-1. acrescente em `exceptions` a regra, o pacote que quebra a regra, o import proibido (ou `sqlStatement`) e um motivo que diga o que é usado e qual issue vai removê-lo;
-2. registre a aprovação na tarefa do Backlog.md.
+1. Add to `exceptions` the rule, the package that breaks it, the forbidden import (or `sqlStatement`) and a reason that says what is used and which issue will remove it.
+2. Record the approval in the Backlog.md task.
 
-Um pacote renomeado ou movido faz o teste falhar até que os nomes nas regras sejam atualizados.
+A renamed or moved package makes the test fail until the names in the rules are updated.
 
-### Isolamento por perfil nas consultas (ISSUE-211)
+## Interface files
 
-O SQLite não tem segurança por linha: cada consulta a uma tabela com coluna `profile_id` precisa filtrar por ela, e nada no banco impede uma consulta nova de esquecer o filtro. `TestProfileIsolation`, em `internal/db/sqlite/profile_isolation_test.go`, torna a lacuna visível a cada mudança: ele deriva do esquema consolidado (`db/migrations_sqlite/003_consolidated_schema.sql`) as 22 tabelas que têm `profile_id`, percorre o SQL do Go de produção (`internal/db/sqlite`, `internal`, `engine`) e falha quando uma consulta toca uma dessas tabelas sem nomear `profile_id` nem constar da lista de exceções. Ele roda em `go test ./...` (portanto no `make check`), leva frações de segundo e não abre banco nem rede; a heurística e seus limites estão em `backlog/evidencias/issue-211/DESENHO.md`.
+The HTML files are in `assets/templates/public/` and `assets/templates/admin/`. CSS, JS, icons and themes are in subfolders of `assets/`. The Makefile exports `TUNETRAIL_WEB_DIR` and `TUNETRAIL_LANGS_DIR` for the checkout. For `go run`, `go test` or Delve outside the Makefile, pass those paths explicitly. In production the server looks for `assets/` next to the real executable, with symlinks resolved, and an invalid explicit override fails without a fallback.
 
-As exceções justificadas ficam em `internal/db/sqlite/profile_isolation_exceptions.go`, uma entrada por consulta com o motivo em uma frase. **A lista só pode apodrecer se o teste estiver verde:** o teste falha quando uma exceção deixa de casar com uma consulta atual, quando a justificativa está vazia e quando a entrada está duplicada.
+Loading builds an in-memory snapshot per process. Restart after editing files; editing HTML or CSS does not need a rebuild. There is no hot reload. Public pages and administration use separate template sets. The rendering baseline from ISSUE-065 runs in `make ui.check` and `make check` and keeps fixture version 0.10, a fixed clock and fixed data, whatever the published version is.
 
-Para registrar uma exceção nova (só nas categorias aceitas — catálogo compartilhado, administração, rotinas de retenção/saúde e trabalhadores por origem; qualquer outra consulta precisa ganhar o filtro):
+`make package OUT=/tmp/tunetrail-new.tar.gz` creates a local distribution with the binary, assets, catalogs and licenses. The destination must be new. Embedding the assets in the binary is left for the future.
 
-1. rode `go test -run TestProfileIsolation ./internal/db/sqlite` e copie da falha o texto **normalizado** da consulta (a mensagem já o imprime com espaços colapsados) e o arquivo;
-2. acrescente a entrada em `profileIsolationExceptions` com `file` (caminho relativo à raiz do módulo), `table` (a tabela por perfil tocada), `stmt` (o texto exato) e `reason` (uma frase em inglês, como o código);
-3. rodou de novo? o texto precisa bater exatamente com o da falha — qualquer edição futura na consulta faz o teste falhar até a entrada ser atualizada, o que força a revisão;
-4. registre a aprovação na tarefa do Backlog.md que introduz a consulta, e, se a consulta parecer realmente sem filtro, anote-a em `backlog/evidencias/issue-211/ACHADOS.md` para virar tarefa própria (o teste não substitui a segurança por linha; ver doc-046 §4.4).
+### Template formatting
 
-Ao remover o filtro faltante de uma consulta, apague a exceção correspondente na mesma mudança — o teste falha enquanto ela ficar órfã.
+Files in `assets/templates/{public,admin,shared}/` use two-space indentation, separated structural blocks and long attributes spread over several lines. Keep text and inline elements together when a break would add visible space. Long Go expressions may put their arguments on separate lines without changing the output. Do not break translation strings or attribute values. Use `{{-` and `-}}` sparingly to keep whitespace at the edges of conditional blocks.
 
-## Arquivos da interface
+Blocks use three prefixes (ISSUE-067): `page/...` for documents and page sections (`page/live`, `page/preview`, `page/home`), `partial/...` for reused components (`partial/head`, `partial/sidebar`, `partial/card`) and `admin/...` for administration (`admin/home`, `admin/sidebar`). The `<head>` exists once, in `assets/templates/shared/head.html`, assembled into both sets by the manifest and called with `{{template "partial/head" (head "live"|"preview"|"admin" title)}}`. The type selects the page's stylesheets and scripts, always with literal names in `asset`.
 
-Os HTMLs estão em `assets/templates/public/` e `assets/templates/admin/`; CSS, JS, ícones e temas ficam em subpastas de `assets/`. O Makefile exporta `TUNETRAIL_WEB_DIR` e `TUNETRAIL_LANGS_DIR` para o checkout. Para `go run`, `go test` ou Delve fora do Makefile, informe esses caminhos explicitamente. A produção procura `assets/` ao lado do executável real, com symlinks resolvidos; um override explícito inválido falha sem fallback.
+`make ui.check` runs `scripts/check_web_style.py`, which allows no line over 160 characters in `assets/templates/` and `assets/css/`. The only exceptions are lines that cannot be broken without changing the output: a single attribute whose value has no spaces (a long URL) or a single translation string literal.
 
-A carga cria um snapshot em memória por processo. Reinicie após editar arquivos; não é necessário recompilar para editar HTML/CSS. Não há hot reload nesta entrega. Público e administração usam conjuntos separados de templates. A base de renderização da ISSUE-065 roda em `make ui.check`/`make check` e mantém versão de fixture 0.10, relógio e dados fixos, independentemente da versão publicada.
+### UI reference
 
-`make package OUT=/tmp/tunetrail-new.tar.gz` cria uma distribuição local com binário, assets, catálogos e licenças. O destino precisa ser novo. A opção de embed permanece futura.
+`make ui.reference.check` renders the pages with fictional data and compares the bytes with the current baseline in `testdata/ui-reference/` (342 files), which includes the versioned URLs, the derived CSS and the lifecycle scripts. Any change to a template, a stylesheet or a script alters the shared asset hash in many files, so the baseline is regenerated in the same change:
 
-### Formatação dos templates
+```sh
+make ui.reference OUT=/absolute/new-directory   # render into a folder that does not exist yet
+rsync -a /absolute/new-directory/ testdata/ui-reference/
+make ui.reference.check                         # must report no differences
+```
 
-Os arquivos em `assets/templates/{public,admin,shared}/` usam indentação de dois espaços, blocos estruturais separados e atributos longos em várias linhas. Mantenha juntos os textos com elementos em linha quando uma quebra acrescentaria espaço visível; expressões Go longas podem ter os argumentos em linhas separadas sem alterar o texto produzido. Não quebre strings de tradução nem valores de atributos. Use `{{-` e `-}}` pontualmente para preservar espaços nas fronteiras de blocos condicionais.
+`make ui.compare BASE=… NEW=…` compares two reference folders. The historical baselines from ISSUE-065, from the ISSUE-066 reformatting and from ISSUE-106 stay untouched. The comparator's `--html-baseline` option can still reproduce the historical step from 066, but the current gate does not use it. A content change needs review, and the comparison never ignores whitespace to pass the gate.
 
-Os blocos seguem três prefixos (ISSUE-067): `page/...` para documentos e seções de página (`page/live`, `page/preview`, `page/home`), `partial/...` para componentes reutilizados (`partial/head`, `partial/sidebar`, `partial/card`) e `admin/...` para a administração (`admin/home`, `admin/sidebar`). O `<head>` existe uma vez, em `assets/templates/shared/head.html`, montado nos dois conjuntos pelo manifesto e chamado com `{{template "partial/head" (head "live"|"preview"|"admin" título)}}`; o tipo escolhe as folhas e os scripts da página, sempre com nomes literais em `asset`.
+The Makefile test targets use `-count=1`, so changes to the external files read through `os.Root` never reuse an earlier result from the Go test cache.
 
-`make ui.check` roda `scripts/check_web_style.py`: nenhuma linha acima de 160 caracteres em `assets/templates/` e `assets/css/`. As únicas exceções são linhas que não podem ser quebradas sem mudar a saída: um único atributo sem espaços no valor (uma URL longa) ou uma única string literal de tradução.
+### Cache and history checks
 
-`make ui.reference.check` compara bytes exatos com a base atual em `testdata/ui-reference/`, que inclui as URLs versionadas, o CSS derivado e os scripts de lifecycle. As bases históricas da ISSUE-065, da reformatação da ISSUE-066 e da ISSUE-106 permanecem intactas. A opção `--html-baseline` do comparador continua disponível para reproduzir a etapa histórica da 066, mas não é usada pelo gate atual. Mudanças de conteúdo exigem revisão; a comparação não ignora diferenças de whitespace para aprovar o gate.
+`make check` includes the HTTP tests for caching, startup and conditional requests, and it compares the exported files with `testdata/ui-reference/`. The current baseline includes versioned URLs, derived CSS and reviewed restore scripts, and the presentation version of the fixtures stays fixed between releases.
 
-Os alvos de teste do Makefile usam `-count=1`: mudanças nos arquivos externos lidos por `os.Root` não devem reaproveitar resultados anteriores do cache de testes Go.
+To check in real browsers, run `PLAYWRIGHT_MODULE=/path/to/playwright make web.cache.check`. It needs Chrome and Firefox installed, Node with native WebSocket and OpenSSL. `CHROME_PATH` and `TUNETRAIL_TEST_FIREFOX_PATH` select the executables, and the macOS defaults point to Applications. Each run creates fictional data, temporary profiles and a disposable HTTPS certificate. It changes neither the system trust store nor your personal browser profile. Firefox uses native WebDriver BiDi. The script checks the cache, the restored document, scroll and filters, cover fallback, language, profile selection, an invalid time zone, logout, expiry, DELETE and the administration forms. Chrome also checks offline restore.
 
-### Verificação de cache e histórico
+To keep the report: `python3 scripts/validate_web_cache.py --binary ./tunetrail --output /tmp/new-report --browser chrome` (or `firefox` or `https`). The directory must be new. Do not add `page.route` or disable the cache in these measurements. The local proxy records the bytes and the actual asset requests, which complements Resource Timing when the browser reloads an initial navigation. Cookies and passwords stay out of the report.
 
-`make check` inclui os testes HTTP de cache, partida e condicionais e compara os 133 arquivos exportados com `testdata/ui-reference/`. As bases históricas da 065, da formatação da 066 e da 106 continuam intactas. A base atual inclui URLs versionadas, CSS derivado e scripts de restauração revisados; a versão de apresentação das fixtures permanece fixa entre publicações.
+## Container image
 
-Para verificar navegadores reais, execute `PLAYWRIGHT_MODULE=/caminho/playwright make web.cache.check`. São necessários Chrome e Firefox instalados, Node com WebSocket nativo e OpenSSL. `CHROME_PATH` e `TUNETRAIL_TEST_FIREFOX_PATH` selecionam os executáveis; os padrões macOS apontam para Applications. Cada execução cria dados fictícios, perfis temporários e um certificado HTTPS descartável; não altera a confiança do sistema nem o perfil pessoal do navegador. O Firefox usa WebDriver BiDi nativo. O roteiro verifica cache, documento/scroll/filtros restaurados, fallback de capas, idioma, seleção de perfis, fuso inválido, logout, expiração, DELETE e formulários administrativos. O Chrome também verifica restauração offline.
+The `Dockerfile` builds the binary in a Go stage and copies it into a pinned Alpine 3.25 image that holds only the CA certificates (ISSUE-365). The image has no curl: the health check is the binary itself (`tunetrail healthcheck`), and time zone data is embedded in the binary. The container runs as root so that volumes created by earlier versions keep working. `scripts/validate_container.py` and the container steps in `.github/workflows/test.yml` start the image and check its health, TLS and the persisted data. Pushing a version tag publishes the image to GHCR through the `Publish GHCR image` workflow.
 
-Para guardar o relatório: `python3 scripts/validate_web_cache.py --binary ./tunetrail --output /tmp/relatorio-novo --browser chrome` (ou `firefox`/`https`). O diretório deve ser novo. Não adicione `page.route` nem desative o cache nessas medições. O proxy local registra os bytes e as requisições reais dos assets, complementando Resource Timing quando uma navegação inicial é recarregada pelo navegador. Cookies e senhas não entram no relatório.
+## Task workflow
+
+Tasks live in a local Backlog.md registry in `backlog/`, which is not committed. These targets wrap the cycle (details in `scripts/README.md`):
+
+```sh
+make issue.new T="Title" TYPE=bug L=ui M=m-6   # create a task
+make issue.start ISSUE=N                       # branch <type>/issue-NNN-slug, mark it in progress
+make issue.worktree ISSUE=N AGENT=claude       # the same in its own Orca worktree, with an agent
+make issue.review ISSUE=N MSG="..."            # run the checks and send it for acceptance
+make issue.publish ISSUE=N                     # after acceptance: version, CHANGELOG, tag, fast-forward main
+```
+
+`make issue.publish` bumps `internal/version/VERSION`, closes the `[Unreleased]` section of `CHANGELOG.md` and creates the tag locally. It pushes only when `PUSH=1` is given, and `DRY=1` previews it. Nothing is pushed without the maintainer's authorization.
