@@ -15,6 +15,14 @@ type ListenBrainzStore interface {
 	ListenBrainzStatistics(context.Context, string, Timeframe, int, int64) (*ListenBrainzStatistics, error)
 }
 
+// ListenBrainzArtistEvolutionStore provides the artist evolution series, which
+// carries no count/offset pagination. The unit selects the time bucket
+// ("weekday", "monthday", "month" or "year"); rows keep the raw bucket text
+// and the handler converts it to the upstream display tokens.
+type ListenBrainzArtistEvolutionStore interface {
+	ListenBrainzArtistEvolution(context.Context, Timeframe, string) (*ListenBrainzStatistics, error)
+}
+
 // ListenBrainzHistory contains profile-wide bounds and a bounded page from one snapshot.
 type ListenBrainzHistory struct {
 	Latest  int64

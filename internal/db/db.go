@@ -139,6 +139,7 @@ type DB interface {
 	ListenBrainzHistoryStore
 	ListenDeletionStore
 	ListenBrainzStore
+	ListenBrainzArtistEvolutionStore
 	AdmitOccurrence(context.Context, ingest.Batch) ([]ingest.Result, error)
 	ProfileStore
 	ArtistStore
@@ -165,6 +166,7 @@ type ProfileStore interface {
 	SetProfileHomeHidden(ctx context.Context, id int32, hidden string) error
 	ProfileListenCount(ctx context.Context, id int32) (int64, error)
 	ListListeningProfiles(ctx context.Context) ([]models.ListeningProfile, error)
+	SearchListeningProfiles(ctx context.Context, term string, limit int) ([]models.ListeningProfile, error)
 	GetListeningProfile(ctx context.Context, slug string) (*models.ListeningProfile, error)
 	GetListeningProfileByID(ctx context.Context, id int32) (*models.ListeningProfile, error)
 	GetProfileByAPIKey(ctx context.Context, key string) (*models.ListeningProfile, error)

@@ -59,12 +59,14 @@ All examples and numbers are fictional.
 | Layer | Method and path | Response / deliberate differences |
 | --- | --- | --- |
 | 1 | `GET /validate-token` | `{code:200,message:"Token valid.",valid:true,user_name:"casa"}`; header or upstream query fallback |
+| 1 | `GET /search/users` | `{users:[{user_name:slug}]}`; case-insensitive slug substring, at most 10 users in stable slug order, no authentication; `%` and `_` are literal; private profiles appear by name only, their data keeps the key gate |
 | 1 | `POST /submit-listens` | `{status:"ok"}`; durable admission with asynchronous resolution and local metadata allowlist; playing-now may include a derived MSID |
 | 1 | `GET /user/{u}/listen-count` | `{payload:{count:123}}`; only dated history, private-profile key gate |
 | 1 | `GET /stats/user/{u}/artists` | `payload.artists[]` with `artist_name, artist_mbid, listen_count`, count/offset/total and snapshot bounds; 204 without dated data |
 | 1 | `GET /stats/user/{u}/recordings` | `payload.recordings[]` with track/artist/release names, available MBIDs and listen_count, pagination/snapshot fields; 204 without dated data |
 | 1 | `GET /stats/user/{u}/releases` | `payload.releases[]` with release/artist names, available MBIDs, listen_count and total_release_count; same ranking pagination and 204 policy |
 | 1 | `GET /stats/user/{u}/listening-activity` | `payload.listening_activity[]` with from_ts, to_ts, time_range and listen_count; UTC comparison periods, no pagination; 204 without dated data |
+| 1 | `GET /stats/user/{u}/artist-evolution-activity` | `payload.artist_evolution_activity[]` with `time_unit, artist_name, artist_mbid, listen_count`; raw rows, no pagination; units follow the range (`week`/`this_week` weekdays, `month`/`this_month` month days, longer ranges month names, `all_time` calendar years); null `artist_mbid` when unknown; 204 without dated data |
 | 1 | `GET /user/{u}/playing-now` | `{payload:{count:0,user_id:"casa",playing_now:true,listens:[]}}`; at most one transient catalog projection; no listened_at or MSID |
 | 1 | `GET /user/{u}/listens` | `payload.listens[]`, count, user_id, latest_listen_ts and oldest_listen_ts; catalog metadata, derived recording_msid, inserted_at=0 (unknown); only dated history |
 | 2 | `GET /apis/tunetrail/v1/stats` | Flat object below, no LB payload wrapper; key selects profile; legacy 401/409/404/500 statuses retained, advisory rate headers |
@@ -78,7 +80,9 @@ All examples and numbers are fictional.
 Layer 1 rankings are computed on demand from SQLite (`source: "sqlite"`),
 rather than upstream background snapshots. Metadata reflects the available
 catalog, not a complete copy of submissions or the upstream enrichment cache.
-Private-profile gating is a deliberate TuneTrail difference. History lacks the
+Private-profile gating is a deliberate TuneTrail difference: the statistics
+never answer for a protected profile without its own token, while the user
+directory still lists the profile's slug, never its data. History lacks the
 original insertion time and unknown metadata. See the
 [scrobbler contract](/guides/scrobbler/#listenbrainz-api-contract) for submission
 limits, ranking parameters and metadata details, and

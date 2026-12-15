@@ -56,10 +56,11 @@ func TestListenBrainz321Validate(t *testing.T) {
 	}
 }
 
-// TestListenBrainz321Protocol compares crossdomain, errors.py and the five route decorators at f332f815.
+// TestListenBrainz321Protocol compares crossdomain, errors.py and the route
+// decorators at f332f815, including the ISSUE-352 routes that close the family.
 func TestListenBrainz321Protocol(t *testing.T) {
 	a := newProfileTestApp(t)
-	paths := []string{"submit-listens", "validate-token", "user/default/listen-count", "user/default/playing-now", "user/default/listens", "stats/user/default/artists", "stats/user/default/recordings"}
+	paths := []string{"submit-listens", "validate-token", "user/default/listen-count", "user/default/playing-now", "user/default/listens", "stats/user/default/artists", "stats/user/default/recordings", "stats/user/default/artist-evolution-activity", "search/users"}
 	for _, path := range paths {
 		r := httptest.NewRequest("OPTIONS", "/apis/listenbrainz/1/"+path, nil)
 		r.Header.Set("Origin", "https://fictional.example")

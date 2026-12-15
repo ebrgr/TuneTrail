@@ -128,3 +128,73 @@ func (s *Sqlite) ListenBrainzStatistics(ctx context.Context, entity string, tf d
 	snapshot.LastUpdated = time.Now().UTC().Unix()
 	return snapshot, nil
 }
+
+// evolutionUnitFormat selects the SQLite strftime format for the artist
+// evolution bucket; the handler turns the raw bucket into upstream tokens.
+var evolutionUnitFormat = map[string]string{
+	"weekday":  "%w",
+	"monthday": "%d",
+	"month":    "%m",
+	"year":     "%Y",
+}
+
+// ListenBrainzArtistEvolution groups dated listens by time bucket and credited
+// artist. Rows are raw, like the upstream Spark rows: a combination only
+// appears when it has listens, and unknown artists keep a null MBID. The same
+// credit rules as the artist ranking apply, so aliases and per-occurrence
+// credits contribute their names without fabricating catalog identities.
+func (s *Sqlite) ListenBrainzArtistEvolution(ctx context.Context, tf db.Timeframe, unit string) (*db.ListenBrainzStatistics, error) {
+	format, ok := evolutionUnitFormat[unit]
+	if !ok {
+		return nil, fmt.Errorf("unsupported ListenBrainz evolution unit %q", unit)
+	}
+	cte := `WITH OccurrenceCounts AS MATERIALIZED (
+  SELECT track_id,strftime('` + format + `',listened_at,'unixepoch') AS bucket,count(*) AS listen_count
+  FROM listens WHERE profile_id=? AND listened_at BETWEEN ? AND ? GROUP BY track_id,bucket
+ ), CreditRows AS (
+  SELECT at.track_id,at.artist_id,awn.name FROM artist_tracks at JOIN artists_with_name awn ON awn.id=at.artist_id
+  UNION SELECT occurrence_id,artist_id,COALESCE((SELECT alias FROM artist_aliases WHERE artist_id=c.artist_id AND is_primary=1 ORDER BY alias LIMIT 1),name) FROM occurrence_credits c
+ ), Entities AS (
+  SELECT c.bucket,rel.name AS artist_name,a.musicbrainz_id AS artist_mbid,sum(c.listen_count) AS listen_count
+  FROM OccurrenceCounts c JOIN CreditRows rel ON rel.track_id=c.track_id LEFT JOIN artists a ON a.id=rel.artist_id
+  GROUP BY c.bucket,lower(rel.name),a.musicbrainz_id
+ )`
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return nil, fmt.Errorf("ListenBrainz evolution: %w", err)
+	}
+	defer tx.Rollback() // Rollback after Commit is a harmless sql.ErrTxDone.
+	snapshot := &db.ListenBrainzStatistics{Items: make([]map[string]any, 0)}
+	args := []any{db.ProfileID(ctx), tf.From.Unix(), tf.To.Unix()}
+	if err := tx.QueryRowContext(ctx, cte+` SELECT count(*) FROM Entities`, args...).Scan(&snapshot.Total); err != nil {
+		return nil, fmt.Errorf("ListenBrainz evolution total: %w", err)
+	}
+	rows, err := tx.QueryContext(ctx, cte+` SELECT json_object('bucket',bucket,'artist_name',artist_name,'artist_mbid',artist_mbid,'listen_count',listen_count)
+  FROM Entities ORDER BY bucket,artist_name,artist_mbid`, args...)
+	if err != nil {
+		return nil, fmt.Errorf("ListenBrainz evolution items: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var data []byte
+		if err := rows.Scan(&data); err != nil {
+			return nil, fmt.Errorf("ListenBrainz evolution row: %w", err)
+		}
+		var item map[string]any
+		if err := json.Unmarshal(data, &item); err != nil {
+			return nil, fmt.Errorf("ListenBrainz evolution item: %w", err)
+		}
+		snapshot.Items = append(snapshot.Items, item)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("ListenBrainz evolution rows: %w", err)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, fmt.Errorf("ListenBrainz evolution close: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, fmt.Errorf("ListenBrainz evolution commit: %w", err)
+	}
+	snapshot.LastUpdated = time.Now().UTC().Unix()
+	return snapshot, nil
+}

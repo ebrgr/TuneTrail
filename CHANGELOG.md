@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Added
+
+- The ListenBrainz API serves GET /1/search/users: a public directory that matches profile slugs case-insensitively, lists at most ten users in stable order, treats LIKE wildcards literally, and shows private profiles by name only — their data still requires the profile's own token (ISSUE-352).
+- The ListenBrainz API serves GET /1/stats/user/{user}/artist-evolution-activity: listen counts per artist and time unit (weekdays, month days, month names or calendar years, following the range), computed from SQLite with the same windows and privacy gate as the other statistics (ISSUE-352).
+
 ## [0.0.219] - 2026-12-14
 
 ### Added

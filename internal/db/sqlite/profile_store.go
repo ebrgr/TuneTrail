@@ -48,6 +48,27 @@ func (s *Sqlite) ListListeningProfiles(ctx context.Context) ([]models.ListeningP
 func (s *Sqlite) GetListeningProfile(ctx context.Context, slug string) (*models.ListeningProfile, error) {
 	return scanProfile(s.db.QueryRowContext(ctx, `SELECT `+profileColumns+` FROM listening_profiles WHERE slug=?`, slug))
 }
+
+// SearchListeningProfiles matches slugs case-insensitively for the ListenBrainz
+// user directory. LIKE wildcards in the term are escaped so "%" and "_" match
+// themselves; the result keeps a stable slug order and never exceeds limit.
+func (s *Sqlite) SearchListeningProfiles(ctx context.Context, term string, limit int) ([]models.ListeningProfile, error) {
+	pattern := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(term)
+	rows, err := s.db.QueryContext(ctx, `SELECT `+profileColumns+` FROM listening_profiles WHERE slug LIKE ? ESCAPE '\' ORDER BY slug,id LIMIT ?`, "%"+pattern+"%", limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	profiles := make([]models.ListeningProfile, 0)
+	for rows.Next() {
+		p, err := scanProfile(rows)
+		if err != nil {
+			return nil, err
+		}
+		profiles = append(profiles, *p)
+	}
+	return profiles, rows.Err()
+}
 func (s *Sqlite) GetListeningProfileByID(ctx context.Context, id int32) (*models.ListeningProfile, error) {
 	return scanProfile(s.db.QueryRowContext(ctx, `SELECT `+profileColumns+` FROM listening_profiles WHERE id=?`, id))
 }
