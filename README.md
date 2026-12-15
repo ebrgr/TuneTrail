@@ -82,6 +82,10 @@ docker compose --env-file deploy/.env -f deploy/compose.yaml up -d
 
 See [DEPLOYMENT.md](DEPLOYMENT.md) for setup, upgrades and local builds. If you have an older `deploy/.env`, rename its keys to `TUNETRAIL_*` once and keep the values; the [upgrade table](DEPLOYMENT.md#update-an-existing-deployment-environment) lists them. The [profile and upgrade guide](docs/src/content/docs/guides/profiles.md) and the [player configuration](docs/src/content/docs/guides/scrobbler.md) cover the next steps. To bring in existing history, read the [importing guide](docs/src/content/docs/guides/importing.md), and set up your image sources before you import. All settings are in the [configuration reference](docs/src/content/docs/reference/configuration.md).
 
+## Contributing
+
+Bug reports and feature ideas are welcome as [GitHub issues](https://github.com/ebrgr/TuneTrail/issues). Open tasks from the roadmap are mirrored there, so check for an existing issue first. If you plan a code change, open an issue to talk it through, then read [DEVELOPMENT.md](DEVELOPMENT.md) and run `make check` before you send anything.
+
 ## Development
 
 See [DEVELOPMENT.md](DEVELOPMENT.md) and the [development roadmap](<backlog/docs/roadmaps/doc-001 - ROADMAP.md>). The current source version is **TuneTrail 0.0.225**; the 0.0.N version advances once per accepted task, when `make issue.publish` publishes it (for example, 0.0.142 to 0.0.143), and `make version.check` checks synchronized versions. Version 1.0 is reserved for a later decision.
