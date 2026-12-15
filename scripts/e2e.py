@@ -51,7 +51,7 @@ JOURNEYS = [
 def run(name, script, needs_binary, extra, binary, root, timeout):
     # Run one journey in its own process so a failure cannot leak servers or state.
     if script is None:
-        cmd = [sys.executable, "-m", "unittest", "-q", "test_version", "test_issue", "test_roadmap06_fixture"]
+        cmd = [sys.executable, "-m", "unittest", "-q", "test_version", "test_issue", "test_roadmap06_fixture", "test_demo"]
     else:
         cmd = [sys.executable, str(SCRIPTS / script)]
         if needs_binary:

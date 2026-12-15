@@ -24,6 +24,8 @@ help:
 	@echo "make multiuser.check Validate multiuser journeys on disposable databases"
 	@echo "make ui.preview      Run the isolated Go visual preview (no database)"
 	@echo "make ui.check        Check Go pages, preview and their JavaScript"
+	@echo "make demo            Start a disposable server with fictional data (own folder and port)"
+	@echo "make demo.stop       Stop the demo server and delete its temporary data"
 	@echo "make issue.new T=..  Create a Backlog.md task (TYPE=bug L=ui M=m-6)"
 	@echo "make issue.start ISSUE=N   Branch <type>/issue-NNN-slug and mark it in progress"
 	@echo "make issue.review ISSUE=N MSG=..  Run checks and send for acceptance"
@@ -79,6 +81,15 @@ check: api.vet api.test ui.check e2e
 # Starts isolated loopback servers on fictional data; never uses the database in .env.
 e2e: api.build
 	python3 scripts/e2e.py --binary ./tunetrail
+
+# Disposable server on fictional data in a temporary folder; never touches .local/tunetrail or the real
+# conf.toml and contacts no external source (ISSUE-363). DEMO_PORT overrides the default port 14180.
+.PHONY: demo demo.stop
+demo: api.build
+	python3 scripts/demo.py start --binary ./tunetrail
+
+demo.stop:
+	python3 scripts/demo.py stop
 
 .PHONY: ui.preview ui.check
 ui.preview:

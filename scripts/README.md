@@ -27,6 +27,21 @@ python3 scripts/e2e.py --binary ./tunetrail --only admin public
 
 Para acrescentar uma jornada, crie o script com `--binary` e diretório descartável e registre-o em `JOURNEYS` no `e2e.py`. Não use número de issue no nome: o histórico fica na tarefa.
 
+## Servidor de demonstração (`make demo`)
+
+`make demo` sobe, em segundo plano, um servidor de teste para revisão visual: pasta temporária (`$TMPDIR/tunetrail-demo`), banco novo com 3 perfis fictícios (`ana`, `bruno`, `carla`), 14 artistas, álbuns, faixas, ~2000 escutas em 13 meses e capas geradas (`cmd/demo-covers`; algumas ficam sem capa de propósito), em `127.0.0.1:14180` (`DEMO_PORT=N` troca; nunca 4110). Reaproveita as migrações e o hash de senha de `roadmap05_fixture.py` e a lista de variáveis limpas de `validate_multiuser.py`.
+
+```sh
+make demo        # constrói, popula, sobe e imprime endereço, login e dicas
+make demo.stop   # encerra o servidor e apaga a pasta temporária
+python3 scripts/demo.py status
+```
+
+- **Login:** `ana` / `validation-password` em `/admin` (a única conta que entra; `bruno` e `carla` são perfis públicos). Perfil: avatar no canto superior esquerdo ou `/<slug>`. Tema e idioma: botão de paleta na barra de navegação.
+- **Isolamento:** o ambiente do processo é limpo de qualquer `TUNETRAIL_*`/`KOITO_*` do `.env`; `TUNETRAIL_CONFIG_DIR` aponta para a pasta temporária, então `.local/tunetrail` e o `conf.toml` reais não são lidos nem escritos.
+- **Sem rede externa:** MusicBrainz, Deezer, Cover Art Archive, enriquecimento, backfill de mídia na partida, notícias e importações ficam desligados; o processo só escuta em loopback.
+- `make demo` com o demo já rodando só reimprime os dados; `make demo.stop` só apaga uma pasta que tenha a marca `.tunetrail-demo`. Os dados são os mesmos a cada execução (semente fixa), com datas relativas a hoje. Testes: `test_demo.py` (parte da jornada `tools`).
+
 ## Ferramentas manuais
 
 - `validate_container.py --image <imagem>` — sobe a imagem Docker com volume novo; exige Docker.
