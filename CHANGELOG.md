@@ -4,7 +4,7 @@
 
 ### Added
 
-- Home shows optional history milestones beside all-time totals, with 35 levels in seven groups and a dedicated criteria page (ISSUE-303).
+- Home shows optional compact, solid-color history badges beside all-time totals, with 35 levels in seven groups and a dedicated criteria page (ISSUE-303).
 
 ## [0.0.223] - 2026-12-15
 

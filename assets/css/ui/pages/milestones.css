@@ -1,11 +1,11 @@
 /* ISSUE-303: group identity combines an icon, text and a contrasting color. */
 @layer pages {
-.home-milestones { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-3); margin-top:var(--space-4); }
+.home-milestones { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-2); margin-top:var(--space-3); }
 .milestone-chip,.milestone-group { --milestone-ink:var(--milestone-dark); --milestone-icon-bg:#191310; }
 .milestone-chip {
-  display:inline-flex; align-items:center; gap:var(--space-2); min-width:0; max-width:100%;
-  padding:var(--space-2) var(--space-3); background:var(--color-bg-secondary);
-  border:1px solid var(--color-bg-tertiary); border-radius:var(--radius-lg); font-size:.875rem;
+  display:inline-flex; align-items:center; gap:.375rem; min-width:0; max-width:100%;
+  padding:.25rem .625rem; background:var(--milestone-ink); color:var(--milestone-icon-bg);
+  border:0; border-radius:999px; font-size:.875rem; font-weight:500; line-height:1.4;
 }
 .milestone-chip>span:last-child { overflow-wrap:anywhere; }
 .milestone-icon {
@@ -14,6 +14,9 @@
   background:color-mix(in srgb,var(--milestone-ink) 12%,var(--milestone-icon-bg));
 }
 .milestone-icon svg { width:22px; height:22px; }
+/* Home pills invert the same group colors; the collection's icon tiles stay unchanged. */
+.milestone-chip .milestone-icon { width:1rem; height:1rem; border-radius:0; background:none; color:inherit; }
+.milestone-chip .milestone-icon svg { width:1rem; height:1rem; }
 .milestone-plays { --milestone-light:#1659a7; --milestone-dark:#86b9ff; }
 .milestone-tracks { --milestone-light:#6f3ba6; --milestone-dark:#c5a0ff; }
 .milestone-artists { --milestone-light:#096b64; --milestone-dark:#67d6bd; }
