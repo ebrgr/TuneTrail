@@ -55,6 +55,7 @@
             {{template "page/rewind-share" .}}
           {{else if .Rewind}}
             {{template "page/rewind" .}}
+          {{else if eq .Section "milestones"}}{{template "page/milestones" .}}
           {{else if eq .Section "favorites"}}{{template "page/favorites" .}}
           {{else if eq .Section "search"}}
             <main class="listing">
@@ -219,6 +220,12 @@
               <div><b>{{decimal .Stats.TracksPerArtist}}</b> {{tr "ui.avg_tracks_artist" "Avg. Tracks / Artist"}}</div>
               <div><b>{{decimal .Stats.AlbumsPerArtist}}</b> {{tr "ui.avg_albums_artist" "Avg. Albums / Artist"}}</div>
             </div>
+          {{end}}
+          {{/* ISSUE-303: this optional strip belongs to the historical totals, never the selected period. */}}
+          {{if .Shows "milestones"}}
+            {{if index .Errors "stats"}}<p class="milestones-unavailable">{{tr "milestones.unavailable"
+                "History milestones are unavailable. Try again later."}}</p>
+            {{else if .Milestones.Chips}}{{template "partial/milestone-chips" .}}{{end}}
           {{end}}
         </section>
       </div>

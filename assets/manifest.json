@@ -18,6 +18,7 @@
   "admin/templates/rules.html": "templates/admin/rules.html",
   "admin/templates/settings.html": "templates/admin/settings.html",
   "public/templates/home_report.html": "templates/public/home_report.html",
+  "public/templates/milestones.html": "templates/public/milestones.html",
   "public/palettes.json": "themes/palettes.json",
   "public/static/admin.css": [
     "css/admin/admin.css",
@@ -391,6 +392,7 @@
     "css/ui/components/forms.css",
     "css/ui/pages/home.css",
     "css/ui/pages/home-playing.css",
+    "css/ui/pages/milestones.css",
     "css/ui/pages/home-report.css",
     "css/ui/pages/profiles.css",
     "css/ui/pages/listing.css",

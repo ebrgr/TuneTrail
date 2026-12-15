@@ -2069,6 +2069,76 @@ html:has(.home .period-selector) { scroll-padding-top: calc(var(--space-2) + 8re
   .home-playing-duration {grid-column:2;}
 }
 }
+/* ISSUE-303: group identity combines an icon, text and a contrasting color. */
+@layer pages {
+.home-milestones { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-3); margin-top:var(--space-4); }
+.milestone-chip,.milestone-group { --milestone-ink:var(--milestone-dark); --milestone-icon-bg:#191310; }
+.milestone-chip {
+  display:inline-flex; align-items:center; gap:var(--space-2); min-width:0; max-width:100%;
+  padding:var(--space-2) var(--space-3); background:var(--color-bg-secondary);
+  border:1px solid var(--color-bg-tertiary); border-radius:var(--radius-lg); font-size:.875rem;
+}
+.milestone-chip>span:last-child { overflow-wrap:anywhere; }
+.milestone-icon {
+  display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; width:36px; height:36px;
+  border-radius:var(--radius-md); color:var(--milestone-ink);
+  background:color-mix(in srgb,var(--milestone-ink) 12%,var(--milestone-icon-bg));
+}
+.milestone-icon svg { width:22px; height:22px; }
+.milestone-plays { --milestone-light:#1659a7; --milestone-dark:#86b9ff; }
+.milestone-tracks { --milestone-light:#6f3ba6; --milestone-dark:#c5a0ff; }
+.milestone-artists { --milestone-light:#096b64; --milestone-dark:#67d6bd; }
+.milestone-albums { --milestone-light:#885300; --milestone-dark:#edbf68; }
+.milestone-time { --milestone-light:#00627c; --milestone-dark:#6ed0ed; }
+.milestone-days { --milestone-light:#9f3264; --milestone-dark:#f299bd; }
+.milestone-streak { --milestone-light:#2b681f; --milestone-dark:#a2cf77; }
+/* Bundled light themes work without JavaScript; custom palettes use the existing tone marker. */
+:is(
+  [data-theme="pearl"],
+  [data-theme="nord-light"],
+  [data-theme="catppuccin-latte"],
+  [data-theme="gotham-day"],
+  [data-theme="tokyo-night-day"],
+  [data-theme="horizon"],
+  [data-theme="sorbet"],
+  [data-theme="blossom"],
+  [data-theme="opal"],
+  [data-theme="synthwave"],
+  [data-theme="afterglow"],
+  [data-theme="ember"],
+  [data-theme-tone="light"]
+) :is(.milestone-chip,.milestone-group) {
+  --milestone-ink:var(--milestone-light); --milestone-icon-bg:#fafafa;
+}
+.milestones-link {
+  display:inline-flex; align-items:center; min-height:44px; padding-block:var(--space-2);
+  text-decoration:underline; text-underline-offset:4px;
+}
+.milestones-unavailable,.milestones-lens,.milestones-notes { color:var(--color-fg-secondary); }
+.listing.milestone-page { max-width:80rem; }
+.milestone-page h1 { font-size:var(--step-3); overflow-wrap:anywhere; }
+.milestone-page>p { margin-bottom:var(--space-4); }
+.milestone-groups { display:grid; gap:var(--space-7); margin-block:var(--space-6); }
+.milestone-group { min-width:0; }
+.milestone-group h2 { display:flex; align-items:center; gap:var(--space-3); font-size:var(--step-2); margin:0; }
+.milestone-current { color:var(--color-fg-secondary); margin-block:var(--space-3); }
+.milestone-levels {
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr)); gap:var(--space-3);
+  list-style:none; padding:0; margin:0;
+}
+.milestone-level {
+  display:flex; flex-direction:column; align-items:start; gap:var(--space-2); min-width:0;
+  padding:var(--space-4); border:1px solid var(--color-bg-tertiary); border-radius:var(--radius-md);
+  background:var(--color-bg-secondary); overflow-wrap:anywhere;
+}
+.milestone-level.is-reached { border-top:3px solid var(--milestone-ink); padding-top:calc(var(--space-4) - 2px); }
+.milestone-level h3 { font-size:var(--step-1); font-weight:600; text-transform:none; margin:0; }
+.milestone-level p { margin:0; }
+.milestone-state { margin-top:auto; padding-top:var(--space-2); }
+.milestone-level-number,.milestone-state { font-size:.875rem; color:var(--color-fg-secondary); }
+.milestones-notes { margin-block:var(--space-6); }
+.milestones-notes p { margin-bottom:var(--space-3); }
+}
 /* ISSUE-315: Shared Home heading alignment and period facts. */
 @layer pages {
 .home-blocks>.home-kpis,.home-period-facts {grid-column:1 / -1;min-width:0;width:100%;}

@@ -176,3 +176,23 @@ fingerprint axes and software segments show short values on mouse hover or keybo
 focus, using the same tooltips as the rest of the interface. The period facts keep night listens, active weeks, the period streak and artists
 heard for the first time where applicable. The new-artist fact is omitted in All.
 Large quick-fact and period-fact values use the theme’s primary color.
+
+## History milestones
+
+The Home shows up to two milestones beside the all-time statistics. **View
+milestones** opens `/<slug>/milestones`, also available under **More**. The
+collection contains 35 levels in seven groups: plays, distinct tracks, artists,
+albums, registered time, days with music and longest streak. Icons, group colors,
+level labels and written criteria describe each milestone without a tooltip.
+
+Milestones use the current all-time statistics, regardless of the Home period.
+Imports can reach several levels at once; deleting or correcting history can
+remove them. Nothing is stored as a permanent award or unlock date. Play totals
+can include events without reliable dates; days and streaks require reliable
+civil dates in the displayed timezone. Registered time can use estimated catalog
+durations and does not prove uninterrupted listening.
+
+Under **My account → Home page**, the profile owner can hide the milestone strip
+for every visitor. The details page stays available, like other pages whose Home
+sections are hidden. Protected profiles apply the same access policy to both the
+Home and milestone details. No new database migration is required.

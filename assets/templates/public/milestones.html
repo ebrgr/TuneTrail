@@ -1,0 +1,67 @@
+{{/* ISSUE-303: chips use only the already-loaded historical snapshot. */}}
+{{define "partial/milestone-chips"}}
+  <div class="home-milestones" aria-label="{{tr "milestones.title" "History milestones"}}">
+    {{range .Milestones.Chips}}
+      <span class="milestone-chip milestone-{{.GroupID}}" data-milestone="{{.Level.ID}}">
+        <span class="milestone-icon" aria-hidden="true">{{icon .Icon}}</span>
+        <span>{{tr1 (printf "milestones.rule.%s" .GroupID) .Rule "N" (number .Level.Threshold)}}</span>
+      </span>
+    {{end}}
+    <a class="milestones-link" href="/{{.Profile.Slug}}/milestones?tz={{.Timezone}}">{{tr "milestones.view" "View milestones"}} →</a>
+  </div>
+{{end}}
+
+{{/* Criteria are ordinary server-rendered content, usable without scripts or tooltips. */}}
+{{define "page/milestones"}}
+  <main class="listing milestone-page">
+    <h1>{{tr "milestones.title" "History milestones"}}</h1>
+    <p>
+      {{tr "milestones.intro"
+        "Milestones describe the history available now, regardless of the selected period. Imports, deletions and corrections can change the levels reached."}}
+    </p>
+    <p class="milestones-lens">{{tr1 "milestones.timezone" "Dates use timezone {{.Zone}}." "Zone" .Timezone}}</p>
+    {{if index .Errors "stats"}}
+      <p class="error">{{tr "milestones.unavailable" "History milestones are unavailable. Try again later."}}</p>
+    {{else}}
+      {{if not .Milestones.Reached}}
+        <p class="milestones-empty">{{tr "milestones.empty" "No milestones reached in this history yet. The criteria are listed below."}}</p>
+      {{end}}
+      <p class="milestones-count">{{tr1 "milestones.reached" "{{.N}} of 35 levels reached" "N" .Milestones.Reached}}</p>
+      <div class="milestone-groups">
+        {{range .Milestones.Groups}}
+          <section class="milestone-group milestone-{{.ID}}" aria-labelledby="milestone-group-{{.ID}}">
+            <h2 id="milestone-group-{{.ID}}">
+              <span class="milestone-icon" aria-hidden="true">{{icon .Icon}}</span>
+              {{tr (printf "milestones.group.%s" .ID) .Name}}
+            </h2>
+            <p class="milestone-current">
+              {{tr1 "milestones.current" "Current: {{.Value}}" "Value" (number .Value)}}
+            </p>
+            {{$group := .}}
+            <ol class="milestone-levels">
+              {{range .Levels}}
+                <li class="milestone-level{{if .Reached}} is-reached{{end}}" data-milestone="{{.ID}}">
+                  <span class="milestone-level-number">{{tr1 "milestones.level" "Level {{.N}}" "N" .Number}}</span>
+                  <h3>{{tr (printf "milestones.name.%s" .ID) .Name}}</h3>
+                  <p>{{tr1 (printf "milestones.rule.%s" $group.ID) $group.Rule "N" (number .Threshold)}}</p>
+                  <span class="milestone-state">
+                    {{if .Reached}}{{tr "milestones.achieved" "Reached"}}{{else}}{{tr "milestones.not_reached" "Not reached"}}{{end}}
+                  </span>
+                </li>
+              {{end}}
+            </ol>
+          </section>
+        {{end}}
+      </div>
+    {{end}}
+    <div class="milestones-notes">
+      <p>
+        {{tr "milestones.dates_note"
+          "Play counts can include events without a reliable date. Days and streaks only use reliably dated listens; days with music need not be consecutive."}}
+      </p>
+      <p>{{tr "milestones.time_note" "Registered time may use estimated catalog durations. It does not prove uninterrupted listening or completed tracks."}}</p>
+      <p>{{tr "milestones.state_note" "No unlock dates or permanent awards are stored. Changing the history or timezone can remove a milestone."}}</p>
+    </div>
+    <a class="milestones-link" href="/{{.Profile.Slug}}?tz={{.Timezone}}">← {{tr "ui.home" "Home"}}</a>
+  </main>
+{{end}}

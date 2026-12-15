@@ -35,7 +35,7 @@ func switchURL(slug, path string, q url.Values) string {
 			candidate = "rewind"
 		}
 		switch candidate {
-		case "listens", "rewind", "chart/top/artists", "chart/top/albums", "chart/top/tracks", "chart/top/genres", "chart/top/decades", "chart/top/countries":
+		case "milestones", "listens", "rewind", "chart/top/artists", "chart/top/albums", "chart/top/tracks", "chart/top/genres", "chart/top/decades", "chart/top/countries":
 			suffix = "/" + candidate
 		}
 	}

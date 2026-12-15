@@ -236,6 +236,24 @@ INSERT INTO descriptive_metadata(profile_id,artist_id,source_id,kind,value,obser
 		t.Fatal(localeErr)
 	}
 	languageCookie := &http.Cookie{Name: "tunetrail_language", Value: "pt-BR"}
+	// ISSUE-303: populated and empty milestone references use fictional historical totals.
+	milestoneFacts := &milestoneStore303{Sqlite: s, facts: db.HistoricalStats{
+		ListenCount: 1248, TrackCount: 386, AlbumCount: 48, ArtistCount: 72,
+		SecondsListened: 4236 * 60, DaysActive: 46, LongestStreak: 9,
+		FirstUnix: 1704067200, HasFirst: true,
+	}}
+	milestonePages, err := NewHandler(milestoneFacts, Options{Languages: catalog, Now: func() time.Time { return now }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, fixture := range []struct{ name, path string }{
+		{"home-milestones", "/alpha?period=month&tz=UTC"},
+		{"milestones", "/alpha/milestones?tz=UTC"},
+		{"milestones-empty", "/empty/milestones?tz=UTC"},
+	} {
+		save("public/"+fixture.name, fixture.path, milestonePages, nil)
+		save("public/"+fixture.name+"-pt-BR", fixture.path, milestonePages, languageCookie)
+	}
 	// ISSUE-354: dedicated software fixtures pin singular/plural across all text surfaces.
 	for _, names := range []int{6, 7} {
 		software, err := NewHandler(softwareReferenceStore354{referenceStore{s}, names}, Options{Languages: catalog, Now: func() time.Time { return now }})

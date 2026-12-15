@@ -66,6 +66,13 @@
             {{if ne .Kind "admin"}}data-dialog="profiles-dialog"{{end}}>
             {{icon "UsersRound"}}<span>{{tr "ui.choose_listening_profile" "Choose listening profile"}}</span>
           </a>
+          {{/* ISSUE-303: keep the collection reachable without adding another mobile dock icon. */}}
+          {{if and .Profile (ne .Kind "preview")}}
+          <a class="nav-button" href="/{{.Profile.Slug}}/milestones{{if .Timezone}}?tz={{.Timezone}}{{end}}"
+            {{if eq .Section "milestones"}}aria-current="page"{{end}}>
+            {{icon "Award"}}<span>{{tr "milestones.title" "History milestones"}}</span>
+          </a>
+          {{end}}
           <h2 class="nav-group-title">{{tr "ui.appearance" "Appearance"}}</h2>
           <button class="nav-button" type="button" popovertarget="theme-panel"
             aria-label="{{tr "ui.appearance_language" "Theme and language"}}">

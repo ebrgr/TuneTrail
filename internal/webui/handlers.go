@@ -20,6 +20,7 @@ import (
 	"github.com/ebrgr/TuneTrail/internal/i18n"
 	"github.com/ebrgr/TuneTrail/internal/listening"
 	"github.com/ebrgr/TuneTrail/internal/logger"
+	"github.com/ebrgr/TuneTrail/internal/milestones"
 	"github.com/ebrgr/TuneTrail/internal/models"
 	"github.com/ebrgr/TuneTrail/internal/version"
 	"github.com/ebrgr/TuneTrail/internal/webassets"
@@ -230,6 +231,19 @@ func (h *Pages) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		// brand; the shared head template appends the " - TuneTrail" suffix.
 		p.Title = p.Profile.Name
 		h.loadHome(ctx, &p)
+	case "milestones":
+		// ISSUE-303: the authorized details document reads only historical Stats, never favorites.
+		p.Title = translated(p.Locale, "milestones.title", "History milestones")
+		p.Stats, err = listening.ReadStatsAt(ctx, h.store, db.Timeframe{Period: db.PeriodAllTime, Timezone: p.Options.Timeframe.Timezone}, h.options.Now())
+		if err != nil {
+			logger.FromContext(ctx).Err(err).Msg("HTML milestone statistics unavailable")
+			p.Errors["stats"] = true
+			p.Status = http.StatusServiceUnavailable
+			err = nil
+		} else {
+			snapshot := milestones.Evaluate(p.Stats)
+			p.Milestones = &snapshot
+		}
 	case "chart/top/artists", "chart/top/albums", "chart/top/tracks", "chart/top/genres", "chart/top/decades", "chart/top/countries":
 		kind := strings.TrimPrefix(p.Section, "chart/top/")
 		p.Title = "Top " + strings.ToUpper(kind[:1]) + kind[1:]
@@ -275,6 +289,11 @@ func (h *Pages) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		logger.FromContext(r.Context()).Err(err).Msgf("HTML %s read failed", p.Section)
 		h.fail(w, r, p, 500)
+		return
+	}
+	// Milestone details have no ranking, period selector or first-activity navigation reads.
+	if p.Section == "milestones" {
+		h.render(w, r, p)
 		return
 	}
 	path := r.URL.Path
@@ -368,7 +387,7 @@ func (h *Pages) render(w http.ResponseWriter, r *http.Request, p LivePage) {
 		}
 	}
 	// Favorite markers follow the document's already-authorized profile context.
-	if p.Profile != nil && p.Error == "" && p.Section != "favorites" {
+	if p.Profile != nil && p.Error == "" && p.Section != "favorites" && p.Section != "milestones" {
 		if err := h.markFavorites(r.Context(), &p); err != nil {
 			logger.FromContext(r.Context()).Err(err).Msg("Favorite markers unavailable")
 			// Optional markers must never make the listening document unavailable.

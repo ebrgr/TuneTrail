@@ -79,6 +79,7 @@ func TestHomePageTab359(t *testing.T) {
 	page := get("/account/home", owner)
 	require.Equal(t, 200, page.Code)
 	require.Contains(t, page.Body.String(), "Listening fingerprint")
+	require.Contains(t, page.Body.String(), `name="show_milestones"`)
 	require.NotContains(t, page.Body.String(), "Your listening style")
 	require.NotContains(t, page.Body.String(), `name="show_daily_activity"`)
 	require.NotContains(t, page.Body.String(), `name="show_weekday_activity"`)
@@ -88,7 +89,7 @@ func TestHomePageTab359(t *testing.T) {
 	saved := post(2, owner, form(models.HomeQuickFacts, models.HomeHours))
 	require.Equal(t, 303, saved.Code, saved.Body.String())
 	require.Equal(t, "/account/home", saved.Header().Get("Location"))
-	require.Equal(t, "period_comparison,period_facts,fingerprint,metadata,software,rediscovery", hidden(2))
+	require.Equal(t, "period_comparison,period_facts,fingerprint,metadata,software,rediscovery,milestones", hidden(2))
 	require.Equal(t, 2, strings.Count(get("/account/home", owner).Body.String(), ` checked>`))
 
 	// Neither an invalid selection nor a form without the marker changes what is stored.
@@ -101,7 +102,7 @@ func TestHomePageTab359(t *testing.T) {
 	// The administrator role does not edit the Home of another account.
 	require.Equal(t, 403, post(2, root, form(models.HomeQuickFacts)).Code)
 	require.NotContains(t, get("/admin?profile=2", root).Body.String(), "/account/home")
-	require.Equal(t, "period_comparison,period_facts,fingerprint,metadata,software,rediscovery", hidden(2))
+	require.Equal(t, "period_comparison,period_facts,fingerprint,metadata,software,rediscovery,milestones", hidden(2))
 	require.Empty(t, hidden(1))
 
 	// Unchecking every box is a valid choice.

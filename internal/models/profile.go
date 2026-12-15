@@ -29,7 +29,8 @@ const (
 	HomeMetadata         = "metadata"
 	HomeSoftware         = "software"
 	HomeRediscovery      = "rediscovery"
+	HomeMilestones       = "milestones"
 )
 
 // HomeSections is the display and storage order of the sections that can be hidden.
-var HomeSections = []string{HomePeriodComparison, HomePeriodFacts, HomeQuickFacts, HomeHours, HomeFingerprint, HomeMetadata, HomeSoftware, HomeRediscovery}
+var HomeSections = []string{HomePeriodComparison, HomePeriodFacts, HomeQuickFacts, HomeHours, HomeFingerprint, HomeMetadata, HomeSoftware, HomeRediscovery, HomeMilestones}

@@ -151,6 +151,7 @@ func homeSectionChoices(hidden string) []homeSection {
 		models.HomeMetadata:         {"account.home.metadata", "Genres, decades and countries"},
 		models.HomeSoftware:         {"software.title", "Reported software"},
 		models.HomeRediscovery:      {"rediscovery.title", "Worth rediscovering"},
+		models.HomeMilestones:       {"milestones.title", "History milestones"},
 	}
 	off := strings.Split(hidden, ",")
 	choices := make([]homeSection, 0, len(models.HomeSections))

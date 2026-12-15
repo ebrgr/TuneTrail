@@ -595,6 +595,16 @@
     "Status": 200
   },
   {
+    "Name": "public/home-milestones",
+    "Route": "/alpha?period=month\u0026tz=UTC",
+    "Status": 200
+  },
+  {
+    "Name": "public/home-milestones-pt-BR",
+    "Route": "/alpha?period=month\u0026tz=UTC",
+    "Status": 200
+  },
+  {
     "Name": "public/home-period",
     "Route": "/alpha?period=month\u0026tz=UTC",
     "Status": 200
@@ -677,6 +687,26 @@
   {
     "Name": "public/metadata-track-pt-BR",
     "Route": "/alpha/track/1",
+    "Status": 200
+  },
+  {
+    "Name": "public/milestones",
+    "Route": "/alpha/milestones?tz=UTC",
+    "Status": 200
+  },
+  {
+    "Name": "public/milestones-empty",
+    "Route": "/empty/milestones?tz=UTC",
+    "Status": 200
+  },
+  {
+    "Name": "public/milestones-empty-pt-BR",
+    "Route": "/empty/milestones?tz=UTC",
+    "Status": 200
+  },
+  {
+    "Name": "public/milestones-pt-BR",
+    "Route": "/alpha/milestones?tz=UTC",
     "Status": 200
   },
   {

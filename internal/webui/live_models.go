@@ -4,6 +4,7 @@ import (
 	"github.com/ebrgr/TuneTrail/internal/admin"
 	"github.com/ebrgr/TuneTrail/internal/db"
 	"github.com/ebrgr/TuneTrail/internal/listening"
+	"github.com/ebrgr/TuneTrail/internal/milestones"
 	"github.com/ebrgr/TuneTrail/internal/models"
 	"github.com/ebrgr/TuneTrail/internal/webassets"
 	"net/url"
@@ -70,6 +71,7 @@ type LivePage struct {
 	Title, Section, Error, DateRange, Timezone string
 	Status                                     int
 	Stats                                      listening.Stats
+	Milestones                                 *milestones.Snapshot
 	KPIs                                       []HomeKPI
 	PeriodFacts                                *HomePeriodFacts
 	HomeRadar                                  HomeRadar
