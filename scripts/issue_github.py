@@ -1,16 +1,15 @@
-"""Mirror the local Backlog.md task cycle to GitHub Issues (ISSUE-277).
+"""GitHub Issues as the record of the tasks that live there (ISSUE-277).
 
-Backlog.md stays the record of truth: every command writes it first and only then mirrors
-to GitHub. There is no queue: what still has to be sent is the difference between the local
-record and the state saved in the map after the last successful push, so an offline or
-failed run is simply retried by the next command.
+A task is either local (Backlog.md only) or on GitHub (the issue is the only record; its
+local copy is archived). backlog/github.json maps ISSUE-NNN to the issue number and is the
+switch: without it, or with ISSUE_GITHUB=0, nothing here is used.
 
-Mirroring is active only once backlog/github.json exists (created by github_migrate.py
---apply); ISSUE_GITHUB=0 turns it off.
+Status is a `status:*` label, acceptance is a task-list box in the body, and a closed issue
+is a Done task. Every call names the repository explicitly: this one is a fork, and gh could
+otherwise pick the original project.
 """
 import contextlib
 import fcntl
-import hashlib
 import json
 import os
 import re
@@ -24,7 +23,9 @@ CRITERIA_HEADING = "## Acceptance criteria"
 # "Aberta" has no label: an open issue without a status label is just open.
 STATUS_LABELS = {"Planejada": "status:planned", "Em andamento": "status:in-progress",
                  "Aguardando aceite": "status:awaiting-acceptance", "Done": "status:done"}
+LABEL_STATUS = {v: k for k, v in STATUS_LABELS.items()}
 TYPE_LABELS = {"docs": "documentation"}
+TYPES = {"bug", "feature", "enhancement", "documentation", "chore", "spike", "task"}
 AREA_LABELS = {"ingestao": "ingest", "catalogo": "catalog", "imagens": "images", "banco": "database",
                "validacao": "validation", "processo": "process", "operacao": "operations"}
 MILESTONES = {"m-6": "0.x maintenance", "m-8": "TuneTrail 1.0", "m-9": "Phase 0 · Foundation",
@@ -43,11 +44,11 @@ class GitHubError(Exception):
 
 
 class Unpublishable(Exception):
-    """The local text is not fit for a public repository."""
+    """The text is not fit for a public repository."""
 
 
 def gh(*args, body=None):
-    # Every call is bounded so a dead network never hangs the local workflow.
+    # Every call is bounded so a dead network never hangs the workflow.
     cmd = shlex.split(os.environ.get("GH_BIN", "gh")) + [str(a) for a in args]
     try:
         result = subprocess.run(cmd, input=body, capture_output=True, text=True, errors="replace", timeout=TIMEOUT)
@@ -64,11 +65,11 @@ def check_publishable(*texts):
         raise Unpublishable(", ".join(found))
 
 
-def labels_for(record):
-    labels = [TYPE_LABELS.get(record["type"], record["type"])] if record["type"] else []
-    labels += [AREA_LABELS.get(name, name) for name in record["labels"]]
-    if record["priority"]:
-        labels.append(f"priority:{record['priority']}")
+def labels_for(type_, areas=(), priority=""):
+    labels = [TYPE_LABELS.get(type_, type_)] if type_ else []
+    labels += [AREA_LABELS.get(name, name) for name in areas]
+    if priority:
+        labels.append(f"priority:{priority}")
     return labels
 
 
@@ -83,12 +84,8 @@ def compose(description, criteria, depends=()):
     return "\n\n".join(p for p in parts if p) + "\n"
 
 
-def tick_criteria(body, criteria, previously):
-    """Apply local check marks to the issue's criteria list without touching other ticks.
-
-    previously holds the indexes this tool had ticked: only those may be unticked again.
-    Nothing changes when the list no longer has the same size as the local one.
-    """
+def tick_criteria(body, criteria):
+    """Tick the criteria that are checked locally; nothing changes if the lists differ in size."""
     start = body.rfind(CRITERIA_HEADING)
     if start < 0:
         return body
@@ -98,18 +95,13 @@ def tick_criteria(body, criteria, previously):
     if len(boxes) != len(criteria):
         return body
     section = list(body[start:end])
-    for index, (box, (done, _)) in enumerate(zip(boxes, criteria)):
+    for box, (done, _) in zip(boxes, criteria):
         if done:
             section[box.start(1)] = "x"
-        elif index in previously:
-            section[box.start(1)] = " "
     return body[:start] + "".join(section) + body[end:]
 
 
-def tick_acceptance(body, accepted, was_accepted):
-    # A box the user ticked on GitHub is left alone unless this tool had ticked it (reopen).
-    if not accepted and not was_accepted:
-        return body
+def set_acceptance(body, accepted):
     return re.sub(rf"^- \[[ xX]\] {ACCEPTED}", f"- [{'x' if accepted else ' '}] {ACCEPTED}", body, flags=re.M)
 
 
@@ -118,12 +110,10 @@ def is_accepted_on(body):
 
 
 class Mirror:
-    def __init__(self, root, load):
-        # load(ref) returns the local record of a task, or None when it no longer exists.
+    def __init__(self, root, prefix="ISSUE"):
         self.root = root
+        self.prefix = prefix.upper()
         self.path = root / "backlog/github.json"
-        self.load = load
-        self._issues = None
         self._labels = None
         self._milestones = None
 
@@ -143,27 +133,46 @@ class Mirror:
 
     @contextlib.contextmanager
     def lock(self):
-        # backlog/ is shared by every worktree: serialize agents so none creates an issue twice.
+        # backlog/ is shared by every worktree: serialize agents so none takes the same number.
         with open(self.root / "backlog/.github.lock", "w") as handle:
             fcntl.flock(handle, fcntl.LOCK_EX)
             yield
 
-    def warn(self, message):
-        print(f"AVISO GitHub: {message}", file=sys.stderr)
+    def number(self, ref):
+        entry = self.read()["issues"].get(ref) if self.enabled() else None
+        return entry.get("number") if entry else None
 
-    # --- GitHub reads and writes -------------------------------------------------
+    # --- GitHub reads ------------------------------------------------------------
 
     def own_issues(self, repo):
         # Only issues opened by this account: anyone may open one on a public repository.
-        if self._issues is None:
-            self._issues = json.loads(gh("issue", "list", "-R", repo, "--author", "@me", "--state", "all",
-                                         "--limit", "1000", "--json", "number,title,body,state"))
-        return self._issues
+        return json.loads(gh("issue", "list", "-R", repo, "--author", "@me", "--state", "all",
+                             "--limit", "1000", "--json", "number,title,body,state"))
 
     def find(self, repo, ref):
-        # Recovers the number when the map was lost or a create succeeded without an answer.
+        # Recovers the number when a create succeeded without an answer.
         found = [i["number"] for i in self.own_issues(repo) if re.match(rf"{ref}(?!\d)", i["title"])]
         return min(found) if found else None
+
+    def view(self, ref):
+        number = self.number(ref)
+        if not number:
+            raise GitHubError(f"{ref} não está no mapa")
+        return json.loads(gh("issue", "view", number, "-R", self.read()["repo"],
+                             "--json", "title,body,state,labels,comments"))
+
+    def record(self, ref):
+        """The fields the workflow needs, read from the issue."""
+        issue = self.view(ref)
+        names = {l["name"] for l in issue["labels"]}
+        closed = issue["state"] == "CLOSED"
+        status = "Done" if closed else next((LABEL_STATUS[n] for n in sorted(names) if n in LABEL_STATUS), "Aberta")
+        kind = next((n for n in sorted(names & TYPES)), "")
+        return {"title": re.sub(rf"^{ref}:\s*", "", issue["title"]), "status": status,
+                "type": "docs" if kind == "documentation" else kind,
+                "accepted": closed and is_accepted_on(issue["body"])}
+
+    # --- GitHub writes -----------------------------------------------------------
 
     def ensure_labels(self, repo, names):
         if self._labels is None:
@@ -194,142 +203,72 @@ class Mirror:
         match = re.search(r"/issues/(\d+)\s*$", out)
         if not match:
             raise GitHubError(f"não foi possível ler o número da issue criada: {out}")
-        self._issues = None
         return int(match[1])
 
-    # --- Synchronisation ---------------------------------------------------------
+    def new_issue(self, local_ids, title, description, labels, milestone):
+        """Open a brand-new task directly on GitHub; its number continues the shared sequence."""
+        with self.lock():
+            data = self.read()
+            repo = data["repo"]
+            used = set(local_ids)
+            used |= {int(m[1]) for ref in data["issues"] if (m := re.fullmatch(rf"{self.prefix}-(\d+)", ref))}
+            used |= {int(m[1]) for i in self.own_issues(repo) if (m := re.match(rf"{self.prefix}-(\d+)", i["title"]))}
+            ref = f"{self.prefix}-{max(used, default=0) + 1:03d}"
+            number = self.create(repo, f"{ref}: {title}", compose(description, []), labels, milestone)
+            data["issues"][ref] = {"number": number}
+            self.write(data)
+        return ref, number
 
-    def state(self, entry, record):
-        # Everything derived from the local record that must be reflected on GitHub.
-        state = {"status": record["status"], "done": record["status"] == "Done" and record["accepted"],
-                 "checked": [i for i, (done, _) in enumerate(record["criteria"]) if done],
-                 "version": record["version"]}
-        if entry.get("source") == "local":
-            text = json.dumps([record["title"], record["description"], [t for _, t in record["criteria"]]])
-            state["text"] = hashlib.sha256(text.encode()).hexdigest()[:16]
-        return state
-
-    def update(self, repo, ref, entry, record, state):
-        number = entry["number"]
-        old = entry.get("synced") or {}
-        issue = json.loads(gh("issue", "view", number, "-R", repo, "--json", "title,body,state,labels,comments"))
-        current = issue["body"].replace("\r\n", "\n")
-        body = current
-        edit = []
-        # Issues born from a local task follow its text; migrated ones keep the English translation.
-        if old and old.get("text") != state.get("text"):
-            ticked = set(re.findall(r"^- \[[xX]\] (.*)$", current, re.M))
-            criteria = [(done or text in ticked, text) for done, text in record["criteria"]]
-            title = f"{ref}: {record['title']}"
-            body = compose(record["description"], criteria)
-            if is_accepted_on(current):
-                body = tick_acceptance(body, True, False)
-            check_publishable(title, body)
-            if title != issue["title"]:
-                edit += ["--title", title]
-        body = tick_criteria(body, record["criteria"], old.get("checked", []))
-        body = tick_acceptance(body, state["done"], old.get("done"))
-        if body != current:
-            edit += ["--body-file", "-"]
-        status = state["status"]
-        if status == "Done" and not state["done"]:
-            # Acceptance rule: a Done task without an "Aceite" comment is still awaiting it.
-            status = "Aguardando aceite"
-            self.warn(f"{ref} está Done sem comentário 'Aceite'; a issue #{number} continua aberta")
-        wanted = STATUS_LABELS.get(status)
+    def edit(self, ref, status=None, comment=None, body=None):
+        """Move the issue to a local status name; `Done` is only reached through accept()."""
+        if comment:
+            # Validate before writing anything, so a refused note leaves the issue untouched.
+            check_publishable(comment)
+        data = self.read()
+        repo, number = data["repo"], data["issues"][ref]["number"]
+        issue = self.view(ref)
+        args = []
         names = {l["name"] for l in issue["labels"]}
+        wanted = STATUS_LABELS.get(status) if status else None
         for name in sorted(names):
             if name.startswith("status:") and name != wanted:
-                edit += ["--remove-label", name]
+                args += ["--remove-label", name]
         if wanted and wanted not in names:
             self.ensure_labels(repo, [wanted])
-            edit += ["--add-label", wanted]
-        if edit:
-            gh("issue", "edit", number, "-R", repo, *edit, body=body if "--body-file" in edit else None)
-        if state["version"] and state["version"] != old.get("version"):
-            note = f"Included in version {state['version']}."
-            if not any(c["body"].strip() == note for c in issue["comments"]):
-                gh("issue", "comment", number, "-R", repo, "--body-file", "-", body=note)
-        if state["done"] and issue["state"] == "OPEN":
-            gh("issue", "close", number, "-R", repo, "--reason", "completed")
-        elif old.get("done") and not state["done"] and issue["state"] == "CLOSED":
+            args += ["--add-label", wanted]
+        current = issue["body"].replace("\r\n", "\n")
+        new_body = current if body is None else body
+        reopen = issue["state"] == "CLOSED" and status != "Done"
+        if reopen:
+            new_body = set_acceptance(new_body, False)
+        if new_body != current:
+            args += ["--body-file", "-"]
+        if args:
+            gh("issue", "edit", number, "-R", repo, *args, body=new_body if "--body-file" in args else None)
+        if reopen:
             gh("issue", "reopen", number, "-R", repo)
+        if comment:
+            self.comment(ref, comment)
 
-    def push(self, data, ref):
-        entry = data["issues"][ref]
-        record = None if entry.get("local") else self.load(ref)
-        if record is None:
-            return
-        repo = data["repo"]
-        state = self.state(entry, record)
-        if entry.get("number") and entry.get("synced") == state:
-            return
-        if not entry.get("number"):
-            entry["number"] = self.find(repo, ref) or self.create(
-                repo, f"{ref}: {record['title']}", compose(record["description"], record["criteria"]),
-                labels_for(record), MILESTONES.get(record["milestone"], ""))
-            self.write(data)
-            print(f"GitHub: {ref} → {repo}#{entry['number']}")
-        self.update(repo, ref, entry, record, state)
-        entry["synced"] = state
-        self.write(data)
+    def comment(self, ref, text):
+        check_publishable(text)
+        number = self.number(ref)
+        issue = self.view(ref)
+        if not any(c["body"].strip() == text.strip() for c in issue["comments"]):
+            gh("issue", "comment", number, "-R", self.read()["repo"], "--body-file", "-", body=text)
 
-    def register(self, ref, local_only=False):
-        # Remember a task created by this tool; number None means "still to be opened".
-        if not self.enabled():
-            return
-        try:
-            with self.lock():
-                data = self.read()
-                data["issues"].setdefault(ref, {"local": True} if local_only else {"number": None, "source": "local"})
-                self.write(data)
-        except (OSError, ValueError) as exc:
-            self.warn(f"{ref} não entrou no mapa ({exc}); rode make issue.sync ISSUE={ref}")
+    def accept(self, ref, message):
+        check_publishable(message)
+        issue = self.view(ref)
+        body = set_acceptance(issue["body"].replace("\r\n", "\n"), True)
+        self.ensure_labels(self.read()["repo"], [STATUS_LABELS["Done"]])
+        stale = [n for n in (l["name"] for l in issue["labels"]) if n.startswith("status:") and n != "status:done"]
+        number, repo = self.number(ref), self.read()["repo"]
+        gh("issue", "edit", number, "-R", repo, "--body-file", "-", "--add-label", STATUS_LABELS["Done"],
+           *[a for n in stale for a in ("--remove-label", n)], body=body)
+        gh("issue", "comment", number, "-R", repo, "--body-file", "-", body=f"Accepted: {message}")
+        if issue["state"] == "OPEN":
+            gh("issue", "close", number, "-R", repo, "--reason", "completed")
 
-    def flush(self):
-        """Send every pending difference. Never raises: the local record is already saved."""
-        if not self.enabled():
-            return
-        try:
-            with self.lock():
-                data = self.read()
-                failures = 0
-                for ref in sorted(data["issues"]):
-                    try:
-                        self.push(data, ref)
-                        failures = 0
-                    except Unpublishable as exc:
-                        self.warn(f"{ref} não foi enviada: o texto tem {exc}. Corrija a tarefa local")
-                    except GitHubError as exc:
-                        self.warn(f"não atualizado ({ref}: {exc}). O registro local está salvo; "
-                                  "o próximo make issue.* (ou make issue.sync) reenvia")
-                        # One broken issue (deleted, say) must not hold the others back; three
-                        # failures in a row mean the network or the access is gone.
-                        failures += 1
-                        if failures == 3:
-                            return
-        except (OSError, ValueError, KeyError) as exc:
-            self.warn(f"mapa {self.path.name} inutilizável ({exc}); o registro local está salvo")
-
-    def report(self, open_refs):
-        # Differences that need a human decision; nothing here changes either side.
-        data = self.read()
-        mapped = {e.get("number"): ref for ref, e in data["issues"].items() if e.get("number")}
-        lines = [f"{ref}: tarefa aberta sem issue (make issue.sync ISSUE={ref} para criar)"
-                 for ref in open_refs if ref not in data["issues"]]
-        try:
-            issues = self.own_issues(data["repo"])
-        except GitHubError as exc:
-            self.warn(f"não foi possível comparar ({exc})")
-            return lines
-        for issue in issues:
-            ref = mapped.get(issue["number"])
-            if not ref:
-                if not re.match(r"[A-Z]+-\d+", issue["title"]):
-                    lines.append(f"#{issue['number']} {issue['title']}: issue sem cópia local")
-            elif ref in open_refs:
-                if issue["state"] == "CLOSED":
-                    lines.append(f"{ref}: #{issue['number']} está fechada no GitHub, mas aberta aqui")
-                elif is_accepted_on(issue["body"]):
-                    lines.append(f"{ref}: aceite marcado na #{issue['number']}; confirme e rode make issue.accept")
-        return lines
+    def warn(self, message):
+        print(f"AVISO GitHub: {message}", file=sys.stderr)

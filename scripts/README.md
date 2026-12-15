@@ -81,20 +81,15 @@ fast-forward no `main` e cria a tag; `DRY=1` simula e `PUSH=1` envia.
 Desde a ISSUE-276 o `backlog/` é só local: o registro da tarefa não é commitado, as worktrees o ligam ao checkout principal (`orca-setup.sh`) e a mensagem do commit de publicação é `ISSUE-NNN: Publish version X`.
 `make issue.test` testa o fluxo em repositórios descartáveis, com um `gh` falso.
 
-### Espelho no GitHub Issues (ISSUE-277)
+### Tarefas no GitHub Issues (ISSUE-277)
 
-O Backlog.md continua sendo o registro principal. Depois que `make issue.migrate APPLY=1`
-cria `backlog/github.json` (mapa `ISSUE-NNN` → número no GitHub), cada `make issue.*`
-grava primeiro a tarefa local e depois envia a diferença ao GitHub: status em labels
-`status:*`, critérios e aceite em lista de tarefas, versão publicada em comentário e
-fechamento só com a tarefa Done **e** com comentário `Aceite`. Sem rede, o registro local
-fica salvo e o próximo comando reenvia. `make issue.sync` envia pendências e aponta
-divergências; `ISSUE_GITHUB=0` desliga o espelho.
+Uma tarefa ou é **local** (Backlog.md) ou está **no GitHub**; nunca nos dois. Quando vai para o GitHub, a cópia local é arquivada (`backlog/archive/tasks`, com os comentários) e a issue passa a ser o único registro. `backlog/github.json` guarda o mapa `ISSUE-NNN` → número e é a chave: sem ele, ou com `ISSUE_GITHUB=0`, tudo continua local.
 
-O repositório é público: texto com caminho da máquina, referência a `backlog/` ou
-`.agents/`, e-mail ou `@nome` não é enviado, e `make issue.new LOCAL=1` cria uma tarefa
-que nunca vai ao GitHub. A migração lê um arquivo por tarefa (`--dir`), simula por
-padrão, pode ser repetida e exige Issues ativadas no repositório.
+- `make issue.migrate [DIR=..] [APPLY=1]` move tarefas abertas a partir de arquivos em inglês (um por tarefa); simula por padrão, pode ser repetido, leva o status e os critérios marcados e arquiva a cópia local.
+- `make issue.new` abre a tarefa **só no GitHub** (texto em inglês); `LOCAL=1` mantém uma tarefa só local.
+- `start`, `worktree`, `review` e `accept` leem e gravam na issue: status em labels `status:*`, aceite na caixa "Accepted by the user" mais o fechamento, e notas em comentários (públicos, em inglês). `publish` exige a issue fechada com a caixa marcada e comenta `Included in version X.`.
+- Sem rede, uma tarefa que só existe no GitHub não pode ser lida; as locais seguem normalmente.
+- O repositório é público: texto com caminho da máquina, `backlog/`, `.agents/`, e-mail ou `@nome` é recusado antes de qualquer escrita. Todo `gh` usa `-R` (o repositório é um fork).
 
 ## Referência de interface (ISSUE-065)
 

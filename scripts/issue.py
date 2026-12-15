@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Drive the Backlog.md issue cycle: create, start, send for review, accept and publish.
 
-The local Backlog.md record is written first; scripts/issue_github.py then mirrors it to
-GitHub Issues when that is enabled (ISSUE-277).
+A task is either local (Backlog.md) or on GitHub Issues (ISSUE-277): once it is on GitHub
+its local copy is archived and scripts/issue_github.py reads and writes the issue instead.
 
 Publishing an accepted task (status Done with an "Aceite" comment) rebases its
 branch onto main, runs the checks, bumps the 0.0.N patch version, rolls the CHANGELOG,
@@ -142,8 +142,32 @@ def parse_task(text, path):
 def read_task(num):
     # ISSUE-276: backlog/ is untracked and lives only in the main checkout (worktrees link to it),
     # so there is a single copy of each task record and no per-branch version to look up.
-    path = task_file(num)
+    # ISSUE-277: a task without a local file may live on GitHub, which is then its only record.
+    try:
+        path = task_file(num)
+    except Fail:
+        github = mirror()
+        if github.enabled() and github.number(task_id(num)):
+            try:
+                return {**github.record(task_id(num)), "path": None, "github": True}
+            except issue_github.GitHubError as exc:
+                raise Fail(f"{task_id(num)} só existe no GitHub e ele não respondeu: {exc}")
+        raise
     return parse_task(path.read_text(), path)
+
+
+def move_task(num, task, status, note, public_note, assign=True):
+    # Status change plus the reason, in whichever record holds the task. GitHub notes are public
+    # and in English; local notes stay in Portuguese.
+    ref = task_id(num)
+    if task.get("github"):
+        github = mirror()
+        github.edit(ref, status=status, comment=public_note)
+        return
+    args = ["task", "edit", ref, "-s", status]
+    if assign:
+        args += ["-a", f"@{author()}"]
+    backlog(*args, "--comment", note, "--comment-author", author(), cwd=ROOT)
 
 
 def front_list(front, key):
@@ -186,17 +210,7 @@ def record(ref):
 
 
 def mirror():
-    return issue_github.Mirror(ROOT, record)
-
-
-def open_refs():
-    refs = []
-    for path in sorted(TASKS.glob(f"{PREFIX}-*.md")):
-        # Subtasks (ISSUE-001.1) are outside the make issue.* cycle and are not mirrored.
-        match = re.match(rf"{PREFIX}-(\d+) ", path.name)
-        if match and parse_task(path.read_text(), path)["status"] != "Done":
-            refs.append(task_id(f"{int(match[1]):03d}"))
-    return refs
+    return issue_github.Mirror(ROOT, PREFIX)
 
 
 def plain_title(title):
@@ -239,8 +253,17 @@ def author():
 
 
 def cmd_new(args):
-    # IDs come from Backlog.md; the "NNN — " title prefix must match them.
+    # IDs come from Backlog.md (archived tasks included); the "NNN — " title prefix must match them.
     ids = [int(m[1]) for p in (ROOT / "backlog").rglob(f"{PREFIX}-*.md") if (m := re.match(rf"{PREFIX}-(\d+)", p.name))]
+    github = mirror()
+    if github.enabled() and not args.local:
+        # ISSUE-277: a new task is opened on GitHub only, in English; --local keeps it private.
+        labels = issue_github.labels_for(args.type, [l for l in args.labels.split(",") if l])
+        milestone = issue_github.MILESTONES.get(args.milestone, args.milestone)
+        ref, number = github.new_issue(ids, args.title, args.description, labels, milestone)
+        print(f"{ref} criada no GitHub (#{number}): {args.title}")
+        print(f"Próximo passo: make issue.start ISSUE={int(ref.split('-')[1])}")
+        return
     guess = f"{max(ids, default=0) + 1:03d}"
     cmd = ["task", "create", f"{guess} — {args.title}", "-s", "Aberta", "--type", args.type]
     if args.labels:
@@ -257,9 +280,6 @@ def cmd_new(args):
     if num != guess:
         backlog("task", "edit", task_id(num), "-t", f"{num} — {args.title}")
     print(f"{task_id(num)} criada: {num} — {args.title}")
-    github = mirror()
-    github.register(task_id(num), local_only=args.local)
-    github.flush()
     print(f"Próximo passo: make issue.start ISSUE={int(num)}")
 
 
@@ -278,9 +298,7 @@ def cmd_start(args):
         git("checkout", "-b", branch, MAIN)
         note = f"Início: branch `{branch}` criada a partir de `{MAIN}`."
     if task["status"] != "Em andamento":
-        backlog("task", "edit", task_id(num), "-s", "Em andamento", "-a", f"@{author()}",
-                "--comment", note, "--comment-author", author())
-    mirror().flush()
+        move_task(num, task, "Em andamento", note, f"Work started on branch `{branch}`.")
     print(f"{task_id(num)} em andamento na branch {branch}")
     print(f"Commits devem começar com '{task_id(num)}: '")
 
@@ -309,10 +327,8 @@ def cmd_worktree(args):
         raise Fail(f"o Orca não criou a worktree da branch {branch}")
     # backlog/ is local-only since ISSUE-276 and the worktree only links to it once Orca's
     # setup finishes, which can be after this point: edit the single copy from ROOT instead.
-    backlog("task", "edit", task_id(num), "-s", "Em andamento", "-a", f"@{author()}", "--comment",
-            f"Início: worktree Orca `{path}` na branch `{branch}` criada a partir de `{MAIN}`.",
-            "--comment-author", author(), cwd=ROOT)
-    mirror().flush()
+    move_task(num, task, "Em andamento", f"Início: worktree Orca `{path}` na branch `{branch}` criada a partir de `{MAIN}`.",
+              f"Work started on branch `{branch}`.")
     print(f"{task_id(num)} em andamento na worktree {path} (branch {branch})")
     print(f"Commits devem começar com '{task_id(num)}: '")
 
@@ -343,9 +359,8 @@ def cmd_review(args):
         raise Fail(f"{task_id(num)} está '{task['status']}'; esperado Em andamento")
     print(f"$ {CHECK_CMD}")
     run(*shlex.split(CHECK_CMD), capture=False)
-    backlog("task", "edit", task_id(num), "-s", "Aguardando aceite",
-            "--comment", args.message, "--comment-author", author())
-    mirror().flush()
+    # On GitHub the verification note is public: write it in English, without local paths.
+    move_task(num, task, "Aguardando aceite", args.message, args.message, assign=False)
     # Agents must relay this notice: the acceptance step is optional but never silent.
     print(f"{task_id(num)} aguardando aceite do usuário")
     print(f"AVISO ao usuário: {task_id(num)} — {plain_title(task['title'])} está em Aguardando aceite.")
@@ -359,27 +374,13 @@ def cmd_accept(args):
     task = read_task(num)
     if task["status"] == "Done" and task["accepted"]:
         print(f"{task_id(num)} já está Done com aceite")
+        return
+    if task.get("github"):
+        mirror().accept(task_id(num), args.message)
     else:
         backlog("task", "edit", task_id(num), "-s", "Done",
                 "--comment", f"Aceite: {args.message}", "--comment-author", author())
-        print(f"{task_id(num)} aceita pelo usuário (Done)")
-    mirror().flush()
-
-
-def cmd_sync(args):
-    # Send pending changes; with an ID, also open the issue of a task made outside issue.new.
-    github = mirror()
-    if not github.enabled():
-        print("GitHub: espelhamento desativado (sem backlog/github.json ou ISSUE_GITHUB=0)")
-        return
-    if args.iss:
-        num = task_number(args.iss)
-        read_task(num)
-        github.register(task_id(num))
-    github.flush()
-    if not args.iss:
-        for line in github.report(open_refs()):
-            print(line)
+    print(f"{task_id(num)} aceita pelo usuário (Done)")
 
 
 def roll_changelog(text, version, today, ref):
@@ -456,9 +457,10 @@ def cmd_publish(args):
 
     run(sys.executable, "scripts/version.py", "--bump")
     CHANGELOG.write_text(roll_changelog(CHANGELOG.read_text(), version, date.today().isoformat(), ref))
-    backlog("task", "edit", ref, "--comment",
-            f"Publicação: versão {version} (tag `{tag}`), branch `{branch}` integrada ao `{MAIN}` por fast-forward.",
-            "--comment-author", author())
+    if not task.get("github"):
+        backlog("task", "edit", ref, "--comment",
+                f"Publicação: versão {version} (tag `{tag}`), branch `{branch}` integrada ao `{MAIN}` por fast-forward.",
+                "--comment-author", author())
     git("add", "-u")
     # Commit messages are English (ISSUE-276).
     git("commit", "-m", f"{ref}: Publish version {version}\n\n{plain_title(task['title'])}")
@@ -475,7 +477,8 @@ def cmd_publish(args):
         print(f"Enviado para {REMOTE}: {MAIN} e {tag}")
     else:
         print(f"Para enviar (com autorização): git push {REMOTE} {MAIN} {tag}")
-    mirror().flush()
+    if task.get("github"):
+        mirror().comment(ref, f"Included in version {version}.")
 
 
 def main():
@@ -504,9 +507,6 @@ def main():
     p.add_argument("iss")
     p.add_argument("-m", "--message", required=True, help="o que o usuário aprovou")
     p.set_defaults(func=cmd_accept)
-    p = sub.add_parser("sync", help="enviar pendências ao GitHub e apontar divergências")
-    p.add_argument("iss", nargs="?")
-    p.set_defaults(func=cmd_sync)
     p = sub.add_parser("publish", help="publicar tarefa Done com nova versão")
     p.add_argument("iss")
     p.add_argument("--dry-run", action="store_true")
@@ -517,6 +517,8 @@ def main():
         args.func(args)
     except Fail as exc:
         sys.exit(f"issue: {exc}")
+    except (issue_github.GitHubError, issue_github.Unpublishable) as exc:
+        sys.exit(f"issue: GitHub: {exc}")
 
 
 if __name__ == "__main__":

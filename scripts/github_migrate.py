@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Copy the open tasks to GitHub Issues from reviewed English files (ISSUE-277).
+"""Move open tasks to GitHub Issues from reviewed English files (ISSUE-277).
 
 Dry run by default: nothing is read from or written to GitHub. With --apply it opens one
-issue per file, records ISSUE-NNN -> number in backlog/github.json and can be repeated:
-mapped tasks are skipped and an issue already titled ISSUE-NNN is adopted.
+issue per file (or adopts one already titled ISSUE-NNN), records ISSUE-NNN -> number in
+backlog/github.json, carries over the local status and checked criteria, and archives the
+local task: from then on the issue is the only record. It can be repeated.
 
 File format (one per task):
 
@@ -107,7 +108,7 @@ def plan(items, data):
         if not item["publish"]:
             action = "só local"
         elif entry.get("number"):
-            action = f"já é #{entry['number']}"
+            action = f"já é #{entry['number']}" + ("; arquivar a cópia local" if task else "")
         elif task and task["status"] == "Done":
             action = "Done: pular"
         else:
@@ -127,18 +128,36 @@ def apply(items, repo, github):
         github.write(data)
         for item, action in plan(items, data):
             ref = item["ref"]
-            if action == "só local":
-                data["issues"].setdefault(ref, {"local": True})
-            elif action == "criar":
+            if action == "criar":
                 number = github.find(repo, ref)
                 verb = "já existia como" if number else "criada"
                 if not number:
                     body = issue_github.compose(item["description"], item["criteria"], depends_line(item))
                     number = github.create(repo, f"{ref}: {item['title']}", body, item["labels"], item["milestone"])
-                data["issues"][ref] = {"number": number, "source": "file"}
+                data["issues"][ref] = {"number": number}
                 print(f"{ref}: {verb} #{number}")
+            elif action.startswith("já é"):
+                data["issues"][ref] = {"number": data["issues"][ref]["number"]}
             github.write(data)
         link_dependencies(items, data, repo)
+        for item in items:
+            if item["publish"] and data["issues"].get(item["ref"], {}).get("number"):
+                retire_local(item["ref"], github, repo)
+
+
+def retire_local(ref, github, repo):
+    # The issue takes over: carry the local status and checked criteria across, then archive the
+    # local task (kept in backlog/archive, with its comment history, so nothing is lost).
+    task = issue.record(ref)
+    if not task:
+        return
+    number = github.number(ref)
+    if task["status"] == "Done":
+        raise issue.Fail(f"{ref} está Done localmente; aceite e publicação seguem o fluxo normal")
+    body = json.loads(issue_github.gh("issue", "view", number, "-R", repo, "--json", "body"))["body"].replace("\r\n", "\n")
+    github.edit(ref, status=task["status"], body=issue_github.tick_criteria(body, task["criteria"]))
+    issue.backlog("task", "archive", ref)
+    print(f"{ref}: cópia local arquivada")
 
 
 def link_dependencies(items, data, repo):
@@ -162,6 +181,16 @@ def link_dependencies(items, data, repo):
             issue_github.gh("issue", "edit", number, "-R", repo, "--body-file", "-", body=linked)
 
 
+def open_local():
+    refs = set()
+    for path in issue.TASKS.glob(f"{issue.PREFIX}-*.md"):
+        # Subtasks (ISSUE-001.1) are outside the make issue.* cycle.
+        match = re.match(rf"{issue.PREFIX}-(\d+) ", path.name)
+        if match and issue.parse_task(path.read_text(), path)["status"] != "Done":
+            refs.add(issue.task_id(f"{int(match[1]):03d}"))
+    return refs
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--dir", type=Path, default=DEFAULT_DIR)
@@ -172,11 +201,9 @@ def main():
         items = load_all(args.dir)
         repo = target_repo(args.repo)
         github = issue.mirror()
-        missing = sorted(set(issue.open_refs()) - {i["ref"] for i in items})
+        missing = sorted(open_local() - {i["ref"] for i in items})
         if args.apply:
             apply(items, repo, github)
-            # Status labels and check marks come from the local records.
-            github.flush()
         else:
             print(f"DRY: nada foi alterado. Destino: {repo}")
             for item, action in plan(items, github.read()):

@@ -26,13 +26,12 @@ help:
 	@echo "make ui.check        Check Go pages, preview and their JavaScript"
 	@echo "make demo            Start a disposable server with fictional data (own folder and port)"
 	@echo "make demo.stop       Stop the demo server and delete its temporary data"
-	@echo "make issue.new T=..  Create a task, mirrored to GitHub (TYPE=bug L=ui M=m-6 D=.. LOCAL=1)"
+	@echo "make issue.new T=..  Create a task, on GitHub when enabled (TYPE=bug L=ui M=m-12 D=.. LOCAL=1)"
 	@echo "make issue.start ISSUE=N   Branch <type>/issue-NNN-slug and mark it in progress"
 	@echo "make issue.review ISSUE=N MSG=..  Run checks and send for acceptance"
 	@echo "make issue.accept ISSUE=N MSG=..  Record the user's acceptance (Done)"
 	@echo "make issue.publish ISSUE=N     Publish an accepted task: version, tag (DRY=1, PUSH=1)"
-	@echo "make issue.sync [ISSUE=N]      Send pending changes to GitHub and report differences"
-	@echo "make issue.migrate [APPLY=1]   Copy the open tasks to GitHub Issues (dry run by default)"
+	@echo "make issue.migrate [APPLY=1]   Move the open tasks to GitHub Issues (dry run by default)"
 
 setup: doctor
 	@test -f .env || cp .env.example .env
@@ -136,9 +135,9 @@ version.bump:
 
 # Backlog.md task cycle (see /.agents/issue-first). ISSUE accepts 60, 060 or ISSUE-060.
 # issue.publish pushes only with PUSH=1, which requires the user's authorization.
-# Once backlog/github.json exists, the cycle is mirrored to GitHub Issues (ISSUE-277).
+# Once backlog/github.json exists, tasks live on GitHub Issues (ISSUE-277); LOCAL=1 keeps one local.
 TYPE ?= bug
-.PHONY: issue.new issue.start issue.worktree issue.review issue.accept issue.publish issue.sync issue.migrate issue.test
+.PHONY: issue.new issue.start issue.worktree issue.review issue.accept issue.publish issue.migrate issue.test
 issue.new:
 	@test -n "$(T)" || (echo 'use: make issue.new T="Título" [TYPE=bug] [L=ui] [M=m-6] [D="..."] [LOCAL=1]' && exit 1)
 	python3 scripts/issue.py new "$(T)" --type $(TYPE) --labels "$(L)" --milestone "$(M)" --description "$(D)" $(if $(LOCAL),--local)
@@ -159,9 +158,6 @@ issue.review:
 issue.accept:
 	@test -n "$(ISSUE)" -a -n "$(MSG)" || (echo 'use: make issue.accept ISSUE=60 MSG="aprovada pelo usuário em DD/MM/AAAA"' && exit 1)
 	python3 scripts/issue.py accept $(ISSUE) -m "$(MSG)"
-
-issue.sync:
-	python3 scripts/issue.py sync $(ISSUE)
 
 # APPLY=1 writes to a public repository and requires the user's authorization.
 issue.migrate:
