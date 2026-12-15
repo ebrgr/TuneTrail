@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.0.225] - 2026-12-15
+
 ### Changed
 
 - The container image is now based on a pinned Alpine 3.25 instead of Debian slim: about half the download (59 to 30 MB compressed) and a third of the disk space (159 to 54 MB), without curl. It still runs as root, so existing volumes and automatic updates keep working (ISSUE-365).
