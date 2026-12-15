@@ -31,11 +31,6 @@
           aria-label="{{tr "ui.rankings" "Rankings"}}" data-tip="{{tr "ui.rankings" "Rankings"}}">
           {{icon "Music2"}}<span class="nav-label">{{tr "ui.rankings" "Rankings"}}</span>
         </a>
-        <a class="nav-button" href="/{{.Profile.Slug}}/favorites"
-          {{if eq .Section "favorites"}}aria-current="page"{{end}}
-          aria-label="{{tr "favorites.title" "Favorites"}}" data-tip="{{tr "favorites.title" "Favorites"}}">
-          <span aria-hidden="true">♥</span><span class="nav-label">{{tr "favorites.title" "Favorites"}}</span>
-        </a>
         {{/* ISSUE-154: Rewind replaces History here; the listening history already sits on the home page. */}}
         <a class="nav-button" href="/{{.Profile.Slug}}/rewind"
           {{if eq .Section "rewind"}}aria-current="page"{{end}}
@@ -66,6 +61,13 @@
             {{if ne .Kind "admin"}}data-dialog="profiles-dialog"{{end}}>
             {{icon "UsersRound"}}<span>{{tr "ui.choose_listening_profile" "Choose listening profile"}}</span>
           </a>
+          {{/* Favorites left the main bar and now lives in More, beside the other collections. */}}
+          {{if .Profile}}
+          <a class="nav-button" href="/{{.Profile.Slug}}/favorites"
+            {{if eq .Section "favorites"}}aria-current="page"{{end}}>
+            <span aria-hidden="true">♥</span><span>{{tr "favorites.title" "Favorites"}}</span>
+          </a>
+          {{end}}
           {{/* ISSUE-303: keep the collection reachable without adding another mobile dock icon. */}}
           {{if and .Profile (ne .Kind "preview")}}
           <a class="nav-button" href="/{{.Profile.Slug}}/milestones{{if .Timezone}}?tz={{.Timezone}}{{end}}"

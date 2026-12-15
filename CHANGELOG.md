@@ -6,6 +6,10 @@
 
 - Home shows the two newest earned family badges with a collapsed collection link; the milestones page lists permanent awards with retroactive dates and track/album Gold, Platinum and Diamond certifications. Schema version 8 adds only `profile_achievements` and `profile_certifications` (ISSUE-303).
 
+### Changed
+
+- Favorites moved from the main navigation bar to the More (+) menu (ISSUE-303).
+
 ## [0.0.223] - 2026-12-15
 
 ### Added
