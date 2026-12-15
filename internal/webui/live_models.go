@@ -72,6 +72,7 @@ type LivePage struct {
 	Status                                     int
 	Stats                                      listening.Stats
 	Milestones                                 *milestones.Snapshot
+	Awards                                     milestones.Collection
 	KPIs                                       []HomeKPI
 	PeriodFacts                                *HomePeriodFacts
 	HomeRadar                                  HomeRadar

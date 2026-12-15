@@ -20,7 +20,6 @@ import (
 	"github.com/ebrgr/TuneTrail/internal/i18n"
 	"github.com/ebrgr/TuneTrail/internal/listening"
 	"github.com/ebrgr/TuneTrail/internal/logger"
-	"github.com/ebrgr/TuneTrail/internal/milestones"
 	"github.com/ebrgr/TuneTrail/internal/models"
 	"github.com/ebrgr/TuneTrail/internal/version"
 	"github.com/ebrgr/TuneTrail/internal/webassets"
@@ -232,17 +231,21 @@ func (h *Pages) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		p.Title = p.Profile.Name
 		h.loadHome(ctx, &p)
 	case "milestones":
-		// ISSUE-303: the authorized details document reads only historical Stats, never favorites.
+		// The authorized details document evaluates permanent awards after a successful historical read.
 		p.Title = translated(p.Locale, "milestones.title", "History milestones")
-		p.Stats, err = listening.ReadStatsAt(ctx, h.store, db.Timeframe{Period: db.PeriodAllTime, Timezone: p.Options.Timeframe.Timezone}, h.options.Now())
+		milestoneNow := h.options.Now()
+		p.Stats, err = listening.ReadStatsAt(ctx, h.store, db.Timeframe{Period: db.PeriodAllTime, Timezone: p.Options.Timeframe.Timezone}, milestoneNow)
 		if err != nil {
 			logger.FromContext(ctx).Err(err).Msg("HTML milestone statistics unavailable")
 			p.Errors["stats"] = true
 			p.Status = http.StatusServiceUnavailable
 			err = nil
 		} else {
-			snapshot := milestones.Evaluate(p.Stats)
-			p.Milestones = &snapshot
+			if awardErr := h.loadMilestones(ctx, &p, p.Options.Timeframe.Timezone, milestoneNow); awardErr != nil {
+				p.Errors["awards"] = true
+				p.Status = http.StatusServiceUnavailable
+				logger.FromContext(ctx).Err(awardErr).Msg("HTML earned awards unavailable")
+			}
 		}
 	case "chart/top/artists", "chart/top/albums", "chart/top/tracks", "chart/top/genres", "chart/top/decades", "chart/top/countries":
 		kind := strings.TrimPrefix(p.Section, "chart/top/")

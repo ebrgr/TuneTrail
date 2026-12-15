@@ -1,4 +1,4 @@
-// Package milestones describes the current listening history without stored achievements.
+// Package milestones defines immutable history criteria and presents permanent earned awards.
 package milestones
 
 import (
@@ -22,7 +22,7 @@ type Group struct {
 	Levels               []Level
 }
 
-// Chip is the highest reached level of one group, never a date of unlocking.
+// Chip describes one milestone criterion independently of its earned date.
 type Chip struct {
 	GroupID, Icon, Rule string
 	Level               Level
@@ -120,7 +120,7 @@ func Evaluate(stats listening.Stats) Snapshot {
 		}
 		result.Groups = append(result.Groups, g)
 	}
-	// The first three categories retain the original fixed Home priority.
+	// Return one highest current level for every family; presentation chooses its own slots.
 	for _, id := range []string{"plays", "days", "streak", "tracks", "artists", "albums", "time"} {
 		for _, g := range result.Groups {
 			if g.ID != id {
@@ -132,9 +132,6 @@ func Evaluate(stats listening.Stats) Snapshot {
 					break
 				}
 			}
-		}
-		if len(result.Chips) == 2 {
-			break
 		}
 	}
 	return result

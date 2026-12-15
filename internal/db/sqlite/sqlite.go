@@ -23,6 +23,7 @@ type Sqlite struct {
 	statsObserver        *sql.DB
 	statsConnection      *sql.Conn
 	statsCache           historicalStatsCache
+	awardsCache          awardsCache
 	occurrenceProofCache occurrenceReleaseCache
 	// rediscovery caches the candidates of the background "worth rediscovering" scan (ISSUE-301).
 	rediscovery       *rediscoveryCache

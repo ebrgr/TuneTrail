@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"html"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -15,6 +16,8 @@ import (
 	"github.com/ebrgr/TuneTrail/internal/db/sqlite"
 	"github.com/ebrgr/TuneTrail/internal/httpx"
 	"github.com/ebrgr/TuneTrail/internal/i18n"
+	"github.com/ebrgr/TuneTrail/internal/listening"
+	"github.com/ebrgr/TuneTrail/internal/milestones"
 	"github.com/stretchr/testify/require"
 )
 
@@ -26,6 +29,8 @@ type milestoneStore303 struct {
 	profiles      []int32
 	zones         []string
 	feedbackReads int
+	awardReads    int
+	awardFailure  bool
 }
 
 // ReadHistoricalStats fixes only the already-composed historical panel seam.
@@ -39,6 +44,37 @@ func (s *milestoneStore303) ReadHistoricalStats(ctx context.Context, loc *time.L
 		return db.HistoricalStats{}, nil
 	}
 	return s.facts, nil
+}
+
+// ProfileAwards supplies stable fictional earned dates independently of current progress.
+func (s *milestoneStore303) ProfileAwards(ctx context.Context, loc *time.Location, now time.Time, count int64, rules []db.AchievementRule) ([]db.ProfileAward, error) {
+	s.awardReads++
+	if s.awardFailure {
+		return nil, errors.New("fictional awards unavailable")
+	}
+	if db.ProfileID(ctx) != 1 {
+		return nil, nil
+	}
+	var rows []db.ProfileAward
+	stats := listening.Stats{ListenCount: s.facts.ListenCount, TrackCount: s.facts.TrackCount, ArtistCount: s.facts.ArtistCount, AlbumCount: s.facts.AlbumCount, MinutesListened: s.facts.SecondsListened / 60, DaysActive: s.facts.DaysActive, LongestStreak: s.facts.LongestStreak}
+	for _, group := range milestones.Evaluate(stats).Groups {
+		for _, level := range group.Levels {
+			if level.Reached {
+				at := int64(1704067200)
+				if group.ID == "plays" {
+					at += 200
+				}
+				if group.ID == "days" {
+					at += 100
+				}
+				rows = append(rows, db.ProfileAward{ID: level.ID, EarnedAt: at})
+			}
+		}
+	}
+	if s.facts.ListenCount >= 1000 {
+		rows = append(rows, db.ProfileAward{ID: "track:1:gold", Kind: "track", Tier: "gold", EntityID: 1, RouteID: 1, Name: "Fictional song <test>", PlaysAtAward: 250, EarnedAt: 1706745600}, db.ProfileAward{ID: "album:1:platinum", Kind: "album", Tier: "platinum", EntityID: 1, RouteID: 1, Name: "Fictional record", PlaysAtAward: 750, EarnedAt: 1706659200})
+	}
+	return rows, nil
 }
 
 // RecordingFeedback proves that the collection does not read favorites.
@@ -75,6 +111,7 @@ func TestMilestoneDocuments303(t *testing.T) {
 		require.Len(t, matches, 2)
 		require.Equal(t, "plays.1000", matches[0][1])
 		require.Equal(t, "days.30", matches[1][1])
+		require.Contains(t, html.UnescapeString(w.Body.String()), "+5 groups")
 		require.Contains(t, w.Body.String(), `/alpha/milestones?tz=UTC`)
 	}
 	store.feedbackReads = 0
@@ -84,6 +121,10 @@ func TestMilestoneDocuments303(t *testing.T) {
 		require.Len(t, markers.FindAllString(w.Body.String(), -1), 35)
 		require.Equal(t, 13, strings.Count(w.Body.String(), `class="milestone-level is-reached"`))
 		require.Contains(t, w.Body.String(), "America/Sao_Paulo")
+		require.Contains(t, w.Body.String(), `data-earned="track:1:gold"`)
+		require.Contains(t, w.Body.String(), "Fictional song &lt;test&gt;")
+		require.Contains(t, w.Body.String(), `/alpha/track/1?tz=America%2fSao_Paulo`)
+		require.Contains(t, w.Body.String(), `<time datetime=`)
 		require.NotContains(t, w.Body.String(), "ZgotmplZ")
 		if lang == "pt-BR" {
 			require.Contains(t, w.Body.String(), "Começo da trilha")
@@ -95,13 +136,14 @@ func TestMilestoneDocuments303(t *testing.T) {
 	require.Zero(t, store.feedbackReads)
 	w := request("GET", "/beta/milestones?tz=UTC", "")
 	require.Equal(t, 200, w.Code)
-	require.Contains(t, w.Body.String(), "No milestones reached")
+	require.Contains(t, w.Body.String(), "No awards earned")
 	require.NotContains(t, w.Body.String(), `class="milestone-level is-reached"`)
 	require.NoError(t, s.SetProfileHomeHidden(t.Context(), 1, "milestones"))
 	w = request("GET", "/alpha?tz=UTC", "")
 	require.NotContains(t, w.Body.String(), `class="home-milestones"`)
 	w = request("GET", "/alpha/milestones?tz=UTC", "")
 	require.Len(t, markers.FindAllString(w.Body.String(), -1), 35)
+	beforeAwards := store.awardReads
 	store.failed = true
 	w = request("GET", "/alpha/milestones?tz=UTC", "")
 	require.Equal(t, 503, w.Code)
@@ -113,7 +155,14 @@ func TestMilestoneDocuments303(t *testing.T) {
 	require.Equal(t, 200, w.Code)
 	require.NotContains(t, w.Body.String(), `class="home-milestones"`)
 	require.Contains(t, w.Body.String(), "milestones are unavailable")
+	require.Equal(t, beforeAwards, store.awardReads)
 	store.failed = false
+	store.awardFailure = true
+	require.Equal(t, 503, request("GET", "/alpha/milestones?tz=UTC", "").Code)
+	w = request("GET", "/alpha?tz=UTC", "")
+	require.NotContains(t, w.Body.String(), `class="home-milestones"`)
+	require.Contains(t, w.Body.String(), "milestones are unavailable")
+	store.awardFailure = false
 	require.NoError(t, s.Exec(`UPDATE listening_profiles SET require_login=1 WHERE id=1`))
 	for _, path := range []string{"/alpha", "/alpha/milestones", "/alpha/milestones?partial=1"} {
 		before := len(store.profiles)
@@ -133,7 +182,7 @@ func TestMilestoneDocuments303(t *testing.T) {
 	require.Equal(t, "/beta/milestones?tz=UTC", switchURL("beta", "/alpha/milestones", map[string][]string{"tz": {"UTC"}}))
 }
 
-// TestMilestoneHistoryMutations303 proves that imports and deletions change real Stats, not stored awards.
+// TestMilestoneHistoryMutations303 proves that earned awards survive history deletion.
 func TestMilestoneHistoryMutations303(t *testing.T) {
 	s := pageStore(t)
 	h, err := NewHandler(s, Options{Sessions: s, Now: func() time.Time { return time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC) }})
@@ -148,7 +197,7 @@ func TestMilestoneHistoryMutations303(t *testing.T) {
 	require.NoError(t, s.Exec(`DELETE FROM listens WHERE event_id LIKE 'milestone-import-%'`))
 	w = pageRequest(h, "/alpha?tz=UTC")
 	require.Equal(t, 200, w.Code)
-	require.NotContains(t, w.Body.String(), `class="home-milestones"`)
+	require.Contains(t, w.Body.String(), `data-milestone="plays.100"`)
 	// The same private profile is available only after the ordinary session policy authorizes it.
 	require.NoError(t, s.Exec(`UPDATE listening_profiles SET require_login=1 WHERE id=1`))
 	require.NoError(t, s.Exec(`UPDATE users SET password=x'01', status='active' WHERE id=1`))
@@ -160,4 +209,31 @@ func TestMilestoneHistoryMutations303(t *testing.T) {
 	h.ServeHTTP(w, r)
 	require.Equal(t, 200, w.Code, w.Body.String())
 	require.Contains(t, w.Body.String(), `data-milestone="plays.100"`)
+}
+
+// TestHomeAwardSlots303 verifies zero, one, two and collapsed-many native-link renderings.
+func TestHomeAwardSlots303(t *testing.T) {
+	s := pageStore(t)
+	store := &milestoneStore303{Sqlite: s}
+	h, err := NewHandler(store, Options{Now: func() time.Time { return time.Unix(1800000000, 0) }})
+	require.NoError(t, err)
+	for _, tc := range []struct {
+		facts db.HistoricalStats
+		n     int
+		extra bool
+	}{
+		{db.HistoricalStats{}, 0, false},
+		{db.HistoricalStats{ListenCount: 100}, 1, false},
+		{db.HistoricalStats{ListenCount: 100, DaysActive: 7}, 2, false},
+		{db.HistoricalStats{ListenCount: 100, DaysActive: 7, LongestStreak: 7}, 2, true},
+	} {
+		store.facts = tc.facts
+		w := pageRequest(h, "/alpha?tz=UTC")
+		require.Equal(t, 200, w.Code)
+		require.Equal(t, tc.n, strings.Count(w.Body.String(), `data-milestone=`))
+		require.Equal(t, tc.n > 0, strings.Contains(w.Body.String(), `class="home-milestones"`))
+		if tc.extra {
+			require.Contains(t, html.UnescapeString(w.Body.String()), "+1 group")
+		}
+	}
 }

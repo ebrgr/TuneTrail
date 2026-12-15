@@ -223,9 +223,9 @@
           {{end}}
           {{/* ISSUE-303: this optional strip belongs to the historical totals, never the selected period. */}}
           {{if .Shows "milestones"}}
-            {{if index .Errors "stats"}}<p class="milestones-unavailable">{{tr "milestones.unavailable"
+            {{if or (index .Errors "stats") (index .Errors "awards")}}<p class="milestones-unavailable">{{tr "milestones.unavailable"
                 "History milestones are unavailable. Try again later."}}</p>
-            {{else if .Milestones.Chips}}{{template "partial/milestone-chips" .}}{{end}}
+            {{else if .Awards.Home}}{{template "partial/milestone-chips" .}}{{end}}
           {{end}}
         </section>
       </div>

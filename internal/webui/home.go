@@ -5,7 +5,6 @@ import (
 	"github.com/ebrgr/TuneTrail/internal/db"
 	"github.com/ebrgr/TuneTrail/internal/listening"
 	"github.com/ebrgr/TuneTrail/internal/logger"
-	"github.com/ebrgr/TuneTrail/internal/milestones"
 	"github.com/ebrgr/TuneTrail/internal/models"
 	"time"
 )
@@ -105,10 +104,11 @@ func (h *Pages) loadHome(ctx context.Context, p *LivePage) {
 	// Secondary facts retain their historical universe below the period cards.
 	p.Stats, err = listening.ReadStatsAt(ctx, h.store, all, now)
 	fail("stats", err)
-	// ISSUE-303: milestones only project the historical stats already loaded above.
+	// Permanent awards are evaluated only after historical statistics succeed.
 	if !p.Errors["stats"] && p.Shows(models.HomeMilestones) {
-		snapshot := milestones.Evaluate(p.Stats)
-		p.Milestones = &snapshot
+		if awardErr := h.loadMilestones(ctx, p, loc, now); awardErr != nil {
+			fail("awards", awardErr)
+		}
 	}
 	// ISSUE-301: fewer than ten listens cannot produce a suggestion.
 	if p.Shows(models.HomeRediscovery) && (p.Errors["stats"] || p.Stats.ListenCount >= 10) {

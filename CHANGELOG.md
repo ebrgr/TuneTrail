@@ -4,7 +4,7 @@
 
 ### Added
 
-- Home shows optional compact, solid-color history badges beside all-time totals, with 35 levels in seven groups and a dedicated criteria page (ISSUE-303).
+- Home shows the two newest earned family badges with a collapsed collection link; the milestones page lists permanent awards with retroactive dates and track/album Gold, Platinum and Diamond certifications. Schema version 8 adds only `profile_achievements` and `profile_certifications` (ISSUE-303).
 
 ## [0.0.223] - 2026-12-15
 

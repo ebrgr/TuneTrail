@@ -71,3 +71,13 @@
 .milestones-notes { margin-block:var(--space-6); }
 .milestones-notes p { margin-bottom:var(--space-3); }
 }
+
+@layer pages {
+/* Permanent awards wrap without clipping names or hiding their earned dates. */
+.milestone-earned { margin-block: 1.5rem; }
+.milestone-earned-list { list-style: none; padding: 0; display: grid; gap: 12px; }
+.milestone-earned-list li { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+.milestone-earned-list time, .milestone-award-plays { font-size: 0.875rem; color: var(--color-fg-secondary); }
+.milestone-entity { overflow-wrap: anywhere; min-width: 0; max-width: 100%; }
+.home-milestones { min-height: 44px; align-items: center; }
+}

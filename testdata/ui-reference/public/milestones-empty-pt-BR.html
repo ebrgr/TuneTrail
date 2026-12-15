@@ -13,7 +13,7 @@
       
       <link rel="stylesheet" href="/web-assets/themes.css?v=7a234e11da05f97ff6b339ebc3ed6f45352789e6b706f626d9c9aa8c5dabb16a">
       <script src="/web-assets/theme.js?v=d2e8f104a00769aef3b1392f645eebba05e480f08b12f6624e902680d0fc3c40"></script>
-      <link rel="stylesheet" href="/web-assets/ui.css?v=70367c53a91efd5d1f5d88f4db46a1f6c47a47ddda71e625d1ef18c089149199">
+      <link rel="stylesheet" href="/web-assets/ui.css?v=bb034e7bc87cd124a8401608ee12c1c229421065c9c8194ff9da005a60120f8a">
       <script defer src="/web-assets/theme-picker.js?v=367a52f916f122851f2fae80ff56f2c4144edd69eb62d8277e72ce7cf1d0e4c2"></script>
       
       <script defer src="/web-assets/ui.js?v=ea8325bf79b4abd89126396760b6fa381531ad2c1a4d7e8284514ebdaa5b65a1"></script>
@@ -46,7 +46,7 @@
       data-cover-fallback-url="/web-assets/icons/Disc3.svg?v=7126dd36422a0ef86efa8d2a4bac38ba04df0dd92a3b33be1a4310558017aa15"
       data-i18n-delete-label="Excluir reprodução"
       data-assets="/web-assets"
-      data-ui-generation="0.10-85a2c4bbe23c50c5272629db13b209abd1024e248e2de7d22149a30aa9898d21"
+      data-ui-generation="0.10-94089fdcc50e3a5b84acf916d4e3a9d0889ff423ddc97d5dcc01b4d55ec53d21"
       data-timezone="UTC"
       data-week-start="0"
       data-force-timezone="false"
@@ -247,12 +247,13 @@
   <main class="listing milestone-page">
     <h1>Marcos do histórico</h1>
     <p>
-      Os marcos descrevem o histórico disponível agora, independentemente do período selecionado. Importações, exclusões e correções podem alterar os níveis atingidos.
+      Os critérios descrevem o histórico atual, independentemente do período selecionado. As conquistas permanecem registradas mesmo quando escutas são apagadas.
     </p>
     <p class="milestones-lens">As datas usam o fuso UTC.</p>
     
       
-        <p class="milestones-empty">Nenhum marco atingido neste histórico ainda. Os critérios estão listados abaixo.</p>
+        <p class="milestones-empty">Nenhuma conquista obtida ainda. Os critérios estão listados abaixo.</p>
+      
       
       <p class="milestones-count">0 de 35 níveis atingidos</p>
       <div class="milestone-groups">
@@ -684,7 +685,9 @@
         As reproduções podem incluir eventos sem data confiável. Dias e sequências usam apenas escutas com data confiável; dias com música não precisam ser consecutivos.
       </p>
       <p>O tempo registrado pode usar durações estimadas do catálogo. Ele não comprova escuta ininterrupta nem faixas ouvidas até o fim.</p>
-      <p>Não são guardadas datas de desbloqueio ou conquistas permanentes. Alterações no histórico ou no fuso podem retirar um marco.</p>
+      <p>
+        As datas das conquistas são reconstruídas pela escuta que cruzou o limiar e ficam registradas. Para cruzamentos sem data confiável, usamos a primeira escuta com data confiável ou a criação do perfil quando não houver nenhuma. Alterar o histórico ou o fuso pode mudar os critérios atuais, mas não revoga conquistas.
+      </p>
     </div>
     <a class="milestones-link" href="/empty?tz=UTC">← Início</a>
   </main>

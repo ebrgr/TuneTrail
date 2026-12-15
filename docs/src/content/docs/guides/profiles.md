@@ -179,20 +179,32 @@ Large quick-fact and period-fact values use the theme’s primary color.
 
 ## History milestones
 
-The Home shows up to two milestones beside the all-time statistics. **View
-milestones** opens `/<slug>/milestones`, also available under **More**. The
-collection contains 35 levels in seven groups: plays, distinct tracks, artists,
-albums, registered time, days with music and longest streak. Icons, group colors,
-level labels and written criteria describe each milestone without a tooltip.
+The Home shows the two most recently earned family badges beside the all-time
+statistics, with **+N groups** linking to `/<slug>/milestones` when more families
+have been earned. Each family contributes its highest earned level. This is a
+presentation limit, not a catalog rule. **View milestones**, also available under
+**More**, opens the collection of 35 levels in seven groups: plays, distinct
+tracks, artists, albums, registered time, days with music and longest streak.
+Icons, group colors and written criteria work without tooltips or JavaScript.
 
-Milestones use the current all-time statistics, regardless of the Home period.
-Imports can reach several levels at once; deleting or correcting history can
-remove them. Nothing is stored as a permanent award or unlock date. Play totals
-can include events without reliable dates; days and streaks require reliable
-civil dates in the displayed timezone. Registered time can use estimated catalog
-durations and does not prove uninterrupted listening.
+The page lists every earned level and certification, newest first, with localized
+earn dates. Track certifications require 250/500/1,000 plays for Gold/Platinum/Diamond;
+albums require 500/750/1,500 plays. Track counts group occurrences of the same
+recording, as the default track ranking does. Certifications link to the entity
+while it remains in this profile's history; awards survive removal of that history.
 
-Under **My account → Home page**, the profile owner can hide the milestone strip
-for every visitor. The details page stays available, like other pages whose Home
-sections are hidden. Protected profiles apply the same access policy to both the
-Home and milestone details. No new database migration is required.
+The criteria below the earned collection describe current all-time statistics,
+regardless of the Home period. Imports can reach several levels at once. Earned
+awards and their original dates remain stored even after deletions or corrections.
+Dates come from the threshold-crossing listen; undated crossings use the earliest
+reliably dated listen, or the profile creation date if none exists (limited to the
+evaluation time). Days and streaks require reliable civil dates in the displayed
+timezone. Registered time can use estimated catalog durations and does not prove
+uninterrupted listening. Changing timezone may earn additional calendar awards;
+it does not change a previously stored date. The first visit reconstructs dates
+from available history, and subsequent appends are evaluated lazily.
+
+Under **My account → Home page**, the owner can hide the strip for every visitor.
+The details page stays available. Protected profiles apply the same access policy
+to both pages. Schema version 8 adds only `profile_achievements` and
+`profile_certifications`; full database backups preserve these permanent records.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate Go pages using a real API process and a disposable SQLite v5 database.
+"""Validate Go pages using a real API process and a disposable current-schema SQLite database.
 
 --serve keeps the process for screenshots until Ctrl+C. Never loads the project's .env.
 """
@@ -67,7 +67,7 @@ def seed(server):
 
 def validate(server, key):
     """Verify public rendering, including server-side media action visibility."""
-    pages = ['/', '/mara?period=all_time', '/mara/chart/top/artists', '/mara/chart/top/albums', '/mara/chart/top/tracks', '/mara/listens?limit=100&page=2', '/iara']
+    pages = ['/', '/mara?period=all_time', '/mara/milestones?tz=UTC', '/mara/chart/top/artists', '/mara/chart/top/albums', '/mara/chart/top/tracks', '/mara/listens?limit=100&page=2', '/iara']
     for path in pages:
         content = server.request('GET', path).decode()
         assert 'data-assets="/web-assets"' in content, f'Go HTML not served: {path}'
@@ -76,6 +76,17 @@ def validate(server, key):
     home = server.request('GET', '/mara?period=all_time').decode()
     assert f'data-listen-count="{stats["listen_count"]}"' in home
     assert stats['listen_count'] == 152
+    # Permanent milestones are earned lazily and use the historical crossing event date.
+    milestones = server.request('GET', '/mara/milestones?tz=UTC').decode()
+    assert 'data-earned="plays.100"' in milestones and '<time datetime=' in milestones
+    assert len(re.findall(r'data-milestone="', milestones)) == 35
+    assert 'data-earned=' not in server.request('GET', '/iara/milestones?tz=UTC').decode()
+    with sqlite3.connect(server.directory / 'tunetrail.db') as conn:
+        profile_id = conn.execute("SELECT id FROM listening_profiles WHERE slug='mara'").fetchone()[0]
+        crossed_at = conn.execute('SELECT listened_at FROM listens WHERE profile_id=? ORDER BY listened_at,export_sequence LIMIT 1 OFFSET 99', (profile_id,)).fetchone()[0]
+        earned_at = conn.execute("SELECT earned_at FROM profile_achievements WHERE profile_id=? AND achievement_id='plays.100'", (profile_id,)).fetchone()[0]
+        assert earned_at == crossed_at
+
     first = server.request('GET', LBZ + '/user/mara/listens?count=100')['payload']['listens']
     assert len(first) == 100
     result = server.request('GET', LBZ + f'/user/mara/listens?count=100&max_ts={first[-1]["listened_at"]}')['payload']['listens']
@@ -126,10 +137,11 @@ def validate(server, key):
                   dict(local_time=datetime.fromtimestamp(timestamp, __import__('datetime').timezone.utc).strftime('%Y-%m-%dT%H:%M'),timezone='UTC'))
     # The application database is tunetrail.db since ISSUE-046; koito.db is only the legacy source.
     with sqlite3.connect(server.directory / 'tunetrail.db') as conn:
+        assert conn.execute("SELECT earned_at FROM profile_achievements WHERE profile_id=? AND achievement_id='plays.100'", (profile_id,)).fetchone()[0] == earned_at
         assert conn.execute('PRAGMA integrity_check').fetchone()[0] == 'ok'
         assert not conn.execute('PRAGMA foreign_key_check').fetchall()
         assert conn.execute('SELECT MAX(version_id) FROM goose_db_version WHERE is_applied=1').fetchone()[0] == LATEST_SCHEMA_VERSION
-    return {'profiles': 3, 'mara_listens': stats['listen_count'], 'history_page_2': 52, 'schema': 4, 'interest_totals': interest_totals, 'http_pages': pages, 'checks': ['scoping', 'API/HTML parity', 'invalid filters', 'interest intervals and bounds', 'Go management links and media', 'admin authentication', 'same-origin mutations', 'SQLite integrity']}
+    return {'profiles': 3, 'mara_listens': stats['listen_count'], 'history_page_2': 52, 'schema': LATEST_SCHEMA_VERSION, 'interest_totals': interest_totals, 'http_pages': pages, 'checks': ['persistent milestone dates and scoped collection', 'scoping', 'API/HTML parity', 'invalid filters', 'interest intervals and bounds', 'Go management links and media', 'admin authentication', 'same-origin mutations', 'SQLite integrity']}
 
 
 def main():

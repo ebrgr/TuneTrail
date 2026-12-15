@@ -58,7 +58,7 @@ func TestAllThresholds303(t *testing.T) {
 	}
 }
 
-// TestChipSelection303 proves priority, import jumps, removal and fresh per-call state.
+// TestChipSelection303 proves complete family selection, import jumps, removal and fresh per-call state.
 func TestChipSelection303(t *testing.T) {
 	ids := func(s listening.Stats) []string {
 		var result []string
@@ -68,9 +68,9 @@ func TestChipSelection303(t *testing.T) {
 		return result
 	}
 	require.Empty(t, ids(listening.Stats{}))
-	require.Equal(t, []string{"plays.10000", "days.30"}, ids(listening.Stats{ListenCount: 12000, DaysActive: 46, LongestStreak: 9, TrackCount: 10000}))
+	require.Equal(t, []string{"plays.10000", "days.30", "streak.7", "tracks.10000"}, ids(listening.Stats{ListenCount: 12000, DaysActive: 46, LongestStreak: 9, TrackCount: 10000}))
 	require.Equal(t, []string{"days.30", "streak.7"}, ids(listening.Stats{DaysActive: 46, LongestStreak: 9}))
-	require.Equal(t, []string{"streak.7", "tracks.25"}, ids(listening.Stats{LongestStreak: 9, TrackCount: 25, ArtistCount: 10}))
+	require.Equal(t, []string{"streak.7", "tracks.25", "artists.10"}, ids(listening.Stats{LongestStreak: 9, TrackCount: 25, ArtistCount: 10}))
 	require.Equal(t, []string{"plays.100"}, ids(listening.Stats{ListenCount: 999}))
 	require.Equal(t, []string{"plays.100000"}, ids(listening.Stats{ListenCount: 10000000000}))
 	original := Evaluate(listening.Stats{ListenCount: 1000})
