@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.0.223] - 2026-12-15
+
 ### Added
 
 - The ListenBrainz API serves GET /1/stats/user/{user}/daily-activity, a complete Monday..Sunday grid of 24 UTC hours with zero-filled cells over the ranking calendar periods (ISSUE-350).
