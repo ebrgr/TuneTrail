@@ -50,6 +50,25 @@ Set `TUNETRAIL_ADMIN_PASSWORD` before starting. See the
 
 See [DEVELOPMENT.md](DEVELOPMENT.md) and the [development roadmap](<backlog/docs/roadmaps/doc-001 - ROADMAP.md>). The current source version is **TuneTrail 0.0.225**; the 0.0.N version advances once per accepted task, when `make issue.publish` publishes it (for example, 0.0.142 to 0.0.143), and `make version.check` checks synchronized versions. Version 1.0 is reserved for a later decision.
 
+## Origin
+
+TuneTrail started as a fork of [Koito](https://github.com/gabehf/Koito), the self-hosted scrobble server written by Gabe Farrell. Thank you, Gabe, for building Koito and releasing it under the MIT license. This project would not exist without it.
+
+The fork has since grown into a larger project with a wider scope. It adds multiple listening profiles, an administration area, a server-rendered web interface and a much broader ListenBrainz-compatible API, so most of the code is now new. A comparison of the Go backends, made on 15 December 2026 against Koito at commit `947be87a`:
+
+| | Koito | TuneTrail |
+| --- | ---: | ---: |
+| Lines of Go, with tests | 17,033 | 134,108 |
+| Lines of Go, without tests | 13,722 | 63,864 |
+| Go files | 113 | 912 |
+
+How much of Koito is still here:
+
+- By content, 9,841 lines (58%) of Koito's current Go code still appear in the same file in TuneTrail. Of Koito's 113 Go files, 83 exist at the same path, 68 keep at least half of their lines, 7 are byte for byte identical and 30 no longer exist. Renamed or moved files are not counted, so these figures are a lower bound.
+- By authorship (`git blame`), 10,906 lines of TuneTrail's Go (8.1%) still come from Koito. The other 123,189 (91.9%) were written for TuneTrail.
+- By package, `internal` keeps 76% of Koito's lines, `imagecache` 72%, `queue` 56% and `engine`, which holds the HTTP handlers, 44%.
+- The repository history carries 181 commits by Gabe Farrell and other Koito contributors, next to 948 commits by TuneTrail's author.
+
 ## Credits
 
 See [LICENSE](LICENSE) for authorship and license details.
