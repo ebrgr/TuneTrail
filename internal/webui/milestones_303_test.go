@@ -125,6 +125,8 @@ func TestMilestoneDocuments303(t *testing.T) {
 		require.Contains(t, w.Body.String(), "Fictional song &lt;test&gt;")
 		require.Contains(t, w.Body.String(), `/alpha/track/1?tz=America%2fSao_Paulo`)
 		require.Contains(t, w.Body.String(), `<time datetime=`)
+		// Every reached level card carries its stored earn date after the state label.
+		require.Equal(t, 13, strings.Count(w.Body.String(), `· <time datetime=`))
 		require.NotContains(t, w.Body.String(), "ZgotmplZ")
 		if lang == "pt-BR" {
 			require.Contains(t, w.Body.String(), "Começo da trilha")

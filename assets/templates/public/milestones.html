@@ -58,7 +58,7 @@
                   {{end}}
                   <span class="milestone-award-plays">{{tr1 "milestones.rule.plays" "{{.N}} plays" "N" (number .Level.Threshold)}}</span>
                 {{end}}
-                <time datetime="{{.ISO}}">{{date .At}}</time>
+                {{if .Kind}}<time datetime="{{.ISO}}">{{date .At}}</time>{{end}}
               </li>
             {{end}}
           </ul>
@@ -84,6 +84,7 @@
                   <p>{{tr1 (printf "milestones.rule.%s" $group.ID) $group.Rule "N" (number .Threshold)}}</p>
                   <span class="milestone-state">
                     {{if .Reached}}{{tr "milestones.achieved" "Reached"}}{{else}}{{tr "milestones.not_reached" "Not reached"}}{{end}}
+                    {{with index $.Awards.ByID .ID}}{{if not .At.IsZero}} · <time datetime="{{.ISO}}">{{date .At}}</time>{{end}}{{end}}
                   </span>
                 </li>
               {{end}}

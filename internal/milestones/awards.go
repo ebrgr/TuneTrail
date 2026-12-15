@@ -33,6 +33,8 @@ type Collection struct {
 	Earned      []Earned
 	Home        []Earned
 	ExtraGroups int
+	// ByID lets level cards show the stored earn date without a second query (milestone levels only).
+	ByID map[string]Earned
 }
 
 // Awards orders stored dates deterministically; Home's two slots are a presentation choice.
@@ -47,7 +49,7 @@ func Awards(rows []db.ProfileAward, zone *time.Location) Collection {
 			catalog[level.ID] = Chip{GroupID: group.ID, Icon: group.Icon, Rule: group.Rule, Level: level}
 		}
 	}
-	result := Collection{}
+	result := Collection{ByID: map[string]Earned{}}
 	highest := map[string]Earned{}
 	for _, row := range rows {
 		at := time.Unix(row.EarnedAt, 0).In(zone)
@@ -58,6 +60,7 @@ func Awards(rows []db.ProfileAward, zone *time.Location) Collection {
 				continue
 			}
 			earned.Chip = chip
+			result.ByID[row.ID] = earned
 			prior, ok := highest[chip.GroupID]
 			if !ok || prior.Level.Number < chip.Level.Number {
 				highest[chip.GroupID] = earned
