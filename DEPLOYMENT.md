@@ -243,8 +243,9 @@ docker build -t tunetrail:local .
 
 .dockerignore excludes local databases, credentials, caches, and development
 dependencies. The application is built with Go 1.26 and CGO disabled; it does
-not require libvips at build or runtime. The runtime retains CA certificates,
-timezone data and curl.
+not require libvips at build or runtime. The runtime image is Alpine and retains only CA certificates;
+time zones are embedded in the binary, the container healthcheck is the
+binary itself, and the container runs as root.
 
 For local development and validation, see [DEVELOPMENT.md](DEVELOPMENT.md).
 

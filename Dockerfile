@@ -19,12 +19,14 @@ RUN go build -trimpath -ldflags "-s -w" -o /tunetrail ./cmd/api
 COPY assets/ /distribution-assets/
 RUN find /distribution-assets -type d -exec chmod 0555 {} + && find /distribution-assets -type f -exec chmod 0444 {} +
 
-FROM debian:bookworm-slim AS final
+# Pinned Alpine base (ISSUE-365). The image keeps running as root on purpose: a non-root
+# USER would stop every existing volume created by root from starting.
+FROM alpine:3.25.0 AS final
 
 WORKDIR /app
-RUN apt-get update && \
-    apt-get install -y --no-install-recommends curl ca-certificates tzdata && \
-    rm -rf /var/lib/apt/lists/*
+# Only the CA bundle: time zones are embedded in the binary (time/tzdata), the healthcheck
+# is the binary itself, and CGO is off, so musl is never used for DNS or TLS.
+RUN apk add --no-cache ca-certificates
 COPY --from=backend /tunetrail ./tunetrail
 COPY --from=backend --chown=0:0 /distribution-assets/ ./assets/
 COPY langs/ ./langs/

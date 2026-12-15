@@ -95,7 +95,7 @@ jobs:
             -e TUNETRAIL_LOG_LEVEL=warn -e TUNETRAIL_SKIP_IMPORT=true \
             -e TUNETRAIL_DISABLE_MUSICBRAINZ=true -e TUNETRAIL_DISABLE_DEEZER=true \
             -e TUNETRAIL_DISABLE_COVER_ART_ARCHIVE=true
-          docker exec tunetrail-ci sh -c '! dpkg-query -W libvips42 >/dev/null 2>&1 && test -s /etc/ssl/certs/ca-certificates.crt && test -f /usr/share/zoneinfo/America/Sao_Paulo && test -f /etc/tunetrail/tunetrail.db'
+          docker exec tunetrail-ci sh -c '! apk info -e vips >/dev/null 2>&1 && test -s /etc/ssl/certs/ca-certificates.crt && test -f /etc/tunetrail/tunetrail.db'
           # Read logs first: grep -q closing the pipe early would fail under pipefail.
           logs=$(docker logs tunetrail-ci 2>&1)
           ! grep -q 'is deprecated' <<<"$logs"
