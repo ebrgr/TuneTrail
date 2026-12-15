@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.0.220] - 2026-12-14
+
 ### Added
 
 - The ListenBrainz API serves GET /1/search/users: a public directory that matches profile slugs case-insensitively, lists at most ten users in stable order, treats LIKE wildcards literally, and shows private profiles by name only — their data still requires the profile's own token (ISSUE-352).
