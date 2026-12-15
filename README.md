@@ -8,43 +8,79 @@
 A self-hosted listening history.
 </div>
 
-TuneTrail records your listening history and presents statistics for artists, albums and tracks. It accepts scrobbles from ListenBrainz-compatible players and lets you manage separate listening profiles.
+TuneTrail is a self-hosted listening history. It records what you play, accepts scrobbles from any ListenBrainz-compatible player and turns them into statistics for artists, albums and tracks. One server can hold several listening profiles, each with its own history, keys and visibility.
 
-TuneTrail runs as a single Go application with server-rendered HTML, CSS and minimal JavaScript. The React frontend and native image-processing dependencies have been removed; the application runs without CGO or libvips. SQLite stores your data locally.
+It began as a fork of [Koito](https://github.com/gabehf/Koito) and has grown into a larger project (see [Origin](#origin)). Koito is a good fit if you want a lightweight server for your own listens. TuneTrail adds what a household or a small group needs on top of that: separate profiles, an administration area, a wider ListenBrainz-compatible API, a Rewind with shareable images, milestones, metadata rules and an ingestion health page. The interface is plain server-rendered HTML with a small amount of JavaScript, so there is no Node.js, React or CGO in the build, and the Alpine-based container image is about 30 MB compressed for amd64 and arm64. SQLite keeps your data in a single local directory.
 
 ## Features
 
-- Listening profiles, history, rankings and retrospectives.
-- ListenBrainz-compatible submissions, profile-specific keys and optional relay.
-- Import and export tools, and administration for profiles and music metadata.
-- Themeable interface and support for existing SQLite data.
+- Listening profiles, public or private, each with its own history, statistics and submission keys.
+- A ListenBrainz-compatible API for submitting listens and for reading statistics, so players, collectors and dashboards that speak ListenBrainz work unchanged. An optional relay forwards listens to another compatible server.
+- A Home page with totals, a listening activity grid and clock, and rankings of artists, albums, tracks, genres, decades and countries. Favorites and search are one click away.
+- Rewind for any month or year, with images you can download and share.
+- Milestones with levels and the date each one was earned, plus Gold, Platinum and Diamond certifications for tracks and albums with many plays.
+- Imports from Koito, Last.fm, ListenBrainz, Maloja and Spotify history files, and an export of your history.
+- Metadata tools: MusicBrainz enrichment, manual edits, regex rules and image sources.
+- An administration area for profiles and server settings, with logs and an ingestion health page that explains how duplicate listens were handled.
+- Several themes, in English and Brazilian Portuguese.
 
 ## Roadmap
 
-- [x] Simplify the architecture using Go, HTML, CSS and minimal JavaScript.
-- [ ] Restructure administration, improve user separation and refine the UI.
-- [ ] Make all configuration options available through `conf.toml` or the UI.
-- [ ] Add multilingual support to the UI.
-- [ ] Integrate listening history from Spotify, Deezer and Tidal, and review ListenBrainz for listens not submitted by TuneTrail.
-- [ ] Generate images for social media posts, such as Instagram feeds.
+Done:
+
+- [x] Simplify the architecture to Go, HTML, CSS and minimal JavaScript, without React, CGO or libvips.
+- [x] Multiple listening profiles with their own administration.
+- [x] A multilingual interface (English and Brazilian Portuguese).
+- [x] Images for social media posts, from Rewind.
+- [x] Spotify history files, and Deezer and TIDAL plays through external collectors.
+- [x] Milestones with stored dates and play certifications.
+
+Next:
+
+- [ ] Make every configuration option available through `conf.toml` or the interface.
+- [ ] More charts: a streamgraph of artists and genres over time, a listening-hours clock and a sessions view. Mockups are being reviewed.
+- [ ] Accent colors taken from album covers, and more share cards.
+- [ ] A larger milestones catalog.
+- [ ] More ListenBrainz read endpoints, such as metadata and year in music.
+- [ ] More metadata sources: Apple Music, Last.fm and Deezer.
+- [ ] Detect skipped tracks and use them in milestones.
+- [ ] A documentation and project website.
+- [ ] A container that drops root privileges on its own.
+- [ ] Version 1.0.
 
 ## Installation
 
-See [DEPLOYMENT.md](DEPLOYMENT.md) for setup and upgrades. The target image is `ghcr.io/ebrgr/tunetrail:0.0.225`, for Linux amd64 and arm64. Earlier SUM images retain their original tags. A matching image must be published before it can be pulled; use the local build instructions if it is unavailable.
+The image is `ghcr.io/ebrgr/tunetrail`, for Linux amd64 and arm64. Use the `latest` tag to follow each release. It is the simplest way to stay up to date: pull the image and recreate the container when you want to upgrade. Use a version tag such as `0.0.225` instead when you want a fixed release, or a way back after an upgrade.
+
+A minimal `compose.yaml`:
+
+```yaml
+services:
+  tunetrail:
+    image: ghcr.io/ebrgr/tunetrail:latest
+    ports:
+      - "127.0.0.1:4110:4110"
+    environment:
+      TUNETRAIL_DEFAULT_USERNAME: ana
+      TUNETRAIL_DEFAULT_PASSWORD: change-me-now
+      TUNETRAIL_SKIP_IMPORT: "true"
+    volumes:
+      - ./tunetrail:/etc/tunetrail
+    restart: unless-stopped
+```
+
+Then run `docker compose up -d` and open http://127.0.0.1:4110. The first administrator is the user and password you set in `TUNETRAIL_DEFAULT_USERNAME` and `TUNETRAIL_DEFAULT_PASSWORD`; without them it is `default` with the password `changeme`, so change it after the first sign-in. The `latest` tag also moves on prerelease versions, and a new image is published with each release, so back up the data directory before you upgrade.
+
+The repository also has a ready-made setup in `deploy/` that reads its settings from `deploy/.env`:
 
 ```sh
 cp deploy/.env.example deploy/.env
-# Set the administrator password and data directory in deploy/.env.
+# Set TUNETRAIL_ADMIN_PASSWORD and TUNETRAIL_DATA_DIR, and TUNETRAIL_IMAGE_TAG=latest to follow the latest release.
 docker compose --env-file deploy/.env -f deploy/compose.yaml pull
 docker compose --env-file deploy/.env -f deploy/compose.yaml up -d
 ```
 
-Back up your data before upgrading. Rename the deployment keys in an existing
-`deploy/.env` to `TUNETRAIL_*` once, preserving their values; see the
-[upgrade table](DEPLOYMENT.md#update-an-existing-deployment-environment).
-Set `TUNETRAIL_ADMIN_PASSWORD` before starting. See the
-[profile and upgrade guide](docs/src/content/docs/guides/profiles.md) and
-[player configuration](docs/src/content/docs/guides/scrobbler.md).
+See [DEPLOYMENT.md](DEPLOYMENT.md) for setup, upgrades and local builds. If you have an older `deploy/.env`, rename its keys to `TUNETRAIL_*` once and keep the values; the [upgrade table](DEPLOYMENT.md#update-an-existing-deployment-environment) lists them. The [profile and upgrade guide](docs/src/content/docs/guides/profiles.md) and the [player configuration](docs/src/content/docs/guides/scrobbler.md) cover the next steps. To bring in existing history, read the [importing guide](docs/src/content/docs/guides/importing.md), and set up your image sources before you import. All settings are in the [configuration reference](docs/src/content/docs/reference/configuration.md).
 
 ## Development
 
