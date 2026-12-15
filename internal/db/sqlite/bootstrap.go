@@ -16,7 +16,9 @@ import (
 	"syscall"
 
 	migrations "github.com/ebrgr/TuneTrail/db/migrations_sqlite"
+	"github.com/ebrgr/TuneTrail/internal/logger"
 	"github.com/pressly/goose/v3"
+	"github.com/rs/zerolog"
 	sqlitedriver "modernc.org/sqlite"
 	sqlitecodes "modernc.org/sqlite/lib"
 )
@@ -243,6 +245,21 @@ func checkDatabase(db *sql.DB) error {
 // process at each boundary (see bootstrap_recovery_test.go, ISSUE-064).
 var bootstrapPhase = func(phase string) error { return nil }
 
+// upgradeLogger returns the logger used for the schema upgrade notice (ISSUE-362). Tests replace it to
+// capture the line without touching the global logger or the real configuration.
+var upgradeLogger = func() *zerolog.Logger { return logger.Get() }
+
+// announceUpgrade logs one highlighted warning when an existing database is about to be migrated: the
+// current and target schema versions and where the pre-upgrade copy was saved (ISSUE-362). It is called
+// only on that path, so fresh and already-current databases print nothing.
+func announceUpgrade(from, to int, backup string) {
+	upgradeLogger().Warn().
+		Int("from_version", from).
+		Int("to_version", to).
+		Str("backup", backup).
+		Msgf("DATABASE UPGRADE: migrating the existing database from schema version %d to %d; a copy of the previous state was saved at %s", from, to, backup)
+}
+
 func bootstrap(dir string, allowCreate bool) (string, error) {
 	// Normalize relative configuration paths before constructing SQLite URIs.
 	absolute, err := filepath.Abs(dir)
@@ -369,6 +386,7 @@ func bootstrap(dir string, allowCreate bool) (string, error) {
 			if err := bootstrapPhase("inplace-backup-synced"); err != nil {
 				return "", err
 			}
+			announceUpgrade(version, currentSchemaVersion, backup)
 			if err := migrateDatabase(db); err != nil {
 				return "", err
 			}

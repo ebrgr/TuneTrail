@@ -1,12 +1,15 @@
 package sqlite
 
 import (
+	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 
+	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/require"
 )
 
@@ -212,4 +215,50 @@ func TestBootstrapRelativeDirectory(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, checkDatabase(db))
 	require.NoError(t, db.Close())
+}
+
+// captureUpgradeLog redirects the upgrade notice into a buffer for the test (ISSUE-362).
+func captureUpgradeLog(t *testing.T) *bytes.Buffer {
+	t.Helper()
+	var buf bytes.Buffer
+	l := zerolog.New(&buf)
+	previous := upgradeLogger
+	upgradeLogger = func() *zerolog.Logger { return &l }
+	t.Cleanup(func() { upgradeLogger = previous })
+	return &buf
+}
+
+// TestBootstrapUpgradeNotice covers ISSUE-362 on temporary databases only: a migration logs one notice
+// with versions and backup path, a current database logs nothing, and a fresh install logs nothing.
+func TestBootstrapUpgradeNotice(t *testing.T) {
+	t.Run("fresh install is silent", func(t *testing.T) {
+		buf := captureUpgradeLog(t)
+		_, err := bootstrap(t.TempDir(), true)
+		require.NoError(t, err)
+		require.Empty(t, buf.String())
+	})
+	t.Run("migration logs one notice", func(t *testing.T) {
+		store, _, source := migrationDB(t, consolidatedVersion)
+		dir := filepath.Dir(source)
+		require.NoError(t, store.db.Close())
+		require.NoError(t, os.Rename(source, filepath.Join(dir, "tunetrail.db")))
+		buf := captureUpgradeLog(t)
+		_, err := bootstrap(dir, true)
+		require.NoError(t, err)
+		backups, err := filepath.Glob(filepath.Join(dir, "tunetrail.db.pre-upgrade-*.bak"))
+		require.NoError(t, err)
+		require.Len(t, backups, 1)
+		lines := strings.Split(strings.TrimSpace(buf.String()), "\\n")
+		require.Len(t, lines, 1)
+		require.Contains(t, lines[0], `"level":"warn"`)
+		require.Contains(t, lines[0], "DATABASE UPGRADE")
+		require.Contains(t, lines[0], fmt.Sprintf(`"from_version":%d`, consolidatedVersion))
+		require.Contains(t, lines[0], fmt.Sprintf(`"to_version":%d`, currentSchemaVersion))
+		require.Contains(t, lines[0], backups[0])
+		// A second start finds the schema current and stays silent.
+		buf.Reset()
+		_, err = bootstrap(dir, true)
+		require.NoError(t, err)
+		require.Empty(t, buf.String())
+	})
 }
