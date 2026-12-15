@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.0.221] - 2026-12-15
+
 ### Changed
 
 - When the server migrates an existing database, the startup log shows one highlighted warning with the current and target schema versions and the path of the `tunetrail.db.pre-upgrade-*.bak` copy; nothing is logged without a migration or on a new install (ISSUE-362).
