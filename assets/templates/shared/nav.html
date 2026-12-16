@@ -60,6 +60,11 @@
             <h2 class="nav-group-title sr-only" id="nav-listening-title">{{tr "ui.listening" "Listening"}}</h2>
             {{/* Favorites left the main bar and now lives in More, beside the other collections. */}}
             {{if .Profile}}
+            {{- /* ISSUE-368: the history is reachable from More too, without another dock icon. */}}
+            <a class="nav-button" href="/{{.Profile.Slug}}/listens?period=all_time"
+              {{if eq .Section "listens"}}aria-current="page"{{end}}>
+              {{icon "Headphones"}}<span>{{tr "ui.history" "History"}}</span>
+            </a>
             <a class="nav-button" href="/{{.Profile.Slug}}/favorites"
               {{if eq .Section "favorites"}}aria-current="page"{{end}}>
               <span aria-hidden="true">♥</span><span>{{tr "favorites.title" "Favorites"}}</span>

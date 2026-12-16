@@ -1,0 +1,33 @@
+/* Pages: the "worth rediscovering" section of the Home, moved out of home.css (ISSUE-368).
+   Like before the move, these rules stay outside the pages layer, so they still override the
+   truncation of the shared title line. */
+/* ISSUE-301: rediscovery list above the recent history, one column that wraps long names.
+   ISSUE-368: tracks and vanished artists share the card style of the redesign. */
+.home-blocks>.rediscovery { grid-column:1 / -1; width:100%; min-width:0; }
+.rediscovery { --rediscovery-mark:color-mix(in srgb,var(--color-primary) 55%,var(--color-fg)); }
+.rediscovery-rule,.rediscovery-pending { margin:var(--space-2) 0 0; font-size:.8125rem; color:var(--color-fg-secondary); }
+.rediscovery-subtitle { margin:var(--space-5) 0 0; font-size:var(--step-0); font-weight:600; }
+.rediscovery-list { display:grid; gap:var(--space-2); list-style:none; margin:var(--space-3) 0 0; padding:0; font-size:13px; }
+.rediscovery-list li { display:flex; gap:var(--space-3); align-items:center; padding:var(--space-2) var(--space-3); background:var(--color-bg-secondary);
+  border:1px solid var(--color-bg-tertiary); border-radius:var(--radius-md,8px); }
+.rediscovery-list img { flex:0 0 48px; width:48px; height:48px; object-fit:cover; border-radius:4px; background:var(--color-bg-tertiary); }
+.rediscovery-text { flex:1; min-width:0; display:flex; flex-direction:column; overflow-wrap:anywhere; }
+/* The shared title line truncates; this list shows complete names beside the favorite heart. */
+.rediscovery-text .track-title .media-title { overflow:visible; white-space:normal; overflow-wrap:anywhere; word-break:break-word; }
+.rediscovery-meta { color:var(--color-fg-tertiary); font-size:.75rem; }
+.vanished-list { display:grid; gap:var(--space-2); list-style:none; margin:var(--space-3) 0 0; padding:0; }
+.vanished-artist { display:grid; grid-template-columns:64px 1fr; grid-template-areas:"cover text" "chart chart"; gap:var(--space-2) var(--space-3);
+  align-items:center;
+  padding:var(--space-3); background:var(--color-bg-secondary); border:1px solid var(--color-bg-tertiary); border-radius:var(--radius-md,8px); }
+.vanished-cover { grid-area:cover; }
+.vanished-cover img { display:block; width:64px; height:64px; object-fit:cover; border-radius:50%; background:var(--color-bg-tertiary); }
+.vanished-text { grid-area:text; display:flex; flex-direction:column; min-width:0; font-size:.8125rem; color:var(--color-fg-secondary);
+  overflow-wrap:anywhere; }
+.vanished-name { display:inline-flex; align-items:center; min-height:24px; color:var(--color-fg); font-size:var(--step-0); font-weight:600; }
+.vanished-name:hover { text-decoration:underline; }
+.vanished-chart { grid-area:chart; width:100%; height:40px; fill:var(--color-fg-tertiary); }
+.vanished-chart .peak { fill:var(--rediscovery-mark); }
+@media(min-width:40rem) {
+  .vanished-artist { grid-template-columns:64px 1fr minmax(8rem,14rem); grid-template-areas:"cover text chart"; }
+}
+@media (forced-colors:active) { .vanished-chart { fill:GrayText; } .vanished-chart .peak { fill:CanvasText; } }

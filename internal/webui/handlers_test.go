@@ -23,13 +23,13 @@ import (
 	"time"
 )
 
-func pageStore(t *testing.T) *sqlite.Sqlite {
+func pageStore(t testing.TB) *sqlite.Sqlite {
 	t.Helper()
 	return pageStoreWithCatalog(t, "")
 }
 
 // pageStoreWithCatalog applies catalog setup before receipts link to occurrences.
-func pageStoreWithCatalog(t *testing.T, catalogSetup string) *sqlite.Sqlite {
+func pageStoreWithCatalog(t testing.TB, catalogSetup string) *sqlite.Sqlite {
 	t.Helper()
 	if err := cfg.Load(func(string) string { return "" }, "test"); err != nil {
 		t.Fatal(err)

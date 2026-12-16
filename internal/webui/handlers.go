@@ -204,7 +204,8 @@ func (h *Pages) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	returnParams := cloneQuery(p.Params)
 	for key, values := range returnParams {
 		switch key {
-		case "period", "year", "month", "week", "page", "limit", "artist_id", "album_id", "track_id", "tz", "show_time", "group_by":
+		// ISSUE-368: view and order keep the history tab after a management action.
+		case "period", "year", "month", "week", "page", "limit", "artist_id", "album_id", "track_id", "tz", "show_time", "group_by", "view", "order":
 			if len(values) != 1 || values[0] == "" {
 				returnParams.Del(key)
 			}
@@ -274,9 +275,31 @@ func (h *Pages) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		p.Items, err = h.search(ctx, slug, p.Search)
 	case "listens":
 		p.Title = "Last Played"
+		// ISSUE-368: the covers and sessions views share the period, filters and pager.
+		var view, order string
+		var valid bool
+		if view, order, valid = historyView(p.Params, p.Options); !valid {
+			h.fail(w, r, p, 400)
+			return
+		}
+		p.HistoryView = view
+		p.HistoryTabs = historyTabs(r.URL.Path, p.Params, p.Options, view, p.Locale)
+		if view == historyViewSessions {
+			err = h.loadSessionList(ctx, &p, r.URL.Path, order)
+			break
+		}
+		opts := p.Options
+		if view == historyViewCovers {
+			// The covers wall has its own fixed page size; the per-page field is not shown.
+			opts.Limit = coversPerPage
+		}
 		var result *db.PaginatedResponse[*models.Listen]
-		result, err = h.store.GetListensPaginated(ctx, p.Options)
-		if err == nil {
+		result, err = h.store.GetListensPaginated(ctx, opts)
+		if err == nil && view == historyViewCovers {
+			p.Listens = h.listens(slug, result.Items, p.Options.Timeframe.Timezone, p.Locale)
+			p.Pager = pageInfo(result.CurrentPage, result.TotalCount, result.HasNextPage)
+			p.Covers = coverDays(p.Listens, h.options.Now(), p.Options.Timeframe.Timezone, p.Locale)
+		} else if err == nil {
 			p.Listens = h.listens(slug, result.Items, p.Options.Timeframe.Timezone, p.Locale)
 			p.Pager = pageInfo(result.CurrentPage, result.TotalCount, result.HasNextPage)
 			// ISSUE-095: a filtered list holds only part of the history, so a pause

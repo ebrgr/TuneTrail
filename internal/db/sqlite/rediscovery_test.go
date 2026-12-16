@@ -227,3 +227,50 @@ func TestRediscoveryConcurrent(t *testing.T) {
 	}
 	wg.Wait()
 }
+
+// TestRediscoveryArtists368 applies the rule to artists: ten dated plays across their tracks,
+// featured credits included, none since the cutoff, only for a profile active in the last 30 days.
+func TestRediscoveryArtists368(t *testing.T) {
+	s := rediscoveryFixture(t)
+	execSQL(t, s, `INSERT INTO artists(id) VALUES(1),(2),(3)`)
+	execSQL(t, s, `INSERT INTO artist_aliases VALUES(1,'Faded Artist','User',1),(2,'Present Artist','User',1),(3,'Guest Artist','User',1)`)
+	// Artist 1 owns tracks 1 and 2; artist 3 is a guest on track 2; artist 2 owns track 3.
+	execSQL(t, s, `INSERT INTO artist_tracks VALUES(1,1,1),(1,2,1),(3,2,0),(2,3,1)`)
+	cutoff := db.RediscoveryCutoff(rediscoveryNow)
+	old := cutoff.AddDate(0, -2, 0)
+	playedRepeatedly(t, s, 1, 1, 6, old)
+	playedRepeatedly(t, s, 1, 2, 5, old.Add(-time.Hour))
+	playedRepeatedly(t, s, 1, 3, 12, old)
+	playedRepeatedly(t, s, 1, 3, 1, cutoff.Add(time.Hour))
+	playedRepeatedly(t, s, 2, 1, 20, old)
+	ctx := db.WithProfile(context.Background(), 1)
+	artists := func(ctx context.Context) []string {
+		t.Helper()
+		got, err := s.GetRediscovery(ctx, cutoff, rediscoveryNow)
+		require.NoError(t, err)
+		names := []string{}
+		for _, a := range got.Artists {
+			names = append(names, a.Artist.Name)
+		}
+		return names
+	}
+	// Profile 1 listened after the cutoff but not in the last 30 days: nothing vanished.
+	require.Empty(t, artists(ctx))
+	playedRepeatedly(t, s, 1, 4, 1, rediscoveryNow.AddDate(0, 0, -2))
+	// The guest has only five plays; the present artist was heard after the cutoff.
+	require.Equal(t, []string{"Faded Artist"}, artists(ctx))
+	got, err := s.GetRediscovery(ctx, cutoff, rediscoveryNow)
+	require.NoError(t, err)
+	a := got.Artists[0]
+	require.Equal(t, int64(11), a.Plays)
+	require.Len(t, a.Listens, 11)
+	require.Equal(t, old.Unix(), a.LastListen.Unix())
+	require.True(t, a.Listens[0] < a.Listens[10])
+	// Profile 2 has twenty old plays of the same artist and nothing recent.
+	require.Empty(t, artists(db.WithProfile(context.Background(), 2)))
+	playedRepeatedly(t, s, 2, 5, 1, rediscoveryNow.AddDate(0, 0, -1))
+	require.Equal(t, []string{"Faded Artist"}, artists(db.WithProfile(context.Background(), 2)))
+	// One play today brings the artist back at once, without waiting for a scan.
+	playedRepeatedly(t, s, 1, 2, 1, rediscoveryNow)
+	require.Empty(t, artists(ctx))
+}

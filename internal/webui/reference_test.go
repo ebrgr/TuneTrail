@@ -236,6 +236,14 @@ INSERT INTO descriptive_metadata(profile_id,artist_id,source_id,kind,value,obser
 		t.Fatal(localeErr)
 	}
 	languageCookie := &http.Cookie{Name: "tunetrail_language", Value: "pt-BR"}
+	// ISSUE-368: the covers and sessions views of the history page.
+	for _, fixture := range []struct{ name, path string }{
+		{"listens-covers", "/alpha/listens?period=all_time&tz=UTC&view=covers"},
+		{"listens-sessions", "/alpha/listens?period=all_time&tz=UTC&view=sessions"},
+	} {
+		save("public/"+fixture.name, fixture.path, localized, nil)
+		save("public/"+fixture.name+"-pt-BR", fixture.path, localized, languageCookie)
+	}
 	// ISSUE-303: populated and empty milestone references use fictional historical totals.
 	milestoneFacts := &milestoneStore303{Sqlite: s, facts: db.HistoricalStats{
 		ListenCount: 1248, TrackCount: 386, AlbumCount: 48, ArtistCount: 72,

@@ -2043,18 +2043,6 @@ html:has(.home .period-selector) { scroll-padding-top: calc(var(--space-2) + 8re
  .sw-bar { forced-color-adjust:none; }
  .sw-separator { stroke:CanvasText; }
 }
-
-/* ISSUE-301: rediscovery list above the recent history, one column that wraps long names. */
-.home-blocks>.rediscovery { grid-column:1 / -1; width:100%; min-width:0; }
-.rediscovery-rule,.rediscovery-pending { margin:var(--space-2) 0 0; font-size:.8125rem; color:var(--color-fg-secondary); }
-.rediscovery-list { list-style:none; margin:var(--space-4) 0 0; padding:0; font-size:13px; }
-.rediscovery-list li { display:flex; gap:var(--space-4); align-items:center; padding:var(--space-3) 0; border-bottom:1px solid var(--color-bg-tertiary); }
-.rediscovery-list li:last-child { border-bottom:0; }
-.rediscovery-list img { flex:0 0 40px; width:40px; height:40px; object-fit:cover; border-radius:4px; }
-.rediscovery-text { flex:1; min-width:0; display:flex; flex-direction:column; overflow-wrap:anywhere; }
-/* The shared title line truncates; this list shows complete names beside the favorite heart. */
-.rediscovery-text .track-title .media-title { overflow:visible; white-space:normal; overflow-wrap:anywhere; word-break:break-word; }
-.rediscovery-meta { color:var(--color-fg-tertiary); font-size:.75rem; }
 /* ISSUE-356: the live Home card uses the shared Home heading and spacing tokens. */
 @layer pages {
 /* Keep the title and card together in a centered, compact Home block. */
@@ -2192,6 +2180,39 @@ html:has(.home .period-selector) { scroll-padding-top: calc(var(--space-2) + 8re
 .home .home-fact-list dd small {color:var(--color-fg);}
 
 }
+/* Pages: the "worth rediscovering" section of the Home, moved out of home.css (ISSUE-368).
+   Like before the move, these rules stay outside the pages layer, so they still override the
+   truncation of the shared title line. */
+/* ISSUE-301: rediscovery list above the recent history, one column that wraps long names.
+   ISSUE-368: tracks and vanished artists share the card style of the redesign. */
+.home-blocks>.rediscovery { grid-column:1 / -1; width:100%; min-width:0; }
+.rediscovery { --rediscovery-mark:color-mix(in srgb,var(--color-primary) 55%,var(--color-fg)); }
+.rediscovery-rule,.rediscovery-pending { margin:var(--space-2) 0 0; font-size:.8125rem; color:var(--color-fg-secondary); }
+.rediscovery-subtitle { margin:var(--space-5) 0 0; font-size:var(--step-0); font-weight:600; }
+.rediscovery-list { display:grid; gap:var(--space-2); list-style:none; margin:var(--space-3) 0 0; padding:0; font-size:13px; }
+.rediscovery-list li { display:flex; gap:var(--space-3); align-items:center; padding:var(--space-2) var(--space-3); background:var(--color-bg-secondary);
+  border:1px solid var(--color-bg-tertiary); border-radius:var(--radius-md,8px); }
+.rediscovery-list img { flex:0 0 48px; width:48px; height:48px; object-fit:cover; border-radius:4px; background:var(--color-bg-tertiary); }
+.rediscovery-text { flex:1; min-width:0; display:flex; flex-direction:column; overflow-wrap:anywhere; }
+/* The shared title line truncates; this list shows complete names beside the favorite heart. */
+.rediscovery-text .track-title .media-title { overflow:visible; white-space:normal; overflow-wrap:anywhere; word-break:break-word; }
+.rediscovery-meta { color:var(--color-fg-tertiary); font-size:.75rem; }
+.vanished-list { display:grid; gap:var(--space-2); list-style:none; margin:var(--space-3) 0 0; padding:0; }
+.vanished-artist { display:grid; grid-template-columns:64px 1fr; grid-template-areas:"cover text" "chart chart"; gap:var(--space-2) var(--space-3);
+  align-items:center;
+  padding:var(--space-3); background:var(--color-bg-secondary); border:1px solid var(--color-bg-tertiary); border-radius:var(--radius-md,8px); }
+.vanished-cover { grid-area:cover; }
+.vanished-cover img { display:block; width:64px; height:64px; object-fit:cover; border-radius:50%; background:var(--color-bg-tertiary); }
+.vanished-text { grid-area:text; display:flex; flex-direction:column; min-width:0; font-size:.8125rem; color:var(--color-fg-secondary);
+  overflow-wrap:anywhere; }
+.vanished-name { display:inline-flex; align-items:center; min-height:24px; color:var(--color-fg); font-size:var(--step-0); font-weight:600; }
+.vanished-name:hover { text-decoration:underline; }
+.vanished-chart { grid-area:chart; width:100%; height:40px; fill:var(--color-fg-tertiary); }
+.vanished-chart .peak { fill:var(--rediscovery-mark); }
+@media(min-width:40rem) {
+  .vanished-artist { grid-template-columns:64px 1fr minmax(8rem,14rem); grid-template-areas:"cover text chart"; }
+}
+@media (forced-colors:active) { .vanished-chart { fill:GrayText; } .vanished-chart .peak { fill:CanvasText; } }
 /* Pages: profile selection. */
 @layer pages {
 
@@ -2409,6 +2430,70 @@ html:has(.home .period-selector) { scroll-padding-top: calc(var(--space-2) + 8re
 .listing .listens { font-size:var(--step--1); }
 @media(min-width:40rem) { .pagination { gap:var(--space-7); } }
 
+
+/* ISSUE-368: the views of the history page. Marks mix the primary with the text colour, as
+   .primary does, so they keep their contrast on light themes. */
+.listing { --history-mark:color-mix(in srgb,var(--color-primary) 55%,var(--color-fg)); }
+.history-tabs { margin-bottom:var(--space-4); }
+.session-orders { margin-top:var(--space-4); }
+
+/* Covers: one wall of fixed tiles per civil day; each day heading links to the next day. */
+  border-radius:999px; color:var(--color-fg-secondary); }
+.cover-day { margin-top:var(--space-5); }
+.cover-day-title { position:sticky; top:0; z-index:1; display:flex; flex-wrap:wrap; align-items:baseline; gap:var(--space-2); margin:0 0 var(--space-3);
+  padding:var(--space-2) 0; background:var(--color-bg); font-size:var(--step-1); font-weight:600; }
+.cover-day-title span { color:var(--color-fg-secondary); font-size:var(--step--1); font-weight:400; }
+.cover-day-next { margin-left:auto; font-size:var(--step--1); font-weight:400; color:var(--history-mark); text-decoration:underline;
+  text-underline-offset:3px; }
+.cover-wall { display:grid; grid-template-columns:repeat(auto-fill,minmax(44px,1fr)); gap:var(--space-1); margin:0; padding:0; list-style:none; }
+.cover-wall a { display:block; border-radius:var(--radius-sm,4px); background:var(--color-bg-tertiary); }
+.cover-wall img { display:block; width:100%; height:auto; aspect-ratio:1; object-fit:cover; border-radius:inherit; }
+.cover-wall a:hover img { opacity:.85; }
+.cover-wall a:focus-visible { outline:2px solid var(--color-fg); outline-offset:2px; }
+@media(min-width:40rem) { .cover-wall { grid-template-columns:repeat(auto-fill,minmax(52px,1fr)); } }
+
+/* Sessions: a summary line, then one native disclosure per session. */
+.session-summary { margin:var(--space-4) 0; color:var(--color-fg-secondary); font-size:var(--step--1); }
+.session-summary strong { color:var(--color-fg); font-size:var(--step-0); }
+.session-cards { display:flex; flex-direction:column; gap:var(--space-3); margin:0; padding:0; list-style:none; }
+.session-card { padding:0; }
+.session-card summary { display:grid; grid-template-columns:auto 1fr auto; align-items:center; column-gap:var(--space-3); row-gap:var(--space-2);
+  grid-template-areas:"stack head chevron" "facts facts facts" "ticks ticks ticks";
+  min-height:44px; padding:var(--space-3) var(--space-4); cursor:pointer; list-style:none; }
+.session-card summary::-webkit-details-marker { display:none; }
+.session-card summary:focus-visible { outline:2px solid var(--color-fg); outline-offset:-2px; border-radius:inherit; }
+.session-stack { grid-area:stack; display:flex; }
+.session-stack img { width:44px; height:44px; object-fit:cover; border-radius:var(--radius-sm,4px); border:2px solid var(--color-bg-secondary);
+  background:var(--color-bg-tertiary); }
+.session-stack img+img { margin-left:-28px; }
+.session-label { grid-area:head; display:flex; flex-direction:column; min-width:0; margin:0; font-size:var(--step-0); font-weight:600; }
+.session-artists { color:var(--color-fg-secondary); font-size:var(--step--1); font-weight:400; overflow-wrap:anywhere; }
+.session-facts { grid-area:facts; display:flex; gap:var(--space-2); align-items:baseline; font-size:var(--step--1);
+  color:var(--color-fg-secondary); font-variant-numeric:tabular-nums; }
+.session-facts strong { color:var(--history-mark); font-size:var(--step-0); }
+.session-chevron { grid-area:chevron; display:inline-flex; color:var(--color-fg-secondary); transition:transform .15s; }
+.session-chevron svg { width:18px; height:18px; }
+.session-card details[open] .session-chevron { transform:rotate(180deg); }
+@media(prefers-reduced-motion:reduce) { .session-chevron { transition:none; } }
+.session-ticks { grid-area:ticks; width:100%; height:6px; fill:var(--history-mark); }
+.session-note,.session-isolated { margin:var(--space-2) var(--space-4); color:var(--color-fg-secondary); font-size:var(--step--1); }
+.session-isolated { margin:var(--space-5) 0 0; }
+.session-tracks { margin:0; padding:0 var(--space-4) var(--space-3); list-style:none; border-top:1px solid var(--color-border); font-size:var(--step--1); }
+.session-tracks li { display:grid; grid-template-columns:2.75rem 32px 1fr; align-items:center; gap:var(--space-3); padding:var(--space-2) 0;
+  border-bottom:1px solid var(--color-bg-tertiary); }
+.session-tracks li:last-child { border-bottom:0; }
+.session-tracks img { width:32px; height:32px; object-fit:cover; border-radius:4px; background:var(--color-bg-tertiary); }
+.session-track { display:flex; flex-direction:column; min-width:0; }
+.session-clock,.session-duration { color:var(--color-fg-secondary); font-variant-numeric:tabular-nums; }
+.session-duration { display:none; }
+/* From 40rem the facts move to a right column and each track shows its duration. */
+@media(min-width:40rem) {
+  .session-card summary { grid-template-columns:auto 1fr auto auto; grid-template-areas:"stack head facts chevron" "stack ticks ticks ticks"; }
+  .session-facts { flex-direction:column; gap:0; align-items:flex-end; }
+  .session-tracks li { grid-template-columns:3rem 32px 1fr auto; }
+  .session-duration { display:inline; }
+}
+@media (forced-colors:active) { .session-ticks { fill:CanvasText; } }
 }
 /* Pages: artist, album and track pages with their graphs. */
 @layer pages {

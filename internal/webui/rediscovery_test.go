@@ -55,7 +55,7 @@ func TestRediscoveryHome(t *testing.T) {
 		t.Fatalf("section missing or after Last played: %d", section)
 	}
 	for _, want := range []string{"Worth rediscovering", `href="/beta/track/20">Forgotten Beta Song</a>`,
-		`width="40" height="40" alt=""`, "12 plays", "last on " + old.In(time.Local).Format("01/02/2006")} {
+		`width="48" height="48" alt=""`, "12 plays", "last on " + old.In(time.Local).Format("01/02/2006")} {
 		if !strings.Contains(page[section:], want) {
 			t.Fatalf("missing %q", want)
 		}

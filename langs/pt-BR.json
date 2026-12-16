@@ -1414,6 +1414,48 @@
   "rediscovery.rule": "Todo o histórico · 10 ou mais reproduções com data · nenhuma desde {{.Date}}",
   "rediscovery.pending": "Ainda percorrendo o seu histórico. A lista aparece numa próxima visita.",
   "rediscovery.last": "última em {{.Date}}",
+  "history.views": "Visões do histórico",
+  "history.view.list": "Lista",
+  "history.view.covers": "Capas",
+  "history.view.sessions": "Sessões",
+  "covers.next_day": "Próximo dia",
+  "session.order": "Ordem das sessões",
+  "session.order.recent": "Mais recentes",
+  "session.order.longest": "Mais longas",
+  "session.empty": "Nenhuma sessão de duas ou mais faixas neste período.",
+  "session.isolated": {
+    "one": "{{.Count}} escuta tocou sozinha, sem outra a menos de 30 minutos. Ela continua na Lista.",
+    "other": "{{.Count}} escutas tocaram sozinhas, sem outra a menos de 30 minutos. Elas continuam na Lista."
+  },
+  "session.more_artists": {
+    "one": "{{.Names}} e mais {{.Count}}",
+    "other": "{{.Names}} e mais {{.Count}}"
+  },
+  "session.more_tracks": {
+    "one": "Mais {{.Count}} escuta na Lista",
+    "other": "Mais {{.Count}} escutas na Lista"
+  },
+  "quantity.sessions": {
+    "one": "{{.Count}} sessão",
+    "other": "{{.Count}} sessões"
+  },
+  "rediscovery.tracks": "Faixas",
+  "rediscovery.artists": "Artistas que sumiram",
+  "rediscovery.artists_rule": "Pico: o maior número de escutas em 30 dias seguidos. Só enquanto você continua ouvindo.",
+  "rediscovery.artist_peak": {
+    "one": "{{.Count}} escuta em 30 dias, a partir de {{.Date}}",
+    "other": "{{.Count}} escutas em 30 dias, a partir de {{.Date}}"
+  },
+  "rediscovery.artist_last": "Última escuta em {{.Date}} · {{.Silence}}",
+  "quantity.silence_months": {
+    "one": "{{.Count}} mês de silêncio",
+    "other": "{{.Count}} meses de silêncio"
+  },
+  "rediscovery.chart_title": "Escutas de {{.Name}} ao longo do tempo",
+  "rediscovery.chart_desc": {
+    "one": "De {{.From}} a {{.To}}; o maior número de escutas na barra de {{.Busiest}}, com {{.Count}}.",
+    "other": "De {{.From}} a {{.To}}; o maior número de escutas na barra de {{.Busiest}}, com {{.Count}}."
+  },
   "software.title": "Software informado",
   "software.others_one": "Outros (1 nome)",
   "software.others": "Outros ({{.N}} nomes)",

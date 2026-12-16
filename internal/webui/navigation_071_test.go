@@ -77,3 +77,35 @@ func TestMoreGroupsReplaceSecondSidebar(t *testing.T) {
 		}
 	}
 }
+
+// TestMoreLinksHistory368 puts the history in the Listening group of More, before Favorites, with
+// its own icon and aria-current on the history page, and adds nothing to the dock.
+func TestMoreLinksHistory368(t *testing.T) {
+	h, err := NewHandler(pageStore(t), Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	link := `<a class="nav-button" href="/alpha/listens?period=all_time"`
+	home := pageRequest(h, "/alpha").Body.String()
+	more := home[strings.Index(home, `<details class="nav-more">`):]
+	more = more[:strings.Index(more, `</details>`)]
+	group := more[strings.Index(more, `id="nav-listening-title"`):]
+	group = group[:strings.Index(group, `</section>`)]
+	history, favorites := strings.Index(group, link), strings.Index(group, `href="/alpha/favorites"`)
+	if history < 0 || favorites < history {
+		t.Fatalf("history link missing or after Favorites: %d %d", history, favorites)
+	}
+	if strings.Count(home, link) != 1 {
+		t.Fatal("the history must appear once, only inside More")
+	}
+	if strings.Contains(group[history:favorites], "aria-current") {
+		t.Fatal("history must not be current on the Home")
+	}
+	page := pageRequest(h, "/alpha/listens?view=covers").Body.String()
+	if !strings.Contains(page, link+"\n              aria-current=\"page\">") {
+		t.Fatal("history must be current on the history page")
+	}
+	if strings.Contains(pageRequest(h, "/").Body.String(), "/listens?period=all_time") {
+		t.Fatal("no history link without a profile")
+	}
+}

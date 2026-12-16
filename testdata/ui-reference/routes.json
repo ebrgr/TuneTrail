@@ -665,6 +665,16 @@
     "Status": 200
   },
   {
+    "Name": "public/listens-covers",
+    "Route": "/alpha/listens?period=all_time\u0026tz=UTC\u0026view=covers",
+    "Status": 200
+  },
+  {
+    "Name": "public/listens-covers-pt-BR",
+    "Route": "/alpha/listens?period=all_time\u0026tz=UTC\u0026view=covers",
+    "Status": 200
+  },
+  {
     "Name": "public/listens-favorites",
     "Route": "/alpha/listens?period=all_time\u0026tz=UTC",
     "Status": 200
@@ -672,6 +682,16 @@
   {
     "Name": "public/listens-favorites-pt-BR",
     "Route": "/alpha/listens?period=all_time\u0026tz=UTC",
+    "Status": 200
+  },
+  {
+    "Name": "public/listens-sessions",
+    "Route": "/alpha/listens?period=all_time\u0026tz=UTC\u0026view=sessions",
+    "Status": 200
+  },
+  {
+    "Name": "public/listens-sessions-pt-BR",
+    "Route": "/alpha/listens?period=all_time\u0026tz=UTC\u0026view=sessions",
     "Status": 200
   },
   {

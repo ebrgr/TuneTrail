@@ -81,27 +81,32 @@ type LivePage struct {
 	Comparison                                 *RankComparison
 	Listens                                    []ListenView
 	Sessions                                   []SessionView // history page only (ISSUE-095)
-	Playing                                    *Item
-	Activity                                   *ActivityGrid
-	Errors                                     map[string]bool
-	Pager                                      Pager
-	Options                                    db.GetItemsOpts
-	Params                                     url.Values
-	Periods                                    []PeriodLink
-	TrackGroups                                []TrackGroupLink
-	Years                                      []int
-	Next                                       string
-	HistoryMore                                bool
-	WeekStart                                  int
-	Search                                     string
-	MediaActions                               []mediaAction
-	Media                                      *MediaPage
-	Rewind                                     *RewindPage
-	MetadataDisabled                           bool
-	MetadataGraphs                             []MetadataGraph
-	MetadataRanking                            *MetadataRanking
-	Software                                   SoftwareDistribution
-	Hours                                      *HourGraph
+	// HistoryView and its tabs choose between the list, covers and sessions views (ISSUE-368).
+	HistoryView      string
+	HistoryTabs      []TrackGroupLink
+	Covers           []CoverDay
+	SessionList      *SessionList
+	Playing          *Item
+	Activity         *ActivityGrid
+	Errors           map[string]bool
+	Pager            Pager
+	Options          db.GetItemsOpts
+	Params           url.Values
+	Periods          []PeriodLink
+	TrackGroups      []TrackGroupLink
+	Years            []int
+	Next             string
+	HistoryMore      bool
+	WeekStart        int
+	Search           string
+	MediaActions     []mediaAction
+	Media            *MediaPage
+	Rewind           *RewindPage
+	MetadataDisabled bool
+	MetadataGraphs   []MetadataGraph
+	MetadataRanking  *MetadataRanking
+	Software         SoftwareDistribution
+	Hours            *HourGraph
 	// Rediscovery is nil when the Home has nothing to suggest (ISSUE-301).
 	Rediscovery *RediscoveryView
 

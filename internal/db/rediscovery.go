@@ -14,6 +14,23 @@ const RediscoveryMonths = 6
 type Rediscovery struct {
 	Pending bool
 	Items   []RediscoveryItem
+	// Artists lists the much played artists not heard since the cutoff (ISSUE-368). It stays
+	// empty while the profile has no listen in the last RediscoveryActiveDays.
+	Artists []RediscoveryArtist
+}
+
+// RediscoveryActiveDays is how recent a listen of the profile must be for an artist to count as
+// vanished: a profile that stopped listening altogether did not lose any artist (ISSUE-368).
+const RediscoveryActiveDays = 30
+
+// RediscoveryArtist is one artist with every dated play the profile has of it.
+type RediscoveryArtist struct {
+	Artist     models.Artist
+	Plays      int64
+	LastListen time.Time
+	// Listens holds the Unix seconds of every dated play, oldest first, so that the page can
+	// draw the monthly series and find the busiest 30 days in its own time zone.
+	Listens []int64
 }
 
 // RediscoveryItem is one recording, linked through an occurrence the profile has heard.

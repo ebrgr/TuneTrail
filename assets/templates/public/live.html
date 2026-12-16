@@ -547,6 +547,77 @@
   {{end}}
 {{end}}
 
+{{/* ISSUE-368: the covers view, one wall of fixed-size tiles per civil day. */}}
+{{define "partial/history-covers"}}
+  {{if .Covers}}
+    {{range .Covers}}
+      <section class="cover-day" id="{{.ID}}" aria-labelledby="{{.ID}}-title">
+        <h2 class="cover-day-title" id="{{.ID}}-title">{{.Label}} <span>· {{.Plays}}</span>
+          {{- if .Next}} <a class="cover-day-next" href="#{{.Next}}">{{tr "covers.next_day" "Next day"}}</a>{{end -}}
+        </h2>
+        <ul class="cover-wall">
+          {{- range .Listens}}
+          <li><a href="{{.Item.URL}}"><img src="{{.Item.Image.XS}}" srcset="{{.Item.Image.XS}} 64w, {{.Item.Image.Small}} 128w" sizes="52px"
+            width="52" height="52" alt="" loading="lazy" decoding="async" data-cover><span class="sr-only">{{.Item.Title}}
+            {{- range .Item.Artists}}, {{.Label}}{{end}}, {{.Time.Format "15:04"}}</span></a></li>
+          {{- end}}
+        </ul>
+      </section>
+    {{end}}
+  {{else}}
+    <p>{{tr "ui.nothing_to_show_on_this_page" "Nothing to show on this page."}}</p>
+  {{end}}
+{{end}}
+
+{{/* ISSUE-368: the sessions view; each card is a native disclosure, so nothing needs JS. */}}
+{{define "partial/history-sessions"}}
+  {{if .Empty}}
+    <p>{{tr "session.empty" "No session of two or more tracks in this period."}}</p>
+  {{else}}
+    <p class="session-summary"><strong>{{.Sessions}}</strong> · {{.Plays}}{{with .Clock}} · {{.}}{{end}}</p>
+    <ol class="session-cards">
+      {{- range .Cards}}
+      <li class="card session-card" id="{{.ID}}">
+        <details>
+          <summary>
+            <span class="session-stack" aria-hidden="true">
+              {{- range .Covers}}<img src="{{.XS}}" width="44" height="44" alt="" loading="lazy" decoding="async" data-cover>{{end -}}
+            </span>
+            {{- /* A summary holds phrasing content and one heading, so the parts are siblings. */}}
+            <h2 class="session-label"><span class="session-when">{{.Label}}</span>
+              {{- with .Artists}}<span class="session-artists">{{.}}</span>{{end}}</h2>
+            <span class="session-facts">
+              {{with .Length}}<strong>{{.}}</strong>{{end}}
+              <span>{{.Tracks}}</span>
+            </span>
+            <span class="session-chevron" aria-hidden="true">{{icon "ChevronDown"}}</span>
+            <svg class="session-ticks" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+              {{- range .Ticks}}<rect x="{{.}}" width="0.5" height="6"/>{{end -}}
+            </svg>
+          </summary>
+          {{range .Notes}}<p class="session-note">{{.}}</p>{{end}}
+          <ol class="session-tracks">
+            {{- range .Listens}}
+            <li>
+              <span class="session-clock">{{.Clock}}</span>
+              <img src="{{.Item.Image.XS}}" width="32" height="32" alt="" loading="lazy" decoding="async" data-cover>
+              <span class="session-track">
+                {{template "partial/track-title" .Item}}
+                {{template "partial/artists" .Item}}
+              </span>
+              <span class="session-duration">{{.Duration}}</span>
+            </li>
+            {{- end}}
+          </ol>
+          {{- if .More}}<p class="session-note">{{quantity "session.more_tracks" .More}}</p>{{end}}
+        </details>
+      </li>
+      {{- end}}
+    </ol>
+  {{end}}
+  {{with .IsolatedNote}}<p class="session-isolated">{{.}}</p>{{end}}
+{{end}}
+
 {{define "partial/pager"}}
   <nav class="pagination" aria-label="{{tr "ui.pagination" "Pagination"}}">
     {{if .Previous}}
@@ -572,6 +643,12 @@
       </nav>
     {{end}}
     {{if eq .Section "listens"}}
+      {{- /* ISSUE-368: the three views of the history are plain links under the title. */}}
+      {{- with .HistoryTabs}}
+      <nav class="underline-tabs history-tabs" aria-label="{{tr "history.views" "History views"}}">
+        {{- range .}}<a href="{{.URL}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}
+      </nav>
+      {{- end}}
       {{template "partial/periods" .}}
       <p class="date-range">{{.DateRange}}</p>
       {{template "partial/filters" .}}
@@ -594,8 +671,17 @@
         {{- end}}
       </nav>
     {{- end}}
+    {{- with .SessionList}}
+      <nav class="underline-tabs session-orders" aria-label="{{tr "session.order" "Session order"}}">
+        {{- range .Orders}}<a href="{{.URL}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}
+      </nav>
+    {{- end}}
     {{if or (eq .Section "listens") .Pager.Previous .Pager.Next}}{{template "partial/pager" .Pager}}{{end}}
-    {{if eq .Section "listens"}}
+    {{if and (eq .Section "listens") (eq .HistoryView "covers")}}
+      {{template "partial/history-covers" .}}
+    {{else if and (eq .Section "listens") .SessionList}}
+      {{template "partial/history-sessions" .SessionList}}
+    {{else if eq .Section "listens"}}
       {{template "partial/listens" .}}
     {{else if .MetadataDisabled}}
       {{template "partial/metadata-disabled" .}}
@@ -672,7 +758,10 @@
       max="53"
       value="{{if .Options.Timeframe.Week}}{{.Options.Timeframe.Week}}{{end}}"
     ></label>
+    {{- /* ISSUE-368: the covers and sessions views have their own page size. */}}
+    {{- if not .HistoryView}}
     <label>{{tr "ui.per_page" "Per page"}}<input type="number" name="limit" min="1" max="500" value="{{.Options.Limit}}"></label>
+    {{- end}}
     {{range $key,$values:=.Params}}
       {{if or
         (eq $key "artist_id")
@@ -681,6 +770,8 @@
         (eq $key "tz")
         (eq $key "period")
         (eq $key "group_by")
+        (eq $key "view")
+        (eq $key "order")
       }}
         <input type="hidden" name="{{$key}}" value="{{index $values 0}}">
       {{end}}
@@ -728,10 +819,13 @@
           {{if .Pending}}
             <p class="rediscovery-pending">{{tr "rediscovery.pending" "Still going through your history. The list will show up on a later visit."}}</p>
           {{else}}
+            {{- /* ISSUE-368: tracks and vanished artists share the rule and the background scan. */}}
+            {{- if and .Items .Artists}}<h3 class="rediscovery-subtitle">{{tr "rediscovery.tracks" "Tracks"}}</h3>{{end}}
+            {{- if .Items}}
             <ul class="rediscovery-list">
               {{range .Items}}
                 <li>
-                  <img src="{{.Item.Image.Small}}" width="40" height="40" alt="" loading="lazy" data-cover>
+                  <img src="{{.Item.Image.Small}}" width="48" height="48" alt="" loading="lazy" decoding="async" data-cover>
                   <div class="rediscovery-text">
                     {{template "partial/track-title" .Item}}
                     {{template "partial/artists" .Item}}
@@ -742,6 +836,32 @@
                 </li>
               {{end}}
             </ul>
+            {{- end}}
+            {{- with .Artists}}
+            <h3 class="rediscovery-subtitle">{{tr "rediscovery.artists" "Artists that vanished"}}</h3>
+            <p class="rediscovery-rule">{{tr "rediscovery.artists_rule"
+              "Busiest stretch: the most plays in 30 days in a row. Only while you keep listening."}}</p>
+            <ul class="vanished-list">
+              {{- range .}}
+              <li class="vanished-artist">
+                <a class="vanished-cover" href="{{.Item.URL}}" tabindex="-1" aria-hidden="true"><img src="{{.Item.Image.Small}}"
+                  width="64" height="64" alt="" loading="lazy" decoding="async" data-cover></a>
+                <div class="vanished-text">
+                  <a class="vanished-name" href="{{.Item.URL}}">{{.Item.Title}}</a>
+                  <span class="vanished-peak">{{.Peak}} · {{.Plays}}</span>
+                  <span class="vanished-last">{{.Last}}</span>
+                </div>
+                {{- $chart := printf "vanished-%d" .Item.ID}}
+                <svg class="vanished-chart" viewBox="0 0 100 32" preserveAspectRatio="none" role="img"
+                  aria-labelledby="{{$chart}}-t {{$chart}}-d">
+                  <title id="{{$chart}}-t">{{.ChartTitle}}</title>
+                  <desc id="{{$chart}}-d">{{.ChartDesc}}</desc>
+                  {{- range .Bars}}<rect{{if .Peak}} class="peak"{{end}} x="{{.X}}" y="{{.Y}}" width="{{.Width}}" height="{{.Height}}"/>{{end -}}
+                </svg>
+              </li>
+              {{- end}}
+            </ul>
+            {{- end}}
           {{end}}
         </section>
   {{- end -}}

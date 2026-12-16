@@ -1414,6 +1414,48 @@
   "rediscovery.rule": "All time · 10 or more dated plays · none since {{.Date}}",
   "rediscovery.pending": "Still going through your history. The list will show up on a later visit.",
   "rediscovery.last": "last on {{.Date}}",
+  "history.views": "History views",
+  "history.view.list": "List",
+  "history.view.covers": "Covers",
+  "history.view.sessions": "Sessions",
+  "covers.next_day": "Next day",
+  "session.order": "Session order",
+  "session.order.recent": "Most recent",
+  "session.order.longest": "Longest",
+  "session.empty": "No session of two or more tracks in this period.",
+  "session.isolated": {
+    "one": "{{.Count}} listen played alone, with no other within 30 minutes. It is still in the List.",
+    "other": "{{.Count}} listens played alone, with no other within 30 minutes. They are still in the List."
+  },
+  "session.more_artists": {
+    "one": "{{.Names}} and {{.Count}} more",
+    "other": "{{.Names}} and {{.Count}} more"
+  },
+  "session.more_tracks": {
+    "one": "{{.Count}} more listen in the List",
+    "other": "{{.Count}} more listens in the List"
+  },
+  "quantity.sessions": {
+    "one": "{{.Count}} session",
+    "other": "{{.Count}} sessions"
+  },
+  "rediscovery.tracks": "Tracks",
+  "rediscovery.artists": "Artists that vanished",
+  "rediscovery.artists_rule": "Busiest stretch: the most plays in 30 days in a row. Only while you keep listening.",
+  "rediscovery.artist_peak": {
+    "one": "{{.Count}} play in 30 days from {{.Date}}",
+    "other": "{{.Count}} plays in 30 days from {{.Date}}"
+  },
+  "rediscovery.artist_last": "Last played on {{.Date}} · {{.Silence}}",
+  "quantity.silence_months": {
+    "one": "{{.Count}} month of silence",
+    "other": "{{.Count}} months of silence"
+  },
+  "rediscovery.chart_title": "Plays of {{.Name}} over time",
+  "rediscovery.chart_desc": {
+    "one": "From {{.From}} to {{.To}}; most plays in the bar of {{.Busiest}}, with {{.Count}}.",
+    "other": "From {{.From}} to {{.To}}; most plays in the bar of {{.Busiest}}, with {{.Count}}."
+  },
   "software.title": "Reported software",
   "software.others_one": "Others (1 name)",
   "software.others": "Others ({{.N}} names)",

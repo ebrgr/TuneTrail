@@ -89,6 +89,9 @@ type ListenStore interface {
 	GetListensPaginated(ctx context.Context, opts GetItemsOpts) (*PaginatedResponse[*models.Listen], error)
 	// GetSessionListens feeds the read-only listening sessions of the history page (ISSUE-095).
 	GetSessionListens(ctx context.Context, cursor SessionListen, newer bool, limit int) ([]SessionListen, error)
+	// GetPeriodSessionListens reads the dated rows of an interval for the sessions view of the
+	// history page (ISSUE-368). A limit of zero reads them all.
+	GetPeriodSessionListens(ctx context.Context, from, to int64, oldestFirst bool, limit int) ([]SessionListen, error)
 	GetListenActivity(ctx context.Context, opts ListenActivityOpts) ([]ListenActivityItem, error)
 	GetInterest(ctx context.Context, opts GetInterestOpts) ([]InterestBucket, error)
 	SaveManualListen(ctx context.Context, opts SaveListenOpts) (bool, error)

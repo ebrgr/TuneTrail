@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Added
+
+- The history page has three tabs: List, Covers (one wall of covers per day, up to 600 per page, with links to jump between days) and Sessions (one card per listening session of two or more tracks, newest or longest first, which opens to show its tracks). The tabs keep the chosen period and filters; Sessions is not offered for a list filtered by artist, album or track (ISSUE-368).
+- "Worth rediscovering" on the Home also lists artists that vanished: ten or more dated plays and none in six months, with their busiest 30 days, the months of silence and a chart of plays over time. They show only while the profile has listened in the last 30 days, and hiding the section hides them too (ISSUE-368).
+- The More (+) menu links to the history ("History"), before Favorites, with its own headphones icon; the navigation bar is unchanged (ISSUE-368).
+
 ## [0.0.226] - 2026-12-16
 
 ### Fixed
