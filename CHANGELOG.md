@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.0.229] - 2026-12-16
+
 ### Added
 
 - The Rewind share page has a new "Extras" block with three cards: genre flow (genre families by month), phases of obsession (the artists that dominated each stretch of the period) and origins (a tile map of artist countries). A card that the period cannot fill states why, with the real numbers (ISSUE-367).
