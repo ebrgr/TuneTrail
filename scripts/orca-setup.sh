@@ -1,8 +1,9 @@
 #!/bin/sh
 # Prepare an Orca worktree for TuneTrail work (ISSUE-129). Runs from the new worktree.
-# .agents/ (personas and skills) and backlog/ (tasks, docs, evidence; local only since
-# ISSUE-276) are kept out of git on purpose, so a fresh worktree would not have them:
-# link them from the main checkout, so every worktree shares one copy of the task records.
+# backlog/ (tasks, docs, evidence; local only since ISSUE-276) is kept out of git on purpose,
+# so a fresh worktree would not have it: link it from the main checkout, so every worktree
+# shares one copy of the task records. .agents/ is versioned and needs no link, but the
+# loop still links it for older checkouts where it is missing.
 set -eu
 
 here=$(git rev-parse --show-toplevel)

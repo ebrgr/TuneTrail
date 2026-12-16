@@ -7,7 +7,7 @@ O remoto `origin` aponta para o repositório TuneTrail. Não é necessário Dock
 Este arquivo serve como um guia de *como trabalhar neste repositório*. Para evitar que o conteúdo fique defasado, ele propositalmente **não** repete informações documentadas em outros lugares — consulte esses documentos e, em seguida, siga as convenções abaixo.
 
 # Subagentes Disponíveis
-Os agentes e skills ficam em **`/.agents/`**, diretório local mantido fora do Git (`.git/info/exclude`). Não adicione esses arquivos a commits. Leia uma skill somente quando a tarefa a exigir.
+Os agentes e skills ficam em **`/.agents/`**, versionado no repositório. A exceção é `.agents/deepseek/sandbox.patch.yml`, local por trazer caminhos absolutos da máquina (está no `.gitignore`; crie-o a partir de `sandbox.patch.example.yml`). Não escreva nesses arquivos caminhos da máquina, e-mails nem referências a estudos privados. Leia uma skill somente quando a tarefa a exigir.
 
 - **`/.agents/reviewer.md`** — Reviewer. Antes do commit, audita o diff local (bugs, segurança, desempenho, qualidade) e emite `APROVADO` ou itens obrigatórios; o parecer fica em `backlog/evidencias/<issue>/`.
 - **`/.agents/advisor.md`** — Advisor. Revisão crítica de lógica, concorrência ou algoritmos densos, e plano de implementação. É acionado pelo usuário (@Sol no Codex, @Opus no Claude).

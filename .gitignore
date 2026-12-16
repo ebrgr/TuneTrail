@@ -27,3 +27,6 @@ deploy/data/
 
 # backlog/ is local only since ISSUE-276 (never published to GitHub).
 /backlog/
+
+# Machine-specific DeepSeek sandbox patch (absolute paths); copy sandbox.patch.example.yml to create it.
+/.agents/deepseek/sandbox.patch.yml
