@@ -109,7 +109,10 @@ def plan(items, data):
             action = "só local"
         elif entry.get("number"):
             action = f"já é #{entry['number']}" + ("; arquivar a cópia local" if task else "")
-        elif task and task["status"] == "Done":
+        elif not task:
+            # Archived or cancelled since the file was written: never open an issue for it.
+            action = "sem tarefa local: pular"
+        elif task["status"] == "Done":
             action = "Done: pular"
         else:
             action = "criar"

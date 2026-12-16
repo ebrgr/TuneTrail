@@ -209,6 +209,13 @@ class GitHubTaskTests(unittest.TestCase):
         self.assertEqual(self.local_files(), ["issue-003 - x.md"])
         self.assertEqual(len(list((self.root / "backlog/archive/tasks").glob("*.md"))), 2)
 
+    def test_apply_skips_a_task_that_is_no_longer_local(self):
+        # A cancelled (archived) task keeps its translation file but must not reach GitHub.
+        self.english("001")
+        result = self.migrate("--apply")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.issues(), [])
+
     def test_apply_adopts_own_issue_but_not_a_strangers(self):
         self.task("001")
         self.english("001")
