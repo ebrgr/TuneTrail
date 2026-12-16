@@ -146,6 +146,9 @@
 .hour-slot:hover,.hour-slot:focus { z-index:31; }
 .hour-slot[data-tip]::after { bottom:100%; left:50%; transform:translateX(-50%); font-size:.875rem; z-index:30; }
 .listening-hours { grid-column:1 / -1; }
+/* ISSUE-367: centre readout of the busiest hour, above the secondary axis labels. */
+.listening-clock .listening-clock-peak { fill:var(--color-fg); font-size:30px; font-weight:700; }
+.listening-clock .listening-clock-count { fill:var(--color-fg-secondary); font-size:13px; }
 .listening-hours-card { display:flex; align-items:center; flex-wrap:wrap; gap:var(--space-5); padding:var(--space-5); }
 .listening-hours-svg { width:min(100%, 13rem); height:auto; }
 .home-blocks { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,22rem),1fr)); align-items:start; }

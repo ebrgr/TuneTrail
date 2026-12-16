@@ -224,7 +224,8 @@ INSERT INTO descriptive_metadata(profile_id,artist_id,source_id,kind,value,obser
 		write(name+".html", []byte(body))
 		entries = append(entries, entry{name, route, w.Code})
 	}
-	for name, route := range map[string]string{"profiles": "/", "home": "/alpha?period=all_time&tz=UTC", "genres": "/alpha/chart/top/genres?period=all_time&tz=UTC", "decades": "/alpha/chart/top/decades?period=all_time&tz=UTC", "countries": "/alpha/chart/top/countries?period=all_time&tz=UTC", "artists": "/alpha/chart/top/artists?period=all_time&tz=UTC", "albums": "/alpha/chart/top/albums?period=all_time&tz=UTC", "tracks": "/alpha/chart/top/tracks?period=all_time&tz=UTC", "listens": "/alpha/listens?period=all_time&tz=UTC", "artist": "/alpha/artist/1?tz=UTC", "album": "/alpha/album/1?tz=UTC", "track": "/alpha/track/1?tz=UTC", "rewind": "/alpha/rewind?year=2024&month=5&tz=UTC", "rewind-year": "/alpha/rewind?year=2024&tz=UTC", "empty": "/empty?tz=UTC"} {
+	for name, route := range map[string]string{"profiles": "/", "home": "/alpha?period=all_time&tz=UTC", "genres": "/alpha/chart/top/genres?period=all_time&tz=UTC", "decades": "/alpha/chart/top/decades?period=all_time&tz=UTC", "countries": "/alpha/chart/top/countries?period=all_time&tz=UTC", "artists": "/alpha/chart/top/artists?period=all_time&tz=UTC", "albums": "/alpha/chart/top/albums?period=all_time&tz=UTC", "tracks": "/alpha/chart/top/tracks?period=all_time&tz=UTC", "listens": "/alpha/listens?period=all_time&tz=UTC", "artist": "/alpha/artist/1?tz=UTC", "album": "/alpha/album/1?tz=UTC", "track": "/alpha/track/1?tz=UTC", "rewind": "/alpha/rewind?year=2024&month=5&tz=UTC", "rewind-year": "/alpha/rewind?year=2024&tz=UTC", "empty": "/empty?tz=UTC",
+		"obsessions": "/alpha/obsessions?period=all_time&tz=UTC"} { // ISSUE-367
 		save("public/"+name, route, live, nil)
 	}
 	catalog, localeErr := i18n.Load("../../langs")
@@ -273,7 +274,8 @@ INSERT INTO descriptive_metadata(profile_id,artist_id,source_id,kind,value,obser
 		save(name+"-pt-BR", "/alpha?period=all_time&tz=UTC", software, languageCookie)
 	}
 
-	for name, route := range map[string]string{"home": "/alpha?period=all_time&tz=America%2FSao_Paulo", "artist": "/alpha/artist/1", "album": "/alpha/album/1", "track": "/alpha/track/1", "artists": "/alpha/chart/top/artists?period=all_time", "albums": "/alpha/chart/top/albums?period=all_time", "tracks": "/alpha/chart/top/tracks?period=all_time", "genres": "/alpha/chart/top/genres?period=all_time", "decades": "/alpha/chart/top/decades?period=all_time", "countries": "/alpha/chart/top/countries?period=all_time"} {
+	for name, route := range map[string]string{"home": "/alpha?period=all_time&tz=America%2FSao_Paulo", "artist": "/alpha/artist/1", "album": "/alpha/album/1", "track": "/alpha/track/1", "artists": "/alpha/chart/top/artists?period=all_time", "albums": "/alpha/chart/top/albums?period=all_time", "tracks": "/alpha/chart/top/tracks?period=all_time", "genres": "/alpha/chart/top/genres?period=all_time", "decades": "/alpha/chart/top/decades?period=all_time", "countries": "/alpha/chart/top/countries?period=all_time",
+		"obsessions": "/alpha/obsessions?period=all_time"} { // ISSUE-367
 		save("public/"+name+"-pt-BR", route, localized, languageCookie)
 	}
 	// Export localized rewind states for fictional screenshot coverage.

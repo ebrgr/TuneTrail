@@ -22,11 +22,9 @@ func TestActivityCalendarTimezoneWeekStartAndThresholds(t *testing.T) {
 	}
 	now := time.Date(2026, 11, 4, 1, 0, 0, 0, time.UTC) // Tuesday evening in Sao Paulo.
 	items := []db.ListenActivityItem{{Start: now, Listens: 2}, {Start: now.Add(-time.Hour), Listens: 8}}
-	for _, tc := range []struct {
-		target  int64
-		opacity string
-	}{{100, "0.190"}, {20, "0.550"}, {10, "1.000"}, {5, "1.000"}} {
-		grid, err := buildActivity(items, loc, 1, tc.target, now)
+	// ISSUE-367: the only listening day is its own ceiling, so it gets full intensity.
+	for _, tc := range []struct{ opacity string }{{"1.000"}} {
+		grid, err := buildActivity(items, loc, 1, now)
 		if err != nil || len(grid.Cells) != 252 || grid.Streak != 1 || grid.DayLabels[0] != "Mon" {
 			t.Fatalf("grid: %v", err)
 		}
@@ -51,7 +49,7 @@ func TestActivityCalendarTimezoneWeekStartAndThresholds(t *testing.T) {
 		}
 	}
 	for start := 0; start < 7; start++ {
-		grid, err := buildActivity(nil, loc, start, 100, now)
+		grid, err := buildActivity(nil, loc, start, now)
 		if err != nil || int(grid.Cells[0].Date.Weekday()) != start {
 			t.Fatal("week-start alignment")
 		}
@@ -64,7 +62,7 @@ func TestActivityUsesCalendarDaysAcrossDSTAndRejectsInvalidCounts(t *testing.T) 
 		t.Fatal(err)
 	}
 	now := time.Date(2026, 3, 9, 12, 0, 0, 0, time.UTC)
-	grid, err := buildActivity(nil, loc, 1, 5, now)
+	grid, err := buildActivity(nil, loc, 1, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +84,7 @@ func TestActivityUsesCalendarDaysAcrossDSTAndRejectsInvalidCounts(t *testing.T) 
 		t.Fatal("DST boundaries were not represented")
 	}
 	for _, items := range [][]db.ListenActivityItem{{{Start: now, Listens: -1}}, {{Start: now, Listens: math.MaxInt64}, {Start: now, Listens: 1}}} {
-		if _, err := buildActivity(items, loc, 1, 5, now); err == nil {
+		if _, err := buildActivity(items, loc, 1, now); err == nil {
 			t.Fatal("invalid count became a valid chart")
 		}
 	}
@@ -104,7 +102,7 @@ func (p *activityProbe) GetListenActivity(_ context.Context, o db.ListenActivity
 // TestActivityReaderPreservesFilterAndLocalTimezone keeps process timezone semantics.
 func TestActivityReaderPreservesFilterAndLocalTimezone(t *testing.T) {
 	probe := &activityProbe{}
-	grid, err := readActivity(context.Background(), probe, db.ListenActivityOpts{ArtistID: 7, Timezone: time.FixedZone("Local", 0), Year: 1999, Month: 12, Range: 1, Step: db.StepYear}, 0, 20, time.Now())
+	grid, err := readActivity(context.Background(), probe, db.ListenActivityOpts{ArtistID: 7, Timezone: time.FixedZone("Local", 0), Year: 1999, Month: 12, Range: 1, Step: db.StepYear}, 0, time.Now())
 	if err != nil || grid.Streak != 0 || grid.Timezone != "Local" {
 		t.Fatal("activity read contract")
 	}
@@ -318,7 +316,7 @@ func TestActivityGridUsesCivilDatesWhenMidnightIsSkipped(t *testing.T) {
 		t.Fatal(err)
 	}
 	at := time.Date(2018, 11, 4, 1, 30, 0, 0, loc)
-	grid, err := buildActivity([]db.ListenActivityItem{{Start: at, Listens: 3}}, loc, 1, 10, time.Date(2018, 11, 5, 12, 0, 0, 0, loc))
+	grid, err := buildActivity([]db.ListenActivityItem{{Start: at, Listens: 3}}, loc, 1, time.Date(2018, 11, 5, 12, 0, 0, 0, loc))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -350,9 +348,46 @@ func TestActivityStreakIsLongestRunInWindow(t *testing.T) {
 		"old run, quiet today": {[]db.ListenActivityItem{day(20), day(19), day(18), day(5)}, 3},
 		"current run longest":  {[]db.ListenActivityItem{day(30), day(2), day(1), day(0)}, 3},
 	} {
-		grid, err := buildActivity(tc.items, time.UTC, 0, 100, now)
+		grid, err := buildActivity(tc.items, time.UTC, 0, now)
 		if err != nil || grid.Streak != tc.want {
 			t.Fatalf("%s: streak %d, want %d (%v)", name, grid.Streak, tc.want, err)
 		}
+	}
+}
+
+// TestActivityScaleIsRelativeToTheProfile covers ISSUE-367: sqrt scale with a p95 ceiling
+// and a floor of 4, so small profiles stay visible and marathons do not wash out the rest.
+func TestActivityScaleIsRelativeToTheProfile(t *testing.T) {
+	now := time.Date(2026, 12, 11, 15, 0, 0, 0, time.UTC)
+	at := func(back int, n int64) db.ListenActivityItem {
+		return db.ListenActivityItem{Start: now.AddDate(0, 0, -back), Listens: n}
+	}
+	opacity := func(items []db.ListenActivityItem, back int) string {
+		grid, err := buildActivity(items, time.UTC, 0, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, cell := range grid.Cells {
+			if cell.Date.Format("2006-01-02") == now.AddDate(0, 0, -back).Format("2006-01-02") {
+				return cell.Opacity
+			}
+		}
+		t.Fatal("day not in grid")
+		return ""
+	}
+	// Small profile: one play per day is below the floor of 4, so it is not painted as the peak.
+	if got := opacity([]db.ListenActivityItem{at(1, 1), at(2, 1)}, 1); got != "0.590" {
+		t.Fatalf("single play opacity %s", got)
+	}
+	// Large profile: 20 days of 25 plays and one marathon of 400; the ceiling is 25, not 400.
+	items := []db.ListenActivityItem{at(0, 400)}
+	for i := 1; i <= 20; i++ {
+		items = append(items, at(i, 25))
+	}
+	if got := opacity(items, 3); got != "1.000" {
+		t.Fatalf("typical day opacity %s", got)
+	}
+	if activityCeiling(map[string]int64{}, now, now) != activityCeilingFloor || activityOpacity(0, 10) != activityMinOpacity {
+		t.Fatal("empty ceiling or zero count")
 	}
 }

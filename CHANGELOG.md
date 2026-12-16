@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### Added
+
+- The Rewind share page has a new "Extras" block with three cards: genre flow (genre families by month), phases of obsession (the artists that dominated each stretch of the period) and origins (a tile map of artist countries). A card that the period cannot fill states why, with the real numbers (ISSUE-367).
+- The genres ranking now shows the genre flow under the list, and the countries ranking shows the origins map, both following the selected period (ISSUE-367).
+- New page `/<slug>/obsessions` with the phases of obsession for the selected period, linked from the artists ranking and from the Rewind Extras (ISSUE-367).
+
+### Changed
+
+- The listening heatmap on Home and on artist, album and track pages now scales to your own history (the 95th percentile of your listening days) instead of a fixed number of plays, so small and large libraries both show contrast (ISSUE-367).
+- The listening clock now shows the peak hour and its play count in the centre and highlights the peak spoke (ISSUE-367).
+
 ## [0.0.228] - 2026-12-16
 
 ### Added

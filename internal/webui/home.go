@@ -114,7 +114,7 @@ func (h *Pages) loadHome(ctx context.Context, p *LivePage) {
 	if p.Shows(models.HomeRediscovery) && (p.Errors["stats"] || p.Stats.ListenCount >= 10) {
 		fail("rediscovery", h.loadRediscovery(ctx, p, now))
 	}
-	p.Activity, err = readActivity(ctx, h.store, db.ListenActivityOpts{Timezone: loc}, p.WeekStart, 100, now)
+	p.Activity, err = readActivity(ctx, h.store, db.ListenActivityOpts{Timezone: loc}, p.WeekStart, now)
 	fail("activity", err)
 	for _, kind := range []string{"artists", "albums", "tracks"} {
 		o := db.GetItemsOpts{Page: 1, Limit: 5, Timeframe: p.Options.Timeframe}

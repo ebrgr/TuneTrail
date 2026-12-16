@@ -108,8 +108,11 @@ type LivePage struct {
 	MetadataDisabled bool
 	MetadataGraphs   []MetadataGraph
 	MetadataRanking  *MetadataRanking
-	Software         SoftwareDistribution
-	Hours            *HourGraph
+	// ISSUE-367: the phases page and the link to it from the artists ranking.
+	Obsessions    *ObsessionsView
+	ObsessionsURL string
+	Software      SoftwareDistribution
+	Hours         *HourGraph
 	// Rediscovery is nil when the Home has nothing to suggest (ISSUE-301).
 	Rediscovery *RediscoveryView
 

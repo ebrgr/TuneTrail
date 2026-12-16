@@ -238,6 +238,27 @@
         </section>
       {{end}}
     </div>
+    {{/* ISSUE-367: extra cards sit under their own heading, after the rewind cards; each one
+       links to its full page and states the real numbers when the period cannot fill it. */}}
+    {{if $share.Extras}}
+      <section class="share-extras" aria-labelledby="share-extras-title">
+        <h2 id="share-extras-title" class="section-title">{{tr "extras.title" "Extras"}}</h2>
+        <div class="share-cards">
+          {{range $share.Extras}}
+            <section class="share-card">
+              <h3>{{.Title}}</h3>
+              {{if .ImageURL}}
+                <img src="{{.ImageURL}}" alt="{{.Alt}}" width="1080" height="{{.Height}}">
+                <a class="share-download" href="{{.DownloadURL}}">{{tr "card.download" "Download PNG"}}</a>
+              {{else}}
+                <p class="rewind-empty">{{.Reason}}</p>
+              {{end}}
+              <a class="share-extra-page" href="{{.PageURL}}">{{tr "extras.open_page" "Open the page"}}</a>
+            </section>
+          {{end}}
+        </div>
+      </section>
+    {{end}}
   </main>
 {{end}}
 

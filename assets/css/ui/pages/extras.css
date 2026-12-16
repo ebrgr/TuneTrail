@@ -1,0 +1,49 @@
+/* ISSUE-367: genre flow, origins map and phases of obsession. Colours derive from the
+   theme tokens: the largest family keeps --color-primary, the others step its hue. */
+.extras-section { margin-top:var(--space-6); }
+.extras-reason, .extras-note { color:var(--color-fg-secondary); font-size:14px; }
+.extras-lede { margin-bottom:var(--space-3); }
+.extras-figure { color:var(--color-fg-secondary); }
+.genre-flow-plot, .origins-plot { display:block; width:100%; height:auto; }
+.flow-band { stroke:var(--color-bg); stroke-width:1; }
+.flow-tick { fill:var(--color-fg-secondary); font-size:14px; }
+.flow-band-0 { fill:var(--color-primary); background:var(--color-primary); }
+.flow-band-1 { --hue:50; } .flow-band-2 { --hue:100; } .flow-band-3 { --hue:150; } .flow-band-4 { --hue:200; }
+.flow-band-5 { --hue:250; } .flow-band-6 { --hue:300; } .flow-band-7 { --hue:175; }
+/* Without relative colours, the other families fall back to mixes of fg and primary. */
+.flow-band:not(.flow-band-0), .flow-swatch:not(.flow-band-0) {
+  --flow:color-mix(in srgb, var(--color-primary) calc(100% - var(--hue) * 0.3%), var(--color-fg-secondary));
+  fill:var(--flow); background:var(--flow);
+}
+@supports (color: oklch(from red l c h)) {
+  .flow-band:not(.flow-band-0), .flow-swatch:not(.flow-band-0) { --flow:oklch(from var(--color-primary) l max(c, 0.09) calc(h + var(--hue))); }
+}
+.extras-legend { display:flex; flex-wrap:wrap; gap:var(--space-2) var(--space-4); list-style:none; padding:0; margin:var(--space-3) 0; font-size:14px; }
+.extras-legend li { display:inline-flex; align-items:center; gap:var(--space-2); }
+.flow-swatch { width:12px; height:12px; border-radius:3px; flex:none; }
+.extras-table summary { cursor:pointer; font-size:14px; }
+.extras-scroll { overflow-x:auto; }
+.extras-table table { border-collapse:collapse; font-size:13px; font-variant-numeric:tabular-nums; }
+.extras-table th, .extras-table td { padding:4px 8px; text-align:right; white-space:nowrap; }
+.extras-table th[scope="row"] { text-align:left; }
+.origin-tile { fill:var(--color-bg-tertiary); }
+.origin-tile.played { fill:var(--color-primary); }
+/* Blocks are a tint of the primary under --color-fg text: 4.5:1 or more in every theme. */
+.obsession-axis, .obsession-row { display:grid; grid-template-columns:1fr; gap:4px; align-items:center; }
+.obsession-axis .obsession-name { display:none; }
+.obsession-axis { font-size:12px; color:var(--color-fg-secondary); }
+.obsession-rows { list-style:none; padding:0; margin:var(--space-2) 0 var(--space-3); display:grid; gap:var(--space-2); }
+.obsession-name { font-size:14px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.obsession-track { position:relative; display:block; height:28px; border-radius:14px; background:var(--color-bg-secondary); }
+.obsession-axis .obsession-track { background:none; height:16px; }
+.obsession-axis .obsession-track > span { position:absolute; transform:translateX(-50%); white-space:nowrap; }
+.obsession-block { position:absolute; top:0; bottom:0; min-width:28px; border-radius:14px; overflow:hidden;
+  background:color-mix(in srgb, var(--color-primary) 30%, var(--color-bg)); color:var(--color-fg); }
+.obsession-block.strong { background:color-mix(in srgb, var(--color-primary) 50%, var(--color-bg)); }
+.obsession-label { display:block; padding:0 10px; font-size:12px; line-height:28px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+@media (min-width:40rem) {
+  .obsession-axis, .obsession-row { grid-template-columns:minmax(6rem, 11rem) 1fr; gap:var(--space-3); }
+  .obsession-axis .obsession-name { display:block; }
+}
+/* ISSUE-367: the phases button under the artists ranking title reuses the Rewind share style. */
+.ranking-extra { margin:0 0 var(--space-4); }

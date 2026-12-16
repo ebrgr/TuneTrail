@@ -6,6 +6,9 @@
         <text x="100" y="218" text-anchor="middle">12h</text>
         <text x="200" y="104" text-anchor="start">6h</text>
         <text x="0" y="104" text-anchor="end">18h</text>
+        {{/* ISSUE-367: the peak hour and its plays sit in the centre of the clock. */}}
+        {{if not .Empty}}<text class="listening-clock-peak" x="100" y="100" text-anchor="middle">{{.Peak}}</text>
+        <text class="listening-clock-count" x="100" y="122" text-anchor="middle">{{quantity "quantity.plays" .PeakCount}}</text>{{end}}
       </svg>
       {{range .Rows}}
         <span class="activity-slot hour-slot" tabindex="0" role="img"
@@ -13,7 +16,8 @@
           aria-label="{{.Hour}} · {{quantity "quantity.plays" .Count}}">
           <svg viewBox="-20 -20 240 240" aria-hidden="true">
             <line x1="{{.X1}}" y1="{{.Y1}}" x2="{{.X2}}" y2="{{.Y2}}"
-              stroke="var(--color-primary)" stroke-width="15" stroke-opacity="{{.Opacity}}"/>
+              stroke="{{if .Peak}}var(--color-fg){{else}}var(--color-primary){{end}}" stroke-width="15"
+              stroke-opacity="{{if .Peak}}1{{else}}{{.Opacity}}{{end}}"/>
           </svg>
         </span>
       {{end}}
@@ -331,3 +335,77 @@
     {{- end -}}
   </div>
 {{- end -}}
+
+{{/* ISSUE-367: genre flow of /chart/top/genres. Server SVG with title and desc; the full
+   series stays in a native details table, so nothing needs JavaScript. */}}
+{{define "partial/genre-flow"}}
+  <section class="extras-section genre-flow" aria-labelledby="genre-flow-title">
+    <h2 id="genre-flow-title" class="section-title">{{tr "extras.flow.title" "Genre flow"}}</h2>
+    {{if .Reason}}
+      <p class="extras-reason">{{.Reason}}</p>
+    {{else}}
+      <svg class="genre-flow-plot" viewBox="0 -4 1000 352" role="img" aria-labelledby="genre-flow-svg-title genre-flow-desc">
+        <title id="genre-flow-svg-title">{{tr "extras.flow.title" "Genre flow"}}</title>
+        <desc id="genre-flow-desc">{{.Desc}}</desc>
+        {{range .Bands}}<path class="flow-band flow-band-{{.Color}}" d="{{.D}}"><title>{{.Label}}</title></path>{{end}}
+        {{range .Ticks}}<text class="flow-tick" x="{{printf "%.1f" .X}}" y="344" text-anchor="middle">{{.Label}}</text>{{end}}
+      </svg>
+      <ul class="extras-legend">
+        {{range .Legend}}<li><span class="flow-swatch flow-band-{{.Color}}" aria-hidden="true"></span>
+          {{- .Label}} <span class="extras-figure">{{.Share}}</span></li>{{end}}
+      </ul>
+      <details class="extras-table">
+        <summary>{{tr "extras.table" "Table"}}</summary>
+        <div class="extras-scroll">
+          <table>
+            <thead><tr><th scope="col">{{tr "extras.flow.family" "Family"}}</th>{{range .Months}}<th scope="col">{{.}}</th>{{end}}</tr></thead>
+            <tbody>{{range .Rows}}<tr><th scope="row">{{.Label}}</th>{{range .Values}}<td>{{.}}</td>{{end}}</tr>{{end}}</tbody>
+          </table>
+        </div>
+      </details>
+    {{end}}
+  </section>
+{{end}}
+
+{{/* ISSUE-367: origins tile map of /chart/top/countries, after the list, which stays the
+   main channel. Coordinates are TuneTrail's own (internal/extras/tiles.go). */}}
+{{define "partial/origins-map"}}
+  <section class="extras-section origins-map" aria-labelledby="origins-title">
+    <h2 id="origins-title" class="section-title">{{tr "extras.origins.title" "Origins"}}</h2>
+    {{if .Reason}}
+      <p class="extras-reason">{{.Reason}}</p>
+    {{else}}
+      <svg class="origins-plot" viewBox="0 0 {{.Size}} {{.Height}}" role="img" aria-labelledby="origins-svg-title origins-desc">
+        <title id="origins-svg-title">{{tr "extras.origins.title" "Origins"}}</title>
+        <desc id="origins-desc">{{.Desc}}</desc>
+        {{range .Tiles}}<rect class="origin-tile{{if .Opacity}} played{{end}}" x="{{.X}}" y="{{.Y}}" width="30" height="30" rx="6"
+          {{- if .Opacity}} fill-opacity="{{.Opacity}}"{{end}}><title>{{.Title}}</title></rect>{{end}}
+      </svg>
+      {{with .Unmapped}}<p class="extras-note">{{.}}</p>{{end}}
+    {{end}}
+  </section>
+{{end}}
+
+{{/* ISSUE-367: phases of obsession, plain HTML and CSS: every block is real text. */}}
+{{define "partial/obsessions"}}
+  <section class="extras-section obsessions" aria-labelledby="obsessions-title">
+    <h2 id="obsessions-title" class="section-title">{{tr "extras.phases.title" "Phases of obsession"}}</h2>
+    {{if .Reason}}
+      <p class="extras-reason">{{.Reason}}</p>
+    {{else}}
+      {{with .Longest}}<p class="extras-lede">{{.}}</p>{{end}}
+      <div class="obsession-axis" aria-hidden="true"><span class="obsession-name"></span><span class="obsession-track">
+        {{range .Ticks}}<span style="left:{{printf "%.2f" .Left}}%">{{.Label}}</span>{{end}}</span></div>
+      <ol class="obsession-rows">
+        {{range .Rows}}
+          <li class="obsession-row"><span class="obsession-name">{{.Name}}</span><span class="obsession-track">
+            {{range .Blocks}}<span class="obsession-block{{if .Strong}} strong{{end}}"
+              style="left:{{printf "%.2f" .Left}}%;width:{{printf "%.2f" .Width}}%" title="{{.Title}}">
+              <span class="obsession-label">{{.Label}}</span><span class="sr-only"> · {{.Title}}</span></span>{{end}}
+          </span></li>
+        {{end}}
+      </ol>
+    {{end}}
+    <p class="extras-note">{{.Rule}}</p>
+  </section>
+{{end}}

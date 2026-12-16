@@ -688,9 +688,14 @@
       {{template "partial/metadata-disabled" .}}
     {{else if .MetadataRanking}}
       {{template "partial/metadata-ranking" .MetadataRanking}}
+    {{else if .Obsessions}}
+      {{template "partial/obsessions" .Obsessions}}
     {{else}}
       <section class="ranking-catalog" aria-label="{{.Title}}">
         <h2 class="section-title">{{.Title}}</h2>
+        {{- with .ObsessionsURL}}
+          <div class="ranking-extra"><a class="rewind-share" href="{{.}}">{{tr "extras.phases.title" "Phases of obsession"}}</a></div>
+        {{- end}}
         {{- with .Comparison}}{{template "partial/rank-comparison" .}}{{end}}
         {{if and .Items (eq .Pager.Current 1)}}
           {{/* The leader is the first row of this page's existing result, never a second query. */}}
@@ -803,6 +808,8 @@
 
 {{define "partial/metadata-ranking"}}
   {{with .Graph}}{{template "partial/metadata-graph" .}}{{end}}
+  {{with .Flow}}{{template "partial/genre-flow" .}}{{end}}
+  {{with .Origins}}{{template "partial/origins-map" .}}{{end}}
 {{end}}
 
 {{define "partial/metadata-disabled"}}

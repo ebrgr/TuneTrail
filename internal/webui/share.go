@@ -36,14 +36,21 @@ type SharePage struct {
 	Formats       []RewindChoice
 	Sets          []RewindChoice // ISSUE-366: the original cards or the recut set
 	Cards         []ShareCard
+	Extras        []ShareCard // ISSUE-367: genre flow, phases and origins, apart from the rewind cards
 }
 
 // ShareCard is one preview; both URLs are empty when the period has too little history.
 type ShareCard struct {
 	Title, ImageURL, DownloadURL string
 	Height                       int
-	// Alt repeats the data of the image (ISSUE-366).
-	Alt string
+	// Alt repeats the data of the image (ISSUE-366, ISSUE-367); Reason replaces an extra card that the
+	// period cannot fill, with the real numbers; PageURL opens the full HTML view.
+	Alt, Reason, PageURL string
+}
+
+// extraKind reports the ISSUE-367 cards, which work on a month or on a year.
+func extraKind(kind card.Kind) bool {
+	return kind == card.KindGenres || kind == card.KindPhases || kind == card.KindCountries
 }
 
 type cardRequest struct {
@@ -95,7 +102,7 @@ func parseCardRequest(r *http.Request, now time.Time, image bool) (cardRequest, 
 			c.at = time.Unix(seconds, 0)
 		case "card":
 			c.kind = card.Kind(value)
-			if !image || !knownKind(c.kind) {
+			if !image || (!knownKind(c.kind) && !extraKind(c.kind)) {
 				return invalid(key)
 			}
 		case "set":
@@ -249,6 +256,15 @@ func (h *Pages) serveShare(w http.ResponseWriter, r *http.Request, p LivePage) {
 		}
 		page.Cards = append(page.Cards, item)
 	}
+	// The extras belong to the original set: the recut set already asks for five images
+	// and the card gate admits eight (ISSUE-366, ISSUE-367).
+	if !c.recut {
+		if err := h.shareExtras(r.Context(), p, c, page, base, query); err != nil {
+			// The extras are optional: the rewind cards stay available without them.
+			logger.FromContext(r.Context()).Err(err).Msg("HTML share extras failed")
+			page.Extras = nil
+		}
+	}
 	p.Share, p.Title, p.Section = page, page.Title, "rewind"
 	p.Timezone, p.Params = selection.Timeframe.Timezone.String(), selection.Query
 	h.render(w, r, p)
@@ -262,6 +278,31 @@ func (h *Pages) serveCard(w http.ResponseWriter, r *http.Request, p LivePage) {
 		return
 	}
 	data, err := h.cards.Do(r.Context(), func(ctx context.Context, out io.Writer) error {
+		if extraKind(c.kind) {
+			// The Extras list hides the metadata cards when metadata is off; a direct
+			// link must answer the same way.
+			if c.kind != card.KindPhases {
+				enabled, err := h.metadataEnabled(ctx)
+				if err != nil {
+					return err
+				}
+				if !enabled {
+					return errTooFewPlays
+				}
+			}
+			// ISSUE-367: the data is checked again here, so a direct link to a period
+			// without enough data answers 404 and never draws an empty card.
+			extra, _, reason, err := h.extraCard(ctx, p.Locale, c, c.kind)
+			if err != nil {
+				return err
+			}
+			if reason != "" {
+				return errTooFewPlays
+			}
+			spec := h.cardSpec(p, c, nil)
+			spec.Extra = extra
+			return card.Render(ctx, out, spec, h.fonts, card.CachedCover)
+		}
 		spec, err := h.buildCard(ctx, p, c)
 		if err != nil {
 			return err
@@ -343,6 +384,9 @@ func (h *Pages) cardSpec(p LivePage, c cardRequest, stats *summary.Summary) card
 			spec.Stats = append(spec.Stats, card.Stat{Value: locale.Number(stat.value), Label: unitName(locale, stat.key, stat.value)})
 		}
 		spec.Stats = append(spec.Stats, card.Stat{Value: average, Label: translated(locale, "ui.plays_day", "Plays / day")})
+	case card.KindGenres, card.KindPhases, card.KindCountries:
+		spec.Kicker = formatted(locale, "rewind.title", "Your {{.Period}} Rewind", map[string]any{"Period": period})
+		spec.Title, _ = extraTitle(locale, c.kind)
 	}
 	return spec
 }
@@ -411,4 +455,89 @@ func unitName(locale *i18n.View, key string, count int) string {
 		}
 	}
 	return strings.TrimPrefix(key, "unit.")
+}
+
+// extraTitle returns the localized title of an extra card and the path of its page.
+func extraTitle(locale *i18n.View, kind card.Kind) (string, string) {
+	switch kind {
+	case card.KindGenres:
+		return translated(locale, "extras.flow.title", "Genre flow"), "chart/top/genres"
+	case card.KindPhases:
+		return translated(locale, "extras.phases.title", "Phases of obsession"), "obsessions"
+	default:
+		return translated(locale, "extras.origins.title", "Origins"), "chart/top/countries"
+	}
+}
+
+// extraCard reads one extra card over the selected month or year. A non-empty reason
+// means the period cannot fill it; alt then stays empty.
+func (h *Pages) extraCard(ctx context.Context, locale *i18n.View, c cardRequest, kind card.Kind) (*card.Extra, string, string, error) {
+	tf := c.selection.Timeframe
+	switch kind {
+	case card.KindGenres:
+		f, err := h.readGenreFlow(ctx, tf, c.at)
+		if err != nil || !f.Enough() {
+			return nil, "", flowReason(locale, f), err
+		}
+		extra, alt := genreFlowExtra(locale, f)
+		return extra, alt, "", nil
+	case card.KindPhases:
+		ph, err := h.readPhases(ctx, tf, c.at)
+		if err != nil || !ph.Enough() {
+			return nil, "", phasesReason(locale, ph), err
+		}
+		extra, alt := phasesExtra(locale, ph)
+		return extra, alt, "", nil
+	default:
+		o, err := h.readCountries(ctx, tf, c.at)
+		if err != nil || !o.enough() {
+			return nil, "", originsReason(locale, o), err
+		}
+		extra, alt := originsExtra(locale, o)
+		return extra, alt, "", nil
+	}
+}
+
+// shareExtras lists the extra cards under their own "Extras" heading. The genre flow
+// needs three months, so a single month never offers it (ISSUE-367).
+func (h *Pages) shareExtras(ctx context.Context, p LivePage, c cardRequest, page *SharePage, base string, query url.Values) error {
+	if _, ok := h.store.(extrasStore); !ok {
+		return nil
+	}
+	enabled, err := h.metadataEnabled(ctx)
+	if err != nil {
+		return err
+	}
+	kinds := []card.Kind{card.KindPhases}
+	if enabled {
+		kinds = []card.Kind{card.KindGenres, card.KindPhases, card.KindCountries}
+		if c.selection.Month > 0 {
+			kinds = []card.Kind{card.KindPhases, card.KindCountries}
+		}
+	}
+	pageQuery := url.Values{"period": {"year"}, "year": {strconv.Itoa(c.selection.Year)}}
+	if c.selection.Month > 0 {
+		pageQuery.Set("period", "month")
+		pageQuery.Set("month", strconv.Itoa(c.selection.Month))
+	}
+	for _, kind := range kinds {
+		_, alt, reason, err := h.extraCard(ctx, p.Locale, c, kind)
+		if err != nil {
+			return err
+		}
+		title, pagePath := extraTitle(p.Locale, kind)
+		item := ShareCard{Title: title, Height: c.format.Height(), Alt: alt, Reason: reason,
+			PageURL: queryURL("/"+p.Profile.Slug+"/"+pagePath, pageQuery)}
+		if reason == "" {
+			q := cloneQuery(query)
+			q.Del("show_time")
+			q.Set("card", string(kind))
+			q.Set("at", strconv.FormatInt(c.at.Unix(), 10))
+			item.ImageURL = queryURL(base+"/card.png", q)
+			q.Set("download", "1")
+			item.DownloadURL = queryURL(base+"/card.png", q)
+		}
+		page.Extras = append(page.Extras, item)
+	}
+	return nil
 }

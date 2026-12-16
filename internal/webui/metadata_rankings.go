@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"github.com/ebrgr/TuneTrail/internal/db"
+	"github.com/ebrgr/TuneTrail/internal/logger"
 	"golang.org/x/text/language"
 	"golang.org/x/text/language/display"
 )
@@ -18,6 +19,9 @@ type MetadataRanking struct {
 	Covered, Total int64
 	Kind           string
 	Graph          *MetadataGraph
+	// ISSUE-367: the genre flow and the origins map follow the list on the first page.
+	Flow    *GenreFlowView
+	Origins *OriginsView
 }
 
 // metadataKind keeps descriptive rankings distinct from catalog entity rankings.
@@ -54,6 +58,24 @@ func (h *Pages) loadMetadataRanking(ctx context.Context, p *LivePage, kind strin
 	}
 	graph := buildMetadataGraph(p, kind, rows, total, true)
 	ranking := &MetadataRanking{Kind: kind, Total: total, Graph: &graph}
+	// ISSUE-367: the map reads the ISO codes and every country, before the rows below
+	// are localized and paginated; the flow reads the same period from its own query.
+	if p.Options.Page <= 1 {
+		switch kind {
+		case "countries":
+			ranking.Origins = originsView(p.Locale, readOrigins(rows, total))
+		case "genres":
+			if _, ok := h.store.(extrasStore); ok {
+				flow, err := h.readGenreFlow(ctx, p.Options.Timeframe, h.options.Now())
+				// The flow is optional: a failed read omits it and keeps the ranking.
+				if err != nil {
+					logger.FromContext(ctx).Err(err).Msg("HTML genre flow failed")
+				} else {
+					ranking.Flow = genreFlowView(p.Locale, flow)
+				}
+			}
+		}
+	}
 	if kind == "decades" {
 		var decades []db.MetadataChartRow
 		for _, row := range rows {

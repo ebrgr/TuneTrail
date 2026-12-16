@@ -24,6 +24,10 @@ const (
 	KindTop5   Kind = "top5"   // top tracks of the month
 	KindMonth  Kind = "month"  // most played artist, album and track of the month
 	KindAnnual Kind = "annual" // annual rewind
+	// ISSUE-367: the "Extras" cards of the Rewind share page.
+	KindGenres    Kind = "genres"    // genre flow (streamgraph of genre families by month)
+	KindPhases    Kind = "phases"    // phases of obsession (artist focus runs)
+	KindCountries Kind = "countries" // origins (tile map of artist countries)
 )
 
 // Format is the canvas size of a card.
@@ -81,6 +85,7 @@ type Spec struct {
 	Accent *Accent
 	// Recut holds the extra content of the recut and collage kinds (recut.go).
 	Recut *Recut
+	Extra *Extra // genres, phases and countries only (ISSUE-367)
 }
 
 // CoverFunc returns the decoded cover of an item, or nil when there is none locally.
@@ -116,6 +121,12 @@ func Render(ctx context.Context, w io.Writer, spec Spec, fonts *Fonts, covers Co
 		err = c.month(ctx, spec, covers)
 	case KindAnnual:
 		err = c.annual(ctx, spec, covers)
+	case KindGenres:
+		err = c.genres(spec)
+	case KindPhases:
+		err = c.phases(spec)
+	case KindCountries:
+		err = c.countries(spec)
 	default:
 		// ISSUE-366: the recut and collage kinds live in recut.go.
 		err = c.recut(ctx, spec, covers)
@@ -154,6 +165,15 @@ func (c *canvas) header(spec Spec, titleSize float64, titleGap int) int {
 	y += 44 + titleGap
 	title := c.style(fontHead600, titleSize, 0, c.p.Fg)
 	height := int(titleSize * 1.04)
+	// ISSUE-367: the extra cards wrap a long title on two lines instead of cutting it.
+	if spec.Extra != nil && c.measure(spec.Title, title) > column {
+		lines := c.wrap(spec.Title, title, column, 2)
+		for _, line := range lines[:len(lines)-1] {
+			c.line(line, title, margin, y, height)
+			y += height
+		}
+		spec.Title = lines[len(lines)-1]
+	}
 	width := c.line(c.ellipsis(spec.Title, title, column-int(titleSize*0.7)), title, margin, y, height)
 	if spec.InProgress {
 		size := int(titleSize * 0.42)

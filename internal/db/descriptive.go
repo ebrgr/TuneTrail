@@ -19,3 +19,25 @@ type ClientCount struct {
 	Client string
 	Count  int64
 }
+
+// GenreListen is the share of the dated listens at one instant that went to one genre
+// (ISSUE-367): each listen is split evenly over the preferred genres of its track.
+type GenreListen struct {
+	ListenedAt int64
+	Genre      string
+	Weight     float64
+}
+
+// GenreListens holds the weighted genre rows of a period and its dated listen total,
+// so callers can measure the genre coverage of the same listens.
+type GenreListens struct {
+	Rows  []GenreListen
+	Total int64
+}
+
+// ArtistListen counts the listens credited to one artist name at one instant (ISSUE-367).
+type ArtistListen struct {
+	ListenedAt int64
+	Artist     string
+	Count      int64
+}

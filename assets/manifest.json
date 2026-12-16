@@ -399,6 +399,7 @@
     "css/ui/pages/listing.css",
     "css/ui/pages/media.css",
     "css/ui/pages/rewind.css",
+    "css/ui/pages/extras.css",
     "css/ui/utilities.css"
   ],
   "public/static/ui.js": "js/ui.js",

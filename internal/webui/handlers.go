@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/ebrgr/TuneTrail/internal/db"
+	"github.com/ebrgr/TuneTrail/internal/extras"
 	"github.com/ebrgr/TuneTrail/internal/i18n"
 	"github.com/ebrgr/TuneTrail/internal/listening"
 	"github.com/ebrgr/TuneTrail/internal/logger"
@@ -261,9 +262,25 @@ func (h *Pages) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				p.Options.Timeframe = cmp.Current
 			}
 			p.Items, p.Pager, err = h.ranking(ctx, slug, kind, p.Options)
+			if kind == "artists" {
+				q := cloneQuery(p.Params)
+				for _, key := range []string{"page", "limit", "artist_id", "album_id", "track_id"} {
+					q.Del(key)
+				}
+				p.ObsessionsURL = queryURL("/"+slug+"/obsessions", q)
+			}
 			if err == nil && comparable {
 				p.Comparison = h.compareRanking(ctx, kind, p.Options, cmp, p.Items, p.Locale)
 			}
+		}
+	case "obsessions":
+		// ISSUE-367: an artist view like chart/top/artists, under the same profile scope
+		// and period selector; not in the main menu or the dock.
+		p.Title = translated(p.Locale, "extras.phases.title", "Phases of obsession")
+		var phases extras.Phases
+		phases, err = h.readPhases(ctx, p.Options.Timeframe, h.options.Now())
+		if err == nil {
+			p.Obsessions = obsessionsView(p.Locale, phases)
 		}
 	case "search":
 		p.Title = "Search"
@@ -407,7 +424,7 @@ func (h *Pages) render(w http.ResponseWriter, r *http.Request, p LivePage) {
 			p.Title = p.Error
 		}
 	} else {
-		key := map[string]string{"profiles": "page.profiles", "search": "page.search", "listens": "page.listens", "chart/top/artists": "page.top_artists", "chart/top/albums": "page.top_albums", "chart/top/tracks": "page.top_tracks", "chart/top/genres": "page.top_genres", "chart/top/decades": "page.top_decades", "chart/top/countries": "page.top_countries"}[p.Section]
+		key := map[string]string{"profiles": "page.profiles", "search": "page.search", "listens": "page.listens", "chart/top/artists": "page.top_artists", "chart/top/albums": "page.top_albums", "chart/top/tracks": "page.top_tracks", "chart/top/genres": "page.top_genres", "chart/top/decades": "page.top_decades", "chart/top/countries": "page.top_countries", "obsessions": "extras.phases.title"}[p.Section]
 		if key != "" {
 			p.Title = translated(p.Locale, key, p.Title)
 		}

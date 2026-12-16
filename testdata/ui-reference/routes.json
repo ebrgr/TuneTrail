@@ -730,6 +730,16 @@
     "Status": 200
   },
   {
+    "Name": "public/obsessions",
+    "Route": "/alpha/obsessions?period=all_time\u0026tz=UTC",
+    "Status": 200
+  },
+  {
+    "Name": "public/obsessions-pt-BR",
+    "Route": "/alpha/obsessions?period=all_time",
+    "Status": 200
+  },
+  {
     "Name": "public/profiles",
     "Route": "/",
     "Status": 200

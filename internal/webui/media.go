@@ -199,9 +199,8 @@ func (h *Pages) loadMedia(ctx context.Context, p *LivePage, kind string, id int3
 		o.TrackID = int(id)
 	}
 	activityOpts := db.ListenActivityOpts{Timezone: p.Options.Timeframe.Timezone, ArtistID: int32(o.ArtistID), AlbumID: int32(o.AlbumID), TrackID: int32(o.TrackID)}
-	target := map[string]int64{"artist": 20, "album": 10, "track": 5}[kind]
 	var err error
-	p.Activity, err = readActivity(ctx, h.store, activityOpts, p.WeekStart, target, h.options.Now())
+	p.Activity, err = readActivity(ctx, h.store, activityOpts, p.WeekStart, h.options.Now())
 	fail("activity", err)
 	interestOpts := db.GetInterestOpts{Buckets: db.DefaultInterestBuckets, ArtistID: int32(o.ArtistID), AlbumID: int32(o.AlbumID), TrackID: int32(o.TrackID)}
 	interest, err := h.store.GetInterest(ctx, interestOpts)
