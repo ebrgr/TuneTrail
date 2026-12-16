@@ -55,10 +55,6 @@ python3 scripts/demo.py status
 - `validate_profile_delete.cjs <origem descartável> <evidências> <fixture/go/tunetrail.db>` — exclusão por perfil em Chrome: contagem, isolamento, colaboração, navegação, foco/Esc, rede e sessão, com capturas Yuu/Pearl desktop/celular; exige fixture nova de `serve_roadmap06.py`.
 - `validate_media_dialog_refinements.cjs <origem descartável> <evidências>` — testa temas/contraste, fuso opcional, tooltips e buscas dinâmicas de artista/mesclagem; exige fixture nova por execução e os mesmos módulos/variáveis de referência do script anterior. Captura os diálogos em Yuu/Pearl e desktop/celular; no Koito faz apenas leitura e seleção de revisão, sem confirmar alterações.
 
-## Scripts históricos
-
-`scripts/historico/` guarda também as ferramentas presas a esquemas de desenvolvimento que a ISSUE-195 deixou de aceitar (ensaios das ISSUE-092, 133 e 172 e o validador de contas das versões 3 e 4) e 30 scripts das issues 017–041 que comparavam a interface Go com o React removido ou capturavam evidências visuais pontuais. Eles não rodam na versão atual e não fazem parte da suíte; servem para reproduzir as evidências em `backlog/evidencias/`. Inventário e destino de cada um: `backlog/evidencias/e2e/ISSUE_063.md`.
-
 Nomes antigos dos scripts mantidos (ISSUE-063):
 
 | Antes | Agora |
