@@ -141,6 +141,8 @@ func (h *Pages) loadHome(ctx context.Context, p *LivePage) {
 	p.PlayingToken = playing.Token
 	if !fail("playing", err) && playing.CurrentlyPlaying {
 		item := playingItem(p.Profile.Slug, playing)
+		// ISSUE-366: the cover colour of the block, for the themes that support it.
+		item.Accent = playingAccent(ctx, item.Image.Small)
 		p.Playing = &item
 	}
 }

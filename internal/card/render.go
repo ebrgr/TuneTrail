@@ -77,6 +77,10 @@ type Spec struct {
 	Profile    string
 	Items      []Item // top5: up to five tracks; month and annual: artist, album, track
 	Stats      []Stat // annual only
+	// Accent, when set, replaces the theme glows, rule and logo with the cover colours (ISSUE-366).
+	Accent *Accent
+	// Recut holds the extra content of the recut and collage kinds (recut.go).
+	Recut *Recut
 }
 
 // CoverFunc returns the decoded cover of an item, or nil when there is none locally.
@@ -86,6 +90,8 @@ type canvas struct {
 	img   *image.RGBA
 	faces *faces
 	p     Palette
+	// accent is the cover accent of the card, nil for the theme colours (ISSUE-366).
+	accent *Accent
 }
 
 func (c *canvas) style(font string, size, tracking float64, hex string) style {
@@ -98,7 +104,9 @@ func Render(ctx context.Context, w io.Writer, spec Spec, fonts *Fonts, covers Co
 		return err
 	}
 	height := spec.Format.Height()
-	c := &canvas{img: Background(spec.Palette, Width, height), faces: &faces{fonts: fonts, open: map[faceKey]face{}}, p: spec.Palette}
+	// ISSUE-366: a cover accent only swaps palette entries; layouts stay the same.
+	palette := spec.Palette.withAccent(spec.Accent)
+	c := &canvas{img: Background(palette, Width, height), faces: &faces{fonts: fonts, open: map[faceKey]face{}}, p: palette, accent: spec.Accent}
 	defer c.faces.close()
 	var err error
 	switch spec.Kind {
@@ -109,7 +117,8 @@ func Render(ctx context.Context, w io.Writer, spec Spec, fonts *Fonts, covers Co
 	case KindAnnual:
 		err = c.annual(ctx, spec, covers)
 	default:
-		err = fmt.Errorf("unknown card %q", spec.Kind)
+		// ISSUE-366: the recut and collage kinds live in recut.go.
+		err = c.recut(ctx, spec, covers)
 	}
 	if err != nil {
 		return err
@@ -159,7 +168,7 @@ func (c *canvas) header(spec Spec, titleSize float64, titleGap int) int {
 func (c *canvas) footer(spec Spec) {
 	y := c.img.Bounds().Dy() - margin - 72
 	fill(c.img, margin, y, 72, 72, parseHex(c.p.Primary), func(p path) { p.roundRect(0, 0, 72, 72, 18) })
-	note(c.img, margin+16, y+16, 40, parseHex(c.p.Bg))
+	note(c.img, margin+16, y+16, 40, parseHex(c.on()))
 	brand := c.style(fontHead500, 44, 1, c.p.Fg)
 	used := c.line("TuneTrail", brand, margin+92, y, 72)
 	room := column - 92 - used - 40
@@ -266,7 +275,7 @@ func (c *canvas) month(ctx context.Context, spec Spec, covers CoverFunc) error {
 		}
 		x := margin + size + 48
 		room := Width - margin - x
-		label := c.style(fontHead400, 32, 6, c.p.Primary)
+		label := c.style(fontHead400, 32, 6, c.label())
 		name := c.style(fontHead600, nameSize, 0, c.p.Fg)
 		sub := c.style(fontBody, 32, 0, c.p.FgSecondary)
 		lines := c.wrap(item.Name, name, room, 2)

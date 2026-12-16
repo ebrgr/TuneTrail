@@ -34,6 +34,7 @@ type SharePage struct {
 	Fields        url.Values // the selection kept when the name checkbox is submitted
 	ShowName      bool
 	Formats       []RewindChoice
+	Sets          []RewindChoice // ISSUE-366: the original cards or the recut set
 	Cards         []ShareCard
 }
 
@@ -41,6 +42,8 @@ type SharePage struct {
 type ShareCard struct {
 	Title, ImageURL, DownloadURL string
 	Height                       int
+	// Alt repeats the data of the image (ISSUE-366).
+	Alt string
 }
 
 type cardRequest struct {
@@ -51,6 +54,7 @@ type cardRequest struct {
 	showName  bool
 	kind      card.Kind
 	download  bool
+	recut     bool // share page only: show the recut set (ISSUE-366)
 }
 
 // parseCardRequest validates the share and image parameters and delegates the period
@@ -91,9 +95,14 @@ func parseCardRequest(r *http.Request, now time.Time, image bool) (cardRequest, 
 			c.at = time.Unix(seconds, 0)
 		case "card":
 			c.kind = card.Kind(value)
-			if !image || (c.kind != card.KindTop5 && c.kind != card.KindMonth && c.kind != card.KindAnnual) {
+			if !image || !knownKind(c.kind) {
 				return invalid(key)
 			}
+		case "set":
+			if image || value != "recut" {
+				return invalid(key)
+			}
+			c.recut = true
 		case "download":
 			if !image || value != "1" {
 				return invalid(key)
@@ -113,17 +122,13 @@ func parseCardRequest(r *http.Request, now time.Time, image bool) (cardRequest, 
 		return cardRequest{}, err
 	}
 	// The monthly models belong to a month; the annual one ignores it.
-	if image && c.kind != card.KindAnnual && selection.Month == 0 {
+	if image && monthlyKind(c.kind) && selection.Month == 0 {
 		return invalid("month")
-	}
-	if c.kind == card.KindAnnual {
-		selection.Month, selection.Timeframe.Month = 0, 0
-		selection.Query.Del("month")
-		selection.InProgress = selection.Year == c.at.In(selection.Timeframe.Timezone).Year()
 	}
 	c.at = c.at.In(selection.Timeframe.Timezone)
 	c.selection = selection
-	return c, nil
+	// ISSUE-366: yearly kinds (the annual model and the recut cards) drop the month.
+	return forKind(c, c.kind), nil
 }
 
 // periodStats reads the summary of the selected month, or of the whole year.
@@ -161,6 +166,9 @@ func (h *Pages) serveShare(w http.ResponseWriter, r *http.Request, p LivePage) {
 	if c.showName {
 		query.Set("name", "1")
 	}
+	if c.recut {
+		query.Set("set", "recut")
+	}
 	page := &SharePage{Title: translated(p.Locale, "card.share", "Share"), Action: base + "/share", Fields: cloneQuery(query), ShowName: c.showName}
 	for _, format := range []struct {
 		value      card.Format
@@ -174,6 +182,7 @@ func (h *Pages) serveShare(w http.ResponseWriter, r *http.Request, p LivePage) {
 		page.Formats = append(page.Formats, RewindChoice{Label: translated(p.Locale, format.key, format.label), URL: queryURL(base+"/share", q), Current: c.format == format.value})
 	}
 	page.Fields.Del("name")
+	page.Sets = shareSets(p, base, query, c.recut)
 
 	models := []struct {
 		kind       card.Kind
@@ -194,6 +203,9 @@ func (h *Pages) serveShare(w http.ResponseWriter, r *http.Request, p LivePage) {
 			}{card.KindMonth, selection.Month, "card.month", "Most played in the month"},
 			models[0])
 	}
+	if c.recut {
+		models = recutModels(selection.Month)
+	}
 	// One count per distinct period decides which cards exist.
 	enough := map[int]bool{}
 	for _, model := range models {
@@ -209,12 +221,26 @@ func (h *Pages) serveShare(w http.ResponseWriter, r *http.Request, p LivePage) {
 			enough[model.month] = ok
 		}
 		item := ShareCard{Title: translated(p.Locale, model.key, model.title), Height: c.format.Height()}
+		// ISSUE-366: the card is built once here for its availability and its text alternative.
+		if ok {
+			spec, err := h.buildCard(r.Context(), p, forKind(c, model.kind))
+			switch {
+			case errors.Is(err, errTooFewPlays):
+				ok = false
+			case err != nil:
+				logger.FromContext(r.Context()).Err(err).Msg("HTML share card failed")
+				ok = false
+			default:
+				item.Alt = cardAlt(spec)
+			}
+		}
 		if ok {
 			q := cloneQuery(query)
 			q.Del("show_time")
+			q.Del("set")
 			q.Set("card", string(model.kind))
 			q.Set("at", strconv.FormatInt(c.at.Unix(), 10))
-			if model.kind == card.KindAnnual {
+			if yearlyKind(model.kind) {
 				q.Del("month")
 			}
 			item.ImageURL = queryURL(base+"/card.png", q)
@@ -236,11 +262,11 @@ func (h *Pages) serveCard(w http.ResponseWriter, r *http.Request, p LivePage) {
 		return
 	}
 	data, err := h.cards.Do(r.Context(), func(ctx context.Context, out io.Writer) error {
-		stats, err := h.periodStats(ctx, p.Profile.ID, c, c.selection.Month)
+		spec, err := h.buildCard(ctx, p, c)
 		if err != nil {
 			return err
 		}
-		return card.Render(ctx, out, h.cardSpec(p, c, stats), h.fonts, card.CachedCover)
+		return card.Render(ctx, out, spec, h.fonts, card.CachedCover)
 	})
 	switch {
 	case err == nil:

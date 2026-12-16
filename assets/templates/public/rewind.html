@@ -206,6 +206,15 @@
         {{end}}
       {{end}}
     </nav>
+    <nav class="share-options" aria-label="{{tr "card.set" "Card set"}}">
+      {{range $share.Sets}}
+        {{if .Current}}
+          <span class="card rewind-choice" aria-current="true">{{.Label}}</span>
+        {{else}}
+          <a class="rewind-choice" href="{{.URL}}">{{.Label}}</a>
+        {{end}}
+      {{end}}
+    </nav>
     <form method="get" action="{{$share.Action}}" class="share-name-form" data-share-name-form>
       {{range $name, $values := $share.Fields}}
         <input type="hidden" name="{{$name}}" value="{{index $values 0}}">
@@ -221,7 +230,7 @@
         <section class="share-card">
           <h2>{{.Title}}</h2>
           {{if .ImageURL}}
-            <img src="{{.ImageURL}}" alt="{{.Title}}" width="1080" height="{{.Height}}">
+            <img src="{{.ImageURL}}" alt="{{if .Alt}}{{.Alt}}{{else}}{{.Title}}{{end}}" width="1080" height="{{.Height}}">
             <a class="share-download" href="{{.DownloadURL}}">{{tr "card.download" "Download PNG"}}</a>
           {{else}}
             <p class="rewind-empty">{{tr "card.not_enough" "Not enough plays in this period to create a card."}}</p>

@@ -7,6 +7,7 @@ import (
 	"github.com/ebrgr/TuneTrail/internal/milestones"
 	"github.com/ebrgr/TuneTrail/internal/models"
 	"github.com/ebrgr/TuneTrail/internal/webassets"
+	"html/template"
 	"net/url"
 	"slices"
 	"strings"
@@ -31,6 +32,8 @@ type Item struct {
 	ShowRelease       bool
 	Album             string
 	Duration          string
+	// Accent holds the cover colour variables of the "Now playing" block (ISSUE-366).
+	Accent template.CSS
 	// Change is nil when the ranking is not compared with a previous period.
 	Change *RankChange
 }

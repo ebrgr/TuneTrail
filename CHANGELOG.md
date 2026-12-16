@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Added
+
+- In the pearl and yuu themes, the "Now playing" block takes a colour from the album cover and fades to the next one when the track changes (no animation with reduced motion). Covers without a usable colour, and every other theme, keep the current look (ISSUE-366).
+- The Rewind share page has a "Recut" set: a year poster, the top track, the top records and the top five artists, each with a band of cover colours, plus an album collage (3×3 to 5×5) that is only offered with at least nine albums that have a cover. The monthly card takes the colour of its top cover, and every card image now has a text alternative with its data (ISSUE-366).
+
 ## [0.0.227] - 2026-12-16
 
 ### Added

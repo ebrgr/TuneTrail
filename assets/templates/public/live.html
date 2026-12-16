@@ -159,7 +159,8 @@
 
 {{/* ISSUE-084: always present so the live script has a place to fill. */}}
 {{define "partial/now-playing-card"}}
-  <section class="home-playing" data-now-playing="{{.PlayingToken}}" aria-label="{{tr "ui.now_playing" "Now Playing"}}"{{if not .Playing}} hidden{{end}}>
+  <section class="home-playing" data-now-playing="{{.PlayingToken}}" aria-label="{{tr "ui.now_playing" "Now Playing"}}"
+    {{- if not .Playing}} hidden{{end}}{{with .Playing}}{{if .Accent}} data-accent style="{{.Accent}}"{{end}}{{end}}>
     {{if .Playing}}
       <h2 class="section-title"><span class="now-dot" aria-hidden="true"></span>{{tr "ui.now_playing" "Now Playing"}}</h2>
       <div class="card home-playing-card">
