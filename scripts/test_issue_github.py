@@ -31,7 +31,7 @@ else:
         out = json.dumps([i for i in s["issues"] if i["mine"]])
     elif a[:2] == ["issue", "create"]:
         n = len(s["issues"]) + 1
-        s["issues"].append({"number": n, "title": opt("--title"), "body": sys.stdin.read(), "state": "OPEN",
+        s["issues"].append({"number": n, "title": opt("--title"), "body": sys.stdin.read(), "state": "OPEN", "stateReason": "",
                             "labels": [{"name": v} for v in opts("--label")], "comments": [], "mine": True,
                             "milestone": opt("--milestone") if "--milestone" in a else ""})
         out = "https://github.com/me/repo/issues/%d" % n
@@ -46,7 +46,7 @@ else:
         i["labels"] = [l for l in i["labels"] if l["name"] not in opts("--remove-label")]
         i["labels"] += [{"name": v} for v in opts("--add-label")]
     elif a[:2] == ["issue", "close"]:
-        issue()["state"] = "CLOSED"
+        issue().update(state="CLOSED", stateReason=opt("--reason").upper().replace(" ", "_"))
     elif a[:2] == ["issue", "reopen"]:
         issue()["state"] = "OPEN"
     elif a[:2] == ["issue", "comment"]:
@@ -189,13 +189,15 @@ class GitHubTaskTests(unittest.TestCase):
         self.assertFalse((self.root / "backlog/github.json").exists())
         self.assertEqual(len(self.local_files()), 1)
 
-    def test_apply_moves_the_task_and_can_be_repeated(self):
+    def test_apply_moves_idle_tasks_deletes_them_and_can_be_repeated(self):
         self.task("001", criteria="- [x] #1 Funciona")
-        self.task("002", status="Em andamento")
+        self.task("002", status="Planejada")
         self.task("003")
+        self.task("004", status="Em andamento")
         self.english("001", depends="ISSUE-002")
         self.english("002")
         self.english("003", publish="no")
+        self.english("004")
         for _ in range(2):
             result = self.migrate("--apply")
             self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
@@ -203,11 +205,11 @@ class GitHubTaskTests(unittest.TestCase):
                          ["ISSUE-001: English title", "ISSUE-002: English title"])
         self.assertIn("Depends on: ISSUE-002 (#2)\n", self.issues()[0]["body"])
         self.assertIn("- [x] It works", self.issues()[0]["body"])
-        self.assertIn("status:in-progress", self.labels(2))
+        self.assertEqual(self.labels(2), {"bug", "ingest", "aberta"})
         self.assertEqual(self.issues()[0]["milestone"], "Phase 3 · Integrations")
-        # Moved tasks leave backlog/tasks (kept in the archive); the held-back one stays.
-        self.assertEqual(self.local_files(), ["issue-003 - x.md"])
-        self.assertEqual(len(list((self.root / "backlog/archive/tasks").glob("*.md"))), 2)
+        # Held back and in-progress tasks stay; moved ones are gone, not archived.
+        self.assertEqual(self.local_files(), ["issue-003 - x.md", "issue-004 - x.md"])
+        self.assertFalse((self.root / "backlog/archive").exists())
 
     def test_apply_skips_a_task_that_is_no_longer_local(self):
         # A cancelled (archived) task keeps its translation file but must not reach GitHub.
@@ -260,7 +262,7 @@ class GitHubTaskTests(unittest.TestCase):
         self.assertEqual(self.local_files(), ["issue-005 - x.md"])
         issue = self.issues()[0]
         self.assertEqual(issue["title"], "ISSUE-006: English bug")
-        self.assertIn("- [ ] Accepted by the user", issue["body"])
+        self.assertEqual(issue["body"], "Broken.\n")
         self.assertEqual(issue["milestone"], "Phase 3 · Integrations")
         self.assertIn("ingest", self.labels())
         self.cycle("new", "Another")
@@ -285,36 +287,36 @@ class GitHubTaskTests(unittest.TestCase):
 
     def test_accept_closes_the_issue_and_publish_checks_it(self):
         self.moved()
-        self.git("commit", "--allow-empty", "-qm", "again")
         refused = self.script("issue.py", "publish", "1", "--dry-run")
         self.assertIn("só publica tarefa Done", refused.stderr)
         self.cycle("accept", "1", "-m", "approved")
         issue = self.issues()[0]
-        self.assertEqual(issue["state"], "CLOSED")
-        self.assertIn("- [x] Accepted by the user", issue["body"])
-        self.assertIn("status:done", self.labels())
+        self.assertEqual((issue["state"], issue["stateReason"]), ("CLOSED", "COMPLETED"))
         self.assertEqual(issue["comments"][-1]["body"], "Accepted: approved")
+        self.assertEqual(self.labels(), {"bug", "ingest", "fechada"})
         # Accepted now: publishing gets past the status checks and stops at the missing branch.
         self.assertIn("nenhuma branch", self.script("issue.py", "publish", "1", "--dry-run").stderr)
 
-    def test_closed_without_the_acceptance_box_is_not_accepted(self):
+    def test_closed_as_not_planned_is_cancelled_not_accepted(self):
         self.moved()
         state = self.github()
-        state["issues"][0]["state"] = "CLOSED"
+        state["issues"][0].update(state="CLOSED", stateReason="NOT_PLANNED")
         self.state.write_text(json.dumps(state))
-        self.assertIn("sem comentário 'Aceite", self.script("issue.py", "publish", "1", "--dry-run").stderr)
+        self.assertIn("Cancelada", self.script("issue.py", "publish", "1", "--dry-run").stderr)
+        self.assertIn("foi cancelada", self.script("issue.py", "accept", "1", "-m", "x").stderr)
+        self.assertIn("reabra-a", self.script("issue.py", "start", "1").stderr)
 
-    def test_start_and_review_move_the_status_label(self):
+    def test_start_and_review_only_comment(self):
         self.moved()
         self.cycle("start", "1")
         self.assertEqual(self.git("rev-parse", "--abbrev-ref", "HEAD"), "fix/issue-001-english-title")
-        self.assertEqual(self.labels(), {"bug", "ingest", "status:in-progress"})
         self.assertEqual(self.issues()[0]["comments"][-1]["body"], "Work started on branch `fix/issue-001-english-title`.")
+        self.assertEqual(self.labels(), {"bug", "ingest", "em andamento"})
         private = self.script("issue.py", "review", "1", "-m", "Checked, see backlog/evidencias/x")
         self.assertIn("referência a arquivo local", private.stderr)
-        self.assertIn("status:in-progress", self.labels())
         self.cycle("review", "1", "-m", "Verified: make check passes.")
-        self.assertEqual(self.labels(), {"bug", "ingest", "status:awaiting-acceptance"})
+        self.assertEqual(self.issues()[0]["comments"][-1]["body"], "Verified: make check passes.")
+        self.assertEqual((self.issues()[0]["state"], self.labels()), ("OPEN", {"bug", "ingest", "em andamento"}))
 
     def test_a_task_that_only_exists_on_github_needs_it_reachable(self):
         self.moved()

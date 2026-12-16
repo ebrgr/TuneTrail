@@ -3,8 +3,8 @@
 
 Dry run by default: nothing is read from or written to GitHub. With --apply it opens one
 issue per file (or adopts one already titled ISSUE-NNN), records ISSUE-NNN -> number in
-backlog/github.json, carries over the local status and checked criteria, and archives the
-local task: from then on the issue is the only record. It can be repeated.
+backlog/github.json, carries over the checked criteria, and DELETES the local task: from
+then on the issue is the only record. Tasks in execution are skipped. It can be repeated.
 
 File format (one per task):
 
@@ -31,6 +31,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import issue  # noqa: E402
 import issue_github  # noqa: E402
 
+IN_PROGRESS = ("Em andamento", "Aguardando aceite")
 DEFAULT_DIR = issue.ROOT / "backlog/evidencias/issue-277/issues"
 
 
@@ -108,12 +109,14 @@ def plan(items, data):
         if not item["publish"]:
             action = "só local"
         elif entry.get("number"):
-            action = f"já é #{entry['number']}" + ("; arquivar a cópia local" if task else "")
+            action = f"já é #{entry['number']}" + ("; apagar a cópia local" if task else "")
         elif not task:
             # Archived or cancelled since the file was written: never open an issue for it.
             action = "sem tarefa local: pular"
         elif task["status"] == "Done":
             action = "Done: pular"
+        elif task["status"] in IN_PROGRESS:
+            action = "em execução: pular"
         else:
             action = "criar"
         yield item, action
@@ -149,18 +152,20 @@ def apply(items, repo, github):
 
 
 def retire_local(ref, github, repo):
-    # The issue takes over: carry the local status and checked criteria across, then archive the
-    # local task (kept in backlog/archive, with its comment history, so nothing is lost).
+    # The issue takes over: carry the checked criteria across, then delete the local task.
     task = issue.record(ref)
     if not task:
         return
     number = github.number(ref)
-    if task["status"] == "Done":
-        raise issue.Fail(f"{ref} está Done localmente; aceite e publicação seguem o fluxo normal")
+    if task["status"] == "Done" or task["status"] in IN_PROGRESS:
+        print(f"{ref}: cópia local mantida (está {task['status']})")
+        return
     body = json.loads(issue_github.gh("issue", "view", number, "-R", repo, "--json", "body"))["body"].replace("\r\n", "\n")
-    github.edit(ref, status=task["status"], body=issue_github.tick_criteria(body, task["criteria"]))
-    issue.backlog("task", "archive", ref)
-    print(f"{ref}: cópia local arquivada")
+    ticked = issue_github.tick_criteria(body, task["criteria"])
+    if ticked != body:
+        issue_github.gh("issue", "edit", number, "-R", repo, "--body-file", "-", body=ticked)
+    issue.task_file(issue.task_number(ref)).unlink()
+    print(f"{ref}: cópia local apagada")
 
 
 def link_dependencies(items, data, repo):

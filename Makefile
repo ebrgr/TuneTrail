@@ -29,9 +29,9 @@ help:
 	@echo "make issue.new T=..  Create a task, on GitHub when enabled (TYPE=bug L=ui M=m-12 D=.. LOCAL=1)"
 	@echo "make issue.start ISSUE=N   Branch <type>/issue-NNN-slug and mark it in progress"
 	@echo "make issue.review ISSUE=N MSG=..  Run checks and send for acceptance"
-	@echo "make issue.accept ISSUE=N MSG=..  Record the user's acceptance (Done)"
+	@echo "make issue.accept ISSUE=N MSG=..  Record the user's acceptance (Done; closes a GitHub issue)"
 	@echo "make issue.publish ISSUE=N     Publish an accepted task: version, tag (DRY=1, PUSH=1)"
-	@echo "make issue.migrate [APPLY=1]   Move the open tasks to GitHub Issues (dry run by default)"
+	@echo "make issue.migrate [APPLY=1]   Move idle open tasks to GitHub Issues (dry run by default)"
 
 setup: doctor
 	@test -f .env || cp .env.example .env

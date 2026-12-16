@@ -157,17 +157,24 @@ def read_task(num):
 
 
 def move_task(num, task, status, note, public_note, assign=True):
-    # Status change plus the reason, in whichever record holds the task. GitHub notes are public
-    # and in English; local notes stay in Portuguese.
+    # Status change plus the reason, in whichever record holds the task. On GitHub the reason is
+    # a public comment (English) and the only label change is to "em andamento".
     ref = task_id(num)
     if task.get("github"):
         github = mirror()
-        github.edit(ref, status=status, comment=public_note)
+        github.comment(ref, public_note)
+        if status == "Em andamento":
+            github.set_state(ref, issue_github.STARTED_LABEL)
         return
     args = ["task", "edit", ref, "-s", status]
     if assign:
         args += ["-a", f"@{author()}"]
     backlog(*args, "--comment", note, "--comment-author", author(), cwd=ROOT)
+
+
+def require_open(num, task):
+    if task["status"] in ("Done", "Cancelada"):
+        raise Fail(f"{task_id(num)} está {task['status']}; reabra-a antes de retomar o trabalho")
 
 
 def front_list(front, key):
@@ -286,8 +293,7 @@ def cmd_new(args):
 def cmd_start(args):
     num = task_number(args.iss)
     task = read_task(num)
-    if task["status"] == "Done":
-        raise Fail(f"{task_id(num)} já está Done; reabra-a antes de retomar o trabalho")
+    require_open(num, task)
     require_clean(num)
     branch = find_branch(num)
     if branch:
@@ -307,8 +313,7 @@ def cmd_worktree(args):
     # Start a task in its own Orca worktree instead of switching the main checkout (ISSUE-129).
     num = task_number(args.iss)
     task = read_task(num)
-    if task["status"] == "Done":
-        raise Fail(f"{task_id(num)} já está Done; reabra-a antes de retomar o trabalho")
+    require_open(num, task)
     branch = find_branch(num)
     if branch and worktree_of(branch):
         print(f"{task_id(num)} já tem worktree em {worktree_of(branch)}")
@@ -355,7 +360,8 @@ def cmd_review(args):
     current = git("rev-parse", "--abbrev-ref", "HEAD")
     if branch != current:
         raise Fail(f"rode na branch da tarefa ({branch or 'inexistente'}); atual: {current}")
-    if task["status"] not in ("Em andamento", "Planejada"):
+    # On GitHub any open issue can be sent for review.
+    if task["status"] not in (("Aberta", "Em andamento") if task.get("github") else ("Em andamento", "Planejada")):
         raise Fail(f"{task_id(num)} está '{task['status']}'; esperado Em andamento")
     print(f"$ {CHECK_CMD}")
     run(*shlex.split(CHECK_CMD), capture=False)
@@ -365,6 +371,8 @@ def cmd_review(args):
     print(f"{task_id(num)} aguardando aceite do usuário")
     print(f"AVISO ao usuário: {task_id(num)} — {plain_title(task['title'])} está em Aguardando aceite.")
     print(f"  Verificação: {args.message}")
+    if task.get("github"):
+        print("  No GitHub a issue segue aberta: fechá-la é decisão do usuário.")
     print(f"  Para publicar: registrar o aceite (Done) e rodar make issue.publish ISSUE={int(num)}")
 
 
@@ -375,6 +383,8 @@ def cmd_accept(args):
     if task["status"] == "Done" and task["accepted"]:
         print(f"{task_id(num)} já está Done com aceite")
         return
+    if task["status"] == "Cancelada":
+        raise Fail(f"{task_id(num)} foi cancelada; reabra-a antes")
     if task.get("github"):
         mirror().accept(task_id(num), args.message)
     else:

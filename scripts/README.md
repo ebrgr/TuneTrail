@@ -83,11 +83,13 @@ Desde a ISSUE-276 o `backlog/` é só local: o registro da tarefa não é commit
 
 ### Tarefas no GitHub Issues (ISSUE-277)
 
-Uma tarefa ou é **local** (Backlog.md) ou está **no GitHub**; nunca nos dois. Quando vai para o GitHub, a cópia local é arquivada (`backlog/archive/tasks`, com os comentários) e a issue passa a ser o único registro. `backlog/github.json` guarda o mapa `ISSUE-NNN` → número e é a chave: sem ele, ou com `ISSUE_GITHUB=0`, tudo continua local.
+Uma tarefa ou é **local** (Backlog.md) ou está **no GitHub**; nunca nos dois. `backlog/github.json` guarda o mapa `ISSUE-NNN` → número e é a chave: sem ele, ou com `ISSUE_GITHUB=0`, tudo continua local. Arquivos de estudo, decisões e evidências continuam locais.
 
-- `make issue.migrate [DIR=..] [APPLY=1]` move tarefas abertas a partir de arquivos em inglês (um por tarefa); simula por padrão, pode ser repetido, leva o status e os critérios marcados e arquiva a cópia local.
-- `make issue.new` abre a tarefa **só no GitHub** (texto em inglês); `LOCAL=1` mantém uma tarefa só local.
-- `start`, `worktree`, `review` e `accept` leem e gravam na issue: status em labels `status:*`, aceite na caixa "Accepted by the user" mais o fechamento, e notas em comentários (públicos, em inglês). `publish` exige a issue fechada com a caixa marcada e comenta `Included in version X.`.
+No GitHub uma tarefa está **aberta ou fechada**, sem PR, e um label acompanha: `aberta`, `em andamento` (posto por `start`/`worktree`) ou `fechada` (posto por `accept`). Fechar ou reabrir à mão no GitHub não troca o label. Fechar é decisão do usuário: fechada como *completed* é o aceite; como *not planned*, cancelada.
+
+- `make issue.migrate [DIR=..] [APPLY=1]` move tarefas abertas que não estão em execução, a partir de arquivos em inglês (um por tarefa); simula por padrão, pode ser repetido e **apaga** a cópia local.
+- `make issue.new` abre a tarefa só no GitHub (texto em inglês); `LOCAL=1` mantém local uma tarefa sensível.
+- `start`, `worktree` e `review` comentam na issue (público, em inglês); `accept` comenta e fecha; `publish` exige a issue fechada como *completed* e comenta `Included in version X.`.
 - Sem rede, uma tarefa que só existe no GitHub não pode ser lida; as locais seguem normalmente.
 - O repositório é público: texto com caminho da máquina, `backlog/`, `.agents/`, e-mail ou `@nome` é recusado antes de qualquer escrita. Todo `gh` usa `-R` (o repositório é um fork).
 
