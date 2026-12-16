@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/ebrgr/TuneTrail/internal/enrichment"
+	enrichtypes "github.com/ebrgr/TuneTrail/internal/enrichment/types"
 	"github.com/stretchr/testify/require"
 )
 
@@ -55,4 +56,20 @@ func TestMusicBrainzEnrichmentUsesSharedBudgetUnlessExplicitlyLimited(t *testing
 	require.True(t, ok)
 	require.Same(t, shared, wrapper.budget)
 	require.Equal(t, time.Second/4, wrapper.interval)
+}
+
+// TestEnrichmentTimeoutKeepsMetadataSearch guards the wrapped MusicBrainz source against losing
+// its optional search capability, which hid it from the metadata edit search list.
+func TestEnrichmentTimeoutKeepsMetadataSearch(t *testing.T) {
+	mb, err := enrichment.NewMusicBrainz("https://musicbrainz.example/ws/2", "TuneTrail-test", &budget220{})
+	require.NoError(t, err)
+	var provider enrichment.Provider = enrichmentTimeout{Provider: mb, timeout: time.Second}
+	searcher, ok := provider.(enrichtypes.MetadataSearcher)
+	require.True(t, ok)
+	require.True(t, searcher.SupportsMetadataSearch("recording"))
+	require.True(t, searcher.SupportsMetadataSearch("artist"))
+	// A source without the capability stays unsupported instead of panicking.
+	plain := enrichmentTimeout{Provider: slowProvider220{}, timeout: time.Second}
+	require.False(t, plain.SupportsMetadataSearch("recording"))
+	require.Equal(t, enrichment.Absent, plain.SearchMetadata(t.Context(), enrichment.Request{}, "x").Status)
 }

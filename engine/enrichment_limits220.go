@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/ebrgr/TuneTrail/internal/enrichment"
+	enrichtypes "github.com/ebrgr/TuneTrail/internal/enrichment/types"
 	"github.com/ebrgr/TuneTrail/internal/ingest"
 )
 
@@ -55,6 +56,25 @@ func (p enrichmentTimeout) Lookup(ctx context.Context, request enrichment.Reques
 	ctx, cancel := context.WithTimeout(ctx, p.timeout)
 	defer cancel()
 	return p.Provider.Lookup(ctx, request)
+}
+
+// SupportsMetadataSearch forwards the optional MetadataSearcher capability of the wrapped source.
+// Embedding only the Provider interface hides it, which dropped MusicBrainz from the metadata
+// edit search list while the unwrapped Navidrome source stayed visible.
+func (p enrichmentTimeout) SupportsMetadataSearch(entity string) bool {
+	searcher, ok := p.Provider.(enrichtypes.MetadataSearcher)
+	return ok && searcher.SupportsMetadataSearch(entity)
+}
+
+// SearchMetadata runs the wrapped source's text search within the same timeout as Lookup.
+func (p enrichmentTimeout) SearchMetadata(ctx context.Context, request enrichment.Request, text string) enrichment.Result {
+	searcher, ok := p.Provider.(enrichtypes.MetadataSearcher)
+	if !ok {
+		return enrichment.Result{Status: enrichment.Absent}
+	}
+	ctx, cancel := context.WithTimeout(ctx, p.timeout)
+	defer cancel()
+	return searcher.SearchMetadata(ctx, request, text)
 }
 
 // enrichmentNumber reads a validated startup option with a conservative fallback for tests.

@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- The metadata edit search list now offers MusicBrainz again; only Navidrome was listed because the MusicBrainz source lost its search capability behind its timeout wrapper (ISSUE-369).
+
 ### Changed
 
 - The interface now says "achievements" instead of "milestones" in English and "conquistas" instead of "marcos" in Brazilian Portuguese (navigation, page title and the "View achievements" link). The `/<slug>/milestones` URL is unchanged.
