@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.0.227] - 2026-12-16
+
 ### Added
 
 - The history page has three tabs: List, Covers (one wall of covers per day, up to 600 per page, with links to jump between days) and Sessions (one card per listening session of two or more tracks, newest or longest first, which opens to show its tracks). The tabs keep the chosen period and filters; Sessions is not offered for a list filtered by artist, album or track (ISSUE-368).
