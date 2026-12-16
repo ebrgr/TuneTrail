@@ -1,4 +1,5 @@
 <div align="center">
+
   <img src="assets/brand/icon.png" alt="TuneTrail logo" width="180">
 
 # TuneTrail
@@ -6,25 +7,55 @@
 **Your music. Your journey.**
 
 A self-hosted listening history.
+
+SINGLE GO SERVER WITH HTML AND MINIMAL JS, NO REACT, NO CGO, NO LIBVIPS 
+
 </div>
 
-TuneTrail is a self-hosted listening history. It records what you play, accepts scrobbles from any ListenBrainz-compatible player and turns them into statistics for artists, albums and tracks. One server can hold several listening profiles, each with its own history, keys and visibility.
+TuneTrail is a self-hosted listening history. It records what you play, accepts scrobbles from any ListenBrainz-compatible player and turns them into statistics for artists, albums and tracks. 
 
-It began as a fork of [Koito](https://github.com/gabehf/Koito) and has grown into a larger project (see [Origin](#origin)). Koito is a good fit if you want a lightweight server for your own listens. TuneTrail adds what a household or a small group needs on top of that: separate profiles, an administration area, a wider ListenBrainz-compatible API, a Rewind with shareable images, milestones, metadata rules and an ingestion health page. The interface is plain server-rendered HTML with a small amount of JavaScript, so there is no Node.js, React or CGO in the build, and the Alpine-based container image is about 30 MB compressed for amd64 and arm64. SQLite keeps your data in a single local directory.
+One server can hold several listening profiles, each with its own history, keys and visibility.
+
+It began as a fork of [Koito](https://github.com/gabehf/Koito) and has grown into a larger project (see [Origin](#origin)). Koito is a good fit if you want a lightweight server for your own listens. **TuneTrail** adds what a household or a small group needs on top of that: **separate profiles**, an **administration area**, a **wider ListenBrainz-compatible API**, a **Rewind with shareable images**, **Achievements**, **metadata rules** and an **ingestion health page**. The interface is plain server-rendered HTML with a small amount of JavaScript, so there is no Node.js, React or CGO in the build, and the Alpine-based container image is about 30 MB compressed for amd64 and arm64. SQLite keeps your data in a single local directory.
 
 ## Features
 
-- Listening profiles, public or private, each with its own history, statistics and submission keys.
-- A ListenBrainz-compatible API for submitting listens and for reading statistics, so players, collectors and dashboards that speak ListenBrainz work unchanged. An optional relay forwards listens to another compatible server.
-- A Home page with totals, a listening activity grid and clock, and rankings of artists, albums, tracks, genres, decades and countries. Favorites and search are one click away.
-- Rewind for any month or year, with images you can download and share.
-- Milestones with levels and the date each one was earned, plus Gold, Platinum and Diamond certifications for tracks and albums with many plays.
-- Imports from Koito, Last.fm, ListenBrainz, Maloja and Spotify history files, and an export of your history.
-- Metadata tools: MusicBrainz enrichment, manual edits, regex rules and image sources.
-- An administration area for profiles and server settings, with logs and an ingestion health page that explains how duplicate listens were handled.
-- Several themes, in English and Brazilian Portuguese.
+- Listening profiles each with:
+  -  Public or private, 
+  - Own history, 
+  - Statistics,
+  - Submission keys.
 
-## Roadmap
+- A ListenBrainz-compatible API:
+  -  for submitting listens 
+  - reading statistics (players, collectors and dashboards)
+  - Optional relay forwards listens to another compatible server.
+- A Home page with several widgets:
+  -  Totals, 
+  - Listening activity grid and clock, 
+  - Rankings of artists,  albums, tracks, genres, decades and countries.
+  -  Favorites and search are one click away.
+- Rewind for any month or year, with images you can download and share.
+- Achievements,
+- Imports:  
+  - from Koito, Last.fm, ListenBrainz, Maloja and Spotify history files, and an export of your history.
+
+- Metadata tools: 
+  - MusicBrainz enrichment, manual edits, regex rules and image sources.
+- Administration area for profiles and server settings, with logs and an ingestion health page that explains how duplicate listens were handled.
+- Several themes, in English and Brazilian Portuguese [WAITING YOUR HELP TO IMROVE]
+
+## AI DISCLOSURE 
+
+TuneTrail is developed with the help of AI tools, namely Claude, CodeX and DeepSeek. They assist with writing code, tests and documentation, and with exploring ideas.
+
+AI is a tool here, not the author. Every change is reviewed by a human before it is committed. All architecture decisions are made by people, who stay accountable for the code, the design and the direction of the project.
+
+The project's history shows this work: more than a thousand commits, each one reviewed, tested and accepted by a human.
+
+
+
+## POSSIBLE ROADMAP
 
 Done:
 
@@ -33,20 +64,17 @@ Done:
 - [x] A multilingual interface (English and Brazilian Portuguese).
 - [x] Images for social media posts, from Rewind.
 - [x] Spotify history files, and Deezer and TIDAL plays through external collectors.
-- [x] Milestones with stored dates and play certifications.
+- [x] Achievements with stored dates and play certifications.
 
 Next:
 
-- [ ] Make every configuration option available through `conf.toml` or the interface.
+- [ ] Every configuration option available through `conf.toml` or the interface.
 - [ ] More charts: a streamgraph of artists and genres over time, a listening-hours clock and a sessions view. Mockups are being reviewed.
 - [ ] Accent colors taken from album covers, and more share cards.
-- [ ] A larger milestones catalog.
+- [ ] A larger Achievements catalog.
 - [ ] More ListenBrainz read endpoints, such as metadata and year in music.
 - [ ] More metadata sources: Apple Music, Last.fm and Deezer.
-- [ ] Detect skipped tracks and use them in milestones.
-- [ ] A documentation and project website.
-- [ ] A container that drops root privileges on its own.
-- [ ] Version 1.0.
+- [ ] Detect skipped tracks.
 
 ## Installation
 
@@ -61,15 +89,15 @@ services:
     ports:
       - "127.0.0.1:4110:4110"
     environment:
-      TUNETRAIL_DEFAULT_USERNAME: ana
-      TUNETRAIL_DEFAULT_PASSWORD: change-me-now
+      TUNETRAIL_DEFAULT_USERNAME: default
+      TUNETRAIL_DEFAULT_PASSWORD: changeme
       TUNETRAIL_SKIP_IMPORT: "true"
     volumes:
       - ./tunetrail:/etc/tunetrail
     restart: unless-stopped
 ```
 
-Then run `docker compose up -d` and open http://127.0.0.1:4110. The first administrator is the user and password you set in `TUNETRAIL_DEFAULT_USERNAME` and `TUNETRAIL_DEFAULT_PASSWORD`; without them it is `default` with the password `changeme`, so change it after the first sign-in. The `latest` tag also moves on prerelease versions, and a new image is published with each release, so back up the data directory before you upgrade.
+Then run `docker compose up -d` and open [http://127.0.0.1:4110](http://127.0.0.1:4110). The first administrator is the user and password you set in `TUNETRAIL_DEFAULT_USERNAME` and `TUNETRAIL_DEFAULT_PASSWORD`; without them it is `default` with the password `changeme`, so change it after the first sign-in. The `latest` tag also moves on prerelease versions, and a new image is published with each release, so back up the data directory before you upgrade.
 
 The repository also has a ready-made setup in `deploy/` that reads its settings from `deploy/.env`:
 
@@ -88,7 +116,7 @@ Bug reports and feature ideas are welcome as [GitHub issues](https://github.com/
 
 ## Development
 
-See [DEVELOPMENT.md](DEVELOPMENT.md) and the [development roadmap](<backlog/docs/roadmaps/doc-001 - ROADMAP.md>). The current source version is **TuneTrail 0.0.225**; the 0.0.N version advances once per accepted task, when `make issue.publish` publishes it (for example, 0.0.142 to 0.0.143), and `make version.check` checks synchronized versions. Version 1.0 is reserved for a later decision.
+See [DEVELOPMENT.md](DEVELOPMENT.md) and the [development roadmap](backlog/docs/roadmaps/doc-001 - ROADMAP.md). The current source version is **TuneTrail 0.0.225**; the 0.0.N version advances once per accepted task, when `make issue.publish` publishes it (for example, 0.0.142 to 0.0.143), and `make version.check` checks synchronized versions. Version 1.0 is reserved for a later decision.
 
 ## Origin
 
@@ -96,11 +124,13 @@ TuneTrail started as a fork of [Koito](https://github.com/gabehf/Koito), the sel
 
 The fork has since grown into a larger project with a wider scope. It adds multiple listening profiles, an administration area, a server-rendered web interface and a much broader ListenBrainz-compatible API, so most of the code is now new. A comparison of the Go backends, made on 15 December 2026 against Koito at commit `947be87a`:
 
-| | Koito | TuneTrail |
-| --- | ---: | ---: |
-| Lines of Go, with tests | 17,033 | 134,108 |
-| Lines of Go, without tests | 13,722 | 63,864 |
-| Go files | 113 | 912 |
+
+|                            | Koito  | TuneTrail |
+| -------------------------- | ------: | ---------: |
+| Lines of Go, with tests    | 17,033 | 134,108   |
+| Lines of Go, without tests | 13,722 | 63,864    |
+| Go files                   | 113    | 912       |
+
 
 How much of Koito is still here:
 
