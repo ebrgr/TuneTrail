@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.0.226] - 2026-12-16
+
 ### Fixed
 
 - The metadata edit search list now offers MusicBrainz again; only Navidrome was listed because the MusicBrainz source lost its search capability behind its timeout wrapper (ISSUE-369).
