@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.0.228] - 2026-12-16
+
 ### Added
 
 - In the pearl and yuu themes, the "Now playing" block takes a colour from the album cover and fades to the next one when the track changes (no animation with reduced motion). Covers without a usable colour, and every other theme, keep the current look (ISSUE-366).
