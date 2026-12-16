@@ -8,7 +8,7 @@
 
 A self-hosted listening history.
 
-SINGLE GO SERVER WITH HTML AND MINIMAL JS, NO REACT, NO CGO, NO LIBVIPS 
+A single Go server with HTML and minimal JavaScript: no React, no CGO, no libvips.
 
 </div>
 
@@ -43,9 +43,9 @@ It began as a fork of [Koito](https://github.com/gabehf/Koito) and has grown int
 - Metadata tools: 
   - MusicBrainz enrichment, manual edits, regex rules and image sources.
 - Administration area for profiles and server settings, with logs and an ingestion health page that explains how duplicate listens were handled.
-- Several themes, in English and Brazilian Portuguese [WAITING YOUR HELP TO IMROVE]
+- Several themes, in English and Brazilian Portuguese. Help improving the translations is welcome.
 
-## AI DISCLOSURE 
+## AI disclosure
 
 TuneTrail is developed with the help of AI tools, namely Claude, CodeX and DeepSeek. They assist with writing code, tests and documentation, and with exploring ideas.
 
@@ -55,7 +55,7 @@ The project's history shows this work: more than a thousand commits, each one re
 
 
 
-## POSSIBLE ROADMAP
+## Possible roadmap
 
 Done:
 
@@ -116,7 +116,7 @@ Bug reports and feature ideas are welcome as [GitHub issues](https://github.com/
 
 ## Development
 
-See [DEVELOPMENT.md](DEVELOPMENT.md) and the [development roadmap](backlog/docs/roadmaps/doc-001 - ROADMAP.md). The current source version is **TuneTrail 0.0.225**; the 0.0.N version advances once per accepted task, when `make issue.publish` publishes it (for example, 0.0.142 to 0.0.143), and `make version.check` checks synchronized versions. Version 1.0 is reserved for a later decision.
+See [DEVELOPMENT.md](DEVELOPMENT.md) and the [development roadmap](<backlog/docs/roadmaps/doc-001 - ROADMAP.md>). The current source version is **TuneTrail 0.0.225**; the 0.0.N version advances once per accepted task, when `make issue.publish` publishes it (for example, 0.0.142 to 0.0.143), and `make version.check` checks synchronized versions. Version 1.0 is reserved for a later decision.
 
 ## Origin
 
