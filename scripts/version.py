@@ -14,7 +14,8 @@ PLACES = {
     "deploy/compose.yaml": ["${TUNETRAIL_IMAGE_TAG:-@}"],
     "deploy/.env.example": ["TUNETRAIL_IMAGE_TAG=@\n"],
     "README.md": [
-        "The target image is `ghcr.io/ebrgr/tunetrail:@`",
+        # The README now recommends `latest` and names the current version only as an example of a fixed tag.
+        "Use a version tag such as `@` instead",
         "current source version is **TuneTrail @**",
     ],
     "DEPLOYMENT.md": [
