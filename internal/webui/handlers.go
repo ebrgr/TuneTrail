@@ -232,7 +232,7 @@ func (h *Pages) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.loadHome(ctx, &p)
 	case "milestones":
 		// The authorized details document evaluates permanent awards after a successful historical read.
-		p.Title = translated(p.Locale, "milestones.title", "History milestones")
+		p.Title = translated(p.Locale, "milestones.title", "History achievements")
 		milestoneNow := h.options.Now()
 		p.Stats, err = listening.ReadStatsAt(ctx, h.store, db.Timeframe{Period: db.PeriodAllTime, Timezone: p.Options.Timeframe.Timezone}, milestoneNow)
 		if err != nil {

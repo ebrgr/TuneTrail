@@ -149,21 +149,21 @@ func TestMilestoneDocuments303(t *testing.T) {
 	store.failed = true
 	w = request("GET", "/alpha/milestones?tz=UTC", "")
 	require.Equal(t, 503, w.Code)
-	require.Contains(t, w.Body.String(), "milestones are unavailable")
+	require.Contains(t, w.Body.String(), "achievements are unavailable")
 	require.Empty(t, markers.FindAllString(w.Body.String(), -1))
 	require.Contains(t, w.Header().Get("Cache-Control"), "no-store")
 	require.NoError(t, s.SetProfileHomeHidden(t.Context(), 1, ""))
 	w = request("GET", "/alpha?tz=UTC", "")
 	require.Equal(t, 200, w.Code)
 	require.NotContains(t, w.Body.String(), `class="home-milestones"`)
-	require.Contains(t, w.Body.String(), "milestones are unavailable")
+	require.Contains(t, w.Body.String(), "achievements are unavailable")
 	require.Equal(t, beforeAwards, store.awardReads)
 	store.failed = false
 	store.awardFailure = true
 	require.Equal(t, 503, request("GET", "/alpha/milestones?tz=UTC", "").Code)
 	w = request("GET", "/alpha?tz=UTC", "")
 	require.NotContains(t, w.Body.String(), `class="home-milestones"`)
-	require.Contains(t, w.Body.String(), "milestones are unavailable")
+	require.Contains(t, w.Body.String(), "achievements are unavailable")
 	store.awardFailure = false
 	require.NoError(t, s.Exec(`UPDATE listening_profiles SET require_login=1 WHERE id=1`))
 	for _, path := range []string{"/alpha", "/alpha/milestones", "/alpha/milestones?partial=1"} {

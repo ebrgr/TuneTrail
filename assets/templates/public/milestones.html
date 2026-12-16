@@ -1,6 +1,6 @@
 {{/* Home presents the two newest permanent family representatives with a native collection link. */}}
 {{define "partial/milestone-chips"}}
-  <div class="home-milestones" aria-label="{{tr "milestones.title" "History milestones"}}">
+  <div class="home-milestones" aria-label="{{tr "milestones.title" "History achievements"}}">
     {{range .Awards.Home}}
       <span class="milestone-chip milestone-{{.GroupID}}" data-milestone="{{.Level.ID}}">
         <span class="milestone-icon" aria-hidden="true">{{icon .Icon}}</span>
@@ -13,7 +13,7 @@
       {{- else if .Awards.ExtraGroups -}}
         {{tr1 "milestones.more_groups" "+{{.N}} groups" "N" (number .Awards.ExtraGroups)}}
       {{- else -}}
-        {{tr "milestones.view" "View milestones"}}
+        {{tr "milestones.view" "View achievements"}}
       {{- end}} →
     </a>
   </div>
@@ -22,14 +22,14 @@
 {{/* Criteria are ordinary server-rendered content, usable without scripts or tooltips. */}}
 {{define "page/milestones"}}
   <main class="listing milestone-page">
-    <h1>{{tr "milestones.title" "History milestones"}}</h1>
+    <h1>{{tr "milestones.title" "History achievements"}}</h1>
     <p>
       {{tr "milestones.intro"
         "Criteria describe the current history, independently of the selected period. Earned awards remain recorded even when listens are deleted."}}
     </p>
     <p class="milestones-lens">{{tr1 "milestones.timezone" "Dates use timezone {{.Zone}}." "Zone" .Timezone}}</p>
     {{if or (index .Errors "stats") (index .Errors "awards")}}
-      <p class="error">{{tr "milestones.unavailable" "History milestones are unavailable. Try again later."}}</p>
+      <p class="error">{{tr "milestones.unavailable" "History achievements are unavailable. Try again later."}}</p>
     {{else}}
       {{if not .Awards.Earned}}
         <p class="milestones-empty">{{tr "milestones.empty" "No awards earned yet. The criteria are listed below."}}</p>

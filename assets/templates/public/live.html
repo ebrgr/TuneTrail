@@ -224,7 +224,7 @@
           {{/* ISSUE-303: this optional strip belongs to the historical totals, never the selected period. */}}
           {{if .Shows "milestones"}}
             {{if or (index .Errors "stats") (index .Errors "awards")}}<p class="milestones-unavailable">{{tr "milestones.unavailable"
-                "History milestones are unavailable. Try again later."}}</p>
+                "History achievements are unavailable. Try again later."}}</p>
             {{else if .Awards.Home}}{{template "partial/milestone-chips" .}}{{end}}
           {{end}}
         </section>

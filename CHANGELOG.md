@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- The interface now says "achievements" instead of "milestones" in English and "conquistas" instead of "marcos" in Brazilian Portuguese (navigation, page title and the "View achievements" link). The `/<slug>/milestones` URL is unchanged.
+
 ## [0.0.225] - 2026-12-15
 
 ### Changed

@@ -177,12 +177,12 @@ focus, using the same tooltips as the rest of the interface. The period facts ke
 heard for the first time where applicable. The new-artist fact is omitted in All.
 Large quick-fact and period-fact values use the theme’s primary color.
 
-## History milestones
+## History achievements
 
 The Home shows the two most recently earned family badges beside the all-time
 statistics, with **+N groups** linking to `/<slug>/milestones` when more families
 have been earned. Each family contributes its highest earned level. This is a
-presentation limit, not a catalog rule. **View milestones**, also available under
+presentation limit, not a catalog rule. **View achievements**, also available under
 **More**, opens the collection of 35 levels in seven groups: plays, distinct
 tracks, artists, albums, registered time, days with music and longest streak.
 Icons, group colors and written criteria work without tooltips or JavaScript.

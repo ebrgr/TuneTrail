@@ -69,7 +69,7 @@
             {{if and .Profile (ne .Kind "preview")}}
             <a class="nav-button" href="/{{.Profile.Slug}}/milestones{{if .Timezone}}?tz={{.Timezone}}{{end}}"
               {{if eq .Section "milestones"}}aria-current="page"{{end}}>
-              {{icon "Award"}}<span>{{tr "milestones.title" "History milestones"}}</span>
+              {{icon "Award"}}<span>{{tr "milestones.title" "History achievements"}}</span>
             </a>
             {{end}}
             {{/* Keep profile switching reachable on mobile, including administrator sessions. */}}
