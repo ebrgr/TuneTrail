@@ -77,13 +77,13 @@ type fingerprintReadSpy struct {
 	calls int
 }
 
-// GetListeningFingerprint observes that only authorized Rewind requests add the new aggregate.
+// GetListeningFingerprint counts aggregate reads; Rewind must make none (ISSUE-375).
 func (s *fingerprintReadSpy) GetListeningFingerprint(ctx context.Context, tf db.Timeframe, includeDiscovery bool) (db.ListeningFingerprint, error) {
 	s.calls++
 	return s.ReadStore.GetListeningFingerprint(ctx, tf, includeDiscovery)
 }
 
-// TestFingerprintHTML262 checks both languages, server HTML and visibility before the additional read.
+// TestFingerprintHTML262 checks both languages and server HTML on Home, visibility before the read, and that Rewind has no section (ISSUE-375).
 func TestFingerprintHTML262(t *testing.T) {
 	s := pageStore(t)
 	if err := s.Exec(`INSERT INTO listens(profile_id,track_id,listened_at) VALUES(1,1,1768003200),(1,1,1768089600),(1,3,1768176000)`); err != nil {
@@ -99,7 +99,7 @@ func TestFingerprintHTML262(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, lang := range []string{"en", "pt-BR"} {
-		r := httptest.NewRequest("GET", "/alpha/rewind?year=2026&month=1&tz=UTC", nil)
+		r := httptest.NewRequest("GET", "/alpha?period=all_time", nil)
 		r.AddCookie(&http.Cookie{Name: "tunetrail_language", Value: lang})
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)
@@ -120,6 +120,10 @@ func TestFingerprintHTML262(t *testing.T) {
 		}
 	}
 	before := spy.calls
+	// Rewind renders neither the section nor reads its aggregates.
+	if w := pageRequest(h, "/alpha/rewind?year=2026&month=1&tz=UTC"); w.Code != 200 || spy.calls != before || strings.Contains(w.Body.String(), "fingerprint-values") || strings.Contains(w.Body.String(), "radar-data") {
+		t.Fatal("Rewind rendered or read the fingerprint")
+	}
 	if w := pageRequest(h, "/alpha?period=all_time"); w.Code != 200 {
 		t.Fatal(w.Code)
 	}

@@ -273,7 +273,8 @@ func TestHomeRankAndRewindIsolation315(t *testing.T) {
 	}
 	now := time.Now()
 	body := pageRequest(rewind, "/alpha/rewind?year="+now.Format("2006")+"&tz=UTC").Body.String()
-	if len(probe.fingerprints) != 1 || probe.fingerprints[0] != 1 || strings.Contains(body, "radar-reference") || strings.Contains(body, "home-period-facts") {
+	// ISSUE-375: Rewind reads no fingerprint aggregate at all.
+	if len(probe.fingerprints) != 0 || strings.Contains(body, "radar-reference") || strings.Contains(body, "home-period-facts") {
 		t.Fatal("Rewind gained report reads or presentation", probe.fingerprints)
 	}
 }

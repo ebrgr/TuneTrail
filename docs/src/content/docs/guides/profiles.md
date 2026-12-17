@@ -157,7 +157,7 @@ definitions** table describe your profile; the dotted reference only adds a poly
 and a two-line legend.
 If any profile read fails, the reference is
 unavailable. This aggregate does not unlock protected pages or display individual
-profiles' measures. Rewind retains its existing presentation.
+profiles' measures. The Rewind page does not show this section.
 
 The facts title follows the chosen window. Night listens run from **18:00
 inclusive to 06:00 exclusive** in the selected timezone. Weeks with listens count
