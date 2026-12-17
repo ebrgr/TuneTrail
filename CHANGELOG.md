@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.0.231] - 2026-12-17
+
 ### Removed
 
 - The Rewind page no longer shows the Listening fingerprint section; it remains on Home (ISSUE-375).
