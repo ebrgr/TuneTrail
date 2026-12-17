@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.0.230] - 2026-12-17
+
 ### Fixed
 
 - The Health page no longer takes minutes to load on large libraries: the enrichment progress query now reads ingest events through their per-track index instead of rescanning the whole profile for every track (ISSUE-377).
