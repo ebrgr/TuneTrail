@@ -80,7 +80,7 @@ A única exceção permanente: uma vez que um *branch* de um *Pull Request* (PR)
 - **Commits, tags e PRs em inglês (ISSUE-276):** títulos e corpos de commit, mensagens de tag e descrições e comentários de PR são escritos primariamente em inglês, mantendo o prefixo `ISSUE-NNN: `. Os registros do Backlog.md e as respostas ao usuário continuam em pt-BR.
 - **Comente o código em inglês:** sempre que fazer uma mudança em alguma função deixe um comentário no código para posterior validação.
 - **Simplicidade para o usuário final (decision-019):** cada funcionalidade deve depender o mínimo possível de quem usa. Se exigir intervenção do usuário ou trouxer complicação, considere não adicioná-la e diga isso antes de implementar.
-- **Esquema do banco congelado (decision-017):** desde 29/11/2026 não se cria, edita nem remove migração, e nenhuma tabela, coluna, índice ou gatilho muda, sem autorização explícita do usuário para aquela mudança. Se uma tarefa só puder ser feita mudando o esquema, pare, explique a mudança e o motivo e aguarde a resposta.
+- **Esquema do banco: mudança só com o aval explícito do usuário (decision-017, descongelado pela decision-031 em 17/12/2026):** é permitido estudar, desenhar e propor mudança de esquema, mas não se cria, edita nem remove migração, e nenhuma tabela, coluna, índice, gatilho ou view muda, sem o aval explícito do usuário para aquela mudança. Aceite de tarefa, despacho ou decisão anterior não valem como aval. Ao pedir o aval, descreva a mudança, o motivo, as alternativas sem esquema, o impacto na migração e o número da versão do banco que vai subir, e aguarde a resposta. Migração já publicada nunca é editada.
 
 ## Registro do projeto — Backlog.md
 
