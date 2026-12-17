@@ -5,21 +5,26 @@ import (
 	"github.com/ebrgr/TuneTrail/internal/db"
 )
 
-// EnrichmentProgress reads only the selected profile; idle statistics never acquire the writer lock.
-func (s *Sqlite) EnrichmentProgress(ctx context.Context, profile int32) (db.EnrichmentProgress, error) {
-	p := db.EnrichmentProgress{Paused: !s.enrichmentHistory.Load()}
-	err := s.db.QueryRowContext(ctx, `WITH work AS (
+// ISSUE-377: enrichmentProgressTotalsSQL pins idx_ingest_occurrence on the ingest_events join. Without it the planner
+// picks idx_ingest_profile_time and rescans every event of the profile once per distinct track.
+// The results are identical; only the access path changes (no schema change).
+const enrichmentProgressTotalsSQL = `WITH work AS (
  SELECT l.track_id,
  max(j.state IN ('found','absent','ambiguous')) AS completed,
  max(j.state='working') AS working,
  max(j.state='failed' OR j.lease='metadata-retry' OR EXISTS(SELECT 1 FROM enrichment_provider_runs r WHERE r.receipt_id=j.receipt_id AND r.state='failed')) AS failed
  FROM (SELECT DISTINCT track_id FROM listens WHERE profile_id=?1) l
- LEFT JOIN ingest_events e ON e.profile_id=?1 AND e.occurrence_id=l.track_id
+ LEFT JOIN ingest_events e INDEXED BY idx_ingest_occurrence ON e.profile_id=?1 AND e.occurrence_id=l.track_id
  LEFT JOIN enrichment_jobs j ON j.receipt_id=e.receipt_id GROUP BY l.track_id)
  SELECT count(*),coalesce(sum(completed=1 AND working IS NOT 1 AND failed IS NOT 1),0),
  coalesce(sum(working=1),0),
  coalesce(sum(working IS NOT 1 AND failed=1),0)
- FROM work`, profile).Scan(&p.Total, &p.Completed, &p.Working, &p.Failed)
+ FROM work`
+
+// EnrichmentProgress reads only the selected profile; idle statistics never acquire the writer lock.
+func (s *Sqlite) EnrichmentProgress(ctx context.Context, profile int32) (db.EnrichmentProgress, error) {
+	p := db.EnrichmentProgress{Paused: !s.enrichmentHistory.Load()}
+	err := s.db.QueryRowContext(ctx, enrichmentProgressTotalsSQL, profile).Scan(&p.Total, &p.Completed, &p.Working, &p.Failed)
 	if err != nil {
 		return p, err
 	}
