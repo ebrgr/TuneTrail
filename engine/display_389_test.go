@@ -33,12 +33,14 @@ func state389(t *testing.T, a *profileTestApp, query, key string) map[string]any
 	return state
 }
 
+// play389 submits a playing_now notification for the default profile.
 func play389(t *testing.T, a *profileTestApp, track string) {
 	t.Helper()
 	w := a.request("POST", "/apis/listenbrainz/1/submit-listens", playingBody189(track, 0, 180), "first-key", false)
 	require.Equal(t, 200, w.Code, w.Body.String())
 }
 
+// makePrivate389 requires a credential for reads of the default profile.
 func makePrivate389(t *testing.T, a *profileTestApp) {
 	t.Helper()
 	private := true
@@ -116,6 +118,19 @@ func TestDisplayCover389(t *testing.T) {
 	require.NoError(t, imagecache.SaveImage(id, &source))
 	t.Cleanup(func() { _ = imagecache.DeleteImage(id) })
 	require.NoError(t, a.store.UpdateAlbum(context.Background(), db.UpdateAlbumOpts{ID: album, Image: id, ImageSrc: "upload"}))
+
+	// A public profile reads state and cover without any key.
+	public := state389(t, a, "user=default", "")
+	open := a.request("GET", public["imageUrl"].(string), "", "", false)
+	require.Equal(t, 200, open.Code, open.Body.String())
+	require.Equal(t, "image/webp", open.Header().Get("Content-Type"))
+	require.Equal(t, "RIFF", open.Body.String()[:4])
+
+	// A repeated notification renews the token and keeps the cover URL.
+	play389(t, a, "Song 389")
+	repeat := state389(t, a, "user=default", "")
+	require.NotEqual(t, public["token"], repeat["token"])
+	require.Equal(t, public["imageUrl"], repeat["imageUrl"])
 	makePrivate389(t, a)
 
 	link := state389(t, a, "user=default", "first-key")["imageUrl"].(string)
