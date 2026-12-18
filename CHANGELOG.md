@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.0.233] - 2026-12-18
+
 ### Added
 
 - Network displays such as LED panels can read what a profile is playing and its 64×64 cover at `/apis/tunetrail/v1/display`; public profiles need no key, private ones use one of their API keys (ISSUE-389).
