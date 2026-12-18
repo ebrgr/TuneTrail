@@ -62,6 +62,44 @@ func ProfileScope(store db.ProfileStore) func(http.Handler) http.Handler {
 	}
 }
 
+// DisplayRead resolves the ?user= profile for network displays (ISSUE-389). Public
+// profiles need no credential; private ones need one of their own API keys, and a
+// session cookie never authorizes. Every denial is the same "not found" answer.
+func DisplayRead(store db.ProfileStore) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Cache-Control", "private, no-store")
+			w.Header().Add("Vary", "Authorization")
+			notFound := func() { utils.WriteError(w, "not found", http.StatusNotFound) }
+			fail := func(err error) {
+				logger.FromContext(r.Context()).Err(err).Msg("Display profile lookup failed")
+				utils.WriteError(w, "failed to resolve profile", http.StatusInternalServerError)
+			}
+			p, err := store.GetListeningProfile(r.Context(), r.URL.Query().Get("user"))
+			if errors.Is(err, db.ErrNotFound) {
+				notFound()
+				return
+			}
+			if err != nil {
+				fail(err)
+				return
+			}
+			if admin.AuthorizeAction(nil, admin.ReadListening, p) != nil {
+				principal, err := ResolveAPIKey(r, store)
+				if err != nil && !errors.Is(err, db.ErrNotFound) {
+					fail(err)
+					return
+				}
+				if err != nil || principal.ID != p.ID {
+					notFound()
+					return
+				}
+			}
+			next.ServeHTTP(w, r.WithContext(withProfile(r.Context(), p)))
+		})
+	}
+}
+
 // IngestionKey binds a valid player credential to its profile and reports store failures separately.
 func IngestionKey(store db.ProfileStore) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {

@@ -37,6 +37,53 @@ Check the count rather than the envelope's `playing_now`, which is always true.
 The upstream shape has no `started_at`, local catalog ID or playback progress.
 See [dashboard API compatibility](/reference/dashboard-api/).
 
+## Network displays
+
+A network display, such as a 64×64 LED panel, can poll TuneTrail for the current
+track and its cover. The device only makes outbound requests, so it needs no
+port forwarding.
+
+| Method and path | Response |
+| --- | --- |
+| `GET /apis/tunetrail/v1/display?user={slug}&since={token}` | Current state, or `204` while nothing changed |
+| `GET /apis/tunetrail/v1/display/cover?user={slug}` | The current track's cover as a 64×64 WebP |
+
+Public profiles need no key. Private profiles require one of **their own** API
+keys in `Authorization: Token YOUR_PROFILE_KEY`; a browser session does not
+authorize these routes. A missing profile, a private profile without a valid key
+and another profile's key all return the same `404`.
+
+There is no read-only key: a key stored on a device can also **submit and delete
+listens**. Create a separate key for the device so you can revoke it, and use
+HTTPS over untrusted networks.
+
+```json
+{
+  "token": "v1b2…-….7",
+  "playing": true,
+  "trackName": "Example track",
+  "artistName": "Example artist",
+  "albumName": "Example album",
+  "duration": 180,
+  "startedAt": 1766000000,
+  "imageUrl": "/apis/tunetrail/v1/display/cover?image=…&user=casa"
+}
+```
+
+- Send the last `token` back as `since`. The answer is `204` with no body until
+  the state changes. A repeated `playing_now` submission also changes the token.
+- When nothing is playing, the body is `{"token":"none","playing":false}`.
+- `albumName`, `duration` (seconds) and `imageUrl` are omitted when unknown.
+- `imageUrl` is relative to your TuneTrail address and needs the same key as the
+  state. It stays the same while the artwork does, so a device can skip the
+  download. It returns `404` once another cover is playing; poll again.
+- The cover route answers `404` when the track has no artwork. Artwork added
+  after the track started shows up with the next change of token.
+
+Both routes share a limit of 30 requests per 10 seconds per IP address, separate
+from the ListenBrainz limit used by submissions. Over the limit they return
+`429`; polling every 2 or 3 seconds is enough.
+
 ## Internal playback lifetime
 
 Players submit `playing_now` to `/apis/listenbrainz/1/submit-listens` with the

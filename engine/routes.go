@@ -149,6 +149,16 @@ func bindRoutes(
 			})
 			r.With(middleware.DashboardStatsRead(db)).Get("/stats", handlers.DashboardStatsHandler(db))
 		})
+		// ISSUE-389: network displays poll state and cover under their own budget, so they
+		// never consume the ListenBrainz allowance shared with submissions.
+		r.Group(func(r chi.Router) {
+			if !cfg.RateLimitDisabled() {
+				r.Use(middleware.ListenBrainzRateLimit(30, 10*time.Second))
+			}
+			r.Use(middleware.DisplayRead(db))
+			r.Get("/display", handlers.DisplayHandler(db))
+			r.Get("/display/cover", handlers.DisplayCoverHandler(db))
+		})
 		// The other decision-025 read retains its legacy transport unchanged.
 		r.With(middleware.PlayerHistoryRead(db)).Get("/listens", handlers.GetListensHandler(db))
 	})

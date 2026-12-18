@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/ebrgr/TuneTrail/internal/db"
@@ -34,6 +35,38 @@ type NowPlaying struct {
 	CurrentlyPlaying bool              `json:"currently_playing"`
 	Track            models.Track      `json:"track"`
 	Submitted        SubmittedMetadata `json:"-"`
+}
+
+// DisplayInfo returns the release name and duration (seconds) shown for this playback,
+// preferring what the player submitted over the shared catalog (ISSUE-389).
+// The album page and the network display route share it so they cannot diverge.
+func (n NowPlaying) DisplayInfo() (album string, duration int32) {
+	album = strings.TrimSpace(n.Track.AlbumTitle)
+	// The legacy catalog synthesizes a release from the track title when none was sent.
+	// Omit that ambiguous fallback unless this submission explicitly names the release.
+	if album == strings.TrimSpace(n.Track.Title) {
+		album = ""
+	}
+	duration = n.Track.Duration
+	var submitted struct {
+		Release string `json:"release_name"`
+		Info    struct {
+			Duration   int32 `json:"duration"`
+			DurationMs int32 `json:"duration_ms"`
+		} `json:"additional_info"`
+	}
+	// Invalid cached JSON degrades to catalog data; ingestion normally validates it.
+	if json.Unmarshal(n.Submitted.TrackMeta, &submitted) == nil {
+		if name := strings.TrimSpace(submitted.Release); name != "" {
+			album = name
+		}
+		if submitted.Info.Duration > 0 {
+			duration = submitted.Info.Duration
+		} else if submitted.Info.DurationMs >= 1000 {
+			duration = submitted.Info.DurationMs / 1000
+		}
+	}
+	return album, duration
 }
 
 // ReadNowPlaying pairs the token with the submitted snapshot and clears only the stale entry observed.
