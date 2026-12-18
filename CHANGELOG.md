@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.0.232] - 2026-12-18
+
 ### Changed
 
 - The "Now playing" block takes its colour from the album cover in every theme, custom themes included, not only pearl and yuu (ISSUE-391).
