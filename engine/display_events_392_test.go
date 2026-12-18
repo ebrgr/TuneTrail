@@ -1,0 +1,156 @@
+package engine
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/ebrgr/TuneTrail/internal/admin"
+	"github.com/ebrgr/TuneTrail/internal/listening"
+	"github.com/ebrgr/TuneTrail/internal/mbz"
+	"github.com/ebrgr/TuneTrail/internal/models"
+	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/require"
+)
+
+const displayEvents392 = "/apis/tunetrail/v1/display/events"
+
+// server392 serves the production router, without rate limits, over a real connection.
+func server392(t *testing.T) (*profileTestApp, *httptest.Server, context.CancelFunc) {
+	t.Helper()
+	a := newProfileTestApp(t)
+	streams, stop := context.WithCancel(context.Background())
+	router := chi.NewRouter()
+	var ready atomic.Bool
+	bindRoutes(router, &ready, a.store, &mbz.MbzErrorCaller{}, nil, streams)
+	server := httptest.NewServer(router)
+	server.Config.RegisterOnShutdown(stop)
+	t.Cleanup(func() { stop(); server.Close() })
+	return a, server, stop
+}
+
+// open392 opens a display stream with an optional API key.
+func open392(t *testing.T, url, key string) (*stream084, *http.Response) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	request, err := http.NewRequestWithContext(ctx, "GET", url, nil)
+	require.NoError(t, err)
+	if key != "" {
+		request.Header.Set("Authorization", "Token "+key)
+	}
+	response, err := http.DefaultClient.Do(request)
+	require.NoError(t, err)
+	if response.StatusCode != http.StatusOK {
+		require.NoError(t, response.Body.Close())
+		return nil, response
+	}
+	require.Equal(t, "text/event-stream", response.Header.Get("Content-Type"))
+	require.Equal(t, "private, no-store", response.Header.Get("Cache-Control"))
+	require.Equal(t, "no", response.Header.Get("X-Accel-Buffering"))
+	return readStream084(response, cancel), response
+}
+
+// next392 decodes the next track event.
+func next392(t *testing.T, s *stream084) map[string]any {
+	t.Helper()
+	var state map[string]any
+	require.NoError(t, json.Unmarshal([]byte(s.token(t)), &state))
+	return state
+}
+
+// TestDisplayEventsStateAndExpiry392 covers the first event, a pushed track and its end.
+func TestDisplayEventsStateAndExpiry392(t *testing.T) {
+	a, server, _ := server392(t)
+	stream, _ := open392(t, server.URL+displayEvents392+"?user=default", "")
+	require.Equal(t, map[string]any{"token": "none", "playing": false}, next392(t, stream))
+
+	w := a.request("POST", "/apis/listenbrainz/1/submit-listens", playingBody189("Song 392", 0, 2), "first-key", false)
+	require.Equal(t, 200, w.Code, w.Body.String())
+	pushed := next392(t, stream)
+	require.Equal(t, "Song 392", pushed["trackName"])
+	// The event carries exactly what the poll answers.
+	require.Equal(t, state389(t, a, "user=default", ""), pushed)
+	// Nothing announces the end of a track; the stream reports it by itself.
+	require.Equal(t, map[string]any{"token": "none", "playing": false}, next392(t, stream))
+}
+
+// TestDisplayEventsAccess392 applies the /display rule on connect and while open.
+func TestDisplayEventsAccess392(t *testing.T) {
+	a, server, _ := server392(t)
+	url := server.URL + displayEvents392 + "?user=default"
+	anonymous, _ := open392(t, url, "")
+	next392(t, anonymous)
+
+	// Turning the profile private closes its keyless stream.
+	private := true
+	owner, err := a.store.GetListeningProfileByID(t.Context(), 1)
+	require.NoError(t, err)
+	actor := &models.User{ID: owner.UserID, SessionID: uuid.MustParse(a.cookie)}
+	_, err = admin.UpdateProfile(t.Context(), a.store, actor, 1, owner.Slug, owner.DisplayName, nil, &private)
+	require.NoError(t, err)
+	anonymous.drain(t)
+
+	for _, path := range []string{url, server.URL + displayEvents392 + "?user=missing"} {
+		for _, key := range []string{"", "second-key", "invalid"} {
+			_, refused := open392(t, path, key)
+			require.Equal(t, 404, refused.StatusCode, "%s %q", path, key)
+		}
+	}
+
+	revoked, _ := open392(t, url, "phone-key")
+	kept, _ := open392(t, url, "first-key")
+	next392(t, revoked)
+	next392(t, kept)
+	key, err := a.store.GetProfileByAPIKey(t.Context(), "phone-key")
+	require.NoError(t, err)
+	require.NoError(t, admin.RevokeKey(t.Context(), a.store, actor, 1, owner.Slug, int32(key.IngestionKeyID)))
+	require.NotContains(t, revoked.drain(t), "data:")
+	play389(t, a, "Private 392")
+	require.Equal(t, "Private 392", next392(t, kept)["trackName"])
+}
+
+// TestDisplayEventsLimitsAndShutdown392 keeps device and browser budgets apart.
+func TestDisplayEventsLimitsAndShutdown392(t *testing.T) {
+	_, server, _ := server392(t)
+	url := server.URL + displayEvents392 + "?user=default"
+	held := make([]*stream084, listening.MaxDeviceStreamsPerClient)
+	for i := range held {
+		held[i], _ = open392(t, url, "")
+		next392(t, held[i])
+	}
+	_, refused := open392(t, url, "")
+	require.Equal(t, 503, refused.StatusCode)
+	require.Equal(t, "60", refused.Header.Get("Retry-After"))
+
+	// The same address still has its whole browser budget.
+	browser := openStream084(t, server.URL+"/default/events")
+	require.Equal(t, "none", browser.token(t))
+
+	// A disconnect frees the slot.
+	held[0].cancel()
+	require.Eventually(t, func() bool {
+		_, release, ok := listening.SubscribeDevice(1, "127.0.0.1")
+		if ok {
+			release()
+		}
+		return ok
+	}, 3*time.Second, 10*time.Millisecond)
+
+	// HEAD answers instead of entering the stream loop.
+	client := &http.Client{Timeout: 3 * time.Second}
+	head, err := client.Head(url)
+	require.NoError(t, err)
+	require.NoError(t, head.Body.Close())
+	require.Equal(t, 200, head.StatusCode)
+
+	deadline, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	require.NoError(t, server.Config.Shutdown(deadline))
+	held[1].drain(t)
+}

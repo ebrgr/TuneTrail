@@ -39,13 +39,14 @@ See [dashboard API compatibility](/reference/dashboard-api/).
 
 ## Network displays
 
-A network display, such as a 64×64 LED panel, can poll TuneTrail for the current
-track and its cover. The device only makes outbound requests, so it needs no
-port forwarding.
+A network display, such as a 64×64 LED panel, can poll TuneTrail or keep an
+event stream open for the current track and its cover. The device only makes
+outbound requests, so it needs no port forwarding.
 
 | Method and path | Response |
 | --- | --- |
 | `GET /apis/tunetrail/v1/display?user={slug}&since={token}` | Current state, or `204` while nothing changed |
+| `GET /apis/tunetrail/v1/display/events?user={slug}` | [Event stream](#event-stream) of the same state |
 | `GET /apis/tunetrail/v1/display/cover?user={slug}` | The current track's cover as a 64×64 WebP |
 
 Public profiles need no key. Private profiles require one of **their own** API
@@ -80,9 +81,40 @@ HTTPS over untrusted networks.
 - The cover route answers `404` when the track has no artwork. Artwork added
   after the track started shows up with the next change of token.
 
-Both routes share a limit of 30 requests per 10 seconds per IP address, separate
+These routes share a limit of 30 requests per 10 seconds per IP address, separate
 from the ListenBrainz limit used by submissions. Over the limit they return
 `429`; polling every 2 or 3 seconds is enough.
+
+### Event stream
+
+`GET /apis/tunetrail/v1/display/events?user={slug}` tells the display as soon as
+the state changes, as [Server-Sent Events](https://html.spec.whatwg.org/multipage/server-sent-events.html).
+Access and the `Authorization` header are the same as for `/display`.
+
+```text
+retry: 5000
+
+event: track
+data: {"token":"none","playing":false}
+
+: ping
+```
+
+- Each `track` event carries the same JSON as `GET /display`. The first one is the
+  current state; another follows each new notification and the end of a track.
+- A `: ping` comment arrives every 25 seconds. If nothing arrives for about a
+  minute, reconnect.
+- The server ends every stream after **5 minutes**; reconnect. It also ends it when
+  access is withdrawn: at once when the key is revoked or the profile turns
+  private in the web interface.
+- At most **4 streams per IP address and 16 in total** are open at a time,
+  counted apart from the web interface's. Over the limit the answer is `503` with
+  `Retry-After`; poll `/display` meanwhile. Each connection also counts toward
+  the request limit above.
+
+Behind a reverse proxy, the events route must **not be buffered, cached or
+compressed**, and its read timeout must be longer than 25 seconds. TuneTrail
+sends `X-Accel-Buffering: no`, which nginx honours unless configured to ignore it.
 
 ## Internal playback lifetime
 

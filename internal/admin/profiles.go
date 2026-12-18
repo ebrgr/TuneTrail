@@ -232,7 +232,12 @@ func RevokeKey(ctx context.Context, store db.ProfileStore, user *models.User, id
 	if key <= 0 {
 		return db.ErrInvalidInput
 	}
-	return store.DeleteProfileApiKey(ctx, key, id)
+	if err := store.DeleteProfileApiKey(ctx, key, id); err != nil {
+		return err
+	}
+	// Open streams that used this key re-check access and close (ISSUE-392).
+	listening.Notify(id)
+	return nil
 }
 
 // AvatarStore supplies both profile writes and global reference checks.

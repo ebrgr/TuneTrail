@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- Network displays can keep a live event stream open at `/apis/tunetrail/v1/display/events` and are told as soon as the track changes or ends, instead of polling (ISSUE-392).
+
 ## [0.0.233] - 2026-12-18
 
 ### Added

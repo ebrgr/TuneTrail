@@ -3,7 +3,6 @@ package webui
 import (
 	"bytes"
 	"html/template"
-	"io"
 	"net"
 	"net/http"
 	"strconv"
@@ -15,6 +14,7 @@ import (
 	"github.com/ebrgr/TuneTrail/internal/listening"
 	"github.com/ebrgr/TuneTrail/internal/logger"
 	"github.com/ebrgr/TuneTrail/internal/models"
+	"github.com/ebrgr/TuneTrail/internal/utils"
 )
 
 // serveEvents streams "now playing changed" signals for one already authorized
@@ -34,21 +34,8 @@ func (h *Pages) serveEvents(w http.ResponseWriter, r *http.Request, profile int3
 	if r.Method == http.MethodHead {
 		return
 	}
-	// The writer is wrapped several times, so flushing goes through the controller.
-	controller := http.NewResponseController(w)
-	send := func(frame string) bool {
-		// A stalled client must not keep its slot. The deadline is cleared again
-		// because the connection may serve another request later.
-		_ = controller.SetWriteDeadline(time.Now().Add(10 * time.Second))
-		if _, err := io.WriteString(w, frame); err != nil {
-			return false
-		}
-		if err := controller.Flush(); err != nil {
-			return false
-		}
-		_ = controller.SetWriteDeadline(time.Time{})
-		return true
-	}
+	// ISSUE-392: the frame writer is shared with the network display stream.
+	send := utils.EventSender(w)
 	client, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		client = r.RemoteAddr

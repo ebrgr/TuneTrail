@@ -43,6 +43,6 @@ func TestStreamBrokerCoalescesAndEnforcesBothCeilings(t *testing.T) {
 		free()
 	}
 	require.Empty(t, broker.profiles)
-	require.Empty(t, broker.clients)
-	require.Zero(t, broker.total)
+	require.Empty(t, broker.browsers.clients)
+	require.Zero(t, broker.browsers.total)
 }

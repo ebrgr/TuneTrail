@@ -157,6 +157,8 @@ func bindRoutes(
 			}
 			r.Use(middleware.DisplayRead(db))
 			r.Get("/display", handlers.DisplayHandler(db))
+			// ISSUE-392: the same state, pushed as it changes; shutdown ends the streams.
+			r.Get("/display/events", handlers.DisplayEventsHandler(db, streamsDone(streams)))
 			r.Get("/display/cover", handlers.DisplayCoverHandler(db))
 		})
 		// The other decision-025 read retains its legacy transport unchanged.

@@ -16,21 +16,47 @@ const (
 	MaxStreams          = 64
 )
 
+// Network displays have their own ceilings, so devices and browsers can never
+// take each other's slots (ISSUE-392).
+const (
+	MaxDeviceStreamsPerClient = 4
+	MaxDeviceStreams          = 16
+)
+
+// streamBudget counts the open streams of one kind of client (ISSUE-392).
+type streamBudget struct {
+	clients                     map[string]int
+	total, maxTotal, maxClients int
+}
+
 // broker only carries "something changed" signals, never track data, so a
 // subscriber reads the state again under its own profile.
 var broker = struct {
 	sync.Mutex
-	profiles map[int32]map[chan struct{}]struct{}
-	clients  map[string]int
-	total    int
-}{profiles: map[int32]map[chan struct{}]struct{}{}, clients: map[string]int{}}
+	profiles          map[int32]map[chan struct{}]struct{}
+	browsers, devices streamBudget
+}{
+	profiles: map[int32]map[chan struct{}]struct{}{},
+	browsers: streamBudget{clients: map[string]int{}, maxTotal: MaxStreams, maxClients: MaxStreamsPerClient},
+	devices:  streamBudget{clients: map[string]int{}, maxTotal: MaxDeviceStreams, maxClients: MaxDeviceStreamsPerClient},
+}
 
 // Subscribe reserves a stream slot and returns the profile's change signal. The
 // release function frees the slot and is safe to call more than once.
 func Subscribe(profile int32, client string) (<-chan struct{}, func(), bool) {
+	return subscribe(&broker.browsers, profile, client)
+}
+
+// SubscribeDevice is Subscribe under the network display ceilings (ISSUE-392).
+func SubscribeDevice(profile int32, client string) (<-chan struct{}, func(), bool) {
+	return subscribe(&broker.devices, profile, client)
+}
+
+// subscribe registers one stream and charges it to the given budget (ISSUE-392).
+func subscribe(budget *streamBudget, profile int32, client string) (<-chan struct{}, func(), bool) {
 	broker.Lock()
 	defer broker.Unlock()
-	if broker.total >= MaxStreams || broker.clients[client] >= MaxStreamsPerClient {
+	if budget.total >= budget.maxTotal || budget.clients[client] >= budget.maxClients {
 		return nil, nil, false
 	}
 	// One buffered slot coalesces bursts and keeps Notify from ever blocking.
@@ -39,8 +65,8 @@ func Subscribe(profile int32, client string) (<-chan struct{}, func(), bool) {
 		broker.profiles[profile] = map[chan struct{}]struct{}{}
 	}
 	broker.profiles[profile][signal] = struct{}{}
-	broker.clients[client]++
-	broker.total++
+	budget.clients[client]++
+	budget.total++
 	var once sync.Once
 	return signal, func() {
 		once.Do(func() {
@@ -50,10 +76,10 @@ func Subscribe(profile int32, client string) (<-chan struct{}, func(), bool) {
 			if len(broker.profiles[profile]) == 0 {
 				delete(broker.profiles, profile)
 			}
-			if broker.clients[client]--; broker.clients[client] == 0 {
-				delete(broker.clients, client)
+			if budget.clients[client]--; budget.clients[client] == 0 {
+				delete(budget.clients, client)
 			}
-			broker.total--
+			budget.total--
 		})
 	}, true
 }

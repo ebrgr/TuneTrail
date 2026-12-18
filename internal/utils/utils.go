@@ -310,6 +310,26 @@ func WriteJSON(w http.ResponseWriter, status int, data any) {
 	json.NewEncoder(w).Encode(data)
 }
 
+// EventSender returns a function that writes and flushes one Server-Sent Events
+// frame, reporting false once the client is gone (ISSUE-084, shared by ISSUE-392).
+func EventSender(w http.ResponseWriter) func(string) bool {
+	// The writer is wrapped several times, so flushing goes through the controller.
+	controller := http.NewResponseController(w)
+	return func(frame string) bool {
+		// A stalled client must not keep its slot. The deadline is cleared again
+		// because the connection may serve another request later.
+		_ = controller.SetWriteDeadline(time.Now().Add(10 * time.Second))
+		if _, err := io.WriteString(w, frame); err != nil {
+			return false
+		}
+		if err := controller.Flush(); err != nil {
+			return false
+		}
+		_ = controller.SetWriteDeadline(time.Time{})
+		return true
+	}
+}
+
 // Returns true if more than one string is not empty
 func MoreThanOneString(s ...string) bool {
 	count := 0

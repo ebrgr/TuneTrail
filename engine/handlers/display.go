@@ -50,23 +50,29 @@ func DisplayHandler(store db.TrackStore) http.HandlerFunc {
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
-		state := displayState{Token: now.Token, Playing: now.CurrentlyPlaying}
-		if now.CurrentlyPlaying {
-			artists := make([]string, 0, len(now.Track.Artists))
-			for _, artist := range now.Track.Artists {
-				artists = append(artists, artist.Name)
-			}
-			state.TrackName = now.Track.Title
-			state.ArtistName = strings.Join(artists, ", ")
-			state.AlbumName, state.Duration = now.DisplayInfo()
-			state.StartedAt = now.StartedAt
-			if image := imageurl.ID(now.Track.Image); image != uuid.Nil {
-				query := url.Values{"user": {middleware.ProfileFromContext(r.Context()).Slug}, "image": {image.String()}}
-				state.ImageURL = displayCoverPath + "?" + query.Encode()
-			}
-		}
-		utils.WriteJSON(w, http.StatusOK, state)
+		utils.WriteJSON(w, http.StatusOK, newDisplayState(now, middleware.ProfileFromContext(r.Context()).Slug))
 	}
+}
+
+// newDisplayState is the one JSON shape of the poll and of the event stream (ISSUE-392).
+func newDisplayState(now listening.NowPlaying, slug string) displayState {
+	state := displayState{Token: now.Token, Playing: now.CurrentlyPlaying}
+	if !now.CurrentlyPlaying {
+		return state
+	}
+	artists := make([]string, 0, len(now.Track.Artists))
+	for _, artist := range now.Track.Artists {
+		artists = append(artists, artist.Name)
+	}
+	state.TrackName = now.Track.Title
+	state.ArtistName = strings.Join(artists, ", ")
+	state.AlbumName, state.Duration = now.DisplayInfo()
+	state.StartedAt = now.StartedAt
+	if image := imageurl.ID(now.Track.Image); image != uuid.Nil {
+		query := url.Values{"user": {slug}, "image": {image.String()}}
+		state.ImageURL = displayCoverPath + "?" + query.Encode()
+	}
+	return state
 }
 
 type displayCoverStore interface {

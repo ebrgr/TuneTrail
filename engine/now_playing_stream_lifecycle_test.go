@@ -34,6 +34,11 @@ func openStream084(t *testing.T, url string) *stream084 {
 	require.NoError(t, err)
 	require.Equal(t, 200, response.StatusCode)
 	require.Equal(t, "text/event-stream", response.Header.Get("Content-Type"))
+	return readStream084(response, cancel)
+}
+
+// readStream084 consumes an already accepted event stream (shared with ISSUE-392).
+func readStream084(response *http.Response, cancel context.CancelFunc) *stream084 {
 	s := &stream084{make(chan string, 64), cancel}
 	go func() {
 		defer close(s.lines)

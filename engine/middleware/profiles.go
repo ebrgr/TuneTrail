@@ -84,20 +84,34 @@ func DisplayRead(store db.ProfileStore) func(http.Handler) http.Handler {
 				fail(err)
 				return
 			}
-			if admin.AuthorizeAction(nil, admin.ReadListening, p) != nil {
-				principal, err := ResolveAPIKey(r, store)
-				if err != nil && !errors.Is(err, db.ErrNotFound) {
-					fail(err)
-					return
-				}
-				if err != nil || principal.ID != p.ID {
-					notFound()
-					return
-				}
+			allowed, err := DisplayAllowed(r, store, p)
+			if err != nil {
+				fail(err)
+				return
+			}
+			if !allowed {
+				notFound()
+				return
 			}
 			next.ServeHTTP(w, r.WithContext(withProfile(r.Context(), p)))
 		})
 	}
+}
+
+// DisplayAllowed applies the network display read rule to one profile. The event
+// stream repeats it while open (ISSUE-392); the error is only a store failure.
+func DisplayAllowed(r *http.Request, store db.ProfileStore, p *models.ListeningProfile) (bool, error) {
+	if admin.AuthorizeAction(nil, admin.ReadListening, p) == nil {
+		return true, nil
+	}
+	principal, err := ResolveAPIKey(r, store)
+	if errors.Is(err, db.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return principal.ID == p.ID, nil
 }
 
 // IngestionKey binds a valid player credential to its profile and reports store failures separately.
