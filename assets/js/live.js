@@ -142,10 +142,15 @@
   // ISSUE-366: the new block starts with the old cover colours and moves to its own on
   // the next frame, so the registered properties fade instead of jumping.
   function swap(old, next) {
-    const target = next.getAttribute('style');
-    if (old.hasAttribute('data-accent') && next.hasAttribute('data-accent')) next.setAttribute('style', old.getAttribute('style'));
+    const paint = () => window.TuneTrailAccent?.paint(next);
+    const fade = old.hasAttribute('data-accent') && next.hasAttribute('data-accent-colors');
+    if (fade) {
+      next.setAttribute('data-accent', '');
+      next.setAttribute('style', old.getAttribute('style'));
+    }
     old.replaceWith(next);
-    if (target !== next.getAttribute('style')) requestAnimationFrame(() => requestAnimationFrame(() => next.setAttribute('style', target)));
+    if (fade) requestAnimationFrame(() => requestAnimationFrame(paint));
+    else paint();
   }
 
   function close() {

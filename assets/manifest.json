@@ -353,6 +353,7 @@
   "public/static/icons/UserRound.svg": "icons/UserRound.svg",
   "public/static/icons/UserRoundCog.svg": "icons/UserRoundCog.svg",
   "public/static/icons/UsersRound.svg": "icons/UsersRound.svg",
+  "public/static/cover-accent.js": "js/cover-accent.js",
   "public/static/live.js": "js/live.js",
   "public/static/media-dialog.css": "css/admin/media-dialog.css",
   "public/static/media-metadata.js": "js/media-metadata.js",

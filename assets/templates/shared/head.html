@@ -26,6 +26,8 @@
       <script defer src="{{asset "ui.js"}}"></script>
       <script defer src="{{asset "news.js"}}"></script>
       {{- if eq .Kind "live"}}
+      {{/* ISSUE-391: before live.js, which repaints a swapped block with it. */}}
+      <script defer src="{{asset "cover-accent.js"}}"></script>
       <script defer src="{{asset "live.js"}}"></script>
       <script defer src="{{asset "search.js"}}"></script>
       {{- end}}

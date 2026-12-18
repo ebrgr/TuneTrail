@@ -2064,44 +2064,30 @@ html:has(.home .period-selector) { scroll-padding-top: calc(var(--space-2) + 8re
   .home-playing-card>img {width:56px;height:56px;}
   .home-playing-duration {grid-column:2;}
 }
-/* ISSUE-366: the cover colour tints the block in pearl and yuu. The server sends one set of
-   variables per theme (data-accent); other themes and covers without colour keep the look above.
+/* ISSUE-366, ISSUE-391: the cover colour tints the block in every theme. cover-accent.js
+   sets the --cap-* properties and data-accent; covers without colour keep the look above.
    The registered properties let the colours fade in 400 ms when the track changes. */
 .home-playing[data-accent] {transition:--cap-fill .4s ease,--cap-fill-2 .4s ease,--cap-text .4s ease,--cap-tint .4s ease,--cap-border .4s ease;}
-[data-theme="pearl"] .home-playing[data-accent] {
-  --cap-fill:var(--cap-pearl-fill);
-  --cap-fill-2:var(--cap-pearl-fill-2);
-  --cap-text:var(--cap-pearl-text);
-  --cap-tint:var(--cap-pearl-tint);
-  --cap-border:var(--cap-pearl-border);
-}
-[data-theme="yuu"] .home-playing[data-accent] {
-  --cap-fill:var(--cap-yuu-fill);
-  --cap-fill-2:var(--cap-yuu-fill-2);
-  --cap-text:var(--cap-yuu-text);
-  --cap-tint:var(--cap-yuu-tint);
-  --cap-border:var(--cap-yuu-border);
-}
-:is([data-theme="pearl"],[data-theme="yuu"]) .home-playing[data-accent] .home-playing-card {
+.home-playing[data-accent] .home-playing-card {
   position:relative;
   overflow:hidden;
   background:var(--cap-tint);
   border-color:var(--cap-border);
 }
-:is([data-theme="pearl"],[data-theme="yuu"]) .home-playing[data-accent] .home-playing-card::before {
+.home-playing[data-accent] .home-playing-card::before {
   content:"";
   position:absolute;
   inset:0 auto 0 0;
   width:4px;
   background:linear-gradient(var(--cap-fill),var(--cap-fill-2));
 }
-:is([data-theme="pearl"],[data-theme="yuu"]) .home-playing[data-accent] .home-playing-card>img {
+.home-playing[data-accent] .home-playing-card>img {
   border-color:transparent;
   box-shadow:0 .25rem 1.25rem color-mix(in srgb,var(--cap-fill) 45%,transparent);
 }
-:is([data-theme="pearl"],[data-theme="yuu"]) .home-playing[data-accent] .now-dot {background:var(--cap-fill);}
+.home-playing[data-accent] .now-dot {background:var(--cap-fill);}
 /* Only fg and fg-secondary sit on the tint; the album line uses the solved accent text. */
-:is([data-theme="pearl"],[data-theme="yuu"]) .home-playing[data-accent] .home-playing-album {color:var(--cap-text);}
+.home-playing[data-accent] .home-playing-album {color:var(--cap-text);}
 @media (prefers-reduced-motion:reduce) {.home-playing[data-accent] {transition:none;}}
 }
 @property --cap-fill {syntax:"<color>";inherits:true;initial-value:transparent;}

@@ -109,6 +109,7 @@ ui.check:
 	node --check assets/js/media-dialog.js
 	node --check assets/js/media-metadata.js
 	node --check assets/js/enhance.js
+	node --check assets/js/cover-accent.js
 	node --check assets/js/live.js
 	node --check assets/js/admin.js
 	node --check assets/js/subsonic-credentials.js
