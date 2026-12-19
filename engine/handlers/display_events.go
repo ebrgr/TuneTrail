@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"encoding/json"
+	"errors"
 	"net"
 	"net/http"
 	"time"
@@ -57,6 +58,10 @@ func DisplayEventsHandler(store displayEventsStore, done <-chan struct{}) http.H
 		allowed := func() (string, bool) {
 			current, err := store.GetListeningProfileByID(ctx, profile)
 			if err != nil {
+				// A removed profile is expected; a store failure must not end silently.
+				if !errors.Is(err, db.ErrNotFound) && ctx.Err() == nil {
+					logger.FromContext(ctx).Err(err).Msg("Display stream profile lookup failed")
+				}
 				return "", false
 			}
 			ok, err := middleware.DisplayAllowed(r, store, current)
